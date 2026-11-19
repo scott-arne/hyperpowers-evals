@@ -4,19 +4,24 @@
 # skills/communication/SKILL.md inline as a loaded skill, then the scenario
 # prompt with OUTPUT_PATH replaced by this run's message file. An empty
 # config dir and no plugin, so only the inline text is in play. REP is a rep
-# number, or <rep>r<k> for the k-th replacement of a void rep.
+# number, or <rep>r<k> for the k-th replacement of a void rep. A rep runs
+# once: its run directory is the record of a void, so it is never cleared for
+# a second try.
 set -uo pipefail
 ARM=$1; SCEN=$2; REP=$3
-E=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
+E=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+# The arms and the scratch runs; USABILITY_EVAL_ROOT replaces it (the tests' seam).
+EVAL_ROOT=${USABILITY_EVAL_ROOT:-/Users/johnss51/.cache/hyperpowers/usability-eval}
 SRC=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-10-03-communication-skill/scenarios
 case "$ARM" in control|treatment) ;; *) echo "arm must be control or treatment" >&2; exit 2 ;; esac
 case "$SCEN" in s1-report|s2-reply|s3-design-review) ;; *) echo "scenario must be s1-report, s2-reply or s3-design-review" >&2; exit 2 ;; esac
 [[ "$REP" =~ ^[0-9]+(r[0-9]+)?$ ]] || { echo "rep must be N or NrK" >&2; exit 2; }
-ROOT=/Users/johnss51/.cache/hyperpowers/usability-eval/arms/$ARM
-RUN=/Users/johnss51/.cache/hyperpowers/usability-eval/comm/runs/$ARM/$SCEN-r$REP
+ROOT=$EVAL_ROOT/arms/$ARM
+RUN=$EVAL_ROOT/comm/runs/$ARM/$SCEN-r$REP
 OUT=$E/task-4-runs/comm/$ARM/$SCEN-r$REP.md
 [ ! -e "$OUT" ] || { echo "$OUT exists; a new run is a new rep" >&2; exit 1; }
-rm -rf "$RUN"; mkdir -p "$RUN/config" "$RUN/work" "$(dirname "$OUT")" || exit 1
+[ ! -e "$RUN" ] || { echo "$RUN exists: $ARM $SCEN rep $REP already ran. Re-run a void as the next ${REP}r<k>, listed in comm/replacements.tsv before it runs (campaign.sh does both)." >&2; exit 1; }
+mkdir -p "$RUN/config" "$RUN/work" "$(dirname "$OUT")" || exit 1
 {
   printf 'The following skill is loaded for this task. Follow it.\n\n'
   cat "$ROOT/skills/communication/SKILL.md"

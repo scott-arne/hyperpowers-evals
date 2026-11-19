@@ -3,13 +3,16 @@
 Run: ``python3 -m unittest test_tally`` from this directory. Each case builds
 a throwaway campaign directory and results tree and runs tally.py as a
 subprocess with the two directory overrides, so nothing under the real
-``results/`` or ``logs/`` is read.
+``results/`` or ``logs/`` is read. ``CommRuns`` runs copies of the comm
+scripts in a throwaway directory against a stub ``claude``, so no session
+starts and nothing under the real comm or scratch directories is touched.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +21,16 @@ from pathlib import Path
 from typing import ClassVar
 
 TALLY = Path(__file__).resolve().parent / "tally.py"
+COMM = Path(__file__).resolve().parent / "comm"
+# Stands in for claude: records the call, then writes the run's message unless
+# the run (<arm>/<scenario>-r<rep>) is listed in $STUB_DIR/fail.
+STUB_CLAUDE = """#!/bin/bash
+run=$(dirname "$CLAUDE_CONFIG_DIR")
+name="$(basename "$(dirname "$run")")/$(basename "$run")"
+echo "$name" >> "$STUB_DIR/calls"
+grep -qxF "$name" "$STUB_DIR/fail" 2>/dev/null && exit 1
+echo hello > "$run/message.md"
+"""
 
 
 class Campaign:
@@ -32,10 +45,13 @@ class Campaign:
         self.n = 0
 
     def run(self, arm: str, scen: str, proc: str, final: str | None = "pass", criteria: list[str] | None = None,
-            kind: str = "done", manifest: bool = True) -> None:
+            kind: str = "done", manifest: bool = True, stage: str | None = None) -> None:
         """Write one run's log and record.
 
-        :param kind: ``done``, ``setup-void``, ``grader-void`` or ``no-log``.
+        :param kind: ``done``, ``setup-void``, ``grader-void``, ``null-gauntlet``
+            or ``no-log``.
+        :param stage: For ``null-gauntlet``, the ``error.stage`` quorum
+            recorded, or None for a pre-check assertion failure (no error).
         """
         self.n += 1
         rid = f"run-{self.n}"
@@ -53,6 +69,12 @@ class Campaign:
             verdict = {"schema": 1, "gauntlet": None, "error": {"stage": "setup"}}
         if kind == "grader-void":
             verdict = {"schema": 1, "gauntlet": {"status": "investigate", "run_id": None}, "final": "indeterminate"}
+        if kind == "null-gauntlet":
+            # Quorum's other null-Gauntlet records: a pre-check failure or
+            # crash, a stopped run, a runner exception (src/runner/index.ts,
+            # src/runner/stopped.ts).
+            verdict = {"schema": 1, "gauntlet": None, "final": "indeterminate",
+                       "error": {"stage": stage, "message": "x"} if stage else None}
         (d / "verdict.json").write_text(json.dumps(verdict))
         if kind == "done":
             r = d / "gauntlet-agent" / "results" / "g1"
@@ -322,6 +344,194 @@ class Reasons(unittest.TestCase):
         self.assertIn("treatment 1/1", out.stdout)
 
 
+class NullGauntlet(unittest.TestCase):
+    """Only a setup failure is a setup void; quorum's other null-Gauntlet
+    records left no Gauntlet reading and are held to the grader-void cap."""
+
+    STAGES: ClassVar[list[str | None]] = ["checks", "stopped", "unknown", "capture", None]
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def campaign(self, stage: str | None) -> Campaign:
+        root = self.root / str(stage)
+        root.mkdir()
+        c = Campaign(root)
+        c.run("treatment", "s", "p1", kind="null-gauntlet", stage=stage)
+        c.run("treatment", "s", "r1", final="pass", manifest=False)
+        return c
+
+    def test_a_non_setup_null_gauntlet_entered_as_a_setup_void_is_refused(self) -> None:
+        for stage in self.STAGES:
+            with self.subTest(stage=stage):
+                out = self.campaign(stage).tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tsetup-void"])
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("does not match the run's record (grader-void)", out.stderr)
+
+    def test_a_non_setup_null_gauntlet_is_replaced_as_a_grader_void(self) -> None:
+        for stage in self.STAGES:
+            with self.subTest(stage=stage):
+                out = self.campaign(stage).tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tgrader-void"])
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertIn("treatment 1/1", out.stdout)
+
+    def test_a_non_setup_null_gauntlet_counts_against_the_cap(self) -> None:
+        c = Campaign(self.root / "cap")
+        c.run("treatment", "s", "p1", kind="null-gauntlet", stage="stopped")
+        rows = []
+        for i in range(1, 4):
+            c.run("treatment", "s", f"r{i}", kind="null-gauntlet", stage="stopped", manifest=False)
+            rows.append(f"treatment\ts\t{'p1' if i == 1 else f'r{i - 1}'}\tr{i}\tgrader-void")
+        out = c.tally(["s\tnew\tfinal\t-"], rows, voids=True)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
+
+    def test_a_setup_stage_null_gauntlet_is_still_a_setup_void(self) -> None:
+        out = self.campaign("setup").tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tsetup-void"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("treatment 1/1", out.stdout)
+
+
+class CommRows(unittest.TestCase):
+    """The comm hand-read file is validated before anything is counted."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+        self.c.many("treatment", "s", 9)
+        self.c.many("control", "s", 2)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def refused(self, comm: list[str], text: str) -> None:
+        out = self.c.tally(["s\tnew\tfinal\t-"], comm=comm)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("Traceback", out.stderr)
+        self.assertIn(text, out.stderr)
+        self.assertEqual(out.stdout, "")
+
+    def test_ten_copies_of_one_row_are_refused(self) -> None:
+        self.refused(["treatment\ts1-report\t1\tyes\t"] * 10, "comm row repeats")
+
+    def test_a_rep_and_its_replacement_are_refused(self) -> None:
+        comm = [f"treatment\ts1-report\t{i}\tyes\t" for i in range(1, 11)] + ["treatment\ts1-report\t3r1\tyes\t"]
+        self.refused(comm, "comm row repeats")
+
+    def test_a_flag_other_than_yes_or_no_is_refused(self) -> None:
+        self.refused(["treatment\ts1-report\t1\tYes\t"], "malformed comm row")
+
+    def test_a_row_of_four_fields_is_refused(self) -> None:
+        self.refused(["treatment\ts1-report\t1\tyes"], "malformed comm row")
+
+    def test_an_unknown_arm_is_refused(self) -> None:
+        self.refused(["treatmnt\ts1-report\t1\tyes\t"], "malformed comm row")
+
+    def test_a_bad_rep_is_refused(self) -> None:
+        self.refused(["treatment\ts1-report\tone\tyes\t"], "malformed comm row")
+
+    def test_a_replacement_rep_stands_in_for_its_void(self) -> None:
+        comm = [f"treatment\ts1-report\t{i}\tyes\t" for i in range(1, 10)] + ["treatment\ts1-report\t10r1\tno\tbold label"]
+        out = self.c.tally(["s\tnew\tfinal\t-"], comm=comm)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("treatment clean 9/10", out.stdout)
+
+
+class CommRuns(unittest.TestCase):
+    """A failed comm run keeps its record; a rerun goes through the ledger."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.comm = root / "e" / "comm"
+        self.comm.mkdir(parents=True)
+        for name in ("run-comm.sh", "campaign.sh"):
+            shutil.copy(COMM / name, self.comm / name)
+        self.root = root / "root"
+        for arm in ("control", "treatment"):
+            skill = self.root / "arms" / arm / "skills" / "communication"
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_text("skill\n")
+        self.stub = root / "stub"
+        self.stub.mkdir()
+        (self.stub / "claude").write_text(STUB_CLAUDE)
+        (self.stub / "claude").chmod(0o755)
+        (self.stub / "fail").write_text("control/s1-report-r1\n")
+        self.env = dict(os.environ, USABILITY_EVAL_ROOT=str(self.root), STUB_DIR=str(self.stub),
+                        PATH=f"{self.stub}{os.pathsep}{os.environ['PATH']}")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def sh(self, script: str, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["bash", str(self.comm / script), *args], capture_output=True, text=True,
+                              env=self.env, check=False)
+
+    def calls(self) -> list[str]:
+        f = self.stub / "calls"
+        return f.read_text().split() if f.exists() else []
+
+    def ledger(self) -> str:
+        return (self.comm / "replacements.tsv").read_text()
+
+    def first_void(self) -> Path:
+        """Run control s1-report rep 1, which fails, and mark its record."""
+        out = self.sh("run-comm.sh", "control", "s1-report", "1")
+        self.assertEqual(out.returncode, 1)
+        run = self.root / "comm" / "runs" / "control" / "s1-report-r1"
+        self.assertIn("no message file", (run / "status.txt").read_text())
+        (run / "marker").write_text("first attempt\n")
+        return run
+
+    def test_a_failed_rep_is_refused_rather_than_rerun_in_place(self) -> None:
+        run = self.first_void()
+        (self.stub / "fail").write_text("")
+        out = self.sh("run-comm.sh", "control", "s1-report", "1")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("replacements.tsv", out.stderr)
+        self.assertTrue((run / "marker").exists())
+        self.assertEqual(self.calls(), ["control/s1-report-r1"])
+
+    def test_a_campaign_after_an_interrupted_void_replaces_it(self) -> None:
+        run = self.first_void()
+        out = self.sh("campaign.sh", "1", "1", "s1-report")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertTrue((run / "marker").exists())
+        self.assertEqual(self.ledger(), "control\ts1-report\t1\t1r1\tno message file\n")
+        self.assertEqual(sorted(self.calls()),
+                         ["control/s1-report-r1", "control/s1-report-r1r1", "treatment/s1-report-r1"])
+        self.assertTrue((self.comm.parent / "task-4-runs" / "comm" / "control" / "s1-report-r1r1.md").exists())
+
+    def test_a_restarted_campaign_neither_reruns_nor_relists(self) -> None:
+        out = self.sh("campaign.sh", "1", "1", "s1-report")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(self.ledger(), "control\ts1-report\t1\t1r1\tno message file\n")
+        run = self.root / "comm" / "runs" / "control" / "s1-report-r1"
+        (run / "marker").write_text("first attempt\n")
+        before = self.calls()
+        out = self.sh("campaign.sh", "1", "1", "s1-report")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(self.ledger(), "control\ts1-report\t1\t1r1\tno message file\n")
+        self.assertEqual(self.calls(), before)
+        self.assertTrue((run / "marker").exists())
+
+    def test_a_restart_after_the_cap_is_spent_lists_nothing_new(self) -> None:
+        (self.stub / "fail").write_text("".join(f"control/s1-report-r1{k}\n" for k in ("", "r1", "r2", "r3")))
+        out = self.sh("campaign.sh", "1", "1", "s1-report")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        rows = self.ledger()
+        self.assertEqual(rows.count("\n"), 3)
+        before = self.calls()
+        out = self.sh("campaign.sh", "1", "1", "s1-report")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(self.ledger(), rows)
+        self.assertEqual(self.calls(), before)
+        self.assertEqual((self.comm / "voids-unreplaced.txt").read_text(), "control s1-report r1\n")
+
+
 class BarsFile(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -393,15 +603,23 @@ class Ledger(unittest.TestCase):
     def test_a_repeated_origin_is_refused(self) -> None:
         self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tp1\tr2\tgrader-void"], "repeats")
 
+    def test_one_replacement_named_by_two_origins_is_refused(self) -> None:
+        self.c.run("treatment", "s", "p2", kind="grader-void")
+        self.c.run("treatment", "s", "r1", final="pass", manifest=False)
+        self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tp2\tr1\tgrader-void"],
+                     "named by more than one origin")
+
     def test_a_cycle_is_refused(self) -> None:
         self.c.run("treatment", "s", "r1", kind="grader-void", manifest=False)
         self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tr1\tp1\tgrader-void"], "malformed replacement row")
 
     def test_a_loop_through_replacements_is_refused(self) -> None:
+        # A loop back into the chain names a replacement twice, so the ledger
+        # check refuses it before resolve() could walk it.
         self.c.run("treatment", "s", "r1", kind="grader-void", manifest=False)
         self.c.run("treatment", "s", "r2", kind="grader-void", manifest=False)
         self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tr1\tr2\tgrader-void",
-                      "treatment\ts\tr2\tr1\tgrader-void"], "loops")
+                      "treatment\ts\tr2\tr1\tgrader-void"], "named by more than one origin")
 
     def test_two_grader_voids_then_a_pass_are_followed_to_the_pass(self) -> None:
         self.c.run("treatment", "s", "r1", kind="grader-void", manifest=False)

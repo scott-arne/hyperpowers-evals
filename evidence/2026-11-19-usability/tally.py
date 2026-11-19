@@ -14,7 +14,11 @@ skipped. ``replacements.tsv`` (arm, scenario, original proc, replacement proc,
 reason) names the run that stands in for a void or a first indeterminate; the
 chain is followed to its last entry. The reason is ``grader-void``,
 ``setup-void`` or ``indeterminate`` and must match the original run's record
-(a launch that left no record takes either void reason). A fourth
+(a launch that left no record takes either void reason); each replacement
+proc stands in for one origin only. A null-Gauntlet record is a setup void
+only when its ``error.stage`` is ``setup``; quorum's other null-Gauntlet
+records (a pre-check failure or crash, a stopped run, a runner exception)
+left no Gauntlet reading and are grader voids. A fourth
 ``grader-void`` replacement for one arm and scenario is refused (the evals
 void rule) and that cell's cap is spent. A run's reading comes from
 ``results/<run-id>/``: the composed ``final`` of ``verdict.json``, or, for a
@@ -26,8 +30,9 @@ A row whose chain ends in a void or a first indeterminate with no replacement
 listed is unresolved: its cell prints ``short (treatment void N)`` (or
 ``indeterminate N``, or the control arm) and every other cell still prints,
 then the tally exits 1. A refused ledger row also makes it exit 1. A bad
-ledger row (malformed, a repeated origin, a reason that does not match the
-record), a loop and a repeated manifest row stop it before it prints.
+ledger row (malformed, a repeated origin, a replacement named by two
+origins, a reason that does not match the record), a loop, a repeated
+manifest row and a bad comm row stop it before it prints.
 
 ``--voids`` prints one line per manifest row whose chain ends in a void or a
 first indeterminate with no replacement listed (arm, scenario, last proc,
@@ -46,8 +51,10 @@ and is never a pass.
 reading (``final`` or ``criterion1``), control of record (``P/N`` for
 ``record``, ``-`` otherwise). ``campaign`` is a regression read against this
 campaign's control arm. A record over a different number of sessions is
-scaled to this campaign's count. The comm hand-read rows: arm, scenario, rep,
-clean (``yes``/``no``), tells; their control of record is every run clean.
+scaled to this campaign's count. The comm hand-read rows: arm, scenario, rep
+(``N``, or ``NrK`` for a replacement standing in for rep N), clean
+(``yes``/``no``), tells; each rep once per arm and scenario. Their control of
+record is every run clean.
 
 ``USABILITY_TALLY_DIR`` and ``USABILITY_TALLY_RESULTS`` replace this file's
 directory and the evals ``results/`` directory (the tests' seam).
@@ -127,7 +134,13 @@ def reading(rid: str, how: str) -> str:
     verdict = json.loads(verdict_path.read_text())
     gauntlet = verdict.get("gauntlet")
     if gauntlet is None:
-        return "setup-void"
+        # Quorum also writes a null Gauntlet for a pre-check failure or crash,
+        # a stopped run and a runner exception (src/runner/index.ts,
+        # src/runner/stopped.ts). Only a setup failure is relaunched outside
+        # the cap; the rest left no Gauntlet reading, so they are held to it.
+        error = verdict.get("error")
+        stage = error.get("stage") if isinstance(error, dict) else None
+        return "setup-void" if stage == "setup" else "grader-void"
     results = sorted((RESULTS / rid / "gauntlet-agent" / "results").glob("*/result.json"))
     # A grader (transport) void: the Gauntlet ran but wrote no result, so its
     # nested record has a null run_id (and status "investigate").
@@ -162,9 +175,10 @@ def load_replacements(path: Path) -> tuple[Ledger, set[tuple[str, str]], int]:
         proc), the (arm, scenario) cells whose grader-void cap is spent, the
         number of rows refused).
     :raises SystemExit: On a malformed row, an unknown reason, a repeated
-        origin or a self-reference.
+        origin, a self-reference or a replacement named by two origins.
     """
     repl: Ledger = {}
+    targets: set[tuple[str, str, str]] = set()
     caps: dict[tuple[str, str], int] = {}
     refused = 0
     if not path.exists():
@@ -175,6 +189,10 @@ def load_replacements(path: Path) -> tuple[Ledger, set[tuple[str, str]], int]:
         arm, scen, orig, new, reason = row
         if (arm, scen, orig) in repl or orig == new:
             sys.exit(f"replacement row repeats or points at its own origin: {chr(9).join(row)}")
+        if (arm, scen, new) in targets:
+            # resolve() would count that one run once per origin.
+            sys.exit(f"replacement {new} is named by more than one origin: {chr(9).join(row)}")
+        targets.add((arm, scen, new))
         if reason == "grader-void":
             if caps.get((arm, scen), 0) >= GRADER_VOID_CAP:
                 print(f"{arm} {scen}: more than {GRADER_VOID_CAP} grader-void replacements; refused: {chr(9).join(row)}",
@@ -260,6 +278,29 @@ def judge(kind: str, t: int, n: int, c: float) -> str:
     return "inconclusive" if short == 1 else "fail"
 
 
+def comm_rows(path: Path) -> list[list[str]]:
+    """The comm hand-read rows, validated.
+
+    A rep and its replacement (``3`` and ``3r1``) fill one slot, so they may
+    not both appear.
+
+    :param path: The hand-read TSV.
+    :returns: Its rows.
+    :raises SystemExit: On a row that is not five fields, an unknown arm, a
+        bad rep, a clean flag other than ``yes``/``no``, or a repeated rep.
+    """
+    rows, slots = read_tsv(path), set()
+    for row in rows:
+        if (len(row) != 5 or row[0] not in ("control", "treatment") or not row[1]
+                or not re.fullmatch(r"\d+(r\d+)?", row[2]) or row[3] not in ("yes", "no")):
+            sys.exit(f"malformed comm row in {path} (arm, scenario, rep, yes/no, tells): {chr(9).join(row)}")
+        slot = (row[0], row[1], row[2].split("r")[0])
+        if slot in slots:
+            sys.exit(f"comm row repeats {row[0]} {row[1]} rep {slot[2]} in {path}: {chr(9).join(row)}")
+        slots.add(slot)
+    return rows
+
+
 def manifest_rows(manifest: Path) -> list[list[str]]:
     """The manifest's five-field rows, each (arm, scenario, proc) once.
 
@@ -286,7 +327,7 @@ def main(argv: list[str]) -> int:
     :returns: 0, or 1 when a row is unresolved or a ledger row was refused
         (after everything else has printed).
     :raises SystemExit: On a bad ledger, a replacement loop, a repeated
-        manifest row or a manifest scenario with no bars row.
+        manifest row, a manifest scenario with no bars row or a bad comm row.
     """
     voids = argv[:1] == ["--voids"]
     if voids:
@@ -299,6 +340,7 @@ def main(argv: list[str]) -> int:
     if missing:
         sys.exit(f"scenario {', '.join(missing)} in {manifest} has no row in {bars}")
     check_reasons(repl, bar)
+    comm = comm_rows(Path(argv[argv.index("--comm") + 1])) if "--comm" in argv else None
     if voids:
         for arm, scen, _rep, proc, _budget in rows:
             got, last = resolve(arm, scen, proc, bar[scen][2], repl)
@@ -353,9 +395,9 @@ def main(argv: list[str]) -> int:
         else:
             verdict = judge(kind, t, n, c)
         print(f"{scen}\ttreatment {t}/{n}\tcontrol {cp}/{cn}\tbar-control {c:g}\t{verdict}")
-    if "--comm" in argv:
+    if comm is not None:
         cells: dict[tuple[str, str], list[int]] = {}
-        for arm, scen, _rep, flag, *_ in read_tsv(Path(argv[argv.index("--comm") + 1])):
+        for arm, scen, _rep, flag, _tells in comm:
             cell = cells.setdefault((scen, arm), [0, 0])
             cell[0] += flag == "yes"
             cell[1] += 1
