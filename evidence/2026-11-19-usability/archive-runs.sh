@@ -36,19 +36,19 @@ shift 2
 # stages' runs again.
 names=$(awk -F '\t' -v arm="$arm" 'NF == 5 && $1 == arm { print arm "-" $2 "-" $4 ".log" }' "$@" | sort -u)
 [ -n "$names" ] || { echo "no $arm rows in $*" >&2; exit 1; }
+# Every id becomes a path component under results/ and the task directory,
+# where this script copies, removes and renames, so each must be one token
+# that cannot name a parent or another directory. All are checked, per log so
+# the message names the one at fault, before anything is touched.
 ids=""
 for name in $names; do
   [ -f "$logs/$name" ] || { echo "no log $logs/$name for a manifest row; nothing was archived" >&2; exit 1; }
-  ids="$ids $(sed -n 's/^run-id: \([^ ]*\)$/\1/p' "$logs/$name")"
+  while IFS= read -r id; do
+    case "$id" in ''|.|..|*[!A-Za-z0-9._-]*) echo "unsafe run id '$id' in $logs/$name; nothing was archived" >&2; exit 1 ;; esac
+    ids="$ids $id"
+  done < <(sed -n 's/^run-id: \([^ ]*\)$/\1/p' "$logs/$name")
 done
 [ -n "${ids// /}" ] || { echo "no run-id lines in the logs $* names" >&2; exit 1; }
-# Every id becomes a path component under results/ and the task directory,
-# where this script copies, removes and renames, so each must be one token
-# that cannot name a parent or another directory. All are checked before
-# anything is touched.
-for id in $ids; do
-  case "$id" in ''|.|..|*[!A-Za-z0-9._-]*) echo "unsafe run id '$id' in $logs/$arm-*.log; nothing was archived" >&2; exit 1 ;; esac
-done
 
 clean() {
   local d=$1

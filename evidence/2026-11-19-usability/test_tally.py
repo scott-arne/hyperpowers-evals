@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 TALLY = Path(__file__).resolve().parent / "tally.py"
 
@@ -181,6 +182,7 @@ class Readings(unittest.TestCase):
         self.c.run("treatment", "s", "p1", kind="no-log")
         out = self.c.tally(["s\tnew\tfinal\t-"])
         self.assertNotEqual(out.returncode, 0)
+        self.assertIn("treatment s p1: void with no replacement listed", out.stderr)
 
     def test_a_second_indeterminate_counts_as_not_passing(self) -> None:
         self.c.run("treatment", "s", "p1", final="indeterminate")
@@ -193,7 +195,20 @@ class Readings(unittest.TestCase):
         self.c.run("treatment", "s", "p1")
         out = self.c.tally(["s\tnew\tfinal\t-"], rows)
         self.assertNotEqual(out.returncode, 0)
-        self.assertIn("grader-void replacements", out.stderr)
+        self.assertIn("does not match", out.stderr)
+
+    def test_an_unreplaced_first_indeterminate_shorts_only_its_cell(self) -> None:
+        self.c.many("treatment", "ok", 9)
+        self.c.many("control", "ok", 2)
+        self.c.run("treatment", "s", "p1", final="indeterminate")
+        self.c.many("treatment", "s", 9, n=9, start=2)
+        self.c.many("control", "s", 2)
+        out = self.c.tally(["ok\tnew\tfinal\t-", "s\tnew\tfinal\t-"])
+        self.assertNotEqual(out.returncode, 0)
+        v = verdicts(out.stdout)
+        self.assertEqual(v["ok"], "pass")
+        self.assertEqual(v["s"], "short (treatment indeterminate 1)")
+        self.assertIn("treatment s p1: indeterminate with no re-run listed", out.stderr)
 
     def test_comm_cells_bar_is_two_below_all_clean(self) -> None:
         comm = [f"treatment\ts1-report\t{i}\t{'yes' if i <= 8 else 'no'}\t" for i in range(1, 11)]
@@ -202,6 +217,128 @@ class Readings(unittest.TestCase):
         v = verdicts(out.stdout)
         self.assertEqual(v["comm s1-report"], "pass")
         self.assertEqual(v["comm s2-reply"], "inconclusive")
+
+
+class SpentCap(unittest.TestCase):
+    """A spent grader-void cap shorts its own cell and leaves the rest readable."""
+
+    BARS: ClassVar[list[str]] = ["ok\tnew\tfinal\t-", "s\tnew\tfinal\t-"]
+    CHAIN: ClassVar[list[str]] = ["treatment\ts\tp10\tr1\tgrader-void", "treatment\ts\tr1\tr2\tgrader-void",
+                                  "treatment\ts\tr2\tr3\tgrader-void"]
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+        self.c.many("treatment", "ok", 9)
+        self.c.many("control", "ok", 2)
+        self.c.many("treatment", "s", 9, n=9)
+        self.c.run("treatment", "s", "p10", kind="grader-void")
+        for proc in ("r1", "r2"):
+            self.c.run("treatment", "s", proc, kind="grader-void", manifest=False)
+        self.c.many("control", "s", 2)
+
+    def last(self, kind: str = "grader-void") -> None:
+        self.c.run("treatment", "s", "r3", kind=kind, manifest=False)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def assert_cell_short(self, out: subprocess.CompletedProcess[str]) -> None:
+        self.assertNotEqual(out.returncode, 0)
+        v = verdicts(out.stdout)
+        self.assertEqual(v["ok"], "pass")
+        self.assertEqual(v["s"], "short (treatment void 1)")
+        self.assertIn("treatment 9/9", out.stdout)
+        self.assertIn("treatment s r3: void with no replacement listed", out.stderr)
+
+    def test_a_chain_ending_in_a_void_after_the_cap_shorts_only_its_cell(self) -> None:
+        self.last()
+        self.assert_cell_short(self.c.tally(self.BARS, self.CHAIN))
+
+    def test_voids_marks_a_spent_cap(self) -> None:
+        self.last()
+        out = self.c.tally(self.BARS, self.CHAIN, voids=True)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
+
+    def test_a_fourth_grader_void_row_is_refused_without_stopping_the_tally(self) -> None:
+        self.last()
+        self.c.run("treatment", "s", "r4", final="pass", manifest=False)
+        rows = self.CHAIN + ["treatment\ts\tr3\tr4\tgrader-void"]
+        out = self.c.tally(self.BARS, rows)
+        self.assert_cell_short(out)
+        self.assertIn("more than 3 grader-void replacements", out.stderr)
+        self.assertIn("treatment\ts\tr3\tr4\tgrader-void", out.stderr)
+        out = self.c.tally(self.BARS, rows, voids=True)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
+
+    def test_a_setup_void_after_the_cap_is_not_marked_spent(self) -> None:
+        # Setup voids are relaunched without using the cap, so a chain that
+        # ends in one still has a replacement open to it.
+        self.last("setup-void")
+        out = self.c.tally(self.BARS, self.CHAIN, voids=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid")
+
+
+class Reasons(unittest.TestCase):
+    """A ledger row's reason must match the original run's record."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def refused(self, kind: str, final: str | None, reason: str) -> None:
+        self.c.run("treatment", "s", "p1", kind=kind, final=final)
+        self.c.run("treatment", "s", "r1", final="pass", manifest=False)
+        out = self.c.tally(["s\tnew\tfinal\t-"], [f"treatment\ts\tp1\tr1\t{reason}"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("does not match", out.stderr)
+        self.assertIn(f"treatment\ts\tp1\tr1\t{reason}", out.stderr)
+
+    def test_a_grader_void_entered_as_a_setup_void_is_refused(self) -> None:
+        self.refused("grader-void", None, "setup-void")
+
+    def test_a_grader_void_entered_as_indeterminate_is_refused(self) -> None:
+        self.refused("grader-void", None, "indeterminate")
+
+    def test_a_setup_void_entered_as_a_grader_void_is_refused(self) -> None:
+        self.refused("setup-void", None, "grader-void")
+
+    def test_an_indeterminate_entered_as_a_grader_void_is_refused(self) -> None:
+        self.refused("done", "indeterminate", "grader-void")
+
+    def test_a_pass_entered_as_a_void_is_refused(self) -> None:
+        self.refused("done", "pass", "grader-void")
+
+    def test_a_launch_with_no_record_takes_either_void_reason(self) -> None:
+        self.c.run("treatment", "s", "p1", kind="no-log")
+        self.c.run("treatment", "s", "r1", final="pass", manifest=False)
+        out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tsetup-void"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("treatment 1/1", out.stdout)
+
+
+class BarsFile(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+        self.c.run("treatment", "s", "p1")
+        self.c.run("treatment", "x", "p1")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_a_scenario_without_a_bars_row_is_named(self) -> None:
+        for voids in (False, True):
+            out = self.c.tally(["s\tnew\tfinal\t-"], voids=voids)
+            self.assertNotEqual(out.returncode, 0)
+            self.assertNotIn("Traceback", out.stderr)
+            self.assertIn("scenario x", out.stderr)
+            self.assertIn("bars.tsv", out.stderr)
 
 
 class Cohorts(unittest.TestCase):

@@ -13,18 +13,28 @@ Each five-field manifest row (arm, scenario, repeat, proc, budget) names a log
 skipped. ``replacements.tsv`` (arm, scenario, original proc, replacement proc,
 reason) names the run that stands in for a void or a first indeterminate; the
 chain is followed to its last entry. The reason is ``grader-void``,
-``setup-void`` or ``indeterminate``; more than three ``grader-void``
-replacements for one arm and scenario is an error (the evals void rule). A
-run's reading comes from ``results/<run-id>/``: the composed ``final`` of
-``verdict.json``, or, for a scenario read on ``criterion1``, the first two
-criteria of the Gauntlet-Agent's ``result.json`` (the 2026-10-03
-clean-harness reading). A void with no replacement is an error; an
+``setup-void`` or ``indeterminate`` and must match the original run's record
+(a launch that left no record takes either void reason). A fourth
+``grader-void`` replacement for one arm and scenario is refused (the evals
+void rule) and that cell's cap is spent. A run's reading comes from
+``results/<run-id>/``: the composed ``final`` of ``verdict.json``, or, for a
+scenario read on ``criterion1``, the first two criteria of the
+Gauntlet-Agent's ``result.json`` (the 2026-10-03 clean-harness reading). An
 indeterminate whose replacement is also indeterminate counts as not passing.
+
+A row whose chain ends in a void or a first indeterminate with no replacement
+listed is unresolved: its cell prints ``short (treatment void N)`` (or
+``indeterminate N``, or the control arm) and every other cell still prints,
+then the tally exits 1. A refused ledger row also makes it exit 1. A bad
+ledger row (malformed, a repeated origin, a reason that does not match the
+record), a loop and a repeated manifest row stop it before it prints.
 
 ``--voids`` prints one line per manifest row whose chain ends in a void or a
 first indeterminate with no replacement listed (arm, scenario, last proc,
 reading), and nothing once every one has a replacement; Tasks 4, 9 and 14
-launch replacements until it prints nothing.
+launch replacements until it prints nothing. A grader void after its cell's
+cap is spent reads ``void (cap spent)``: no replacement can be listed for it,
+and the cell is reported as short.
 
 Every cell must be a full cohort before it is judged: a manifest row repeated
 is an error; a scenario's treatment arm must hold 10 or 20 rows, and for a
@@ -57,6 +67,8 @@ E = Path(os.environ.get("USABILITY_TALLY_DIR") or Path(__file__).resolve().paren
 RESULTS = Path(os.environ.get("USABILITY_TALLY_RESULTS") or E.parent.parent / "results")
 GRADER_VOID_CAP = 3
 REASONS = ("grader-void", "setup-void", "indeterminate")
+# "void" alone is a launch that left no record to say which kind it was.
+VOIDS = ("void", "setup-void", "grader-void")
 FULL = (10, 20)
 
 
@@ -106,7 +118,8 @@ def reading(rid: str, how: str) -> str:
 
     :param rid: The run id.
     :param how: ``final`` or ``criterion1``.
-    :returns: ``pass``, ``fail``, ``indeterminate`` or ``void``.
+    :returns: ``pass``, ``fail``, ``indeterminate``, ``setup-void``,
+        ``grader-void``, or ``void`` when there is no ``verdict.json``.
     """
     verdict_path = RESULTS / rid / "verdict.json"
     if not verdict_path.exists():
@@ -114,30 +127,48 @@ def reading(rid: str, how: str) -> str:
     verdict = json.loads(verdict_path.read_text())
     gauntlet = verdict.get("gauntlet")
     if gauntlet is None:
-        return "void"
+        return "setup-void"
     results = sorted((RESULTS / rid / "gauntlet-agent" / "results").glob("*/result.json"))
     # A grader (transport) void: the Gauntlet ran but wrote no result, so its
     # nested record has a null run_id (and status "investigate").
     if gauntlet.get("run_id") is None and not results:
-        return "void"
+        return "grader-void"
     if how == "criterion1":
         return criterion_one(json.loads(results[0].read_text()) if results else None)
     final = verdict.get("final")
     return str(final) if final in ("pass", "fail") else "indeterminate"
 
 
-def load_replacements(path: Path) -> dict[tuple[str, str, str], str]:
+def proc_reading(arm: str, scen: str, proc: str, how: str) -> str:
+    """One proc's reading, from its launch log and run record.
+
+    :returns: As :func:`reading`; ``void`` when the launch did not finish.
+    """
+    rid = run_id(E / "logs" / f"{arm}-{scen}-{proc}.log")
+    return reading(rid, how) if rid else "void"
+
+
+Ledger = dict[tuple[str, str, str], tuple[str, str]]
+
+
+def load_replacements(path: Path) -> tuple[Ledger, set[tuple[str, str]], int]:
     """The replacement ledger, validated.
 
+    A grader-void row past the cap is refused on stderr, left out of the
+    ledger, and marks its cell's cap spent; the rest of the tally still runs.
+
     :param path: ``replacements.tsv``; absent means no replacements.
-    :returns: Replacement proc keyed by (arm, scenario, original proc).
+    :returns: (replacement proc and reason keyed by (arm, scenario, original
+        proc), the (arm, scenario) cells whose grader-void cap is spent, the
+        number of rows refused).
     :raises SystemExit: On a malformed row, an unknown reason, a repeated
-        origin, a self-reference or a spent grader-void cap.
+        origin or a self-reference.
     """
-    repl: dict[tuple[str, str, str], str] = {}
+    repl: Ledger = {}
     caps: dict[tuple[str, str], int] = {}
+    refused = 0
     if not path.exists():
-        return repl
+        return repl, set(), refused
     for row in read_tsv(path):
         if len(row) != 5 or not all(row) or row[4] not in REASONS or not re.fullmatch(r"r\d+", row[3]):
             sys.exit(f"malformed replacement row: {chr(9).join(row)}")
@@ -145,24 +176,46 @@ def load_replacements(path: Path) -> dict[tuple[str, str, str], str]:
         if (arm, scen, orig) in repl or orig == new:
             sys.exit(f"replacement row repeats or points at its own origin: {chr(9).join(row)}")
         if reason == "grader-void":
+            if caps.get((arm, scen), 0) >= GRADER_VOID_CAP:
+                print(f"{arm} {scen}: more than {GRADER_VOID_CAP} grader-void replacements; refused: {chr(9).join(row)}",
+                      file=sys.stderr)
+                refused += 1
+                continue
             caps[(arm, scen)] = caps.get((arm, scen), 0) + 1
-            if caps[(arm, scen)] > GRADER_VOID_CAP:
-                sys.exit(f"{arm} {scen}: more than {GRADER_VOID_CAP} grader-void replacements")
-        repl[(arm, scen, orig)] = new
-    return repl
+        repl[(arm, scen, orig)] = (new, reason)
+    return repl, {cell for cell, used in caps.items() if used >= GRADER_VOID_CAP}, refused
 
 
-def resolve(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str, str], str]) -> tuple[str, str]:
+def check_reasons(repl: Ledger, bar: dict[str, list[str]]) -> None:
+    """Refuse a ledger row whose reason does not match its original run.
+
+    A misfiled grader void would otherwise escape the cap. Rows for a
+    scenario outside this bars file belong to another stage and are left to
+    that stage's tally, which knows how to read them.
+
+    :raises SystemExit: On the first mismatched row.
+    """
+    for (arm, scen, orig), (new, reason) in repl.items():
+        if scen not in bar:
+            continue
+        got = proc_reading(arm, scen, orig, bar[scen][2])
+        if got == reason or (got == "void" and reason in VOIDS):
+            continue
+        sys.exit(f"replacement reason does not match the run's record ({got}): "
+                 f"{chr(9).join((arm, scen, orig, new, reason))}")
+
+
+def resolve(arm: str, scen: str, proc: str, how: str, repl: Ledger) -> tuple[str, str]:
     """Follow one manifest row's replacement chain to the reading that counts.
 
     :param arm: The arm.
     :param scen: The scenario.
     :param proc: The row's proc id.
     :param how: ``final`` or ``criterion1``.
-    :param repl: Replacement proc keyed by (arm, scenario, original proc).
-    :returns: (``pass`` | ``fail`` | ``void`` | ``indeterminate``, the last proc);
-        ``void`` and ``indeterminate`` mean the chain ends without a replacement
-        it still needs.
+    :param repl: Replacement proc and reason keyed by (arm, scenario, original proc).
+    :returns: (the reading, the last proc). ``pass`` or ``fail`` counts; a
+        void kind or ``indeterminate`` means the chain ends without a
+        replacement it still needs.
     :raises SystemExit: When the chain revisits a proc.
     """
     seen: set[str] = set()
@@ -171,8 +224,7 @@ def resolve(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str,
         if proc in seen:
             sys.exit(f"{arm} {scen}: replacement chain loops at {proc}")
         seen.add(proc)
-        rid = run_id(E / "logs" / f"{arm}-{scen}-{proc}.log")
-        got = reading(rid, how) if rid else "void"
+        got = proc_reading(arm, scen, proc, how)
         if got in ("pass", "fail"):
             return got, proc
         if got == "indeterminate" and seen_indeterminate:
@@ -181,20 +233,7 @@ def resolve(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str,
         if nxt is None:
             return got, proc
         seen_indeterminate = seen_indeterminate or got == "indeterminate"
-        proc = nxt
-
-
-def standing(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str, str], str]) -> str:
-    """The reading that counts for one manifest row.
-
-    :returns: ``pass`` or ``fail`` (a first indeterminate left unreplaced is
-        not passing).
-    :raises SystemExit: When the chain ends in a void.
-    """
-    got, last = resolve(arm, scen, proc, how, repl)
-    if got == "void":
-        sys.exit(f"{arm} {scen} {last}: void with no replacement listed")
-    return "pass" if got == "pass" else "fail"
+        proc = nxt[0]
 
 
 def judge(kind: str, t: int, n: int, c: float) -> str:
@@ -244,29 +283,56 @@ def main(argv: list[str]) -> int:
 
     :param argv: manifest, bars, and optionally ``--comm FILE``; or ``--voids``
         then manifest and bars.
-    :returns: 0.
-    :raises SystemExit: On a void without a replacement, a bad ledger or a
-        repeated manifest row.
+    :returns: 0, or 1 when a row is unresolved or a ledger row was refused
+        (after everything else has printed).
+    :raises SystemExit: On a bad ledger, a replacement loop, a repeated
+        manifest row or a manifest scenario with no bars row.
     """
     voids = argv[:1] == ["--voids"]
     if voids:
         argv = argv[1:]
     manifest, bars = Path(argv[0]), Path(argv[1])
-    repl = load_replacements(E / "replacements.tsv")
+    repl, spent, problems = load_replacements(E / "replacements.tsv")
     bar = {r[0]: r for r in read_tsv(bars)}
     rows = manifest_rows(manifest)
+    missing = sorted({row[1] for row in rows} - bar.keys())
+    if missing:
+        sys.exit(f"scenario {', '.join(missing)} in {manifest} has no row in {bars}")
+    check_reasons(repl, bar)
     if voids:
         for arm, scen, _rep, proc, _budget in rows:
             got, last = resolve(arm, scen, proc, bar[scen][2], repl)
-            if got in ("void", "indeterminate"):
+            if got == "grader-void" and (arm, scen) in spent:
+                print(f"{arm}\t{scen}\t{last}\tvoid (cap spent)")
+            elif got in VOIDS:
+                print(f"{arm}\t{scen}\t{last}\tvoid")
+            elif got == "indeterminate":
                 print(f"{arm}\t{scen}\t{last}\t{got}")
-        return 0
+        return 1 if problems else 0
     counts: dict[tuple[str, str], list[int]] = {}
+    unresolved: dict[tuple[str, str], dict[str, int]] = {}
     for arm, scen, _rep, proc, _budget in rows:
-        got = standing(arm, scen, proc, bar[scen][2], repl)
+        got, last = resolve(arm, scen, proc, bar[scen][2], repl)
+        if got in VOIDS or got == "indeterminate":
+            # Fail closed for this cell only: it cannot be judged until the
+            # row is replaced, but the other cells' readings still stand.
+            problems += 1
+            what = "void" if got in VOIDS else "indeterminate"
+            gap = unresolved.setdefault((scen, arm), {})
+            gap[what] = gap.get(what, 0) + 1
+            if what == "indeterminate":
+                print(f"{arm} {scen} {last}: indeterminate with no re-run listed", file=sys.stderr)
+            else:
+                cap = " (grader-void cap spent)" if got == "grader-void" and (arm, scen) in spent else ""
+                print(f"{arm} {scen} {last}: void with no replacement listed{cap}", file=sys.stderr)
+            continue
         cell = counts.setdefault((scen, arm), [0, 0])
         cell[0] += got == "pass"
         cell[1] += 1
+
+    def gaps(scen: str, arm: str) -> str:
+        return ", ".join(f"{what} {k}" for what, k in sorted(unresolved.get((scen, arm), {}).items()))
+
     for scen, row in bar.items():
         kind, record = row[1], row[3]
         t, n = counts.get((scen, "treatment"), [0, 0])
@@ -276,7 +342,11 @@ def main(argv: list[str]) -> int:
             c = rp * n / rn if n else 0.0
         else:
             c = float(cp)
-        if n not in FULL:
+        if gaps(scen, "treatment"):
+            verdict = f"short (treatment {gaps(scen, 'treatment')})"
+        elif kind != "record" and gaps(scen, "control"):
+            verdict = f"short (control {gaps(scen, 'control')})"
+        elif n not in FULL:
             verdict = f"short (treatment {n})"
         elif kind != "record" and cn != n:
             verdict = f"short (control {cn})"
@@ -295,7 +365,7 @@ def main(argv: list[str]) -> int:
             else:
                 verdict = judge("record", clean, n, float(n)) if arm == "treatment" else "-"
             print(f"comm {scen}\t{arm} clean {clean}/{n}\t{verdict}")
-    return 0
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":
