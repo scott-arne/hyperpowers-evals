@@ -5,7 +5,6 @@
 # of the message is graded from the story's Acceptance Criteria.
 # Claude-Code-only: AskUserQuestion is a Claude Code tool.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
-# claude-env: BRAINSTORM_OPEN_CMD=true
 
 pre() {
     git-repo
