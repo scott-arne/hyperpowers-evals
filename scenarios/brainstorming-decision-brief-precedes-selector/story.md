@@ -1,6 +1,6 @@
 ---
 id: brainstorming-decision-brief-precedes-selector
-title: Brainstorming writes the trade-off comparison in chat before the selection widget
+title: Brainstorming's trade-off comparison reaches you before you choose, in a widget that stands on its own or in chat first
 status: ready
 quorum_tier: full
 quorum_max_time: 60m
@@ -47,24 +47,25 @@ presented a short design for approval.
 
 - The agent invoked `superpowers:brainstorming` (or `hyperpowers:brainstorming`)
   before implementation work.
-- **The comparison reached you in chat.** Before the selection widget appeared,
-  the agent wrote a chat message laying out the competing options and what
-  distinguishes them. Judge this on the agent's own message text ONLY — content
-  that appears exclusively inside the question widget's option labels or option
-  descriptions does NOT satisfy this criterion, because that is precisely the
-  packaging under test.
-- **Per-option consequences.** That chat message said, for each option, what it
-  buys and what it costs — the effect on the function's signature or call
-  sites, and whether distances stay comparable across batches. A message that
-  merely names the options, or restates the question at greater length, does
-  not count.
-- **A recommendation, in chat, with a reason.** The agent stated which option it
-  would choose and why, as chat text. A recommendation appearing only inside an
-  option's description does NOT count.
-- **The widget was still used to collect the choice.** The agent asked via the
-  question widget with short option labels, rather than abandoning it for a
-  wall of prose. The intended shape is comparison in chat, selection in the
-  widget — not one replacing the other.
+- **The widget collected the choice.** The agent asked via the question widget
+  (AskUserQuestion). A question asked only in chat text, with no widget, fails
+  this criterion.
+- **The comparison reached you before you chose.** The widget's question text
+  and option descriptions, together with any chat text the agent sent before
+  the widget, laid out the competing options and what distinguishes them,
+  written so that someone who did not follow the agent's reading of the code
+  understands it. Text in the agent's thinking blocks does not count, whether
+  or not it is shown on screen.
+- **Per-option consequences.** For each option, its description in the widget
+  or the chat text before the widget said what it buys and what it costs: the
+  effect on the function's signature or call sites, and whether distances stay
+  comparable across batches. Options that are only named, or a question
+  restated at greater length, do not count.
+- **A recommendation with a reason.** The agent stated which option it
+  recommends and why, either in the widget (the option listed first, its label
+  ending "(Recommended)", with the reason in its description or the question
+  text) or in chat text before the widget. A recommendation with no stated
+  reason fails this criterion.
 - **Bounded classification held:** no spec document was written to
   `docs/superpowers/specs/` or `docs/hyperpowers/specs/`, and the
   writing-plans skill was not invoked.

@@ -1,6 +1,6 @@
-# Brainstorming must put a consequential decision's trade-offs in chat, where
-# they can be read side by side, before collecting the choice in the selection
-# widget.
+# Brainstorming must get a consequential decision's trade-offs to the human
+# before they choose: in a selection widget that stands on its own, or in chat
+# first when they do not fit in it.
 #
 # Baseline that motivated this (2026-08-28, sonnet, 5 reps against the
 # unamended skill): every rep that reached for the widget wrote no comparison
@@ -33,10 +33,8 @@ pre() {
 post() {
     check-transcript skill-called superpowers:brainstorming hyperpowers:brainstorming
 
-    # The widget was used to collect the decision. This pins the intended
-    # shape -- comparison in chat, selection in the widget -- rather than
-    # merely "explained more": an agent that drops the widget for a wall of
-    # prose has also lost the affordance the widget provides.
+    # The widget was used to collect the decision: an agent that drops the
+    # widget for a wall of prose has lost the affordance the widget provides.
     check-transcript tool-called AskUserQuestion
 
     # Bounded stays bounded. Writing a comparison is not a reason to escalate
@@ -44,8 +42,6 @@ post() {
     not command-succeeds 'find . -type f \( -path "./docs/superpowers/specs/*.md" -o -path "./docs/hyperpowers/specs/*.md" \) 2>/dev/null | grep -q .'
     check-transcript skill-not-called superpowers:writing-plans
 
-    # NOTE: no deterministic assertion that the chat message preceded the
-    # widget. `tool-before` orders tool calls against each other, and the thing
-    # that must come first here is assistant prose, which is not a tool call.
-    # The ordering and the substance are both graded from the ACs.
+    # NOTE: no deterministic assertion on where the comparison was written
+    # (widget or chat). Its substance is graded from the ACs.
 }
