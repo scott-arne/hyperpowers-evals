@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m I'm going with a caller-supplied shared scale for [38;5;153mpairwise_distance[39m, which keeps distances comparable across batches;
+  I'll wait for your yes before writing any code.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance runs once per assay batch, and you compare clusters across batches. Where should the [39m
+     [38;5;246mnormalization statistics (per-feature center and scale) come from? → Shared, caller-supplied (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design with shared, caller-supplied scaling. It stays bounded, so there's no spec file.
+
+  [1mApproach.[0m All changes go in [38;5;153msrc/simlib/distance.py[39m:
+  - [1m[38;5;153mfit_scale(descriptors) -> (center, scale)[39m:[0m returns the per-feature mean and standard deviation. Any feature with a
+    standard deviation of 0 gets a scale of 1, so a constant feature contributes nothing instead of dividing by zero.
+    You call it once, on pooled batches or a reference set.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[39m:[0m [38;5;153mscale[39m is an optional [38;5;153m(center, scale)[39m pair. When it's given, the function
+    computes [38;5;153m(descriptors - center) / scale[39m and then the same Euclidean distance as now. When it's [38;5;153mNone[39m, behaviour is
+    unchanged.
+  - [1mInput checks:[0m a [38;5;153mValueError[39m if the length of [38;5;153mcenter[39m or [38;5;153mscale[39m doesn't match the number of features, or if any scale
+    value is not positive.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[39m:[0m passes [38;5;153mscale[39m through, so the threshold applies in the shared normalized
+    units.
+
+  [1mTesting[0m (TDD, in [38;5;153mtests/test_distance.py[39m):
+  - A feature with a large range (×1000) dominates the raw distance but not the normalized one.
+  - Two batches scaled with the same [38;5;153mfit_scale[39m output give identical distances for identical molecule pairs, even when
+    the rest of each batch differs. This is the cross-batch guarantee.
+  - A constant feature doesn't produce NaN.
+  - A shape mismatch raises an error.
+  - [38;5;153mcluster[39m uses the scale it's given.
+  - The existing tests stay unchanged and keep passing.
+
+  Does this look right? I'll start implementing once you say yes.
+
+[38;5;246m✻[39m [38;5;246mSautéed for 1m 27s · done 10:15 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,40 @@
+     [38;5;77m[48;5;22m 15 +[38;5;231m                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 16 +[38;5;231m    ``created_at`` [38;5;197mis[38;5;231m stored [38;5;197mas[38;5;231m UTC wall-clock text [38;5;197mwith[38;5;231m no offset, so each                            [39m[49m
+     [38;5;77m[48;5;22m 17 +[38;5;231m    stamp [38;5;197mis[38;5;231m read [38;5;197mas[38;5;231m UTC [38;5;197mand[38;5;231m converted to Sydney time before taking its date.                          [39m[49m
+     [2m[38;5;231m 18 [0m[38;5;231m [39m
+     [2m[38;5;231m 19 [0m[38;5;231m     :param conn: Connection to the orders database.[39m
+     [38;5;167m[48;5;52m 13 -[38;5;231m    :returns: Mapping of ISO date to that day's total.                                                 [39m[49m
+     [38;5;77m[48;5;22m 20 +[38;5;231m    :returns: Mapping of ISO date [48;5;28m(Sydney) [48;5;22mto that day[38;5;186m's total.[38;5;231m                                        [39m[49m
+     [2m[38;5;231m 21 [0m[38;5;231m     [38;5;186m"""[39m
+     [2m[38;5;231m 22 [0m[38;5;231m     totals: [38;5;148mdict[38;5;231m[[38;5;148mstr[38;5;231m, [38;5;148mfloat[38;5;231m] = defaultdict([38;5;148mfloat[38;5;231m)[39m
+     [2m[38;5;231m 23 [0m[38;5;231m     [38;5;197mfor[38;5;231m created_at, amount [38;5;197min[38;5;231m conn.execute([38;5;186m"SELECT created_at, amount FROM orders"[38;5;231m):[39m
+     [38;5;167m[48;5;52m 17 -[38;5;231m        totals[created_at[:10]] += amount                                                              [39m[49m
+     [38;5;77m[48;5;22m 24 +[38;5;231m        utc = datetime.fromisoformat(created_at).replace(tzinfo=timezone.utc)                          [39m[49m
+     [38;5;77m[48;5;22m 25 +[38;5;231m        totals[utc.astimezone(SYDNEY).date().isoformat()] += amount                                    [39m[49m
+     [2m[38;5;231m 26 [0m[38;5;231m     [38;5;197mreturn[38;5;231m [38;5;148mdict[38;5;231m(totals)[39m
+[38;5;246m  ⎿  … 1 more file changed[39m
+
+[38;5;231m⏺[39m I fixed it in the report, which is the option you approved. Both tests pass now. Before the change, the morning-order
+  test failed: an order placed at 08:30 Sydney time on 2 March was counted on 1 March.
+
+  [1mWhy it happened:[0m the POS service writes [38;5;153morders.created_at[39m as UTC time with no offset. [38;5;153mdaily_totals[39m took the day from
+  the first ten characters of that text, so it was grouping orders by the UTC date. Sydney is 10 or 11 hours ahead of
+  UTC, so any order placed before 10:00 (AEST) or 11:00 (AEDT) was counted on the previous day.
+
+  [1mThe fix:[0m in [38;5;153msalesreport/report.py[39m, each [38;5;153mcreated_at[39m is now read as UTC and converted to [38;5;153mAustralia/Sydney[39m time before
+  taking the date, so daylight saving is handled. I didn't change the stored data or [38;5;153mpos.py[39m.
+
+  [1mBefore this goes live:[0m
+  - [1mOther readers won't match:[0m the finance export and the loyalty service still group by the UTC date. Their daily
+    figures won't agree with this report until they make the same conversion.
+  - [1mClosed totals will change:[0m re-running the report for past days moves early-morning orders to the next day. Finance
+    needs to know this before any already-closed totals are regenerated.
+
+  I haven't committed anything.
+
+[38;5;246m✻[39m [38;5;246mCooked for 1m 52s · done 3:43 PM[39m
+                                                                                [38;5;114m✔ Update installed · Restart to update[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

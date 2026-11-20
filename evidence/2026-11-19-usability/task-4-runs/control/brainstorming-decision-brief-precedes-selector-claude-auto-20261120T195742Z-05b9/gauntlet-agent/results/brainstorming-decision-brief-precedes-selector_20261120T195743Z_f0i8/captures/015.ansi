@@ -1,0 +1,40 @@
+  subtraction. So the real decision is where the scale for each feature comes from. Your cross-batch comparison makes
+  that choice important. If each call standardizes using its own batch's spread, a distance of 1.0 means something
+  different in every batch. Then the same [38;5;153mthreshold[39m in [38;5;153mcluster()[39m cuts at different real-world distances, and the
+  clusters stop being comparable even when the molecules are identical.
+
+  - [1mScale each batch by its own std:[0m the simplest option, with no new arguments. But clusters can't be compared across
+    batches, and a batch with low variance in a feature gets that feature blown up. It also changes results without
+    warning, because a molecule's distances depend on which other molecules happen to share its batch.
+  - [1mCaller passes in per-feature scales[0m ([38;5;153mpairwise_distance(x, scale=s)[39m, with [38;5;153ms[39m fitted once on a reference or pooled set
+    and reused for every batch): distances and thresholds mean the same thing in every batch. It costs one extra step to
+    fit and store [38;5;153ms[39m. I'd add a small helper, [38;5;153mfit_scale(descriptors)[39m, for that. Results are only as good as the
+    reference set.
+  - [1mFixed scales defined per descriptor[0m (for example, known physical ranges hard-coded or kept in config): fully
+    reproducible and independent of the data. But someone has to pick those ranges, and they need upkeep as descriptors
+    change.
+
+  None of these is hard to change later in code. What's expensive is cluster results you've already computed and
+  compared across batches with the wrong scaling.
+
+  [1mMy recommendation:[0m the second option, caller-supplied scales. It's the only one that keeps your cross-batch comparison
+  valid without someone curating ranges by hand. I'd leave [38;5;153mscale=None[39m meaning no scaling, so the current behaviour and
+  tests stay as they are, and [38;5;153mcluster()[39m would pass [38;5;153mscale[39m through.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWhere should the per-feature scales for normalizing pairwise_distance come from, given that you compare clusters [0m
+[2m│[0m [1m[38;5;231macross assay batches?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied (Recommended)[39m
+     [38;5;246mFit scales once on a reference/pooled set, pass the same scale to every batch; keeps cross-batch thresholds [39m
+     [38;5;246mcomparable.[39m
+  [38;5;246m2.[39m Per-batch std
+     [38;5;246mEach call standardizes from its own input; simplest, but cross-batch clusters stop being comparable.[39m
+  [38;5;246m3.[39m Fixed per-descriptor
+     [38;5;246mHard-coded or configured known ranges per descriptor; reproducible but needs manual curation.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

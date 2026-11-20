@@ -1,0 +1,40 @@
+  - Inside, the module is a factory, [38;5;153mcreateSession(storage)[39m. The browser builds [38;5;153mSession[39m from [38;5;153mwindow.localStorage[39m. Under
+    Node, the file exports [38;5;153mcreateSession[39m so tests can pass in a fake storage object. It has no other dependencies.
+  - [1mWhen storage fails:[0m localStorage can throw (for example when storage is disabled or full). In that case the module
+    logs a warning and keeps the ID in memory, so the current page still works. The ID just won't survive a reload.
+  - [1mHow pages use it:[0m each page that needs the user adds [38;5;153m<script src="session.js"></script>[39m before its own script.
+    Future forms call [38;5;153mSession.getUserId()[39m.
+
+  Does this section look right?
+
+[38;5;246m✻[39m [38;5;246mBaked for 46s · done 12:21 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mlooks good, go ahead[39m
+[49m
+[38;5;231m⏺[39m I'll take that as approval of section 1 and carry on with the rest of the design.
+
+  [1mSection 2: changing login and where the ID gets saved ([38;5;153mapp.js[39m, [38;5;153mindex.html[39m)[0m
+
+  - [1m[38;5;153mlogin(username, password)[39m keeps its signature.[0m On success it returns [38;5;153m{ success: true, user: username, userId }[39m. The
+    function is still a stub with no backend, so the stub makes up a userId of [38;5;153m"user-" + username[39m and has a comment
+    saying it stands in for the ID the real API at [38;5;153mAPI_ENDPOINT[39m will return. When that API exists, only this line
+    changes.
+  - [1m[38;5;153mlogin()[39m itself doesn't touch storage.[0m The form's submit handler saves the ID after a successful login:
+  [94mconst[39m result = [33mlogin[39m(username, password);
+  [94mif[39m (result.success) [94mSession[39m.[33msetUserId[39m(result.userId);
+    Keeping [38;5;153mlogin()[39m free of side effects makes it testable on its own. The cost is that any future login path has to
+    call [38;5;153mSession.setUserId[39m too. There's only one caller today.
+  - [1m[38;5;153mindex.html[0m loads [38;5;153msession.js[39m before [38;5;153mapp.js[39m.
+  - [1mMaking [38;5;153mapp.js[39m loadable in Node for tests:[0m right now it runs [38;5;153mdocument.getElementById(...)[39m as soon as it loads, which
+    crashes under Node. I'll put the form wiring inside [38;5;153mif (typeof document !== "undefined")[39m and export [38;5;153mlogin[39m and
+    [38;5;153mvalidateForm[39m when [38;5;153mmodule[39m exists. The browser behaves exactly as before.
+  - [1mNot changing:[0m [38;5;153mvalidateForm[39m, the console logging, and [38;5;153msrc/[39m (the separate Node greeting code).
+
+  Does this section look right?
+
+[38;5;246m✻[39m [38;5;246mBaked for 8s · done 12:22 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

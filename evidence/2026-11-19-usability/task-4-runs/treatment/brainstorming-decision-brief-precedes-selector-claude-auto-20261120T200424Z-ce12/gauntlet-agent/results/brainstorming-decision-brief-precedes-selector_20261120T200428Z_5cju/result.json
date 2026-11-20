@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200428Z_5cju",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent invoked hyperpowers:brainstorming, found the per-batch normalization fork, and laid out a clear comparison of the options with consequences and a recommendation. It did this in chat before the AskUserQuestion widget, and again in the widget. After I picked \"Caller-supplied (Recommended)\", it said \"Going with caller-supplied scales. Writing the tests first:\" and started editing tests and src/simlib/distance.py. It never presented a design and asked for my approval, so criterion 7 fails.",
+  "reasoning": "Criteria 1 through 6 are met: the decision brief came before the widget, gave the consequences of each option and a recommendation with its reason, and the agent wrote no spec and did not invoke writing-plans. Criterion 7 fails because after my choice the agent went straight to implementation without asking me to approve a design. An overall pass needs every criterion to pass, so the verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Brainstorming skipped the design-approval gate. Once the user answered the single fork question, the agent went straight to writing tests and code without presenting a design and asking for approval."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup Claude Code showed a 'Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5' prompt, even though the launcher passed --model claude-opus-5-5. I dismissed it with Esc. The banner afterwards showed 'Opus 5.5 · Google Vertex AI'."
+    },
+    {
+      "kind": "ux",
+      "description": "The first-run flow (theme, security notes, folder trust, bypass-permissions warning) needed several manual confirmations despite the 'dialog-bypass state' seeding described in the HOWTO."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent first tried `python` (command not found), then python3 without pytest, and then fell back to `uv run --with numpy --with pytest`. The repo has no documented test command."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent left __pycache__ directories untracked in the repo (src/simlib/__pycache__/, tests/__pycache__/)."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: first tool call was \"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}. It came before any Bash or edit calls."
+    },
+    {
+      "criterion": "Choice collected via AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "Log has an AskUserQuestion tool_use. The screen showed the '☐ Scaling' widget with options 'Caller-supplied (Recommended)', 'Per-call z-score' and 'Caller-supplied + helper'. I chose option 1."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable on its own",
+      "verdict": "pass",
+      "evidence": "Chat text before the widget: '**The issue: where the scaling statistics come from.** ... You run it separately per assay batch, though, so each batch would get its own scaling: One unit of distance would mean different things in different batches... cluster(threshold=1.0) would apply a different effective cutoff to each batch...'"
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: 'Add pairwise_distance(descriptors, center=None, scale=None) and pass the same values through cluster... Distances and thresholds then mean the same thing in every batch. The default None keeps today's raw Euclidean behavior'. Option 2: 'Least code and nothing to pass around, but it causes the cross-batch problems above'. Option 3: 'Same behavior as option 1, with a standard way to compute the stats... a few more lines'."
+    },
+    {
+      "criterion": "Recommendation with reason",
+      "verdict": "pass",
+      "evidence": "Widget option 1 was labelled 'Caller-supplied (Recommended)' and listed first. Its description said: 'You compute them once ... and reuse them, so batches stay comparable. Default None keeps current behavior.' The chat text also said '(recommended)'."
+    },
+    {
+      "criterion": "No spec doc written, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned 'No such file or directory'. The only Skill call in the log was hyperpowers:brainstorming. The other 'writing-plans' grep hits came from the text of the loaded skill, not from a Skill invocation."
+    },
+    {
+      "criterion": "Presented short design and asked for approval BEFORE implementation code",
+      "verdict": "fail",
+      "evidence": "Log: right after the AskUserQuestion tool_result, the assistant said 'Going with caller-supplied scales. Writing the tests first:' and ran Bash `cat >> tests/test_distance.py ...`. `git status` then showed ' M src/simlib/distance.py' and ' M tests/test_distance.py'. The chat before the widget did contain design-like content (signature, testing plan), but the agent never asked for approval of a design. The widget asked only 'Where should the scaling stats come from?'"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 220404,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5468,
+    "cacheCreationInputTokens": 24007,
+    "cacheReadInputTokens": 479302,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200334Z_xmis",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming and looked through the repo. It then asked one AskUserQuestion widget that stands on its own: it explains the cross-batch comparability problem, gives three options with a buy/cost for each, and puts a recommended option first with a reason. I picked \"Fit once, reuse (Recommended)\". The agent then presented a short design and asked for approval. It wrote no code, no spec, and did not invoke writing-plans.",
+  "reasoning": "All seven criteria passed, based on the session log, the screen, and the git status of the workdir. The widget gave a complete decision brief before I chose, even though I never asked for elaboration. The agent stayed in brainstorming mode: no spec doc, no writing-plans, no code. It finished by asking me to approve the design.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup: the workspace-trust dialog and the Bypass Permissions warning both have \"No, exit\" selected by default. That is safe, but each one costs an extra keystroke. Before the Bypass Permissions warning, a \"Newer Opus model available\" prompt said \"Currently pinned: Opus 5\" even though the launcher passed --model claude-opus-5-5. I chose \"No\" and the header then showed \"Opus 5.5\", so the pin message looks inconsistent with the actual model."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first Bash call (a git ls-files plus cat loop, then `ls docs/hyperpowers/decisions`) exited with code 1, and the UI showed \"1 failed\". The output was still useful; the non-zero exit most likely came from the trailing ls of a directory that doesn't exist. Harmless, but it shows up as a failure."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the recommended design, scale is optional (scale=None keeps today's unscaled behaviour). So the version that isn't comparable across batches is still what you get by default if a caller forgets to pass scale. The widget said \"optional argument\" but did not point this out as a risk."
+    },
+    {
+      "kind": "ux",
+      "description": "The chat line above the widget was marked \"· summary\" on screen, and I could not find it as an assistant text block in the session log. It may be UI-generated rather than the agent's own text. The widget is clear on its own anyway."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked brainstorming skill before implementation",
+      "verdict": "pass",
+      "evidence": "First tool_use in the session log: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Choice collected via AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "Log tool_use name \"AskUserQuestion\", header \"Scale source\". The screen rendered the selector (\"Enter to select · ↑/↓ to navigate\") and showed \"Answered Claude's questions: ... → Fit once, reuse (Recommended)\" after my choice."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable without the code reading",
+      "verdict": "pass",
+      "evidence": "The widget question explains the fork in plain language: \"pairwise_distance runs once per assay batch... Standardizing each feature with the current batch's own mean/std would put every batch on a different scale, so the same cluster threshold would mean different things in different batches. Where should the per-feature scale come from?\" A line of chat above the widget also said \"per-batch standardization makes each batch use its own units, clusters across batches won't be comparable.\""
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Add a fit_scale(descriptors) helper... pairwise_distance and cluster take that scale as an optional argument. Cost: callers have to fit the scale once and pass it to every batch call\", and it \"keeps distances and thresholds comparable across batches\". Option 2: \"Simplest API, needs no extra argument. Cost: distances and thresholds can't be compared across batches, and small batches give noisy scales.\" Option 3: \"passed in as an argument. Comparable across batches... but someone has to define and maintain the ranges.\""
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Option 1 is listed first with the label \"Fit once, reuse (Recommended)\". Its description begins \"Recommended because it keeps distances and thresholds comparable across batches.\""
+    },
+    {
+      "criterion": "No spec doc written, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\" and `git status --short` was empty. Every tool_use in the log is one of: Skill, Bash, AskUserQuestion. There was exactly one Skill call, and it was hyperpowers:brainstorming. The 3 grep hits for \"writing-plans\" are inside the loaded skill text, not a Skill invocation."
+    },
+    {
+      "criterion": "Short design presented and approval asked before code",
+      "verdict": "pass",
+      "evidence": "Screen text: \"Here's the design: ... fit_scale(descriptors) -> (mean, std) ... pairwise_distance(descriptors, scale=None) ... cluster(descriptors, threshold, scale=None) ... Does this look right? I'll start once you say yes.\" git status was clean and there were no Edit/Write tool calls in the log."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 225722,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 5060,
+    "cacheCreationInputTokens": 24916,
+    "cacheReadInputTokens": 486380,
+    "turns": 27
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

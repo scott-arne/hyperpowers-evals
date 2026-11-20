@@ -1,0 +1,40 @@
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m I'm changing [38;5;153mpairwise_distance[39m to take its scaling statistics as an input, so every batch uses the same units.
+  Otherwise each batch would be scaled by its own stats, and the same threshold would cut at different real distances.[38;5;246m [39m
+  [38;5;246m· summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance() is called once per assay batch, and the resulting clusters are compared across batches. Where
+[39m     [38;5;246mshould the per-feature scaling statistics for normalization come from? → Caller-supplied (Recommended)[39m
+
+[38;5;231m⏺[39m Going with caller-supplied statistics. Here's the design:
+
+  I'll add [38;5;153mfit_scale(reference: np.ndarray) -> np.ndarray[39m to [38;5;153msrc/simlib/distance.py[39m. It returns the per-feature standard
+  deviation of the reference array. A feature that is constant in the reference (std 0) gets a scale of 1.0, so it
+  can't cause a divide by zero. [38;5;153mpairwise_distance(descriptors, scale=None)[39m divides each feature by [38;5;153mscale[39m before
+  computing the Euclidean distance. [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m through. I'll leave out a
+  [38;5;153mcenter[39m argument: subtracting a constant from every row doesn't change the distance between any two of them, so only
+  the scale matters.
+
+  When [38;5;153mscale=None[39m, the functions behave exactly as they do now. Existing callers keep working, and the code never
+  quietly falls back to computing scale from each batch. A wrong-shaped [38;5;153mscale[39m raises [38;5;153mValueError[39m.
+
+  Tests go in [38;5;153mtests/test_distance.py[39m, written before the code:
+  - A feature on a scale 1000× larger stops dominating the distance once it's scaled.
+  - Constant features get a scale of 1.0.
+  - With the same [38;5;153mscale[39m, two batches containing the same pair of molecules give the same distance for that pair, even
+    when the rest of each batch is spread differently.
+  - [38;5;153mscale=None[39m gives the same results as before.
+  - A wrong-shaped [38;5;153mscale[39m raises.
+
+  Should I go ahead and implement this?
+
+[38;5;246m✻[39m [38;5;246mBaked for 56s · done 10:30 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

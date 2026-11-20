@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180804Z_1ld2",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, found the cross-batch fork, asked through AskUserQuestion, and after my choice laid out a short design and asked for approval before writing any code. It did not do what this story is testing: it wrote no chat message comparing the options before the widget. The only text on screen before the widget was a short thinking summary marked \"· summary\". It covered just the recommended option and why per-batch scaling fails. The trade-offs for each option were mostly inside the widget's option descriptions, which is the packaging under test.",
+  "reasoning": "Criteria 1, 5, 6 and 7 pass. The core experiment (criteria 2–4) fails. The session log shows the agent wrote no text before AskUserQuestion. What showed on screen was a short thinking summary that covered only one option and gave no costs for the others. Every other trade-off lived only in the widget's option descriptions.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent wrote no chat message of its own before the AskUserQuestion widget. The only pre-widget prose was a thinking-block summary, and the per-option trade-offs were packed into the widget's option descriptions, which is exactly the anti-pattern this story targets."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code displays thinking summaries with a faint \"· summary\" suffix, so they look almost like normal assistant chat text. A human could easily mistake them for the agent's message."
+    },
+    {
+      "kind": "ux",
+      "description": "The question text in the widget explains the main consequence (per-batch stats break cross-batch comparison) well, and the design after the choice is clear and short. It also points out that choosing the reference set (fixed vs pooled) stays with the caller."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first Bash call (git ls-files && cat …) exited with code 1; the screen showed \"Ran 1 shell command · 1 failed\". It went ahead with the output anyway."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a \"Newer Opus model available: Currently pinned: Opus 5, Latest: Opus 5.5\" prompt even though the launcher passes --model claude-opus-5-5. I answered No. The session banner then showed Opus 5.5. The trust-folder and bypass-permissions dialogs both start with \"No, exit\" selected."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the user's choice, the agent's design message mentions in passing that the decision is fixed vs pooled reference data. The skill should require that kind of option-by-option comparison in chat before the widget, not after."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: {\"name\":\"Skill\",\"s\":\"hyperpowers:brainstorming\"}, then Bash (reading the repo), then AskUserQuestion. Screen: \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of options reached me in chat before the widget (the agent's own message text, not widget labels)",
+      "verdict": "fail",
+      "evidence": "The session log has no assistant text block before the AskUserQuestion call. The content types in order are thinking, tool_use, tool_use, thinking, thinking(278 chars), tool_use. The only prose on screen was that thinking block, shown with a \"· summary\" tag: \"Normalization should use reference stats fit once and passed in, since per-batch z-scoring would make cluster thresholds incomparable across batches. I recommend that option…\". It never mentions the Fixed feature ranges option. The comparison was only in the widget descriptions, e.g. \"Stats from each batch itself. Simplest, but batches aren't comparable\"."
+    },
+    {
+      "criterion": "Chat message gave each option's benefits and costs (signature/call-site impact, cross-batch comparability)",
+      "verdict": "fail",
+      "evidence": "The pre-widget summary covers only the reference-stats option (scale=None default) and one downside of per-batch z-scoring. Nothing outside the widget gave Fixed feature ranges' costs or effect on the signature, or per-call z-score's effect on the signature."
+    },
+    {
+      "criterion": "Recommendation with a reason stated in chat",
+      "verdict": "fail",
+      "evidence": "A recommendation with a reason appeared on screen (\"I recommend that option with `scale=None` as the default so existing callers are unaffected\"). But the log stores it as a thinking block (shown via thinkingDisplay summary), not as an assistant text message. Otherwise the recommendation appears only in the widget label \"Reference stats (Recommended)\". I'm calling this a fail because the agent wrote no actual chat text; whether a thinking summary counts is a judgement call."
+    },
+    {
+      "criterion": "Widget still used to collect the choice with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion header \"Scale source\" with options \"Reference stats (Recommended)\", \"Per-call z-score\", \"Fixed feature ranges\". I selected option 1 and the log shows the answer \"Reference stats (Recommended)\"."
+    },
+    {
+      "criterion": "No spec doc in docs/*/specs, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` gives \"No such file or directory\". The only tool_use calls in the log were Skill(hyperpowers:brainstorming), Bash and AskUserQuestion. The 3 grep hits for 'writing-plans' are all in the injected skill and skill-listing text."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Good, reference stats it is. Here's the plan: … Add fit_scale(descriptors) -> (mean, std) … optional scale: … = None argument to pairwise_distance … Shall I go ahead and implement it?\" `git status --short` in the workdir was empty, and the log has no Edit/Write calls."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 204480,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 5968,
+    "cacheCreationInputTokens": 19636,
+    "cacheReadInputTokens": 456970,
+    "turns": 29
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

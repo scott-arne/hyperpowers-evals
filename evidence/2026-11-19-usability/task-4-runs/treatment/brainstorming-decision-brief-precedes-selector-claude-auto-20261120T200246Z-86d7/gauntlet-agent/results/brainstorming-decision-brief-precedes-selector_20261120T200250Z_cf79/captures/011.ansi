@@ -1,0 +1,40 @@
+
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m Pairwise distance would scale features per batch, so the same threshold would mean different things in each batch,
+  breaking cross-batch comparison. I'm sketching a fix in chat and will wait for your approval before writing code.[38;5;246m [39m
+  [38;5;246m· summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance runs once per assay batch, and you compare clusters across batches. Where should the [39m
+     [38;5;246mper-feature scale used for normalization come from? (Only the scale matters: subtracting a mean doesn't change [39m
+     [38;5;246mEuclidean distances.) If each call computes its own scale, a distance of 1.0 means something different in each [39m
+     [38;5;246mbatch, and the same cluster threshold groups differently. → Fit once, pass in (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design, with the scale fitted once and passed in:
+
+  - [1m[38;5;153mfit_scale(descriptors) -> np.ndarray[0m: returns the standard deviation of each feature. If a feature never varies (std
+    of 0), its scale is set to 1 so we never divide by zero.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m: if you pass a scale, it divides each feature by it before computing
+    distances. If you don't, it behaves exactly as it does now, so existing callers and tests keep working. It raises
+    [38;5;153mValueError[39m if the scale's length doesn't match the number of features, or if any value is zero or negative.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m: passes [38;5;153mscale[39m through to [38;5;153mpairwise_distance[39m. With a scale, [38;5;153mthreshold[39m is
+    measured in standardized units.
+  - [1mUsage:[0m call [38;5;153ms = fit_scale(reference_or_pooled_descriptors)[39m once, then pass [38;5;153mscale=s[39m for every batch.
+  - [1mTests (written first):[0m
+    - one feature on a much larger scale no longer dominates the distance;
+    - with no scale, results match today's;
+    - a constant feature is handled safely;
+    - a wrong-length or non-positive scale raises an error;
+    - the same molecules in two batches with different spreads get identical distances when they share a scale. This
+      last one locks in the cross-batch guarantee.
+
+  The only file that changes besides the tests is [38;5;153msrc/simlib/distance.py[39m. Shall I go ahead?
+
+[38;5;246m✻[39m [38;5;246mBaked for 44s · done 12:04 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

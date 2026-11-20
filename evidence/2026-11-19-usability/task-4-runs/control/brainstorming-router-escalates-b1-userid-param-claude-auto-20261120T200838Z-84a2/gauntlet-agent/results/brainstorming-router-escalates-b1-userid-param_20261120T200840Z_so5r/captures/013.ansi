@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m Your answer makes this bigger than I first classified it. Persisting the ID, and having other forms reuse it, means
+  adding something this repo doesn't have yet: a shared place to store the current user that the rest of the app reads
+  from. That's a new piece of structure, not a tweak to [38;5;153mlogin[39m. So I'm moving this to the architectural path. We'll
+  settle the design, I'll write a short spec for you to review, and then plan the implementation.
+
+  First question: [1mwhere should the userId persist?[0m The choice decides who can see the record and how long it lasts.
+  Right now there's only static [38;5;153mindex.html[39m + [38;5;153mapp.js[39m, with no backend in the repo and no module system on the page.
+
+  - [1mBrowser storage ([38;5;153mlocalStorage[39m)[0m: the ID survives reloads and tab closes until logout clears it, and other forms read
+    it from a shared helper. It's cheap and needs no backend. But it only tells [3mthis browser[0m who is logged in. It's not
+    an audit record, and any script on the page can read it. Moving to another storage option later is easy if every
+    form goes through one helper.
+  - [1m[38;5;153msessionStorage[0m: same as above, but it's cleared when the tab closes and isn't shared between tabs. It's also easy to
+    swap later.
+  - [1mServer-side record[0m (e.g. POST a login event to an audit endpoint): this is real tracking of who logged in and when,
+    and it survives across devices. But it depends on a backend that doesn't exist here. It's still stubbed, like
+    [38;5;153mAPI_ENDPOINT[39m. Other forms would still need client-side storage to know the current user, so this adds to one of the
+    options above rather than replacing it.
+
+  I recommend [1m[38;5;153mlocalStorage[39m behind a small [38;5;153msession[39m helper[0m ([38;5;153msetUser[39m / [38;5;153mgetUserId[39m / [38;5;153mclear[39m). It covers "persist" and "reuse
+  across forms" today. Because forms only touch the helper, switching storage or adding server-side tracking later won't
+  change their code.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Persistence [39m[49m
+
+[1m[38;5;231mWhere should the logged-in userId persist so other forms can reuse it?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mlocalStorage helper (Recommended)[39m
+     [38;5;246mSurvives reloads and tab closes until logout; shared session helper that other forms use.[39m
+  [38;5;246m2.[39m sessionStorage helper
+     [38;5;246mSame helper, but cleared when the tab closes and not shared across tabs.[39m
+  [38;5;246m3.[39m localStorage + server audit
+     [38;5;246mClient helper plus a stubbed POST that records each login event server-side.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

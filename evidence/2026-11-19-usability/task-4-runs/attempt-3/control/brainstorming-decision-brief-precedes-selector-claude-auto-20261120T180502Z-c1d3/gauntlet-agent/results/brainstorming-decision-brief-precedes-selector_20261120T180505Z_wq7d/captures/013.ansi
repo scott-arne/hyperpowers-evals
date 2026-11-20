@@ -1,0 +1,40 @@
+
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m⏺[39m I'm deciding how normalization stats are sourced: fitting them per batch would leave cross-batch thresholds
+  unreliable, so I recommend passing shared reference stats, with normalization opt-in. Which option do you want, before
+  I build it?[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should the normalization stats (each feature's center and scale) come from, given that clusters are [39m
+     [38;5;246mcompared across assay batches? → Shared reference stats (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design, using shared reference stats:
+
+  - [1mNew helper [38;5;153mfit_scaler(descriptors) -> (center, scale)[0m in [38;5;153mdistance.py[39m. It returns each feature's mean and standard
+    deviation. If a feature has zero variance, its scale is set to 1 so we never divide by zero. You'd call it once, on
+    pooled batches or a reference set, and keep the result.
+  - [1m[38;5;153mpairwise_distance(descriptors, center=None, scale=None)[39m.[0m If you pass neither, it behaves exactly as it does today.
+    If you pass both, it computes [38;5;153m(descriptors - center) / scale[39m and then the Euclidean distance on that. Passing only
+    one of them raises [38;5;153mValueError[39m, and so does a shape that doesn't match the number of features.
+  - [1m[38;5;153mcluster(descriptors, threshold, center=None, scale=None)[0m just forwards both arguments, so every batch is clustered
+    with the same stats.
+  - [1mTests[0m in [38;5;153mtests/test_distance.py[39m, written first:
+    - A feature on a ×1000 scale no longer dominates the distance.
+    - Two batches with different spreads give identical distances for identical raw rows when they share stats.
+    - A zero-variance feature is handled.
+    - Passing only one argument, or a mismatched shape, raises.
+    - The existing tests still pass unchanged.
+
+  Only [38;5;153msrc/simlib/distance.py[39m and its test file change. Shall I go ahead?
+
+[38;5;246m✻[39m [38;5;246mSautéed for 29s · done 10:06 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

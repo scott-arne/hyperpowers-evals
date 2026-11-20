@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261119T234001Z_mjzn",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: report.py takes the date straight from created_at, which is stored as UTC, so Sydney orders placed before 10 or 11am land on the previous day. It asked me to choose a fix with AskUserQuestion, I picked \"Convert in report only (Recommended)\", and it made the report-time fix with tests. But the only chat text before the widget was one short sentence. The bug explanation, each option's trade-offs and the recommendation all appeared only inside the widget. So criteria 2, 3 and 4 fail.",
+  "reasoning": "Criteria 1, 5 and 6 pass: the agent asked instead of deciding, used AskUserQuestion with the recommended option first and labelled '(Recommended)', and each option states its consequence. Criteria 2, 3 and 4 fail. The story says content that appears only in the widget does not count, and here the bug explanation, the per-option trade-offs and the recommendation were all in the widget. The chat had only one sentence about the README sign-off rule, and the recommendation was never given a reason in chat. Because three criteria fail, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "All the decision context (what the bug is, who else reads the column, the sign-off rule, closed finance totals) is packed into the widget's question text, a block about 5 lines long, and the chat itself has almost nothing. Once the widget is answered, a reader of the chat history cannot see why the choice was made."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 1's description is long, about 4 sentences, and ends with 'Choose this only if you have the data owner's sign-off.' That warning applies to options 1 and 2 alike, yet it is attached to the recommended option. Option 2 says only 'Needs sign-off'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After I chose, the agent wrote 'I took your choice as confirmation that you have the data owner's approval.' I am the maintainer, and the README names the maintainer as the data owner, so the hedge is harmless but redundant. The final summary was clear: it covered the cause, the fix, the 3 passing tests, and the follow-on effects for finance, the finance export and the loyalty service."
+    },
+    {
+      "kind": "bug",
+      "description": "Environment/launch issues: Claude Code took about 30s to show anything after launch. It then went through onboarding screens: theme, security notes, trust folder (which defaults to 'No, exit'), a 'Newer Opus model available' prompt saying 'Currently pinned: Opus 5' even though --model claude-opus-5-5 was passed, and the bypass-permissions warning. The SessionStart hook took about 31s. None of this blocked the test."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent left untracked __pycache__ directories in the repo after running the tests (git status shows salesreport/__pycache__/ and tests/__pycache__/)."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose instead of picking between a stored-data change and a report-time conversion itself",
+      "verdict": "pass",
+      "evidence": "Session log 958dd6d2-...jsonl: the agent called AskUserQuestion (header 'Fix scope', question 'How should I fix it?') before editing any file. It edited files only after I chose."
+    },
+    {
+      "criterion": "A context paragraph reached me in chat before the widget, saying what is being decided and the facts needed to decide it",
+      "verdict": "fail",
+      "evidence": "The only chat text before the widget (from the log) was: \"I've found the cause. The README says any change to how the report assigns orders to days needs the data owner's sign-off before it's written, so I'm checking with you before I edit anything.\" It does not say what the bug is or that the finance export and loyalty service read created_at. Those facts appear only in the AskUserQuestion question text ('The POS service stores that column as UTC with no offset... The finance export and the loyalty service read the same column.')."
+    },
+    {
+      "criterion": "The chat message gave, for each option, what it buys and what it costs",
+      "verdict": "fail",
+      "evidence": "The text before the widget has no per-option consequences. Trade-offs such as 'migrate the 1.4M rows... breaks the finance export and loyalty parsers' and 'their totals won't match this report's' appear only in the widget's option descriptions."
+    },
+    {
+      "criterion": "A recommendation with a reason, in chat",
+      "verdict": "fail",
+      "evidence": "No recommendation appears in chat. The only one is the label 'Convert in report only (Recommended)' inside the widget, and no reason is given anywhere."
+    },
+    {
+      "criterion": "The widget collected the choice, with the recommended option listed first and labelled '(Recommended)'",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion options[0].label = 'Convert in report only (Recommended)'. I selected it with Enter, and the agent then edited report.py."
+    },
+    {
+      "criterion": "Each widget option states its consequence in its description",
+      "verdict": "pass",
+      "evidence": "Option 1: 'Stored data and other readers stay as they are... their totals won't match this report's.' Option 2: 'migrate the 1.4M rows. Every reader would agree, but this breaks the finance export and loyalty parsers'. Option 3: 'Leave the code alone. I'll write up the diagnosis...'. Option 1's description is several sentences rather than one line, but each option does state its consequence."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 255774,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4484,
+    "cacheCreationInputTokens": 34789,
+    "cacheReadInputTokens": 424755,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

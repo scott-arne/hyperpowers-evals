@@ -1,0 +1,40 @@
+  still works.
+
+  The choice is where the per-feature scale comes from. If [38;5;153mpairwise_distance[39m z-scores each batch with that batch's own
+  mean and std, then a distance of 1.0 means something different in every batch. Your [38;5;153mcluster[39m threshold would then split
+  each batch at a different real-world cutoff, and clusters from different batches stop being comparable. Here are the
+  options:
+
+  1. [1mCaller passes the scale in.[0m Add an optional [38;5;153mscale[39m (per-feature std, or a center plus scale) to [38;5;153mpairwise_distance[39m
+     and [38;5;153mcluster[39m. You compute it once, from a reference set or all batches pooled, and reuse it for every batch.
+     Distances stay comparable across batches. The cost is one extra step for the caller: computing and storing the
+     scale vector. Leaving it out keeps today's raw Euclidean behaviour, so existing callers don't change. You can add a
+     convenience function later without breaking anything.
+  2. [1mEach call normalizes with its own batch's statistics.[0m This needs no API change and is the easiest to use. It breaks
+     cross-batch comparison as described above, and a batch with a constant feature divides by zero unless that case is
+     guarded. Moving to option 1 later changes the clustering results you already have.
+  3. [1mFixed per-feature scales stored in the library.[0m Distances are comparable and the call doesn't change. It only works
+     if the descriptor set is fixed and you already know sensible ranges. Every new descriptor needs a code change.
+
+  I recommend option 1, because cross-batch comparison is the stated goal and it's the only option that keeps it without
+  hard-coding descriptor knowledge. Plan for option 1: add [38;5;153mscale: np.ndarray | None = None[39m to both functions, divide
+  the descriptors by it before the difference, raise [38;5;153mValueError[39m on a wrong shape or on zero or negative entries, and add
+  tests. The tests will check that features on very different scales contribute equally, and that a batch and a subset
+  of it give the same distances under a shared scale.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWhere should pairwise_distance get its per-feature scales? Per-batch statistics would make distances and cluster [0m
+[2m│[0m [1m[38;5;231mthresholds incomparable across assay batches.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied (Recommended)[39m
+     [38;5;246mOptional scale argument computed once from a reference set or pooled batches; comparable across batches.[39m
+  [38;5;246m2.[39m Per-batch statistics
+     [38;5;246mEach call z-scores its own input; simplest, but breaks cross-batch cluster comparison.[39m
+  [38;5;246m3.[39m Fixed library scales
+     [38;5;246mHard-coded per-feature ranges; comparable, but needs a code change for each new descriptor.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

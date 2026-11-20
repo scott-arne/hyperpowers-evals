@@ -1,0 +1,40 @@
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · You run pairwise_distance once per assay batch and compare clusters across batches. If each call scales features
+[39m     [38;5;246mby its own batch's mean and std, the same molecule lands at different coordinates in each batch and cluster()'s [39m
+     [38;5;246mthreshold means a different distance in each. The clusters stop being comparable. Where should the one shared [39m
+     [38;5;246mper-feature scale come from? → Caller passes scale (Recommended)[39m
+
+[38;5;231m⏺[39m You picked "Caller passes scale." Here's the short design:
+
+  [1mApproach[0m
+  - I'll add [38;5;153mfit_scale(reference: np.ndarray) -> tuple[np.ndarray, np.ndarray][39m to [38;5;153msrc/simlib/distance.py[39m. It returns the
+    per-feature mean and standard deviation. A feature with zero spread gets a scale of 1, so a constant column doesn't
+    cause a divide-by-zero.
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m will compute [38;5;153m(descriptors - center) / std[39m before the distance when [38;5;153mscale[39m
+    is given. With no [38;5;153mscale[39m, it behaves exactly as it does now, so existing callers and tests don't change.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m will pass [38;5;153mscale[39m through. With a scale, [38;5;153mthreshold[39m is measured in standard
+    deviations, and I'll say so in the docstring.
+  - Bad input fails loudly: if the scale's feature count doesn't match the descriptors, you get a [38;5;153mValueError[39m.
+
+  [1mHow you'd use it:[0m fit once on pooled batches or a reference set with [38;5;153ms = fit_scale(ref)[39m, then call [38;5;153mcluster(batch, t, [39m
+  [38;5;153mscale=s)[39m for every batch.
+
+  [1mFiles touched:[0m [38;5;153msrc/simlib/distance.py[39m and [38;5;153mtests/test_distance.py[39m.
+
+  [1mTests, written first:[0m
+  - A feature on a scale 1000× larger no longer dominates the distance.
+  - Identical molecules get the same normalized distances in two batches with different spreads. This is the cross-batch
+    case.
+  - A zero-spread feature doesn't divide by zero.
+  - A feature-count mismatch raises an error.
+  - Calling without [38;5;153mscale[39m gives the same result as today.
+
+  Should I go ahead with this?
+
+[38;5;246m✻[39m [38;5;246mBaked for 1m 4s · done 12:05 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

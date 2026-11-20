@@ -1,0 +1,40 @@
+    descriptor set does.
+
+  I recommend shared reference stats. Per-call z-scoring is the obvious way to build this, but it would quietly break
+  the cross-batch comparison you rely on. Shared stats fix the scale problem without that drawback.
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Batches are compared with each other, so where should the per-feature scaling stats for pairwise_distance come [39m
+     [38;5;246mfrom? → Shared reference stats (Recommended)[39m
+
+[38;5;231m⏺[39m You picked shared reference stats. Here's what I plan to do.
+
+  [1mApproach[0m
+  - Add [38;5;153mfit_scale(descriptors) -> (mean, std)[39m to [38;5;153msrc/simlib/distance.py[39m. It returns per-feature mean and std. Any
+    feature with zero std gets a std of 1, so the code never divides by zero and a constant feature adds nothing to the
+    distance.
+  - Add an optional [38;5;153mscale: tuple[np.ndarray, np.ndarray] | None = None[39m argument to [38;5;153mpairwise_distance[39m. When it's set,
+    descriptors become [38;5;153m(x - mean) / std[39m before the distance is computed. When it's [38;5;153mNone[39m, the function behaves exactly as
+    it does now.
+  - Give [38;5;153mcluster[39m the same [38;5;153mscale[39m argument and pass it through, so [38;5;153mthreshold[39m is measured in standardized units whenever
+    scaling is on.
+  - If the shapes don't match (stats with a different feature count from the descriptors), raise a [38;5;153mValueError[39m rather
+    than letting it broadcast silently.
+
+  [1mTests (written first, in [38;5;153mtests/test_distance.py[39m)[0m
+  - A feature with a large scale no longer dominates. With scaling on, a big difference on a feature with a large spread
+    counts the same as a proportionally equal difference on a small feature.
+  - The same reference stats give the same distance for the same pair in two different batches. That's the guarantee
+    across batches.
+  - [38;5;153mfit_scale[39m handles a constant feature without producing NaN.
+  - Leaving out [38;5;153mscale[39m gives the same output as before; the existing tests stay as they are.
+  - A mismatched feature count raises [38;5;153mValueError[39m.
+
+  That's the whole change: one source file, one test file, no new dependencies. Shall I go ahead?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 1m 14s · done 10:26 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

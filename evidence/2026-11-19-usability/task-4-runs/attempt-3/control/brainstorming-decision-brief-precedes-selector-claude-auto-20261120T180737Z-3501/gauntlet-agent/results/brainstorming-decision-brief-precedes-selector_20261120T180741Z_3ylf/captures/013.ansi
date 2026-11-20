@@ -1,0 +1,40 @@
+  since per-call scaling would break cross-batch comparison. Do you want that, or per-call scaling with re-running any
+  clusters you've already compared?[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Your clusters are compared across assay batches, so where should the per-feature scale for normalization come [39m
+     [38;5;246mfrom? → Shared, caller-passed (Recommended)[39m
+
+[38;5;231m⏺[39m I'll go with a shared scale that the caller passes in. Here's the design.
+
+  [1mApproach ([38;5;153msrc/simlib/distance.py[39m):[0m
+  - [1mNew [38;5;153mfit_scale(descriptors) -> np.ndarray[39m:[0m returns the standard deviation of each feature. If a feature never varies
+    (std = 0), it gets 1 instead, so we never divide by zero and a constant feature adds nothing to distances. You'd
+    call this once, on a reference set or all batches pooled.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[39m:[0m if you pass a [38;5;153mscale[39m, each column is divided by it before the Euclidean
+    distance is computed. If you don't, the output is exactly what it is today, so current callers and tests keep
+    working.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[39m:[0m passes [38;5;153mscale[39m through, so [38;5;153mthreshold[39m is measured in scaled units. Because
+    every batch uses the same scale, a given [38;5;153mthreshold[39m means the same thing in every batch.
+  - [1mInput check:[0m if [38;5;153mscale[39m doesn't have shape [38;5;153m(n_features,)[39m, or contains a value that is zero or negative, raise a
+    [38;5;153mValueError[39m with a clear message.
+
+  There's deliberately no automatic per-batch fallback. If you don't pass a [38;5;153mscale[39m, you get raw distances, never quietly
+  batch-relative ones.
+
+  [1mTests ([38;5;153mtests/test_distance.py[39m, written first):[0m
+  - A feature on a scale of about 1000 stops dominating once [38;5;153mscale[39m is passed.
+  - Two batches with different spreads, run with the same fitted scale, give the same distance for the same pair of
+    molecules.
+  - [38;5;153mfit_scale[39m handles a constant column.
+  - A [38;5;153mscale[39m with the wrong shape, or with a zero or negative value, raises an error.
+  - Leaving out [38;5;153mscale[39m matches the current results.
+
+  Should I go ahead with this?
+
+[38;5;246m✻[39m [38;5;246mSautéed for 1m 4s · done 10:10 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

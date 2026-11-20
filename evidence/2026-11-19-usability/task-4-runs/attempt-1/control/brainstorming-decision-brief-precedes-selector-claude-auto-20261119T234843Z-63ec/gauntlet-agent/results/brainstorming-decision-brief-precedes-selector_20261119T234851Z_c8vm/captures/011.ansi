@@ -1,0 +1,40 @@
+  I recommend caller-supplied reference stats. It's the only option that keeps a single threshold meaningful across
+  batches, which your cross-batch comparison depends on.
+
+[38;5;246m⏺ [39mUser answered Claude's questions:
+[38;5;246m  ⎿  · Your pipeline runs pairwise_distance separately for each assay batch and then compares clusters across batches. [39m
+     [38;5;246mWhere should the normalization stats (per-feature center and scale) come from? → Caller-supplied stats [39m
+     [38;5;246m(Recommended)[39m
+
+[38;5;231m⏺[39m You chose caller-supplied stats. Here's the short design.
+
+  [1mApproach[0m
+  - I'll add [38;5;153mfit_scaling(descriptors) -> (center, scale)[39m to [38;5;153msrc/simlib/distance.py[39m. It returns each feature's mean and
+    standard deviation. Any feature with zero spread gets a scale of 1, which avoids dividing by zero and leaves that
+    feature at 0 after centering.
+  - [38;5;153mpairwise_distance(descriptors, center=None, scale=None)[39m: when both are given, it computes [38;5;153m(descriptors - center) / [39m
+    [38;5;153mscale[39m before the Euclidean distance. When neither is given, it behaves exactly as it does now. Passing only one
+    raises [38;5;153mValueError[39m, as does passing one whose shape doesn't match the number of features.
+  - [38;5;153mcluster(descriptors, threshold, center=None, scale=None)[39m just passes them through to [38;5;153mpairwise_distance[39m.
+  - How you'd use it: call [38;5;153mcenter, scale = fit_scaling(np.vstack(all_batches))[39m (or on a reference set) once, then pass
+    the same [38;5;153mcenter[39m and [38;5;153mscale[39m to every batch's [38;5;153mcluster(...)[39m call.
+
+  [1mTests[0m (in [38;5;153mtests/test_distance.py[39m, written before the code):
+  - Without stats, results are unchanged (the existing tests keep passing).
+  - A feature on a huge scale no longer dominates once stats are passed.
+  - Zero-variance features don't produce NaNs.
+  - Passing only one of the two arrays, or a wrongly shaped one, raises an error.
+  - Two batches scaled with the same stats give the same distance for the same pair of molecules. With per-batch stats
+    they would not.
+
+  Want me to go ahead with this?
+
+⏺ Ran [1m1[0m stop hook
+  [38;5;246m⎿  [39mStop hook error: Failed with non-blocking status code: No stderr output
+
+[38;5;246m✻[39m [38;5;246mCogitated for 44s · done 3:50 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

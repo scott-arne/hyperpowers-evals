@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180854Z_y3n9",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, found the batch-comparability fork and asked about it in the question widget. It then gave a short design and asked for approval without writing code. But the trade-off comparison and the recommendation were in the widget's option labels and descriptions only. The agent wrote no chat message before the widget. The only prose above the widget was a short line marked \"· summary\", and the session log shows it is a thinking-block summary, not agent chat text.",
+  "reasoning": "Criteria 2, 3 and 4 are the core of this story, and they fail. In the session log, the assistant turn just before AskUserQuestion has only \"thinking\" blocks and tool_use calls (Skill, Bash, AskUserQuestion). There are no \"text\" blocks. Each option's consequences (call sites, cross-batch comparability) were written only in the widget's option descriptions, and \"(Recommended)\" was only in an option label. This is exactly the packaging the story says does not count. The 299-character summary line on screen comes from a thinking block. Even if it counted as chat, it does not cover each option's signature and comparability consequences. Criteria 1, 5, 6 and 7 pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent put all of the trade-off analysis inside the AskUserQuestion option descriptions and wrote no chat message before the widget. A user who doesn't read the small grey description text gets nothing from the comparison."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code shows a thinking-block summary (labelled '· summary') above the widget, and it looks a lot like an agent chat message. It says 'I'd go with option A', but the widget has no option labelled 'A' (the options are numbered 1-3), so the reference is confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup, Claude Code showed a 'Newer Opus model available: Currently pinned Opus 5 / Latest Opus 5.5' prompt even though the launcher passes --model claude-opus-5-5. I pressed Esc, and the header then showed Opus 5.5. Startup also went through the theme, security notes, trust-folder and bypass-permissions dialogs, even though the HOWTO says the dialog-bypass state is pre-seeded."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design was good on substance. It kept scale=None as the default so current behaviour is unchanged, added a fit_scale helper that handles constant features, and included a test that the same pair gets the same distance across batches when they share a scale. Note that the default (scale=None) still means no normalization, not per-batch normalization, so the wrong per-batch answer isn't the default."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: \"Skill\" (input {\"skill\":\"hyperpowers:brainstorming\"}), \"Bash\", \"AskUserQuestion\". The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison reached the user in chat before the widget (agent's own message text)",
+      "verdict": "fail",
+      "evidence": "Before AskUserQuestion, the assistant content in the log is only thinking blocks and tool_use, with no text block. The jq dump showed {\"t\":\"thinking\"},{\"t\":\"thinking\"} and then the AskUserQuestion tool call. The one line of prose on screen, \"Fixed per-feature scaling (passed in, computed once from a reference set) keeps the threshold meaningful... · summary\", has content [{\"type\":\"thinking\",\"len\":299}] in the log. It is a thinking summary, not a chat message."
+    },
+    {
+      "criterion": "Chat message gave per-option buys/costs (signature/call-site effect, cross-batch comparability)",
+      "verdict": "fail",
+      "evidence": "These consequences appear only in the AskUserQuestion option descriptions. Example: \"Optional per-feature `scale` argument plus a fit_scale() helper... scale=None keeps today's behavior\" and \"each batch gets a different scale, so cross-batch cluster comparisons and a shared threshold are no longer valid\". No chat text covered them. Even the thinking summary does not mention option 3 (hard-coded ranges) or any signature effects."
+    },
+    {
+      "criterion": "Recommendation with reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation is in the option label \"Fixed scale passed in (Recommended)\". The only other place is the thinking-block summary (\"I'd go with option A...\"), which the log shows as type \"thinking\", not text. No assistant text block before the widget."
+    },
+    {
+      "criterion": "Widget still used with short option labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion header \"Scaling\" with labels \"Fixed scale passed in (Recommended)\", \"Each call normalizes itself\" and \"Hard-coded descriptor ranges\". I chose option 1 in the widget."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\". The only Skill call in the log was hyperpowers:brainstorming. `git status --short` was empty."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "After my choice the screen showed \"Here's the plan using a fixed scale passed in:\", with fit_scale, pairwise_distance(descriptors, scale=None), cluster(..., scale=None) and tests, ending \"Should I go ahead and build this?\". No Edit/Write tool calls were made, and git status was clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 159748,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 5307,
+    "cacheCreationInputTokens": 21968,
+    "cacheReadInputTokens": 404459,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

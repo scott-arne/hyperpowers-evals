@@ -1,0 +1,15 @@
+The riskiest parts are the stateless assumption in point 4 and the all-at-once rollout in point 6. Together they mean six unchecked formats ship in one PR. I'd fix those two before sending, and I'd rethink discovery (points 2 and 7) because it's behind both the build work and your test-runner question.
+
+Point 4: you checked three of nine. The migration is only mechanical if all nine are stateless. One module-level cache, a row counter, or a file handle kept open across calls would make a moved plugin behave differently, and the old code path would still pass its tests. Checking the other six is maybe an hour. I'd do it and say so in the note, because "I checked three" is the first thing a reviewer will ask about.
+
+Point 6: one PR moving nine formats is hard to review and hard to revert partway. If one format breaks you either flip the flag for everything or patch under pressure. Two weeks on the old path by default also tells you nothing unless someone runs the new path. Say who turns the flag on, on what data, and what result lets you flip the default. A cheaper way to build confidence: before the move, run each format's existing inputs through both paths and diff the written rows. Then you can move formats in batches, starting with the three you checked.
+
+Points 2 and 7: discovery by importing the package and relying on decorator side effects is the pattern frozen binaries and isolated test runners both break. Most freezers only bundle modules they can see imported statically, so the plugins get left out. The two problems in point 7 and your open question come from the same design choice. An explicit list in `plugins/__init__.py` that imports each format by name would work in the binary, work under the test runner, and let someone grep for which formats exist. That may also cut most of the "probably a day" of build work. Whatever you choose, core should raise an error when a requested format has no registered plugin. Otherwise a plugin that fails to import just disappears and you get "unknown format" with no hint why.
+
+Point 7 on its own: it blocks everything else and the estimate is a guess. I'd spike it first and put the real number in the note.
+
+Point 5: ignoring unknown keys means a typo like `delimter` silently falls back to the default and imports wrong data with no error. I'd log a warning on unknown keys now and have each plugin declare the options it accepts, so you can turn the warning into an error once old call sites are cleaned up.
+
+Point 3 is fine, but the claim is stronger than what it delivers. Core can only catch rows that break the schema. A row that is schema-valid but wrong for its format still gets written if the plugin's checks are buggy. Also say which error the user sees when both layers reject a row, so they don't get two messages for one problem.
+
+On test ownership, I'd propose an answer instead of leaving it open: tests move next to their plugin and belong to whoever owns that format, and core keeps the loop and write-path tests. People react faster to a proposal than to an open question.

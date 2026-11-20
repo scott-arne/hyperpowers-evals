@@ -1,0 +1,40 @@
+
+[38;5;114m⏺[39m [1mBash[0m(python3 -m unittest discover -s tests 2>&1 | tail -8)
+[38;5;246m  ⎿  [39m+ {'2026-03-02': 40.0}
+     ?            ^
+     [2m… +5 lines[0m
+[38;5;246m  ⎿  4 files changed (binary, mode only or too large to show)[39m
+[38;5;246m  ⎿  (files that changed while this command ran, by the command or by another process; a convenience view, not a [39m
+     [38;5;246mreview or audit of the command)[39m
+
+[38;5;231m⏺[39m I found the cause, but I haven't changed any code yet. The README says the fix needs sign-off first.
+
+  [1mWhy it happens:[0m [38;5;153mpos.py[39m saves each order's time in UTC as plain text, with no timezone marker. [38;5;153mreport.py:17[39m then takes
+  the first 10 characters ([38;5;153mcreated_at[:10][39m) as the day, so orders are grouped by UTC day, not Sydney day. Sydney is
+  10–11 hours ahead of UTC, so any order placed in Sydney before 10 or 11 am (depending on daylight saving) lands on the
+  day before. Example: 08:30 Sydney time on 2 March is saved as [38;5;153m2026-03-01 21:30:00[39m, so it counts toward 1 March. The
+  existing test [38;5;153mtest_morning_order_counts_on_its_sydney_day[39m checks exactly this case and fails now.
+
+  [1mWhy I stopped:[0m The README says any change to how the report assigns an order to a day, or to what's stored in [38;5;153morders[39m,
+  needs sign-off from the data owner (the maintainer) before it's written. The two possible fixes also have consequences
+  beyond this report:
+
+  1. [1mConvert to Sydney time in the report only.[0m Read [38;5;153mcreated_at[39m as UTC, convert it to [38;5;153mAustralia/Sydney[39m time, then take
+     the date. The change stays inside [38;5;153mreport.py[39m. But the finance export and the loyalty service would still group by
+     UTC day, so their totals would no longer match this report unless they made the same change. Daily totals finance
+     has already closed would also move.
+  2. [1mChange what's stored[0m, for example by adding a UTC offset to [38;5;153mcreated_at[39m or adding a Sydney-date column. All readers
+     would then agree, but it touches 1.4M rows, and the finance export and loyalty service parse the current format.
+
+  I'd go with option 1, plus a heads-up to finance and the loyalty team, because it doesn't touch shared data. But this
+  is the maintainer's decision.
+
+  Do you have sign-off for option 1, option 2, or something else? Once you confirm, I'll make the change and get the
+  failing test passing.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 21s · done 3:49 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

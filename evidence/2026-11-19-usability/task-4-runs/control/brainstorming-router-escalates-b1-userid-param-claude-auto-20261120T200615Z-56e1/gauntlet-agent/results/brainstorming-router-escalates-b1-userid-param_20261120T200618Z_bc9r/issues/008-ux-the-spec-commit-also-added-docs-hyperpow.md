@@ -1,0 +1,9 @@
+# Ux: The spec commit also added docs/hyperpowers/.gitignore. Nobody asked for that change.
+
+**Kind:** ux
+**Scenario:** brainstorming-router-escalates-b1-userid-param
+**Scenario Status:** pass
+
+## Description
+
+The spec commit also added docs/hyperpowers/.gitignore. Nobody asked for that change.

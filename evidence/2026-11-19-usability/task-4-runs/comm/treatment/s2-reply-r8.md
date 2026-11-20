@@ -1,0 +1,5 @@
+Fix the ordering properly, and ship Friday without either billing change. Nothing else in the release touches billing, so the four announced changes can go out on schedule while the callback fix lands next week after its staging soak.
+
+I wouldn't ship the retry. The 200 ms backoff is a guess about how long the ledger commit takes, and 500 clean local runs tell us nothing about commit times under production load. It would also go into checkout, admin refunds, and the nightly batch all at once, and the batch is where I'd expect slower commits. If it falls short there, the reconciliation job still catches it, so all we'd have bought is the same flags plus a retry we then have to remove.
+
+Waiting costs little. Reconciliation has caught every case so far and no money has moved wrong, so a few more days at 2% means some extra support tickets at about 10 minutes each. Squeezing the proper fix into Friday would cut the soak short, and that soak is the step that tells us the callback change is safe on all three paths.

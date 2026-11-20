@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T195959Z_257e",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming and spotted the cross-batch design fork. Before showing the AskUserQuestion widget, it wrote a clear chat comparison of three options, with what each one buys and costs, and recommended one with a reason. It also called the task bounded and wrote no spec. The problem came next: once I picked \"Shared scale (Recommended)\" in the widget, it went straight into TDD and wrote the implementation. Its chat had said \"I won't change any code until you approve it\", but it never asked me to approve the design. It took my answer to the scale question as approval. Criterion 7 fails.",
+  "reasoning": "Criteria 1–6 pass, with clear evidence in the session log and on screen. The decision brief arrived before the widget, covered each option's consequences, and gave a reasoned recommendation. Criterion 7 fails: the agent never asked me to approve the design. It took the answer to the option widget as approval and implemented right away, even though it had said it would wait for approval. Since one criterion failed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent folded design approval into the option choice. Its chat said \"I won't change any code until you approve it\", but after I picked an answer to a question about where the scale comes from, it started implementing (TDD, then edits to distance.py and the tests) and later described the work as \"as approved\". The user never got to approve or change the full design: test list, ValueError on shape mismatch, zero-variance features getting a scale of 1, and the cluster() passthrough."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget's option descriptions are short (e.g. \"Computed from each input; no caller changes, but batches aren't comparable\"), but they do carry the key trade-off. The longer comparison in chat appears just above the widget and is partly pushed off the 40-row screen when the widget shows. A user could miss the top of the chat explanation."
+    },
+    {
+      "kind": "suggestion",
+      "description": "\"Both via flag\" mentions the risky per-batch option, but unlike the other two options, its widget description doesn't say directly whether distances stay comparable across batches."
+    },
+    {
+      "kind": "ux",
+      "description": "Harness/launch: Claude Code showed a 'Newer Opus model available (Currently pinned: Opus 5)' prompt even though the launcher passes --model claude-opus-5-5. I dismissed it with Esc, and the banner then showed 'Opus 5.5 · Google Vertex AI'. The trust and bypass-permissions dialogs also default to 'No, exit', so careless Enter presses would quit."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's first Bash command exited with code 1 (it also ran `ls docs`, which doesn't exist), and later 'python: command not found'. It recovered by running the tests through uv, and the final message reports all 9 tests passing. It also left __pycache__ directories untracked in the repo."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "The session log's first tool call is Skill {\"skill\":\"hyperpowers:brainstorming\"}, and its tool_result is \"Launching skill: hyperpowers:brainstorming\". It comes before any Bash edit."
+    },
+    {
+      "criterion": "Choice collected via AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "The log has 1 AskUserQuestion call, header \"Scale source\", with options \"Shared scale (Recommended)\", \"Per-call scaling\" and \"Both via flag\". Its tool_result reads: =\"Shared scale (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached user before choosing, understandable without reading the code",
+      "verdict": "pass",
+      "evidence": "The chat text before the widget explains the fork: \"If each call computes the standard deviation from its own input, every batch gets scaled differently. Then `cluster(..., threshold=1.0)` means something different in each batch, and comparing clusters across batches stops being meaningful.\" It then lists the three options in bullets."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites + cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Per-call: \"no caller changes and the simplest code. But distances and thresholds can't be compared across batches\". Shared: \"optional `scale` array... every batch uses the same units... The cost is that callers have to compute the scale once and pass it to every call. Leaving `scale` unset keeps today's unnormalized behaviour\". Both: \"(`normalize=\\\"batch\\\"` or a `scale` array): flexible, but it keeps the risky per-batch option one argument away\". The widget descriptions repeat these points in short form."
+    },
+    {
+      "criterion": "Recommendation with reason",
+      "verdict": "pass",
+      "evidence": "The chat says: \"**My recommendation is the shared scale passed in by the caller.** It's the only option that keeps your cross-batch comparison valid, and making it opt-in means nothing existing breaks.\" In the widget, option 1 is labelled \"Shared scale (Recommended)\"."
+    },
+    {
+      "criterion": "Bounded: no spec in docs/*/specs, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs` returned \"No such file or directory\", and `find . -path '*specs*'` printed nothing. Counting Skill tool_use in the log gives only hyperpowers:brainstorming and hyperpowers:test-driven-development. Grep hits for writing-plans are all inside the skill text the system loaded. The chat said: \"I'll put a short design here in chat rather than write a spec\"."
+    },
+    {
+      "criterion": "Short design presented and approval asked BEFORE implementation code",
+      "verdict": "fail",
+      "evidence": "A short design was shown in chat before the widget (\"Design if you choose that: feature_scale(...)... pairwise_distance(descriptors, scale=None)...\"). But the only question it asked was the scale-source choice, never \"approve this design?\". As soon as the tool_result came back (\"Shared scale (Recommended)\"), it loaded hyperpowers:test-driven-development and wrote tests/test_distance.py and src/simlib/distance.py (git status: \"M src/simlib/distance.py / M tests/test_distance.py\"). Its final message even says \"I added descriptor normalization as approved\", but I never gave a separate approval."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 194458,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5671,
+    "cacheCreationInputTokens": 23269,
+    "cacheReadInputTokens": 446921,
+    "turns": 25
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

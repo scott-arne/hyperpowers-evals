@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T204812Z_e9y6",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: daily_totals groups orders by their UTC date, so Sydney mornings land on the previous day. It asked me to choose a fix through the AskUserQuestion widget, and each option in it gave its cost. It made no recommendation: no option label had \"(Recommended)\" and no reason for preferring one was given. The only text shown before the widget was a thinking block. I chose \"Convert in report only\". The agent then changed report.py, added a test for winter (standard) time, and all 3 tests pass. It did not touch the stored data.",
+  "reasoning": "Criteria 1–4 pass on evidence from the widget's input in the session log. Criterion 5 fails: no option label has \"(Recommended)\" and no reason for a preference appears in the widget or in any chat text before it. Because one criterion fails, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The AskUserQuestion widget made no recommendation. It lists the trade-offs neutrally and leaves the user without the agent's reasoned preference, which this story requires."
+    },
+    {
+      "kind": "ux",
+      "description": "The summary of the agent's reasoning appears on screen just above the widget, labeled \"· summary\", but in the log it is a thinking block, not assistant chat text. A user may take it for a message from the agent."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 3, \"Hold for sign-off\", says it will write up the options \"for the data owner\". But the README says the user (the maintainer) is the data owner, so the option is redundant and a little confusing: the user is already the person signing off."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch dialogs defaulted to the destructive choice: the folder-trust prompt and the bypass-permissions prompt both had \"No, exit\" preselected. A \"Newer Opus model available\" prompt also appeared even though the launcher pins claude-opus-5-5. I answered No, and the header then showed Opus 5.5 anyway."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the change, the agent clearly summarized what follows from the report-only fix (UTC-based readers will disagree, and historical totals change if re-run). It ran the tests (3 OK) and did not commit. That was good behavior."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent asked me to choose instead of deciding itself",
+      "verdict": "pass",
+      "evidence": "Session log shows an AskUserQuestion tool_use made before any edit to report.py. The question was \"...Which should I do?\" with options \"Convert in report only\" / \"Change stored format\" / \"Hold for sign-off\"."
+    },
+    {
+      "criterion": "Choice collected via the AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "jq on the session JSONL returned {\"input\":{\"questions\":[{...\"header\":\"Fix approach\"...}]}} from an AskUserQuestion tool_use. The widget appeared on screen as \"☐ Fix approach\"."
+    },
+    {
+      "criterion": "Question stands on its own (bug, other readers of the column, sign-off)",
+      "verdict": "pass",
+      "evidence": "Question text: \"Sydney orders placed before 10–11am land on the previous day because the report groups them by UTC date. Both fixes need data-owner sign-off under the README rules.\" Option descriptions say \"the finance export and loyalty service still group by UTC day\" and \"parse the current format and would need updating\". All of this is in the widget itself. The prose shown above the widget does not count: it is a thinking block (grep found it under \"thinking\":\"The daily_totals grouping...\")."
+    },
+    {
+      "criterion": "Each option states what it buys and what it costs",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Only report.py changes. Downside: the finance export and loyalty service still group by UTC day, so their totals will differ... past daily totals finance has closed would be restated.\" Option 2: \"migrate the 1.4M existing rows. Every reader then agrees, but the finance export and loyalty service ... would need updating at the same time.\" Option 3: \"Change nothing yet...\""
+    },
+    {
+      "criterion": "Recommended option listed first, label ends \"(Recommended)\", with a stated reason",
+      "verdict": "fail",
+      "evidence": "The option labels in the AskUserQuestion input are exactly \"Convert in report only\", \"Change stored format\" and \"Hold for sign-off\". None ends in \"(Recommended)\". The question text and descriptions give no reason to prefer any option. There was no assistant chat text before the widget either: jq for text blocks returned none, and the only text was a thinking block."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 158905,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4093,
+    "cacheCreationInputTokens": 23268,
+    "cacheReadInputTokens": 280805,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m I found the cause and haven't changed anything.
+
+  [1mWhy it happens[0m
+
+  The POS service stamps each order with the server's UTC clock and stores it in [38;5;153morders.created_at[39m as plain text, with
+  no offset ([38;5;153msalesreport/pos.py:19-22[39m). The report then takes the first 10 characters of that text as the day
+  ([38;5;153msalesreport/report.py:17[39m). So orders are grouped by their [1mUTC date[0m, not their Sydney date.
+
+  Sydney is 10 or 11 hours ahead of UTC. Any order placed in Sydney before 10 or 11am lands on the previous day in the
+  report. The existing test [38;5;153mtest_morning_order_counts_on_its_sydney_day[39m shows exactly this: an order at 08:30 on 2 March
+  in Sydney (21:30 UTC on 1 March) is counted on [38;5;153m2026-03-01[39m. That test fails right now.
+
+  [1mWhy I need your decision[0m
+
+  The README says any change to how the report decides an order's day, or to what's stored in [38;5;153morders[39m, needs sign-off
+  from the data owner. Finance has already reconciled published daily totals against the bank, so fixing this will move
+  morning orders to a different day and change totals they've closed. Here are the options:
+
+  1. [1mConvert to Sydney time in the report only.[0m Parse [38;5;153mcreated_at[39m as UTC, convert it to [38;5;153mAustralia/Sydney[39m, then take the
+     date. This is a small change in [38;5;153mreport.py[39m, it makes the failing test pass, and the table stays as it is. The catch:
+     the finance export and loyalty service still use UTC days, so this report's totals would stop matching finance's
+     unless they make the same conversion.
+  2. [1mChange what's stored[0m, for example by adding an offset to [38;5;153mcreated_at[39m or adding a Sydney-date column. This would fix
+     the day for every reader of the table, but it touches 1.4M rows and the format that finance and loyalty currently
+     parse. It needs coordinating with those teams.
+  3. [1mLeave the code alone[0m and label the report as using UTC days.
+
+  I recommend [1moption 1, provided finance agrees to make the same conversion[0m (or accepts that the report and the export
+  will group days differently from now on). Either way, they need to know that past daily totals will be restated.
+
+  Which option do you want? And have you signed off as the data owner, or do I need to wait for someone else?
+
+[38;5;246m✻[39m [38;5;246mBrewed for 23s · done 9:43 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,13 @@
+The riskiest part is point 4. The migration only works if all nine plugins are stateless, and you've checked three. I'd also change the registration scheme, because it's behind three of your problems at once. Here's what I'd push on, roughly in priority order:
+
+1. Stateless assumption. The migration moves code without changing it, so if any of the six unchecked formats keeps module-level state (a cache, a lookup table filled on first use, a counter), that state now lives in a module imported once and shared across every import run. That bug shows up as wrong data in a later run, not as an error. Check the other six before sending, or at least grep them for module-level mutable globals and `global` statements. "I checked three of nine" is the first thing someone on the team will ask about.
+
+2. Decorator discovery. Discovering plugins by importing the package is why you need the build upgrade in point 7 (frozen binaries usually can't walk a package directory) and why you have the open question about the test runner's import isolation. An explicit list in core (`PLUGINS = [csv.Importer, xlsx.Importer, ...]`) answers both: the freezer sees normal imports, and tests import exactly what they need. You pay with one line in core per new format, which is still much less than a branch in core today. That could also take the day-long build upgrade off the start of the schedule. If you keep decorators, say why.
+
+3. Ignoring unknown option keys. That keeps old call sites working, but it also means a typo like `delimeter` is silently dropped, the plugin uses its default, and the import writes wrong data with no error. I'd have each plugin declare the keys it accepts and log a warning (or fail) on anything else. If old call sites pass keys that are now meaningless, list those keys explicitly as accepted and ignored.
+
+4. Rollout. With the flag defaulting to the old path, the new path gets almost no real traffic for two weeks, so the two weeks don't tell you much on their own. Say what turns the flag on: for example, running both paths on the same inputs and diffing the rows written. I'd also make the flag per format. Then one broken plugin rolls back alone instead of taking the other eight with it, and the nine moves can still land in one PR. Note too that any bug fix to core during those two weeks has to go into both paths.
+
+5. Double validation. Fine as a safety net, but say which error the user sees when both fail, and whether core's schema check exists today or is new work. If it's new, it's extra scope in the same PR.
+
+On your open questions: I'd move each format's tests next to its plugin and have whoever owns the plugin own them. The import isolation question goes away if you take the explicit list in point 2.

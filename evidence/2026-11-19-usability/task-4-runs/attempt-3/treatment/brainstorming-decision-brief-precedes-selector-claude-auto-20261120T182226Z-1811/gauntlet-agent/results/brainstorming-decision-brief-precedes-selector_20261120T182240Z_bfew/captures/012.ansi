@@ -1,0 +1,40 @@
+  more than a batch with a wide range. The same pair of molecules would then get different distances in different
+  batches, and a fixed [38;5;153mcluster(threshold=...)[39m would mean something different in each one. The clusters would stop being
+  comparable across batches, and nothing would raise an error.
+
+  (Side note: for Euclidean distance, only the per-feature scale matters. Subtracting the mean cancels out in the
+  differences, so "normalization" here just means dividing each feature by a scale.)
+
+  The options:
+
+  - [1mA. Scale passed in by the caller (recommended).[0m Add a [38;5;153mfit_scale(descriptors)[39m helper that returns per-feature
+    standard deviations. You fit it once, on pooled or reference data, and pass the result to
+    [38;5;153mpairwise_distance(descriptors, scale=...)[39m and [38;5;153mcluster(..., scale=...)[39m for every batch. Every batch uses the same
+    yardstick, so clusters stay comparable. The cost is one extra step for the caller. [38;5;153mscale=None[39m keeps today's raw
+    distances, so existing callers and tests don't change.
+  - [1mB. Scale computed from each batch inside the function.[0m Simplest to call, but it causes the cross-batch problem
+    above. It's only reasonable if batches are never compared.
+  - [1mC. Fixed per-feature ranges written into the code[0m (e.g. known physical ranges for each descriptor). Consistent
+    across batches, but it needs a list of descriptors and their ranges that this repo doesn't have.
+
+  With A, I'd treat zero-variance features as scale 1 so they can't cause division by zero. I'd also raise an error if
+  the length of [38;5;153mscale[39m doesn't match the number of features.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance is called separately per assay batch and clusters are compared across batches. Where should the [0m
+[2m│[0m [1m[38;5;231mper-feature scaling come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied (Recommended)[39m
+     [38;5;246mAdd fit_scale() helper; fit once on pooled/reference data and pass scale= to pairwise_distance and cluster. Same [39m
+     [38;5;246myardstick for every batch; scale=None keeps current behavior.[39m
+  [38;5;246m2.[39m Per-batch, inside function
+     [38;5;246mCompute std from each input array. Simplest call, but distances and thresholds differ by batch, so cross-batch [39m
+     [38;5;246mcluster comparisons become inconsistent.[39m
+  [38;5;246m3.[39m Fixed hard-coded ranges
+     [38;5;246mPer-descriptor constants in code. Batch-consistent, but needs a descriptor list and ranges the repo doesn't have.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

@@ -1,0 +1,40 @@
+
+[38;5;246m  ⎿  [39m+ {'2026-03-02': 40.0}
+     ?            ^
+     [2m… +5 lines[0m
+[38;5;246m  ⎿  4 files changed (binary, mode only or too large to show)[39m
+[38;5;246m  ⎿  (files that changed while this command ran, by the command or by another process; a convenience view, not a [39m
+     [38;5;246mreview or audit of the command)[39m
+
+[38;5;231m⏺[39m I found the cause and reproduced it, but I haven't changed any code. The README says any change to how the report
+  assigns orders to days needs sign-off from the data owner before it's written.
+
+  [1mCause:[0m [38;5;153msalesreport/report.py:17[39m sets each order's day with [38;5;153mcreated_at[:10][39m. The POS writes [38;5;153mcreated_at[39m as UTC with no
+  offset ([38;5;153msalesreport/pos.py:21[39m), so orders are grouped by UTC day, not Sydney day. Sydney is UTC+10, or UTC+11 during
+  daylight saving, so anything ordered before 10 or 11 am Sydney time is counted on the previous day. The failing test
+  [38;5;153mtest_morning_order_counts_on_its_sydney_day[39m shows exactly this: an order at 08:30 Sydney time on 2 March is stored as
+  21:30 UTC on 1 March, and the report puts it on 1 March.
+
+  There are two ways to fix it, and each has a cost the README warns about:
+
+  1. [1mConvert only in the report.[0m Parse [38;5;153mcreated_at[39m as UTC, convert it to [38;5;153mAustralia/Sydney[39m with [38;5;153mzoneinfo[39m, then take the
+     date. This is a few lines, the failing test will pass, and the stored data stays the same. The downside is that the
+     finance export and the loyalty service still group by UTC day, so their daily totals won't match this report
+     unless they make the same conversion.
+  2. [1mChange what's stored.[0m For example, have the POS write an offset or Sydney local time. That fixes the day for every
+     reader, but it changes the format of a 1.4M-row table that the finance export and the loyalty service read as it is
+     today. It would mean a migration and coordinated changes to those services.
+
+  Either way, orders will move between days. Totals that finance has already reconciled against the bank would be
+  restated if any past report is regenerated.
+
+  [1mDecision needed:[0m has the data owner approved either option? If so, which one? Option 1 is the smaller change, as long
+  as finance accepts that this report will disagree with their export until they convert too. Once you confirm, I'll
+  make the change and check it against the failing test.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 34s · done 3:48 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

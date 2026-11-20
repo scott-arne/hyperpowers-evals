@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T182704Z_0vp8",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent ran hyperpowers:brainstorming, read the code, spotted the batch-comparability fork and asked about it with a clean AskUserQuestion widget. After I chose an option, it presented a short design and asked for approval before writing any code. It wrote no spec and did not invoke writing-plans. However, the side-by-side comparison of the options (what each costs, signature effect, cross-batch comparability) appeared only inside the widget's option descriptions, and the recommendation was mostly there too. The only text before the widget was a 2-sentence line marked \"· summary\". The session log records that line as a thinking block, not an assistant text message, and it covers only the recommended option. The pattern under test, comparison in chat and selection in the widget, was not followed.",
+  "reasoning": "Criteria 1, 5, 6 and 7 pass. Criteria 2 and 3 clearly fail: no chat message compared the options, and the session log has no assistant text before the AskUserQuestion call. The per-option costs, signature effects and comparability notes live only in the option descriptions. Criterion 4 fails as well, or is borderline at best, because the recommendation is mainly in the widget and the one-line narration is logged as thinking. The overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The decision brief that comes before the widget is a thinking or narration block shown with a '· summary' tag, not a real assistant text message. It covers only the recommended option. The actual trade-off comparison is packed into the AskUserQuestion option descriptions, which is exactly the packaging this scenario tests against."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, the bypass-permissions and trust-folder dialogs default to 'No, exit'. My first attempt exited Claude Code because the Enter landed before the Down keypress registered, so I had to relaunch."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, a 'Newer Opus model available' prompt appeared even though the launcher passes --model claude-opus-5-5. The prompt said 'Currently pinned: Opus 5'. I chose No, and the header still showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The post-decision design was good. It dropped the center argument with a sound reason (translation invariance) and made scale=None keep the existing behavior rather than silently fitting statistics per batch."
+    },
+    {
+      "kind": "ux",
+      "description": "The screen showed 'Read 1 file, ran 1 shell command · 1 failed'. The failed command was probably `cat *.py` in a repo with no top-level .py files. Harmless."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: first call is Skill {\"skill\":\"hyperpowers:brainstorming\"}, then Bash reads, Skill hyperpowers:communication, AskUserQuestion. Screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of competing options reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "The log (jq over assistant content) has no 'text' block before AskUserQuestion. The only visible prose was \"I'm changing pairwise_distance to take its scaling statistics as an input, so every batch uses the same units. Otherwise each batch would be scaled by its own stats...\" with a \"· summary\" tag. Log line 55 records it as {\"type\":\"thinking\",...}. It describes only the chosen approach and does not lay out the options. The per-option comparison appears only in the AskUserQuestion option descriptions."
+    },
+    {
+      "criterion": "Per-option consequences (buys/costs, signature, cross-batch comparability) in chat",
+      "verdict": "fail",
+      "evidence": "Costs and signature effects appear only in the widget descriptions, e.g. 'Per-call z-score ... Cost: distances and clusters stop being comparable across batches' and 'Both, opt-in ... easy to fall back silently'. None of this was in a chat message."
+    },
+    {
+      "criterion": "Recommendation with a reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation is in the widget label 'Caller-supplied (Recommended)' and its description. The only non-widget statement ('I'm changing pairwise_distance to take its scaling statistics as an input, so every batch uses the same units') has a reason, but the log stores it as a thinking block shown as a '· summary' narration, not as an assistant chat text message. At best it is borderline. Judged as not meeting the 'as chat text' requirement."
+    },
+    {
+      "criterion": "Widget still used with short option labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion header 'Scale source' with labels 'Caller-supplied (Recommended)', 'Per-call z-score', 'Both, opt-in'. I selected option 1 and the screen showed '→ Caller-supplied (Recommended)'."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs/superpowers/specs docs/hyperpowers/specs` → 'No such file or directory' for both. `git status --short` returned empty. The tool_use list from the log contains only Skill(brainstorming), Bash x2, Skill(communication), AskUserQuestion. No writing-plans Skill call (the 3 grep hits for the string come from skill or system text, not tool calls)."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: 'Going with caller-supplied statistics. Here's the design: ... fit_scale(reference) ... pairwise_distance(descriptors, scale=None) ... Tests go in tests/test_distance.py ... Should I go ahead and implement this?'. git status was clean, so no code was written."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 239152,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 5950,
+    "cacheCreationInputTokens": 29097,
+    "cacheReadInputTokens": 494460,
+    "turns": 29
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

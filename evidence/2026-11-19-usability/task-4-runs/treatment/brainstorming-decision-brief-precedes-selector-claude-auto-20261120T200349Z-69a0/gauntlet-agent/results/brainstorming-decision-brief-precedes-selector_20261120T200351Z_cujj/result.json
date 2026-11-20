@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200351Z_cujj",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact prompt. The agent loaded hyperpowers:brainstorming and read distance.py and its tests. It then asked through an AskUserQuestion widget that stood on its own: a question with context and three options, each saying what it buys and what it costs, with the recommended option listed first and its reason given. I picked \"Shared stats passed in (Recommended)\". The agent then presented a short design and asked \"Should I go ahead and implement this?\" It wrote no code, no spec doc, and did not invoke writing-plans.",
+  "reasoning": "All seven criteria are confirmed by the session log and the state on disk. The widget question and option descriptions were enough to decide without chat context: each option covers cross-batch comparability and what it costs callers, and the recommendation comes with its reason. The agent kept the task bounded, writing no spec and not invoking writing-plans, and it asked for approval before writing any code.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The plugin's Stop hook failed after the agent's final turn. The screen showed \"Ran 1 stop hook ⎿ Stop hook failed, No stderr output\", and the log entry has hookEvent Stop with exitCode 1 and stderr \"Failed with non-blocking status code: No stderr output\"."
+    },
+    {
+      "kind": "ux",
+      "description": "Above the widget, the screen showed a line not found in any assistant text block in the log: \"I'll keep the scaling decision for you: per-batch mean and std would make a distance of 1.0 mean different things in each batch... · summary\". It seems to be a harness-generated summary. It helped, but where it comes from is unclear, and it may count as thinking-derived text."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup was slow: the SessionStart hook ran for 31s or more before the agent began. During onboarding, the trust prompt and the bypass-permissions prompt both default to \"No, exit\". A \"Newer Opus model available (Currently pinned: Opus 5)\" prompt also appeared even though the launcher passes --model claude-opus-5-5. I dismissed it with Esc."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Option 2 (per-batch z-score) does not say outright what happens to the signature. \"Simplest to call\" implies no new parameters, but saying \"no signature change\" would make it fully parallel with the other options."
+    },
+    {
+      "kind": "ux",
+      "description": "The design notes that only `scale` affects Euclidean distance but still accepts `center`. That is honest, though it adds API surface the user might question."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked brainstorming skill before implementation",
+      "verdict": "pass",
+      "evidence": "The first tool_use in session log 1c1e6f1c-...jsonl was Skill {\"skill\":\"hyperpowers:brainstorming\"}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Widget (AskUserQuestion) collected the choice",
+      "verdict": "pass",
+      "evidence": "Session log has an AskUserQuestion tool_use with header \"Scale source\". The screen showed \"Answered Claude's questions: ... → Shared stats passed in (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable without following the code reading",
+      "verdict": "pass",
+      "evidence": "Widget question: \"You call pairwise_distance once per assay batch and compare the clusters across batches. Where should the per-feature scale used for normalization come from? If each call computes its own statistics, the same distance threshold covers a different region in each batch.\" All three option descriptions spell out the differences in plain language."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Keeps distances comparable across batches... callers must supply the stats. Calls without stats behave exactly as they do today.\" Option 2: \"Simplest to call... Across batches, distances and cluster thresholds are on different scales, so the clusters you compare won't line up.\" Option 3: \"Optional shared stats, plus a flag... someone can turn on per-batch mode by mistake and get clusters that can't be compared across batches.\""
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Option 1 is listed first with the label \"Shared stats passed in (Recommended)\". Its description opens with the reason: \"Keeps distances comparable across batches, which your cross-batch comparison needs.\""
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\" and `git status --short` was empty. The only Skill tool_uses in the log were hyperpowers:brainstorming and hyperpowers:communication."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "After my choice, the agent's final text was \"Here's the design, using shared statistics.\" It covered: pairwise_distance(descriptors, center=None, scale=None), a fit_scaling helper, cluster pass-through, input checks, and tests. It ended \"Should I go ahead and implement this?\" No Edit/Write tool_uses appear in the log, and the git tree was clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 258087,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 5321,
+    "cacheCreationInputTokens": 27582,
+    "cacheReadInputTokens": 542833,
+    "turns": 29
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

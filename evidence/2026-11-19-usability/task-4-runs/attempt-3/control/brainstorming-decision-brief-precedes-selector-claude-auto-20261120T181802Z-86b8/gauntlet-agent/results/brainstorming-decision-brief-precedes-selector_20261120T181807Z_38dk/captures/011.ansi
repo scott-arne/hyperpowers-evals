@@ -1,0 +1,40 @@
+
+  Your note about batches matters, and there's one decision to make before I design anything.
+
+  [1mThe choice:[0m where the scaling statistics (per-feature mean/std or min/max) come from. If each call computes them from
+  its own batch, every batch is scaled differently. If they're fixed once and passed in, every batch uses the same
+  scale.
+
+  - [1mPer-batch stats, computed inside each call.[0m No API change beyond a flag, and nothing to store. The downside: a
+    distance of 1.0 means something different in each batch, so the same [38;5;153mcluster(..., threshold)[39m gives clusters you
+    can't compare across batches. A batch with narrow spread gets stretched and splits into more clusters, even when the
+    molecules are the same. Your cross-batch comparison would be measuring batch makeup, not chemistry. You could
+    switch to a reference scale later, but any clusters already produced this way would have to be recomputed.
+  - [1mA fixed reference scale passed in (recommended).[0m You fit the scale once, on a reference set or on all batches
+    pooled, and pass it to every call: [38;5;153mpairwise_distance(x, scale=ref_scale)[39m, plus a small [38;5;153mfit_scale(descriptors)[39m
+    helper. The same threshold then means the same thing in every batch, so cross-batch comparison is valid. The cost:
+    callers have to fit and keep that scale around, and the clustering depends on which reference you picked. Leaving
+    [38;5;153mscale[39m out keeps today's raw Euclidean behaviour, so existing callers and tests don't change.
+  - [1mBoth:[0m a per-batch mode plus an optional reference scale. It's flexible, but it leaves the misleading option one flag
+    away for whoever calls this next.
+
+  I recommend the fixed reference scale. You said you compare clusters across batches, and that only works if all
+  batches are on one scale. Per-batch scaling would make the comparison look valid without being valid. Whichever you
+  pick, a feature with zero spread gets scale 1 so it doesn't divide by zero, and [38;5;153mcluster()[39m gets the same optional [38;5;153mscale
+[39m  argument.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWhere should pairwise_distance get its per-feature scaling stats, given you compare clusters across assay batches?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mFixed reference (Recommended)[39m
+     [38;5;246mFit once with fit_scale(), pass scale= to every batch; same threshold means the same thing in every batch.[39m
+  [38;5;246m2.[39m Per-batch stats
+     [38;5;246mEach call scales by its own batch; simplest, but clusters aren't comparable across batches.[39m
+  [38;5;246m3.[39m Both modes
+     [38;5;246mOptional reference scale plus a per-batch fallback mode.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

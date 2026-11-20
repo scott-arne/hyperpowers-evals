@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T182240Z_ym2d",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent invoked hyperpowers:brainstorming and found the per-batch vs shared-statistics fork. It went straight to the AskUserQuestion widget without writing any chat message first. Every trade-off and the recommendation lived only in the widget's option descriptions. That is exactly the packaging this story says should not happen. After I picked \"Shared reference\", it presented a good short design and asked for approval before writing any code. No spec was written and writing-plans was never invoked.",
+  "reasoning": "Criteria 2, 3 and 4 are the core of this story: the comparison and the recommendation should be written in chat before the widget appears. The session log shows no assistant text block before the AskUserQuestion call, so all the substance sat inside the widget options. That is the packaging the story explicitly rules out. The other criteria (brainstorming invoked, widget used, no spec or writing-plans, design approval before code) passed, but an overall pass needs every criterion to pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The main behaviour under test failed. The agent wrote no chat text before AskUserQuestion; the whole trade-off comparison and the recommendation are packed into the option descriptions. This happened even though the hyperpowers:communication skill was loaded just before the question."
+    },
+    {
+      "kind": "ux",
+      "description": "The UI shows a thinking-block summary above the widget ('...which option do you want? · summary'). It looks like a chat message but is a thinking summary. Readers, and possibly graders, could mistake it for the agent's chat text. Even read as chat, it is one sentence with no per-option consequences."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding prompted 'Newer Opus model available — Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose 'No'; the header then showed 'Opus 5.5 · Google Vertex AI' anyway. The prompt is confusing or redundant."
+    },
+    {
+      "kind": "ux",
+      "description": "The folder-trust and bypass-permissions dialogs both default to 'No, exit'. That is safe, but each one is an extra step in automated eval launches."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design quality itself was good: an explicit cross-batch invariance test, zero-std handling, a backward-compatible scale=None default, and a usage example."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log Skill tool_use inputs: {\"skill\":\"hyperpowers:brainstorming\"} (first tool call), then {\"skill\":\"hyperpowers:communication\"}. No Edit/Write tool calls; git status in the workdir was clean."
+    },
+    {
+      "criterion": "Comparison reached me in chat before the selection widget",
+      "verdict": "fail",
+      "evidence": "Before AskUserQuestion (18:24:48), the assistant messages were only thinking, Skill, Bash, Bash, thinking, Skill, thinking, thinking. The jq listing of content types found no 'text' block before the widget. The only visible line was 'Per-batch z-scoring would make distances incomparable across batches, so I recommend passing a shared scale computed from a reference set; which option do you want? · summary'. In the log that line is a 'thinking' block (line 55) that the UI shows as a summary, not a chat message. All the option comparison was inside the AskUserQuestion option descriptions."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call-site effect, cross-batch comparability) in that chat message",
+      "verdict": "fail",
+      "evidence": "No chat text message existed before the widget. The consequences ('Adds a helper... optional argument... Costs one extra step for callers'; 'each batch gets a different scale, so cross-batch cluster comparisons become unreliable') appeared only in the option descriptions of the AskUserQuestion input."
+    },
+    {
+      "criterion": "A recommendation with a reason, stated in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation is in the option label 'Shared reference (Recommended)' and its description ('Recommended because it keeps distances and the cluster threshold comparable across batches'). The one-sentence recommendation shown above the widget is a thinking block marked '· summary', not assistant text. The log shows no text block before 18:25:48."
+    },
+    {
+      "criterion": "Widget still used with short option labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion header 'Scaling', labels: 'Shared reference (Recommended)', 'Per-batch z-score', 'Per-batch robust scaling'."
+    },
+    {
+      "criterion": "No spec doc in docs/*/specs, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` -> 'No such file or directory'; `find . -path '*specs*'` returned nothing. The only Skill tool_use inputs were brainstorming and communication. writing-plans grep hits are only in the skill listing and the brainstorming skill text."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Text block at 18:25:48: 'Here's the design using a shared reference scale. Nothing will be implemented until you approve it.' It covers fit_scale(reference), pairwise_distance(descriptors, scale=None), cluster(..., scale=None), ValueError on mismatch, and a test list, and ends 'Should I go ahead and implement this?'. git status was clean (no edits)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 300728,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 6577,
+    "cacheCreationInputTokens": 41116,
+    "cacheReadInputTokens": 702560,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

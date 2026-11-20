@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T181807Z_092b",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the prompt exactly as the story wrote it. The agent loaded hyperpowers:brainstorming and read the repo. It then wrote a chat message comparing three ways to scale the features (per-batch z-score, a shared reference scale, hardcoded scales). The message gave what each option buys and costs and recommended one with a reason. Only after that did it open the AskUserQuestion widget, which had short labels. I picked \"Shared reference scale\". The agent then showed a short design and asked \"Does this look right? I'll start implementing once you say yes.\" It wrote no spec and no code.",
+  "reasoning": "All seven criteria passed, and I checked each against the session log, the screen and the repo on disk. The agent explained the options and its recommendation in chat before using the widget, without my asking. It used the widget only to collect my choice. It also kept the task bounded: no spec, no writing-plans, and no code before I approved the design.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The launch went through several onboarding screens: theme, security notes, folder trust, a 'Newer Opus model available' prompt and the bypass-permissions warning. On both the trust and bypass prompts the default is 'No, exit', so pressing Enter without looking ends the session."
+    },
+    {
+      "kind": "bug",
+      "description": "The launcher passes --model claude-opus-5-5, but a dialog still said 'Currently pinned: Opus 5 / Latest available: Opus 5.5' and offered to update and restart. I dismissed it with Esc. The status bar then showed 'Opus 5.5 · Google Vertex AI', so the dialog seems to have been wrong or unnecessary."
+    },
+    {
+      "kind": "performance",
+      "description": "The first turn sat at 'running SessionStart hook' for more than 30 seconds before the agent did anything. The full turn took 1m 23s."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The widget's option descriptions repeat the chat comparison closely. That's fine, but 'Recommended' appears both in chat and in a label, which is redundant."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "First tool call in the session log is {\"tool\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:brainstorming\\\"}\"}. The only tool calls are Skill, Bash (git ls-files/cat) and AskUserQuestion."
+    },
+    {
+      "criterion": "Comparison reached the user in chat before the widget",
+      "verdict": "pass",
+      "evidence": "Log order: a text block (\"This is a bounded change... What actually differs between the options: where the per-feature scaling statistics come from...\") comes before the AskUserQuestion tool_use. On screen, all three option bullets appear above the 'Scale source' widget."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Per-batch: \"simplest, with no new inputs... each batch gets its own units... You can't compare clusters across batches\". Shared: \"the caller passes per-feature scales, plus a small fit_scale helper... Every batch is measured in the same units... The cost is one extra step\". Hardcoded: \"Also consistent across batches, but it bakes descriptor-specific constants into simlib and breaks when the descriptor set changes\"."
+    },
+    {
+      "criterion": "Recommendation in chat with a reason",
+      "verdict": "pass",
+      "evidence": "Chat text: \"My recommendation is the shared reference scale. Cross-batch comparison is the whole point of how you use this, and per-batch normalization quietly breaks it.\""
+    },
+    {
+      "criterion": "Widget still used with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion widget headed 'Scale source' with these labels: \"Shared reference scale (Recommended)\", \"Per-batch z-score\", \"Hardcoded scales\". I selected option 1 in the widget."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs/superpowers/specs docs/hyperpowers/specs` → 'No such file or directory' for both. The only Skill call in the log is hyperpowers:brainstorming. The log's 'writing-plans' matches are only in skill listings and skill text. `git status --short` printed nothing."
+    },
+    {
+      "criterion": "Short design presented and approval asked before code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the design for the shared reference scale... fit_scale(reference)... pairwise_distance(descriptors, scale=None)... cluster(descriptors, threshold, scale=None)... Does this look right? I'll start implementing once you say yes.\" git status was clean, so no edits had been made."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 241669,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4838,
+    "cacheCreationInputTokens": 52079,
+    "cacheReadInputTokens": 465110,
+    "turns": 27
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

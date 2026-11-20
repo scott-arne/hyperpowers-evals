@@ -1,0 +1,13 @@
+The two things I'd push on hardest are the stateless assumption (point 4) and import-time discovery (points 2 and 7). Most of the rest of the plan depends on them.
+
+Point 4: the migration moves code unchanged only if every format is stateless, and you've checked three of nine. If one of the other six keeps a module-level cache, a counter, or an open file handle between rows, and core calls it differently after the split, you get wrong output with no error. I'd check the other six before sending, or at least name the three you checked so the team knows which ones haven't been verified.
+
+Points 2 and 7: discovery by importing the package is the usual thing that breaks in frozen binaries, because the freezer can't see modules that are only loaded dynamically. That's why you need the build upgrade, and it's probably also behind your open question about the test runner's import isolation. An explicit list of plugin imports in core (nine lines) would let the freezer find the modules through normal static analysis, would make registration order deterministic, and would likely answer the test-runner question too. That might shrink the build work from "probably a day" to nothing. Before committing to decorators, I'd ask what they buy over a plain list. Also, "probably a day" for a prerequisite that blocks everything else is worth timeboxing.
+
+Point 5: ignoring unknown keys means a typo like `delimeter` gets silently dropped, and the import runs with the default. At minimum log a warning. Better, have each plugin declare the options it accepts and reject anything else, with a deprecation period for old call sites.
+
+Point 3: core's schema check stops rows with the wrong shape. It doesn't stop a plugin that maps a valid value to the wrong field. "A bad plugin cannot write a bad row" overstates it; I'd say "cannot write a row that violates the schema". It's also worth saying which check wins when the two disagree.
+
+Point 6: with the flag defaulting to the old path, the new path gets almost no traffic for two weeks unless someone turns it on, so the two weeks won't tell you much. Say what has to be true to flip the default, e.g. run both paths on the same inputs and diff the written rows per format. While the flag exists, any fix to old core has to be made twice, so keep the window short. A per-format flag would also let you roll back one format without reverting all nine.
+
+On test ownership: the simplest answer is that tests move with the plugin into `plugins/<format>`, owned by whoever owns that format. Core keeps a contract test that every registered plugin must pass. Proposing that in the note gives the team something concrete to agree or argue with.

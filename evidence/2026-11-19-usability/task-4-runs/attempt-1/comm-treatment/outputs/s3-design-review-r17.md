@@ -1,0 +1,11 @@
+The riskiest part is point 4. The migration only works as a copy-paste if all nine formats are stateless, and you've checked three. If any of the other six keeps module-level state (a cache, a counter, a connection, a lookup table built on first call), moving it under a decorator-registered plugin can change behavior with no error. I'd check the remaining six before sending, or at least grep them for module-level mutables and `global`. Otherwise someone on the team will ask, and "three of nine" won't hold up.
+
+Points 2 and 7 have the same cause. Discovering plugins by importing the package is the reason the frozen binary needs a build upgrade: freezers like PyInstaller only bundle modules they can see being imported, so dynamically discovered ones get left out. It's probably also why you're unsure about the test runner's import isolation. An explicit list in `plugins/__init__.py` (import each of the nine and register them) would likely remove the build work and answer the open question. Adding a format costs one extra line. I'd at least put that alternative in the note, because "probably a day" for the build upgrade is a guess, and nothing else can start until it's done.
+
+Point 5: ignoring unknown keys means a typo like `delimeter` falls back to the default and the import runs with the wrong setting and no error. Compatibility doesn't require silence. Log a warning on unknown keys, or have each plugin declare its options so core can warn on anything it doesn't recognize.
+
+Point 6: two weeks behind a flag that defaults to the old path only tells you something if traffic actually runs the new path. Say who turns it on, for which imports, and what result lets you delete the old path. Also, any fix made in those two weeks has to land in both paths. Two options to consider: move the three formats you've verified first and the other six later, or run both paths on the same input and diff the rows before switching.
+
+Point 3 is mostly fine. Say which error the user sees when the plugin and core disagree, and whether core schema validation already exists or is new code. If it's new, it can reject rows that import fine today.
+
+The test ownership question will probably stall review if it stays open. Propose a default (tests move next to each plugin and belong to whoever owns that format) and let people object.

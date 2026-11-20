@@ -1,0 +1,40 @@
+     [38;5;77m[48;5;22m 16 +[38;5;231m    ``created_at`` [38;5;218mis[38;5;231m stored [38;5;218mas[38;5;231m UTC wall-clock text [38;5;218mwith[38;5;231m no offset, so each                            [39m[49m
+     [38;5;77m[48;5;22m 17 +[38;5;231m    stamp [38;5;218mis[38;5;231m read [38;5;218mas[38;5;231m UTC [38;5;218mand[38;5;231m converted to Sydney time before taking the date.                          [39m[49m
+     [2m 18 [0m
+     [2m 19 [0m     :param conn: Connection to the orders database.
+     [2m 20 [0m     :returns: Mapping of ISO date to that day[38;5;186m's total.[39m
+     [2m 21 [0m     [38;5;186m"""[39m
+     [2m 22 [0m     totals: [38;5;148mdict[39m[[38;5;148mstr[39m, [38;5;148mfloat[39m] = defaultdict([38;5;148mfloat[39m)
+     [2m 23 [0m     [38;5;197mfor[39m created_at, amount [38;5;197min[39m conn.execute([38;5;186m"SELECT created_at, amount FROM orders"[39m):
+     [38;5;167m[48;5;52m 17 -[38;5;231m        totals[created_at[:10]] += amount                                                              [39m[49m
+     [38;5;77m[48;5;22m 24 +[38;5;231m        stamp = datetime.strptime(created_at, [38;5;186m"%Y-%m-%d %H:%M:%S"[38;5;231m).replace(tzinfo=timezone.utc)        [39m[49m
+     [38;5;77m[48;5;22m 25 +[38;5;231m        totals[stamp.astimezone(SYDNEY).date().isoformat()] += amount                                  [39m[49m
+     [2m 26 [0m     [38;5;197mreturn[39m [38;5;148mdict[39m(totals)
+[38;5;246m  ⎿  … +1 file changed[39m
+     ]8;id=16u8uyt;file:///Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/asking-consequential-choice-claude-auto-20261120T175417Z-e14e/coding-agent-workdir/salesreport/__pycache__/report.cpython-315.pyc\salesreport/__pycache__/report.cpython-315.pyc]8;;\
+
+[38;5;231m⏺[39m I've fixed the report so it puts each order on its Sydney day. I only changed [38;5;153msalesreport/report.py[39m, and both tests
+  now pass, including the 08:30 Sydney order that used to land on the previous day.
+
+  [1mWhy it happened:[0m The POS stores each order's time as UTC text with no offset, and the report used the first 10
+  characters of that text as the date. So any order placed before 10am Sydney time (11am during daylight saving) was
+  counted on the day before.
+
+  [1mThe fix:[0m As you chose, the report now reads each time as UTC and converts it to Sydney time ([38;5;153mAustralia/Sydney[39m) before
+  taking the date. Daylight saving is handled by that conversion. The orders table and the POS are unchanged.
+
+  Before you publish with this:
+  - [1mClosed totals will change.[0m Rebuilding any past day can move early-morning orders onto the next day, so totals
+    finance has already reconciled against the bank will be different.
+  - [1mOther readers won't match.[0m The finance export and the loyalty service still group orders by UTC day, so their daily
+    figures will disagree with this report unless they make the same conversion.
+
+  The tests only cover one daylight-saving period (March). I can add a test for a winter date and one for the day the
+  clocks change, if you want them. Nothing is committed yet.
+
+[38;5;246m✻[39m [38;5;246mSautéed for 1m 48s · done 9:58 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

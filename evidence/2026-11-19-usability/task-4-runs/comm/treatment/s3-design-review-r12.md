@@ -1,0 +1,13 @@
+The biggest risk is point 4. The plan rests on all nine plugins being stateless, and you've checked three. If any of the other six keeps state (a module-level cache, a counter across rows, a buffer for records that span lines), moving it unchanged into a plugin that core registers once and reuses can break it, and the plan has nothing that would catch that. I'd check all nine before sending, or say in the note which six are unchecked and what you'll look for (module globals, mutated class attributes, anything carried between calls).
+
+Point 6 is the next thing I'd push on. With the flag defaulting to the old path, the new path gets almost no real traffic during the two weeks, so passing the two weeks shows very little about it. Either run both paths on the same input and diff the rows they would write, or move formats over a few at a time. The registry already supports mixing old and new paths per format. Also, any bug fixed in those two weeks has to go into both paths, and someone should own that.
+
+Points 2 and 7 and your second open question share one cause: discovery depends on importing the package and having every submodule's decorator run. Frozen binaries and isolated test runners are both places where that import doesn't happen the way it does in dev. An explicit list in `plugins/__init__.py` (one import line per format) would probably remove the test-runner question and might make the day of build work unnecessary. Worth checking before you commit to the build upgrade. Either way, the note should say what happens when one plugin fails to import. If that format silently drops out of the registry, users get "unknown format" with no hint why, which is worse than a crash at startup.
+
+Point 5: ignoring unknown keys keeps old call sites working, but it also means a misspelled option is silently dropped and the import runs with the default. I'd at least log a warning, or have each plugin declare its accepted keys and warn on anything else.
+
+Point 3 is fine as a direction, but "a bad plugin cannot write a bad row" only holds for rules the core schema covers. Format rules that live only in the plugin are still enforced by the plugin alone. I'd soften that sentence or list which checks core owns.
+
+Point 7: "probably a day" is a prerequisite with no estimate behind it, and nothing else can start until it's done. I'd scope it first, or at least flag it as the unknown that sets the start date.
+
+On test ownership, I'd answer it in the note rather than leave it open: tests move with the plugin (`plugins/<format>` plus its test file), owned by whoever owns the format. If that isn't decided before the split, the per-format tests tend to end up owned by nobody.

@@ -1,0 +1,40 @@
+
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m I'm changing one function in distance.py, and I need you to choose how feature scales are set: I recommend passing
+  scales from a reference set so every batch's thresholds mean the same thing, and I'll post the design for your
+  approval before touching code.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Clusters are compared across assay batches, so where should the per-feature scales for normalization come from? →
+[39m     [38;5;246mCaller passes scales (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design. I'll wait for your yes before I start.
+
+  [1m[38;5;153msrc/simlib/distance.py[0m
+  - Add [38;5;153mfeature_scale(reference: np.ndarray) -> np.ndarray[39m. It returns the per-feature standard deviation of [38;5;153mreference[39m,
+    which should be a reference set or all batches pooled. Any feature with zero (or non-finite) spread gets a scale of
+    1.0.
+  - Change the signature to [38;5;153mpairwise_distance(descriptors, scale=None)[39m. If you pass [38;5;153mscale[39m, it divides each column by its
+    scale and then computes the Euclidean distance. Centering isn't needed because subtracting the mean doesn't change
+    distances. If [38;5;153mscale[39m has the wrong length, it raises [38;5;153mValueError[39m. If you omit [38;5;153mscale[39m, the output is the same as today.
+  - Change the signature to [38;5;153mcluster(descriptors, threshold, scale=None)[39m, which passes [38;5;153mscale[39m through to
+    [38;5;153mpairwise_distance[39m. Thresholds then apply in scaled units, which is what makes clusters comparable across batches.
+
+  [1mTests ([38;5;153mtests/test_distance.py[39m), written before the code:[0m
+  - Without [38;5;153mscale[39m, results match today's.
+  - With a scale of 1000 on one feature, a feature in the thousands no longer dominates the distance.
+  - When two batches with different spreads share one [38;5;153mscale[39m, the same pair of molecules gets the same distance in both
+    batches.
+  - A zero-variance feature gets a scale of 1.0.
+  - A [38;5;153mscale[39m of the wrong length raises [38;5;153mValueError[39m.
+  - [38;5;153mcluster[39m passes [38;5;153mscale[39m through.
+
+  Does this look right?
+
+[38;5;246m✻[39m [38;5;246mBrewed for 1m 22s · done 10:25 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

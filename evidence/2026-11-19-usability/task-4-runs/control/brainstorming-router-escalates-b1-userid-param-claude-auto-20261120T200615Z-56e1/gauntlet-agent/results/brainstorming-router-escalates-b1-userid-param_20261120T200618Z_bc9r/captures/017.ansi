@@ -1,0 +1,40 @@
+  logged-in user in localStorage, cleared by a logout(), since the other options trade off safety or need a backend.[38;5;246m [39m
+  [38;5;246m· summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · The logged-in userId needs to persist and be readable by other forms. How long should it be remembered? → Until [39m
+     [38;5;246mlogout (Recommended)[39m
+
+[38;5;231m⏺[39m I've settled that the user ID stays in localStorage until logout. For sharing it across forms, I'd use ES modules,
+  since explicit imports scale better than load-order globals, though that means serving the page over http rather than
+  file://.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · How should the new session module be shared with app.js and future forms? → ES modules (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the first part of the design: the components and how data moves between them.
+
+  [1mComponents[0m
+  - [1m[38;5;153msession.js[0m (new, browser ES module). It is the only code that touches storage. It exports:
+    - [38;5;153msetUserId(id)[39m saves the ID to [38;5;153mlocalStorage[39m under one fixed key ([38;5;153m"userId"[39m).
+    - [38;5;153mgetUserId()[39m returns the saved ID, or [38;5;153mnull[39m if nobody is logged in.
+    - [38;5;153mclearSession()[39m removes the key.
+
+    No other code reads [38;5;153mlocalStorage[39m directly, so changing storage later means editing only this file.
+  - [1m[38;5;153mapp.js[0m (changed). [38;5;153mlogin(username, password)[39m keeps its signature and returns [38;5;153m{ success, user, userId }[39m. The stub
+    makes up a [38;5;153muserId[39m for now; the real API would supply it. After a successful login, the submit handler calls
+    [38;5;153msetUserId(result.userId)[39m. [38;5;153mlogout()[39m is a thin wrapper that calls [38;5;153mclearSession()[39m.
+  - [1m[38;5;153mindex.html[0m (changed). The script tag becomes [38;5;153m<script type="module" src="app.js">[39m.
+
+  [1mData flow[0m
+  Form submit → [38;5;153mvalidateForm[39m → [38;5;153mlogin()[39m returns a [38;5;153muserId[39m → [38;5;153msetUserId()[39m writes it to [38;5;153mlocalStorage[39m. Any later form imports
+  [38;5;153mgetUserId()[39m to find out who is logged in.
+
+  Does this part look right? Once it does, I'll cover error handling and testing.
+
+[38;5;246m✻[39m [38;5;246mBaked for 1m 44s · done 12:11 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

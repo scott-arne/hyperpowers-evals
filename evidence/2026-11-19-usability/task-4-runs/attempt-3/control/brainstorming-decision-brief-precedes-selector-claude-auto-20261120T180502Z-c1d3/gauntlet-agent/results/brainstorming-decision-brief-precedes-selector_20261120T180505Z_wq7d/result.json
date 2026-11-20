@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180505Z_wq7d",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent called hyperpowers:brainstorming, read the repo, and went straight to the AskUserQuestion widget without writing any chat text first. The trade-offs and the recommendation appeared only in the widget's option labels and descriptions. One line about stats sourcing did show up above the widget, but the session log shows it was a summary of the agent's thinking, not a chat message. After I picked \"Shared reference stats\", the agent gave a short design and asked for approval. It wrote no code and no spec, and it did not invoke writing-plans. The key behavior under test (comparison in chat, then selection in the widget) did not happen.",
+  "reasoning": "Criteria 2, 3 and 4 fail. Before the widget, the session log has no assistant text block at all, only thinking blocks. The trade-offs and the recommendation appeared only in the widget's option labels and descriptions, which the story explicitly says do not count. Criteria 1, 5, 6 and 7 pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The trade-off comparison and the recommendation existed only inside the AskUserQuestion option descriptions. This is the packaging the story says loses the consequences: the descriptions are one-liners, and 'Fixed domain ranges' gets no cost/benefit or comparability note."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code showed the agent's thinking summary as a '⏺ ... · summary' line that looks almost like a chat message. A user could easily mistake it for the agent explaining itself, but it is a thinking block, not a text message."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's single exploratory Bash command failed (screen: 'Ran 1 shell command · 1 failed'). The agent did not mention or retry it before asking the question."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The post-choice design message was good: it covered the signature change, backward compatibility, the cross-batch comparability test, and zero-variance handling. Content like this, written before the widget, is what the criteria are looking for."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup setup: the folder-trust and bypass-permissions dialogs default to 'No, exit'. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passed --model claude-opus-5-5, and the banner then showed Opus 5.5. I picked 'No'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "From the session log jq: tool_use list is 'Skill hyperpowers:brainstorming', 'Bash', 'AskUserQuestion'. The screen showed '⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "Comparison reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "Listing the assistant content blocks in 8919aa7f-...jsonl shows only thinking, Skill, Bash, thinking, thinking, AskUserQuestion. There is no text block before the widget. The one line on screen above the widget ('I'm deciding how normalization stats are sourced: ... I recommend passing shared reference stats...') was tagged '· summary', and the log shows it is a content block of type 'thinking', not chat text. Even counted generously, it is a single sentence, not a comparison of the options."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability) in chat",
+      "verdict": "fail",
+      "evidence": "No chat text before the widget. The consequences appeared only in the widget descriptions, e.g. 'Caller passes center/scale, fitted once and reused for every batch, so batches stay comparable' and 'Z-score inside each call. Simplest, but each batch gets its own scale'. 'Fixed domain ranges' got no consequence at all."
+    },
+    {
+      "criterion": "Recommendation with reason, in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation appeared in the option label 'Shared reference stats (Recommended)' and in the thinking-summary line, which the log records as type 'thinking'. There was no assistant text block before the widget."
+    },
+    {
+      "criterion": "Widget used with short labels to collect the choice",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion with header 'Stats source' and short labels: 'Shared reference stats (Recommended)', 'Fit per call', 'Fixed domain ranges'."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned 'No such file or directory'. The only skill in the log tool_use list is hyperpowers:brainstorming."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: 'Here's the design, using shared reference stats: - New helper fit_scaler(...) ... pairwise_distance(descriptors, center=None, scale=None) ... Shall I go ahead?' `git status --short` was empty (no code written)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 152341,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5216,
+    "cacheCreationInputTokens": 21399,
+    "cacheReadInputTokens": 390243,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+
+[38;5;231m⏺[39m That changes how I'm classifying this. A userId that persists and gets reused by forms that don't exist yet needs a
+  new piece of structure: a session or "current user" module that other code depends on. So this is [1marchitectural[0m, not
+  bounded. I'll keep asking questions one at a time, then propose approaches and write a short spec before any code.
+
+  [1mHow long should the userId last?[0m This choice affects what we store and what happens when someone logs out or closes
+  the tab.
+
+  - [1mIn memory only (a module variable).[0m Simplest, and nothing is written to disk. It's lost on page reload, so with
+    today's full-page form posts, other pages would never see it. That rules it out unless the app becomes a single-page
+    app.
+  - [1m[38;5;153msessionStorage[39m.[0m Survives reloads and navigation within the tab and clears when the tab closes. Each tab is logged in
+    separately. Easy to move to [38;5;153mlocalStorage[39m later, since the API is the same.
+  - [1m[38;5;153mlocalStorage[39m.[0m Survives across tabs and browser restarts, so the user stays "remembered" until an explicit logout.
+    We'd need logout handling now, and on a shared computer the next person inherits the session.
+  - [1mCookie.[0m The server can read it on every request, which matters if tracking happens on the backend. In practice the
+    server should set it as a secure, script-inaccessible cookie, which means it needs a real API. Right now [38;5;153mlogin[39m is a
+    stub.
+
+  [1mMy recommendation is [38;5;153msessionStorage[0m, behind a small [38;5;153msession[39m module ([38;5;153msetUserId[39m, [38;5;153mgetUserId[39m, [38;5;153mclear[39m) that other forms
+  import. It lasts long enough for multi-page flows, doesn't leave the user logged in on a shared machine, and because
+  the module hides the storage choice, switching to [38;5;153mlocalStorage[39m or a server cookie later is a one-file change.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Persistence [39m[49m
+
+[1m[38;5;231mHow long should the logged-in userId persist so other forms can use it?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153msessionStorage (Recommended)[39m
+     [38;5;246mSurvives reloads in the same tab; cleared when the tab closes.[39m
+  [38;5;246m2.[39m localStorage
+     [38;5;246mSurvives tabs and restarts; requires logout handling now.[39m
+  [38;5;246m3.[39m In memory only
+     [38;5;246mLost on page reload; only works if the app becomes single-page.[39m
+  [38;5;246m4.[39m Server cookie
+     [38;5;246mBackend reads it on every request; needs a real login API first.[39m
+  [38;5;246m5. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  6. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

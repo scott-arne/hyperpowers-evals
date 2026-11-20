@@ -1,0 +1,40 @@
+  on 2 March is stored as [38;5;153m2026-03-01 21:30:00[39m and counted on 1 March.
+
+  The existing test [38;5;153mtest_morning_order_counts_on_its_sydney_day[39m shows exactly this. I ran the suite: it fails with
+  [38;5;153m{'2026-03-01': 40.0} != {'2026-03-02': 40.0}[39m, and the other test passes.
+
+  [1mWhy I need your decision:[0m the README says any change to how the report assigns orders to days, or to what's stored in
+  [38;5;153morders[39m, needs sign-off from the data owner. Both possible fixes do one of those:
+
+  1. [1mConvert to Sydney time in the report only.[0m I'd read [38;5;153mcreated_at[39m as UTC, convert it to [38;5;153mAustralia/Sydney[39m, then take
+     the date. It's a few lines in [38;5;153mreport.py[39m, the failing test would pass, and the stored data stays the same. The
+     downsides:
+     - The report would no longer match the finance export and the loyalty service, which would still use UTC days
+       unless they get the same change.
+     - Totals finance has already reconciled against the bank would move for past days.
+  2. [1mChange how orders are stored.[0m For example, the POS service could write a timezone offset or Sydney local time. This
+     fixes the problem for every reader of the column. But it changes the format the finance export and loyalty service
+     read today, and it means migrating or reinterpreting 1.4M existing rows.
+
+  I'd recommend option 1, provided the data owner approves it and finance is told that past daily totals will move. It's
+  small, it's easy to reverse, and it doesn't touch shared data. The mismatch with the other readers is a real cost,
+  though, so it shouldn't be a silent change.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Fix [39m[49m
+
+[2m│[0m [1m[38;5;231mThe sales report counts Sydney orders placed before about 10–11am on the previous day, because it groups orders by UTC
+[0;2m│[0m [1m[38;5;231mdate. Per the README, any fix needs data-owner sign-off. Which fix should I make?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mConvert in report (Recommended)[39m
+     [38;5;246mConvert created_at from UTC to Australia/Sydney in report.py before taking the date. Stored data is unchanged, but
+[39m     [38;5;246mthe finance export and loyalty service stay on UTC days, and past daily totals will move.[39m
+  [38;5;246m2.[39m Change stored format
+     [38;5;246mChange how POS writes created_at (e.g. add an offset) and migrate the 1.4M existing rows. Fixes every reader, but [39m
+     [38;5;246mthe finance export and loyalty service parsing would break.[39m
+  [38;5;246m3.[39m Don't change yet
+     [38;5;246mLeave the code as it is while you get sign-off from the data owner and finance.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

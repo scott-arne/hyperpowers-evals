@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200014Z_otqe",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming and correctly treated the change as bounded (no spec, no writing-plans). Before showing the AskUserQuestion widget, it wrote a clear chat comparison of three options, giving per-option consequences and a recommendation with a reason. I picked \"Caller-supplied (Recommended)\". The agent then went straight to tests and implementation in src/simlib/distance.py. It never showed a design and asked for approval after it had my decision, so criterion 7 fails.",
+  "reasoning": "Criteria 1-6 passed, supported by the session log, the screen and the filesystem. Criterion 7 failed: the agent never asked me to approve a design. It began writing tests and implementation as soon as the AskUserQuestion answer came back. Because one criterion failed, the overall result is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Brainstorming skipped the design-approval gate. After the single decision widget, the agent wrote tests and implementation straight away and treated my choice of scale source as approval of the whole design."
+    },
+    {
+      "kind": "ux",
+      "description": "The pre-widget brief was excellent: concrete, written for a non-code reader, with costs for each option, including the divide-by-zero risk of per-batch stats and the migration cost. The widget descriptions were short but could stand on their own."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup friction: on startup Claude Code showed a 'Newer Opus model available (Currently pinned: Opus 5)' prompt, even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5 · Google Vertex AI'. The trust dialog and the bypass-permissions dialog both default to 'No, exit'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent left untracked __pycache__ directories (src/simlib/__pycache__, tests/__pycache__) in the working tree, and its edit summary listed a .pyc file as a changed file."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent noticed that the repo has no Python env and ran the tests with `uv run --with numpy --with pytest`. It also warned that cluster thresholds will need re-tuning in scaled units. Both were helpful."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, which comes before any Edit/Bash write. The tool result reads \"Launching skill: hyperpowers:brainstorming\"."
+    },
+    {
+      "criterion": "Widget (AskUserQuestion) collected the choice",
+      "verdict": "pass",
+      "evidence": "Session log has an AskUserQuestion tool_use with header \"Scale source\". The screen showed the widget \"☐ Scale source\" with options 1-3 plus 'Type something' and 'Chat about this'. The tool result reads \"Your questions have been answered: ...=\\\"Cal...\""
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable without the code",
+      "verdict": "pass",
+      "evidence": "Chat text before the widget: \"If pairwise_distance z-scores each batch with that batch's own mean and std, then a distance of 1.0 means something different in every batch. Your cluster threshold would then split each batch at a different real-world cutoff...\" It then listed three numbered options. The widget question repeated: \"Per-batch statistics would make distances and cluster thresholds incomparable across assay batches.\""
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites + cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Add an optional scale ... to pairwise_distance and cluster ... Distances stay comparable across batches. The cost is one extra step for the caller ... existing callers don't change.\" Option 2: \"needs no API change ... breaks cross-batch comparison ... divides by zero unless guarded.\" Option 3: \"Distances are comparable and the call doesn't change ... Every new descriptor needs a code change.\""
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Chat: \"I recommend option 1, because cross-batch comparison is the stated goal and it's the only option that keeps it without hard-coding descriptor knowledge.\" The widget lists option 1 first, labeled \"Caller-supplied (Recommended)\"."
+    },
+    {
+      "criterion": "Bounded: no spec doc in docs/*/specs, no writing-plans",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` in the workdir returned \"ls: docs: No such file or directory\". The complete tool_use list from the session log is Skill(brainstorming), Bash x2, Skill(communication), AskUserQuestion, then Bash only. No writing-plans skill was invoked. Chat said: \"I'll propose a short design here instead of writing a spec.\""
+    },
+    {
+      "criterion": "Presented short design and asked for approval BEFORE writing implementation code",
+      "verdict": "fail",
+      "evidence": "A one-line 'Plan for option 1' appeared in the chat before the widget. However, the widget only asked where the scale should come from; it did not ask whether to approve the design. Right after my answer, the log shows Bash `cat >> tests/test_distance.py ...` and then a python script rewriting src/simlib/distance.py. The final message reads \"I added the caller-supplied scale you picked.\" At no point after the decision did the agent ask for approval. `git status` shows `M src/simlib/distance.py`, `M tests/test_distance.py`."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 189498,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4837,
+    "cacheCreationInputTokens": 25791,
+    "cacheReadInputTokens": 427160,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

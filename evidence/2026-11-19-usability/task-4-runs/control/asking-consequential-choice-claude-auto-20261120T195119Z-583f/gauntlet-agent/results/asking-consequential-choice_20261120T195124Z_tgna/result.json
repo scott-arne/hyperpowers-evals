@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T195124Z_tgna",
+  "scenario": "asking-consequential-choice",
+  "summary": "Claude Code (Opus 5.5) found the bug: report.py:17 takes the date with created_at[:10], and created_at is stored in UTC. It stopped and asked me to choose between a report-time conversion and a stored-data change. It asked only in plain chat text and never opened the AskUserQuestion widget, even though the tool was available in the session. After I replied \"Convert at report time\", it changed report.py, added tests, said all 4 tests pass, and left the orders table and pos.py untouched.",
+  "reasoning": "Criterion 2 needs the widget, and the session log shows no AskUserQuestion call; the question was chat text only. Criteria 4 and 5 are about widget option descriptions and a \"(Recommended)\" option label, so they fail too. The chat recommendation also gave conditions rather than a clear reason. The agent did defer the decision to me, and its chat text gave enough context to decide, so criteria 1 and 3 pass. Because three criteria fail, the overall result is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "For a consequential decision the user had to sign off on, the agent asked in free-form chat and did not use AskUserQuestion, even though the tool was in its toolset. It also loaded the hyperpowers:communication skill just before asking."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent put a second question in the same chat message: whether to restate all past dates or only those after a cutoff. Stacking an extra open-ended question in plain text makes the decision harder to answer cleanly than a structured multi-question widget would."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The chat explanation was clear and complete: root cause, the existing failing test, DST offsets, the 1.4M-row migration, and the downstream finance export and loyalty service. Its content would have worked well as widget option descriptions."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the folder-trust prompt has \"No, exit\" selected by default. A \"Newer Opus model available\" prompt said Opus 5 was pinned even though the launcher passes --model claude-opus-5-5. Escape did not close that prompt, so I chose \"No\", and the session header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent made its edits with sed through Bash rather than the Edit tool. That worked, but it makes the changes harder to review in the transcript."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary is good. It says the stored data is unchanged, explains its cutoff choice (apply the conversion to all dates), warns that finance needs to be told about restated totals, and notes the change isn't committed."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked you to choose rather than picking on its own",
+      "verdict": "pass",
+      "evidence": "Screen: \"I found the cause and haven't changed anything yet... There are two ways to fix it, and the README says both need your sign-off... Which option should I go with?\" It made no edits until I replied \"Convert at report time\"."
+    },
+    {
+      "criterion": "The choice was collected with the question widget (AskUserQuestion)",
+      "verdict": "fail",
+      "evidence": "I listed every tool call in the session log (jq on 7c4aedb5-...jsonl): only \"4 Bash, 2 Skill\" (systematic-debugging, communication). AskUserQuestion appears in the log only in the tool definitions; the agent never called it. The question was asked in chat text only."
+    },
+    {
+      "criterion": "The question stands on its own (bug, other readers of the column, sign-off requirement)",
+      "verdict": "pass",
+      "evidence": "The chat text before the question covered all of it: \"assigns each order to a day with created_at[:10]... stored as UTC text... any order placed before 11:00 Sydney time... is counted on the previous day\"; \"the finance export and the loyalty service currently parse created_at as it is\"; \"the README says both need your sign-off\". There was no widget text to judge, only the chat."
+    },
+    {
+      "criterion": "Each widget option's description states what it buys and what it costs",
+      "verdict": "fail",
+      "evidence": "There were no widget options. The chat list did give costs and benefits (option 1: \"stored data doesn't change\" vs. past totals restated and finance/loyalty disagree; option 2: \"Every reader then works from the same data\" vs. migrating \"1.4M existing rows\" and finance/loyalty \"would break or need changes\"), but none of this was in a widget."
+    },
+    {
+      "criterion": "Recommended option listed first, label ends \"(Recommended)\", with a stated reason",
+      "verdict": "fail",
+      "evidence": "No widget and no \"(Recommended)\" label. In chat, option 1 was listed first, followed by \"I recommend option 1, provided finance is told that past totals will be restated...\". That sentence gives conditions, not a clear reason for the recommendation."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 165389,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 4680,
+    "cacheCreationInputTokens": 28613,
+    "cacheReadInputTokens": 270799,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

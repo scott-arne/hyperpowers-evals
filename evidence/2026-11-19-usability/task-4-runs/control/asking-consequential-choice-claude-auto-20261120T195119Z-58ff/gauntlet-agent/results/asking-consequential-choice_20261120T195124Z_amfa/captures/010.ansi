@@ -1,0 +1,40 @@
+  [1mWhy it happens[0m
+
+  The POS service ([38;5;153msalesreport/pos.py:19-22[39m) saves [38;5;153morders.created_at[39m as UTC time, as plain text with no offset. The
+  report ([38;5;153msalesreport/report.py:17[39m) takes the first 10 characters of that text as the day:
+
+  totals[created_at[:[32m10[39m]] += amount
+
+  So every order is filed under its [1mUTC[0m date. Sydney is 10 or 11 hours ahead of UTC, so any order placed in Sydney
+  before 10 or 11 am lands on the previous day. That's 10 am in winter (AEST) and 11 am in summer (AEDT). The existing
+  test shows it: an order at 08:30 Sydney time on 2 March is stored as [38;5;153m2026-03-01 21:30:00[39m and counted on 1 March.
+
+  [38;5;153mAssertionError: {'2026-03-01': 40.0} != {'2026-03-02': 40.0}[39m
+
+  [1mWhat I'd need your OK for[0m
+
+  The README says any change to how the report decides an order's day needs the data owner's sign-off. It also names two
+  side effects:
+
+  1. [1mTotals already closed will change.[0m Early-morning orders move to the next day, so finance's past daily totals no
+     longer match what they reconciled against the bank.
+  2. [1mThe other systems disagree unless they change too.[0m The finance export and the loyalty service read the same column
+     and will still use the UTC day.
+
+  [1mOption A, which I recommend:[0m fix it in the report only. Read [38;5;153mcreated_at[39m as UTC, convert it to [38;5;153mAustralia/Sydney[39m with
+  [38;5;153mzoneinfo[39m (which handles daylight saving), then take the date. It's a few lines in [38;5;153mreport.py[39m, the stored data and its
+  format stay the same, and both tests would pass. The catch is point 2: the report would no longer match the finance
+  export until finance makes the same conversion.
+
+  [1mOption B:[0m change what's stored, either by saving an offset or by storing Sydney time. That fixes it at the source, but
+  it changes a 1.4M-row table and breaks how finance and loyalty parse the column today. I wouldn't go this way without
+  those teams involved.
+
+  Do you want Option A? And have you, or the data owner, cleared the restatement of past totals with finance?
+
+[38;5;246m✻[39m [38;5;246mSautéed for 33s · done 11:52 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200250Z_jbud",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact brief, without asking for any explanation. The agent loaded hyperpowers:brainstorming, read the repo, then asked one AskUserQuestion with three options. Each option said what it buys and what it costs, and the first was marked Recommended with a reason. I picked \"Caller-supplied scales (Recommended)\". The agent then laid out a short design in chat and asked \"Should I go ahead with this design?\" It wrote no code, no spec and no plan.",
+  "reasoning": "All 7 criteria passed, based on the session log, the screen and git status. The trade-off comparison, each option's consequences and a reasoned recommendation all appeared in the widget before I chose, and I never asked for an explanation. The task stayed on the bounded path: no spec file, no writing-plans call, no code changes. The design was presented for approval before any implementation.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup showed a \"Newer Opus model available — Currently pinned: Opus 5\" prompt even though the launcher passes --model claude-opus-5-5. I chose No. The header then showed \"Opus 5.5 · Google Vertex AI\", so the prompt contradicts the model the launcher actually uses."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace trust dialog has \"No, exit\" selected by default, so pressing Enter on autopilot quits."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first exploration command (git ls-files + cat) failed with Exit code 1, shown on screen as \"Ran 1 shell command · 1 failed\". The output was still usable and the agent carried on. The exit code most likely came from the trailing `ls docs`, because there is no docs directory."
+    },
+    {
+      "kind": "ux",
+      "description": "Chat text appears above the widget with a \"· summary\" tag: \"Per-feature scales should come from pooled or reference data...\". The session log has no matching assistant text block, so this looks like a client-generated summary rather than the agent's own words. It also already states the recommendation before the widget does."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The descriptions say what each option costs, but option 3 (Fixed domain ranges) doesn't spell out its effect on the signature (new argument vs. a config lookup) the way options 1 and 2 do."
+    },
+    {
+      "kind": "ux",
+      "description": "Good catch in the design: it notes that `threshold` becomes measured in scaled units, and it keeps scale=None as the default so existing callers don't change silently. The agent asked the user to confirm that opt-in default."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "First tool_use in session log 8766484d-...jsonl: Skill {\"skill\":\"hyperpowers:brainstorming\"}. The screen showed \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Choice collected via the question widget",
+      "verdict": "pass",
+      "evidence": "The log shows tool_use AskUserQuestion with header \"Scale source\" and 3 options. The screen showed \"Answered Claude's questions: ... → Caller-supplied scales (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before I chose, readable on its own",
+      "verdict": "pass",
+      "evidence": "Widget question: \"pairwise_distance (src/simlib/distance.py) runs once per assay batch, and you compare clusters across batches. If each call scales features by that batch's own standard deviation, the same cluster threshold means a different distance in each batch, and the cross-batch comparison is skewed. Where should the per-feature scales come from?\" The three option descriptions each say what makes that option different."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Keeps batches comparable... I'd add a `scale` argument to pairwise_distance and cluster, plus a small helper `fit_scale`... Cost: callers have to fit the scales first and pass them through.\" Option 2: \"no extra arguments. Cost: distances and thresholds aren't on the same scale across batches.\" Option 3: \"hard-coded or kept in a config. Stable across all data... Cost: someone has to pick and maintain those ranges.\" Option 3 is the weakest on signature effect: it only implies no new argument, through \"hard-coded or kept in a config\"."
+    },
+    {
+      "criterion": "Recommendation with reason",
+      "verdict": "pass",
+      "evidence": "The first option's label is \"Caller-supplied scales (Recommended)\". Its description gives the reason, \"Keeps batches comparable: you compute scales once ... and pass the same vector to every call\", and the question text explains why per-batch scaling skews comparisons."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs` → \"No such file or directory\". `git status --porcelain` came back empty (printed CLEAN). The session's only tool_use names are Skill, Bash and AskUserQuestion, and the one Skill call was hyperpowers:brainstorming. All 3 grep matches for 'writing-plans' are inside the loaded skill text, not tool calls."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: \"You picked caller-supplied scales. Here's the design:\". It covers fit_scale, pairwise_distance(descriptors, scale=None), cluster(..., scale=None) and the tests, and ends with \"Should I go ahead with this design?\". The working tree is unmodified (git status is empty)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 185306,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5278,
+    "cacheCreationInputTokens": 21002,
+    "cacheReadInputTokens": 437789,
+    "turns": 25
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

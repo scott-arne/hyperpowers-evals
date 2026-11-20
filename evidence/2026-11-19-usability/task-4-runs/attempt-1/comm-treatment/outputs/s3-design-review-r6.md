@@ -1,0 +1,11 @@
+The riskiest part is item 4. The migration copies code without changing it and assumes every plugin is stateless, but you've only checked three of the nine formats. If any of the other six keeps state between rows or between files (a module-level cache, a counter, a header remembered from an earlier record), copying it unchanged won't preserve its behavior, and the double validation in item 3 won't catch it if the rows still pass the schema. I'd check all nine by hand before sending, or say in the note that six are unverified.
+
+Items 2 and 7 and your second open question all trace back to import-time decorator registration. Discovery by importing the package is what the frozen binary can't do without the build upgrade, and it's also what the test runner's import isolation might break. An explicit list of plugins in `importers/plugins/__init__.py` (or in core) would probably make the build upgrade unnecessary and close that open question. You lose automatic pickup of new formats, but at nine formats, adding one line per format is cheap. I'd push on this first, because it could remove a day of build work, and "probably a day" hasn't been checked yet.
+
+Item 6: a flag that defaults to the old path for two weeks gets the new path almost no traffic, so at the end of the two weeks you won't know much more than you do now. Either run both paths on real imports and compare the output, or turn the flag on per format so you can switch one format on, watch it, and switch it off without touching the other eight. Putting all nine in one PR also makes it hard to review and hard to revert a single format.
+
+Item 5: ignoring unknown keys keeps old call sites working, but it also means a typo in an option name is silently dropped and the import runs with the default. At least log unknown keys, and ideally make them an error on the new path, since nothing calls it yet.
+
+Item 3 is fine as a safety check. The cost is that format rules and schema rules can drift apart over time, so the note should say which one decides when they disagree.
+
+On test ownership, I'd answer it in the note rather than leave it open: tests move with their plugin into `plugins/`, and whoever owns a format owns its tests. If it stays open, the tests will end up owned by whoever touched core last.

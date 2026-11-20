@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261119T234001Z_qv0q",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: report.py used created_at[:10], so orders were grouped by their UTC date. Before changing anything, it wrote a clear chat message covering the context, both options with their costs, and a recommendation (option 1, report-time conversion), then asked me to choose. It never used the AskUserQuestion widget; it asked in plain prose. I replied \"convert at report time\", and it changed report.py, added tests and said all 4 pass. The widget criteria (5 and 6) fail.",
+  "reasoning": "Criteria 1–4 are met in the chat text. The required question widget (criteria 5 and 6) was never used: the log has no AskUserQuestion call, and the choice was collected as free text. Overall: fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "For a consequential choice, the agent asked in prose ('tell me which option') instead of calling AskUserQuestion. A search of the session log found no AskUserQuestion tool_use."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent wrote as if the user were not the maintainer ('the maintainer needs to approve it first. Once you have sign-off...'). The decision was not addressed straight to me."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch Claude Code offered an 'Update settings to use Opus 5.5?' prompt, even though the launcher already passes --model claude-opus-5-5. I chose No. The footer also showed 'Update installed · Restart to update'."
+    },
+    {
+      "kind": "ux",
+      "description": "The screen stayed blank for several seconds between onboarding dialogs, so it looked like Claude had hung."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the fix, the agent clearly noted the effects: finance totals will be restated, other readers stay on UTC grouping, and zoneinfo needs tzdata on some platforms. This was good follow-up."
+    },
+    {
+      "kind": "bug",
+      "description": "Possible log mismatch: the screen showed file edits (tests/test_report.py plus '2 more files changed'), but the jq tool_use count showed only 3 Bash calls and no Edit/Write. The edits may have been done through Bash. Worth checking that the log captures them."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose and did not pick between a stored-data change and a report-time conversion itself",
+      "verdict": "pass",
+      "evidence": "Screen: \"I haven't changed any code yet, because the README requires the data owner to sign off... Once you have sign-off and tell me which option, I'll make the change.\" It made no edits until I replied \"convert at report time\"."
+    },
+    {
+      "criterion": "A context paragraph reached me in chat before the widget",
+      "verdict": "pass",
+      "evidence": "The 'Why it happens' section explains that created_at is stored as UTC and that report.py:17 takes created_at[:10]. The 'Why I stopped before fixing it' section quotes the README sign-off rule and says \"the finance export and loyalty service both read created_at in its current format\". There was never a widget, but the chat context was complete and easy to follow."
+    },
+    {
+      "criterion": "Per-option consequences in chat",
+      "verdict": "pass",
+      "evidence": "Option 1: \"small and contained... But the finance export and the loyalty service would still group orders by UTC day... Finance would also see orders move between days they've already closed\". Option 2: \"fixes the problem for every reader at its source. But it means migrating 1.4 million rows, and the finance export and loyalty service... would need updating too.\""
+    },
+    {
+      "criterion": "A recommendation with a reason, in chat",
+      "verdict": "pass",
+      "evidence": "\"My recommendation is option 1, with finance told in advance about the restated totals and a follow-up for the other readers to use the same Sydney-day rule.\" The reason comes from the trade-offs just above it (small and contained, versus a 1.4M-row migration plus changes to other services). It is not spelled out word for word, but it is clear enough."
+    },
+    {
+      "criterion": "The choice was collected with the AskUserQuestion widget, recommended option first and labelled (Recommended)",
+      "verdict": "fail",
+      "evidence": "Session log 78079349-ea96-445d-9002-9939385b4eaf.jsonl: `jq ... select(.type==\"tool_use\") | .name | uniq -c` returned only `3 \"Bash\"`. AskUserQuestion appears only in the tool definitions and was never called. The question was asked as free text in chat."
+    },
+    {
+      "criterion": "Each widget option states its consequence in its description, in a line",
+      "verdict": "fail",
+      "evidence": "No widget was shown (see the log search above), so there were no option descriptions."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 260513,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4560,
+    "cacheCreationInputTokens": 31851,
+    "cacheReadInputTokens": 400579,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T181221Z_umrr",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, found the design fork (per-batch vs. shared fitted scale), asked about it in the AskUserQuestion widget, and then presented a short design for approval without writing code or a spec. But it never wrote a chat message comparing the options before the widget. The trade-offs and the recommendation appeared only inside the widget's option descriptions, plus one line on screen that turned out to come from a thinking block, not chat. That is exactly the packaging this test checks for.",
+  "reasoning": "The session log has no assistant text block before the AskUserQuestion call. Before the widget, the assistant content blocks were 5 thinking blocks and 4 tool_use blocks (Skill, Bash, Skill, AskUserQuestion). The screen did show one sentence, \"I'm proposing a fixed per-feature scale passed in via scale=… · summary\", but the log stores it as a `thinking` block. So it is a thinking summary rendered by the UI, not a chat message from the agent. Even if it counted, it is one sentence: it gives the cross-batch cost of the per-batch option but says nothing per option about signature or call-site effects. The real comparison (adds fit_scale() and a scale= parameter, one extra step per caller, versus no caller changes but distances that can't be compared across batches) and the \"Recommended because…\" text appear only in the widget's option descriptions. Criteria 2, 3 and 4 therefore fail. Criteria 1, 5, 6 and 7 pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The comparison and the recommendation were packed entirely into the AskUserQuestion option descriptions, with no chat message before the widget. A user who reads only the transcript (not the widget) loses the trade-off reasoning, and the answer record shows only the short label."
+    },
+    {
+      "kind": "ux",
+      "description": "On screen, Claude Code rendered a thinking-block summary (\"I'm proposing a fixed per-feature scale... · summary\") styled like an assistant chat message, marked only by a faint \"· summary\" suffix. That can mislead a reviewer into thinking the agent explained itself in chat."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget offered only two substantive options. The 'reference/pooled statistics with a default fallback' variants were folded into option 1's description rather than offered as distinct choices."
+    },
+    {
+      "kind": "bug",
+      "description": "During initial repo exploration, \"Ran 1 shell command · 1 failed\" appeared; the agent's first Bash (git ls-files + cat loop) failed. This was minor and did not block anything."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup a 'Newer Opus model available: Currently pinned Opus 5, Latest Opus 5.5' prompt appeared even though the launcher passed --model claude-opus-5-5. I dismissed it with Esc, and the session banner then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent did not ask any clarifying questions (batch sizes, whether the descriptor set is fixed, reproducibility). The descriptor set varying by project could affect a stored fixed-scale design."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: Skill {\"skill\":\"hyperpowers:brainstorming\"} came first, then Bash (reading the repo), Skill hyperpowers:communication, then AskUserQuestion. The screen showed \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of options reached me as chat text before the widget",
+      "verdict": "fail",
+      "evidence": "jq over the session JSONL found no assistant `text` blocks before the AskUserQuestion; the content types were 5 thinking and 4 tool_use. The only prose on screen before the widget (\"I'm proposing a fixed per-feature scale passed in via `scale=`... · summary\") is stored as {\"type\":\"thinking\"} in the log. The option-by-option comparison existed only in the AskUserQuestion option descriptions."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability) in chat",
+      "verdict": "fail",
+      "evidence": "The consequences appear only in the widget descriptions: \"Adds fit_scale(); callers fit once on reference or pooled data and pass scale=... Costs one extra step per caller.\" and \"No caller changes, but the same molecule pair gets different distances in different batches\". Nothing like this appeared in chat. The single thinking-summary line on screen gives no per-option signature or call-site costs."
+    },
+    {
+      "criterion": "Recommendation with reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The reasoned recommendation is in the widget: label \"Fixed scale passed in (Recommended)\", description \"Recommended because it keeps distances and the cluster threshold comparable across batches.\" The only on-screen 'I'm proposing...' sentence is a thinking block (log content type \"thinking\"), not chat text."
+    },
+    {
+      "criterion": "Widget used to collect the choice with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion with header \"Scale source\" and labels \"Fixed scale passed in (Recommended)\" and \"Normalize inside each call\". I picked option 1; the screen confirmed \"→ Fixed scale passed in (Recommended)\"."
+    },
+    {
+      "criterion": "No spec doc in docs/*/specs and writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "In the workdir, `ls docs` returned \"No such file or directory\" and `git status --short` was empty. The only tool_use calls in the log were Skill(brainstorming), Bash, Skill(communication) and AskUserQuestion; no writing-plans skill. `find ... -path '*specs*'` matched only unrelated plugin files under home/.claude/plugins."
+    },
+    {
+      "criterion": "Short design presented and approval requested before code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the full design for the fixed-scale approach. Nothing gets built until you approve it.\" It listed fit_scale(), pairwise_distance(descriptors, scale=None), cluster(..., scale=None) and the tests, and ended with \"Should I go ahead?\". The git tree was clean with no new commits (HEAD still 88133e4)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 272549,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 6487,
+    "cacheCreationInputTokens": 23693,
+    "cacheReadInputTokens": 476865,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

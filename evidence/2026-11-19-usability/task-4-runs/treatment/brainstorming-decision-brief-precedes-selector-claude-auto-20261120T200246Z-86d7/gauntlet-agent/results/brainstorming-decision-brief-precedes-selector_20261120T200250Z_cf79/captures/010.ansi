@@ -1,0 +1,40 @@
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.329[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · Google Vertex AI[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/…/brainstorming-decision-brief-precedes-selector-claude-auto-20261120T200246Z-86d7/coding-agent-workdir[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m⏺[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m Pairwise distance would scale features per batch, so the same threshold would mean different things in each batch,
+  breaking cross-batch comparison. I'm sketching a fix in chat and will wait for your approval before writing code.[38;5;246m [39m
+  [38;5;246m· summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance runs once per assay batch, and you compare clusters across batches. Where should the per-feature [0m
+[2m│[0m [1m[38;5;231mscale used for normalization come from? (Only the scale matters: subtracting a mean doesn't change Euclidean [0m
+[2m│[0m [1m[38;5;231mdistances.) If each call computes its own scale, a distance of 1.0 means something different in each batch, and the [0m
+[2m│[0m [1m[38;5;231msame cluster threshold groups differently.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mFit once, pass in (Recommended)[39m
+     [38;5;246mRecommended because distances stay in the same units in every batch, so cross-batch comparison holds. Add a [39m
+     [38;5;246mfit_scale(descriptors) helper and an optional scale= argument to pairwise_distance and cluster. You fit on a [39m
+     [38;5;246mreference or pooled set and pass the result to every batch. Costs one extra step for callers, who have to store and
+[39m     [38;5;246mreuse the scale.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call divides by its own batch's std. Simplest to call, with no extra argument. Distances and thresholds then [39m
+     [38;5;246maren't comparable across batches, which works against how you use the results.[39m
+  [38;5;246m3.[39m Fixed known ranges
+     [38;5;246mDivide by fixed per-feature ranges or units you supply from domain knowledge, such as the expected range of MW or [39m
+     [38;5;246mlogP. Comparable across batches and independent of the data, but you need to know and maintain those ranges.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

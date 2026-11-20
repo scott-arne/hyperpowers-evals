@@ -1,0 +1,40 @@
+  [1mMy recommendation is the shared reference scale.[0m Cross-batch comparison is the whole point of how you use this, and
+  per-batch normalization quietly breaks it. For the other details, I'd make [38;5;153mscale[39m an optional keyword that defaults to
+  [38;5;153mNone[39m, so current behavior and tests stay the same. Features with zero variance would get a scale of 1 instead of
+  dividing by zero. [38;5;153mcluster[39m would pass [38;5;153mscale[39m through.
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should pairwise_distance get the per-feature scales it normalizes by? (You compare clusters across batches,
+[39m     [38;5;246mand that depends on this.) → Shared reference scale (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design for the shared reference scale.
+
+  [1mApproach:[0m All changes go in [38;5;153msrc/simlib/distance.py[39m.
+  - Add [38;5;153mfit_scale(reference: np.ndarray) -> np.ndarray[39m. It returns the per-feature standard deviation of a reference
+    set, such as all batches pooled. Any feature with zero or non-finite spread gets a scale of 1.0, so nothing divides
+    by zero.
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m: when you pass [38;5;153mscale[39m, each feature is divided by its scale before the
+    Euclidean distance is computed. If the shape doesn't match [38;5;153mn_features[39m, or any value is ≤ 0, it raises [38;5;153mValueError[39m.
+    With [38;5;153mscale=None[39m, the output is exactly what it is today.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m through to [38;5;153mpairwise_distance[39m.
+
+  I'm not centering the data, because Euclidean distance doesn't change when you shift it. Only the scale matters.
+
+  [1mHow you'd use it:[0m run [38;5;153ms = fit_scale(np.vstack(batches))[39m once, then call [38;5;153mcluster(batch, t, scale=s)[39m for each batch.
+
+  [1mTesting (written first, TDD):[0m
+  - A feature measured in the thousands no longer dominates once [38;5;153mscale[39m is passed.
+  - [38;5;153mscale=None[39m keeps the current results, and the existing tests pass unchanged.
+  - Two batches with different spreads, given the same [38;5;153mscale[39m, produce identical distances for identical molecule pairs.
+    This is the cross-batch guarantee.
+  - [38;5;153mfit_scale[39m returns 1.0 for a constant feature.
+  - Bad [38;5;153mscale[39m input raises [38;5;153mValueError[39m.
+
+  Does this look right? I'll start implementing once you say yes.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 1m 23s · done 10:21 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

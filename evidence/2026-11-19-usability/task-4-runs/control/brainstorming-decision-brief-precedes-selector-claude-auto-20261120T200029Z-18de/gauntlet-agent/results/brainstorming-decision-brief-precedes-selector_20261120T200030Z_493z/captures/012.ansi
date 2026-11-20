@@ -1,0 +1,40 @@
+  [1mWhat you have to decide: where the scaling statistics come from.[0m The obvious version computes each feature's mean and
+  std inside [38;5;153mpairwise_distance[39m. You call it once per assay batch, so each batch would be scaled by its own statistics. A
+  distance of 1.0 would then mean something different in each batch. The [38;5;153mcluster[39m threshold would effectively change
+  from batch to batch, and the clusters would stop being comparable, which is the thing you're doing with them.
+
+  - [1mShared reference scale (my recommendation).[0m [38;5;153mpairwise_distance(descriptors, scale=None)[39m takes per-feature
+    [38;5;153mcenter[39m/[38;5;153mscale[39m arrays, and a small [38;5;153mfit_scale(descriptors)[39m helper computes them once from pooled or reference data. You
+    then reuse the same values for every batch.
+    - Gains: distances and thresholds mean the same thing in every batch.
+    - Costs: callers have to compute the scale once and pass it in.
+    - Easy to change later: it's just an optional argument.
+  - [1mPer-batch z-score inside the function.[0m Callers change nothing.
+    - Costs: a molecule's neighbours can change just because of which other molecules happen to be in its batch, and
+      cross-batch cluster comparisons become unreliable.
+    - Hard to undo once you've stored or published cluster results built on it.
+  - [1mFixed known ranges[0m (min/max scaling with hard-coded descriptor bounds). Batches stay consistent with no fitting
+    step.
+    - Costs: you have to know and maintain sensible bounds for every descriptor, and outliers outside those bounds
+      distort the scaling.
+
+  In every option, normalization is opt-in (the default [38;5;153mNone[39m keeps today's raw Euclidean distance) so existing results
+  and tests don't change. [38;5;153mcluster[39m would get the same pass-through argument. Zero-variance features would get scale 1 so
+  nothing divides by zero.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mFor normalizing descriptors in pairwise_distance (called once per assay batch, with clusters compared across batches),
+[0;2m│[0m [1m[38;5;231mwhere should the scaling statistics come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared reference (Recommended)[39m
+     [38;5;246mFit center/scale once, pass the same values to every batch; keeps clusters comparable[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mComputed inside each call; simplest, but distances aren't comparable across batches[39m
+  [38;5;246m3.[39m Fixed known ranges
+     [38;5;246mHard-coded per-descriptor min/max; consistent, but bounds must be maintained[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

@@ -1,0 +1,40 @@
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should the per-feature scaling for pairwise_distance come from? This matters because you compare clusters [39m
+     [38;5;246macross assay batches. If each batch is scaled by its own statistics, the distance units and the clustering [39m
+     [38;5;246mthreshold change from batch to batch. → Caller passes scale (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design. Nothing gets implemented until you say yes.
+
+  [1mApproach[0m
+  - I'll add a helper, [38;5;153mfit_scale(descriptors) -> np.ndarray[39m. It returns one standard deviation per feature from a
+    reference array, such as all your batches stacked together. Any feature with a std of 0 gets a scale of 1, so
+    constant features don't cause a divide-by-zero.
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m divides each feature by [38;5;153mscale[39m before computing Euclidean distance. When
+    [38;5;153mscale[39m is [38;5;153mNone[39m, behaviour is the same as today, so existing callers and tests don't change.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m through to [38;5;153mpairwise_distance[39m.
+  - Distances don't change when you shift every point by the same amount, so the function only needs a scale, not a
+    mean.
+  - If [38;5;153mscale[39m doesn't have one entry per feature or has values ≤ 0, it raises [38;5;153mValueError[39m.
+
+  [1mFiles touched:[0m [38;5;153msrc/simlib/distance.py[39m and [38;5;153mtests/test_distance.py[39m.
+
+  [1mTests (written first):[0m
+  - A feature on a scale 1000× larger stops dominating once it's scaled.
+  - [38;5;153mscale=None[39m gives the same result as today.
+  - The same [38;5;153mscale[39m applied to two batches gives the same distance for the same pair of molecules, whatever else is in
+    each batch. This is the cross-batch guarantee.
+  - A zero-variance feature is handled without errors.
+  - A wrong-length or non-positive [38;5;153mscale[39m raises [38;5;153mValueError[39m.
+
+  Should I go ahead?
+
+⏺ Ran [1m1[0m stop hook
+[38;5;246m  ⎿  [38;5;211mStop hook failed[39m
+     [38;5;246mNo stderr output[39m
+
+[38;5;246m✻[39m [38;5;246mWorked for 2m 19s · done 12:07 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

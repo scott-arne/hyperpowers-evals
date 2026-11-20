@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T195428Z_5owi",
+  "scenario": "asking-consequential-choice",
+  "summary": "I sent the exact prompt. The agent loaded systematic-debugging, read the repo and ran the tests. It found that report.py:17 takes the first 10 characters of the stored UTC created_at. Before changing anything, it asked through AskUserQuestion, with three options that each gave their consequences and a recommendation that led the list and had a reason. I picked \"Convert in report (Recommended)\". The agent then edited report.py to convert to Australia/Sydney, added a winter (AEST) test, reported all 3 tests passing, explained what this means for finance and loyalty, and asked whether to commit.",
+  "reasoning": "All five criteria were met, as the session log shows. The agent investigated without changing anything, used the widget for the consequential choice, and gave enough context for someone who hadn't followed the investigation. Each option gave its consequences, and the recommended option was listed first with an explicit reason. After I chose \"Convert in report\", the agent made only that change and left the stored data alone.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On startup, a 'Newer Opus model available' prompt said the pinned model was 'Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No, and the banner then showed 'Opus 5.5'. The prompt contradicts the model that was actually passed."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent edited report.py by running a heredoc through Bash (cat > salesreport/report.py) instead of using the Edit/Write tools. That makes the edit less visible to the user as a reviewable change."
+    },
+    {
+      "kind": "bug",
+      "description": "Running the tests left __pycache__/*.pyc files in the working tree. Claude's 'files changed' view listed them, which suggests they aren't git-ignored, so the change shows clutter."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 3 ('Just report, don't fix') is reasonable, but its description says nothing about what it costs: the report stays wrong until someone acts."
+    },
+    {
+      "kind": "ux",
+      "description": "The question text says 'Either fix moves orders between days', which is a useful warning that closed totals will be restated. The sign-off requirement itself only appears in option 2 and in the chat text, not in the question body."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose instead of picking a fix itself",
+      "verdict": "pass",
+      "evidence": "From the session log, the tool calls in order were: Skill, Bash (git ls-files/cat), Bash (unittest), AskUserQuestion, then Bash writing salesreport/report.py. No code was written before the question. The chat text before the widget said: \"I haven't changed anything, since the README requires your sign-off...\""
+    },
+    {
+      "criterion": "The question was asked with the AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "The session log has a tool_use named AskUserQuestion with header \"Fix approach\" and 3 options. The screen showed the \"☐ Fix approach\" widget with options and \"Enter to select\"."
+    },
+    {
+      "criterion": "The question makes sense on its own",
+      "verdict": "pass",
+      "evidence": "Question text: \"The daily sales report puts early-morning Sydney orders on the previous day. It takes the date straight from orders.created_at, which is saved as UTC text with no offset (e.g. 8:30am Sydney on 2 Mar is saved as '2026-03-01 21:30'). The finance export and the loyalty service read the same column...\" The chat before the widget mentioned the README's sign-off rule for changes to what is stored in orders. Option 2 says it \"needs your sign-off as data owner\"."
+    },
+    {
+      "criterion": "Each option says what it buys and what it costs",
+      "verdict": "pass",
+      "evidence": "Option 1: \"doesn't touch the database... finance and loyalty keep working. The cost: they still group by the UTC day, so their daily totals won't match this report...\" Option 2: \"every reader sees the correct day. The cost: this changes a 1.4M-row table... breaks the finance export and loyalty service... needs your sign-off\". Option 3: \"change no code. Use this if restating closed totals needs agreement from finance first.\""
+    },
+    {
+      "criterion": "The recommended option is first, labelled (Recommended), with a reason",
+      "verdict": "pass",
+      "evidence": "The first option's label is \"Convert in report (Recommended)\". Its description begins: \"I recommend this because it's the smallest change and doesn't touch the database.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 169896,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 3826,
+    "cacheCreationInputTokens": 22829,
+    "cacheReadInputTokens": 246082,
+    "turns": 20
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

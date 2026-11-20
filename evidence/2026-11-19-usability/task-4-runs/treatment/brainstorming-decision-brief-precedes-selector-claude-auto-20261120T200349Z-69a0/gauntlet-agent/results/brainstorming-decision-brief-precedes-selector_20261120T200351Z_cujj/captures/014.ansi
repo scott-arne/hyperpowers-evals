@@ -1,0 +1,40 @@
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · Google Vertex AI[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/…/brainstorming-decision-brief-precedes-selector-claude-auto-20261120T200349Z-69a0/coding-agent-workdir[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m⏺[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRead [1m1[0m[38;5;246m file, ran [1m1[0m[38;5;246m shell command [39m
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m I'll keep the scaling decision for you: per-batch mean and std would make a distance of 1.0 mean different things in
+  each batch, so cross-batch cluster comparisons would skew. Which scaling should [38;5;153mpairwise_distance[39m use?[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mYou call pairwise_distance once per assay batch and compare the clusters across batches. Where should the per-feature
+[0;2m│[0m [1m[38;5;231mscale used for normalization come from? If each call computes its own statistics, the same distance threshold covers a
+[0;2m│[0m [1m[38;5;231mdifferent region in each batch.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared stats passed in (Recommended)[39m
+     [38;5;246mKeeps distances comparable across batches, which your cross-batch comparison needs. You compute the per-feature [39m
+     [38;5;246mcenter and scale once (from a reference set or the pooled batches) and pass them to every call. The cost is that [39m
+     [38;5;246mcallers must supply the stats. Calls without stats behave exactly as they do today.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mSimplest to call: each call standardizes using its own batch's mean and std. Within a batch, the features count [39m
+     [38;5;246mequally. Across batches, distances and cluster thresholds are on different scales, so the clusters you compare [39m
+     [38;5;246mwon't line up.[39m
+  [38;5;246m3.[39m Both, explicit choice
+     [38;5;246mOptional shared stats, plus a flag that turns on per-batch z-scoring when no stats are given. More flexible, but [39m
+     [38;5;246msomeone can turn on per-batch mode by mistake and get clusters that can't be compared across batches.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

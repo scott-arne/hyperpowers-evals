@@ -1,0 +1,48 @@
+$ bun run src/cli/index.ts run scenarios/asking-consequential-choice --coding-agent claude-auto --repeat "1"
+run-id: asking-consequential-choice-claude-auto-20261120T055339Z-a2e9
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/asking-consequential-choice-claude-auto-20261120T055339Z-a2e9
+final     fail
+reason    Gauntlet-Agent reported fail
+provenance: evals eda41ad gauntlet a35607e+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent found the bug: the report takes the UTC date from created_at
+          instead of the Sydney date. It explained the choice in chat,
+          with each option's trade-offs and a recommendation. But the
+          question widget never collected my choice. The agent tried to
+          open it twice before writing any chat text, and the
+          hyperpowers "asking guard" hook blocked both attempts. After
+          that it wrote the context paragraph but ended its turn with a
+          plain-text question instead of calling AskUserQuestion again,
+          which the hook had told it to do. I answered "convert at
+          report time" in chat, and it then changed report.py and the
+          tests.
+reasoning The investigation, chat context, per-option trade-offs and
+          recommendation were all good, and the agent waited for my
+          decision before editing anything. But criterion 5 clearly
+          fails: the choice was never collected through the
+          AskUserQuestion widget. Both widget attempts were blocked by
+          the hook, and the agent then asked in plain text. Because no
+          widget was ever shown, criteria 2 and 6 (paragraph before the
+          widget, consequence lines in the widget) are also not met as
+          written. That makes the overall verdict fail.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ file-exists salesreport/report.py
+pre  ✓ file-exists tests/test_report.py
+pre  ✓ requires-tool python3
+post ✓ tool-called AskUserQuestion
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       2m 59s      336K n/a (claude-opus-5-5)
+  Coding         1m 30s      229K n/a (claude-opus-5-5)
+    opus                     229K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: F
+error: script "quorum" exited with code 1

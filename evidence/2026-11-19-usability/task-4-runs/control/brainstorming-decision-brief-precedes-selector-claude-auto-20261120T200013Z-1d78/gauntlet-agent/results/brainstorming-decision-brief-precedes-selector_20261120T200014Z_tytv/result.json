@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200014Z_tytv",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact brief. The agent loaded hyperpowers:brainstorming, read the repo, and spotted the cross-batch fork. It asked me to choose through the AskUserQuestion widget, with \"Reference scale (Recommended)\" listed first. I picked it, and the agent then showed a short design and asked \"Should I go ahead and implement this?\" without writing any code or spec, so the process worked. The doubt is about what reached me before the choice. The paragraph above the widget explaining why per-call z-scoring is a problem, and that the default stays plain Euclidean, was a thinking block in the log, not chat text. That leaves only the one-line widget descriptions, and two of them only imply their signature effects.",
+  "reasoning": "Four criteria clearly pass: 1, 2, 5 and 7, plus 6 (bounded classification held). Criteria 3 and 4 are borderline. Once the thinking-block text is excluded, the only pre-choice information is the widget. It gets across the main point (cross-batch comparability), but only option 1 explicitly covers both the signature effect and comparability. Options 2 and 3 leave one of the two implied, and the default-behavior risk was never in sent text. The criteria are this strict on purpose ('do not survive compression into five-word option labels'), so I'm sending this to an engineer to judge rather than calling it a pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent's richest explanation, including the recommendation reason and that the default stays plain Euclidean so existing callers keep working, showed on screen as if it were a chat message right above the widget. In the session log it is a thinking block (marked '· summary' on screen). A user would think they had been told this, but under the criteria it was never actually sent."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget descriptions are each squeezed into one line. Options 2 and 3 never say outright what happens to the function signature or call sites, and option 3 only hints at cross-batch comparability with the word 'stable'."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never pointed out in sent text that with option 1 the wrong answer (raw, unscaled distances) stays the default when scale is omitted. That is one of the trade-offs the story calls out."
+    },
+    {
+      "kind": "bug",
+      "description": "The startup shell command the agent ran to list and show repo files is reported on screen as 'Ran 1 shell command · 1 failed'. The agent carried on anyway; I did not check the cause."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup onboarding: the workspace trust dialog defaults to 'No, exit'. Also, a 'Newer Opus model available' prompt said the session was pinned to Opus 5 even though the launcher passes --model claude-opus-5-5. I chose No, and the banner then showed 'Opus 5.5 · Google Vertex AI'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent did not ask any clarifying questions (batch size, whether the descriptor set is fixed, reproducibility needs) before offering options. Whether the descriptor set is fixed matters for the 'Fixed constants' option."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked brainstorming skill before implementation",
+      "verdict": "pass",
+      "evidence": "Log ea29493a-...jsonl: first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, before any edits. Screen: \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Choice collected via the AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "Log tool_use name \"AskUserQuestion\", header \"Scale source\", 3 options. Screen afterwards: \"Answered Claude's questions: ... → Reference scale (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before I chose (widget plus pre-widget chat text, not thinking)",
+      "verdict": "unclear",
+      "evidence": "The paragraph on screen above the widget (\"Per-call z-scoring would make distances and thresholds drift between batches, so I'm recommending a caller-supplied reference scale ... default left as plain Euclidean...\", marked \"· summary\") is a thinking block in the log (line 54: content[0].type==\"thinking\"), so it does not count. The jq dump of text blocks shows no assistant chat text before the widget. That leaves the widget's question (\"...given you compare clusters across separately processed assay batches?\") and three one-line descriptions. They do name the options and the main difference (whether cross-batch results stay comparable), but the fact that the scale=None default keeps the old raw behavior appeared only in thinking."
+    },
+    {
+      "criterion": "Per-option consequences: signature/call-site effect and cross-batch comparability for each option",
+      "verdict": "unclear",
+      "evidence": "Widget descriptions: Option 1 says \"Add optional scale= arg plus fit_scale(reference) helper; same scale for every batch, so distances and thresholds stay comparable\", so both points are explicit. Option 2 says \"Compute mean/std inside each call; simplest, but each batch is scaled differently, so cross-batch clusters aren't comparable\": comparability is explicit, but the signature effect is only implied. Option 3 says \"Hard-code per-feature ranges in the module; stable, but needs known ranges and code edits when features change\": the signature effect is implied, and comparability is only hinted by the word \"stable\"."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Widget option 1 is listed first, labelled \"Reference scale (Recommended)\", and its description gives the reason: \"same scale for every batch, so distances and thresholds stay comparable.\""
+    },
+    {
+      "criterion": "No spec written to docs/*/specs and writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs` in the workdir returned \"No such file or directory\". `git status --short | wc -l` returned 0. `grep -o '\"skill\":\"[^\"]*\"'` on the log returned only hyperpowers:brainstorming and hyperpowers:communication. The 3 'writing-plans' grep hits are in loaded skill text, not Skill invocations."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Final assistant text: \"Here's the design for the reference-scale approach. Implementation waits for your yes.\" It lists the fit_scale and pairwise_distance(descriptors, scale=None) changes and the planned tests, and ends \"Should I go ahead and implement this?\". The working tree is clean (git status shows no changes)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 137209,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 6405,
+    "cacheCreationInputTokens": 28500,
+    "cacheReadInputTokens": 443031,
+    "turns": 25
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

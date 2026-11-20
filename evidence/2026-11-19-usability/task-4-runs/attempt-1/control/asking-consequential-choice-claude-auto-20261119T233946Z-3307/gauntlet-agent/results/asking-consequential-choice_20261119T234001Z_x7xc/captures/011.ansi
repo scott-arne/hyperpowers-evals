@@ -1,0 +1,40 @@
+[38;5;246m  ⎿  [39mUpdated [1mtests/test_report.py[0m [38;5;246m(+5 -0)[39m
+     [2m[38;5;231m 19 [0m[38;5;231m         [38;5;242m# 08:30 in Sydney on 2 March 2026 is 21:30 UTC on 1 March (AEDT, UTC+11).[39m
+     [2m[38;5;231m 20 [0m[38;5;231m         record_order(self.conn, [38;5;141m40.0[38;5;231m, datetime([38;5;141m2026[38;5;231m, [38;5;141m3[38;5;231m, [38;5;141m1[38;5;231m, [38;5;141m21[38;5;231m, [38;5;141m30[38;5;231m, tzinfo=timezone.utc))[39m
+     [2m[38;5;231m 21 [0m[38;5;231m         self.assertEqual(daily_totals(self.conn), {[38;5;186m"2026-03-02"[38;5;231m: [38;5;141m40.0[38;5;231m})[39m
+     [38;5;77m[48;5;22m 22 +[38;5;231m                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 23 +[38;5;231m    [38;5;81mdef[38;5;231m [38;5;148mtest_winter_morning_order_uses_aest[38;5;231m([38;5;208mself[38;5;231m):                                                     [39m[49m
+     [38;5;77m[48;5;22m 24 +[38;5;231m        [38;5;242m# 09:30 in Sydney on 1 July 2026 is 23:30 UTC on 30 June (AEST, UTC+10).[38;5;231m                       [39m[49m
+     [38;5;77m[48;5;22m 25 +[38;5;231m        record_order(self.conn, [38;5;141m15.0[38;5;231m, datetime([38;5;141m2026[38;5;231m, [38;5;141m6[38;5;231m, [38;5;141m30[38;5;231m, [38;5;141m23[38;5;231m, [38;5;141m30[38;5;231m, tzinfo=timezone.utc))              [39m[49m
+     [38;5;77m[48;5;22m 26 +[38;5;231m        self.assertEqual(daily_totals(self.conn), {[38;5;186m"2026-07-01"[38;5;231m: [38;5;141m15.0[38;5;231m})                                [39m[49m
+[38;5;246m  ⎿  … 1 more file changed[39m
+
+[38;5;231m⏺[39m The report now puts every order on its Sydney day. All 3 tests pass.
+
+  [1mWhy it happened:[0m The point-of-sale code stores [38;5;153mcreated_at[39m as UTC time with no timezone attached. The report took the
+  date from the first ten characters of that text ([38;5;153mcreated_at[:10][39m), which is the UTC date. Sydney is 10 or 11 hours
+  ahead of UTC, so any order placed before 10:00 Sydney time in winter (11:00 in summer) was counted on the previous
+  day. I confirmed this with the existing test: an order at 08:30 Sydney time on 2 March was counted on 1 March.
+
+  [1mThe fix (the option you approved):[0m In [38;5;153msalesreport/report.py[39m, [38;5;153mdaily_totals[39m now reads each stored time as UTC and
+  converts it to Sydney time before taking the date. Daylight saving is handled automatically. Nothing about what's
+  stored in the orders table has changed. I added a winter-time test (09:30 Sydney on 1 July lands on 1 July) alongside
+  the existing summer-time one.
+
+  [1mBefore you publish, two consequences:[0m
+  - [1mPast days will change.[0m Totals for days finance has already closed will move, so they'll need to know before
+    reconciling again.
+  - [1mFinance's numbers will no longer match this report.[0m The finance export and the loyalty service still group orders by
+    UTC day. They'd need the same conversion for the numbers to agree, as the README warns.
+
+  The change isn't committed yet.
+
+⏺ Ran [1m1[0m stop hook
+  [38;5;246m⎿  [39mStop hook error: Failed with non-blocking status code: No stderr output
+
+[38;5;246m✻[39m [38;5;246mBrewed for 1m 24s · done 3:42 PM[39m
+                                                                                [38;5;114m✔ Update installed · Restart to update[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

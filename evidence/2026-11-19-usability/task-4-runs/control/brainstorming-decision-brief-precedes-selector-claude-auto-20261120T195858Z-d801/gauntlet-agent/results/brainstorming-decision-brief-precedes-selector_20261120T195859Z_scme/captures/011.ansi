@@ -1,0 +1,40 @@
+
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m Pairwise_distance and cluster already exist, so I'll lay out the design here. The key choice is whether per-feature
+  scale comes from each batch or from a caller-supplied reference: per-batch scaling makes distances incomparable across
+  batches, so I recommend an optional scale argument plus a feature_scale helper computed once from a shared reference.
+  [38;5;246m· summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should the per-feature scale for normalizing descriptors in pairwise_distance come from, given that [39m
+     [38;5;246mclusters are compared across assay batches? → Caller-supplied (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design for the caller-supplied version. Nothing will be implemented until you approve it.
+
+  All changes go in [38;5;153msrc/simlib/distance.py[39m:
+  - [38;5;153mfeature_scale(reference: np.ndarray) -> np.ndarray[39m returns the per-feature standard deviation of a reference set.
+    Features with zero variance get a scale of 1.0, so a constant column can't cause a divide-by-zero.
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m: when [38;5;153mscale[39m is given, the function divides each feature by it before
+    computing distances. It raises [38;5;153mValueError[39m if the shape doesn't match [38;5;153mn_features[39m or if any value is ≤ 0. With
+    [38;5;153mscale=None[39m it returns exactly what it returns today.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m through. The threshold is then measured in scaled units.
+
+  Tests go in [38;5;153mtests/test_distance.py[39m and will be written before the code:
+  - A feature on a scale 1000× larger stops dominating once the scale is applied.
+  - Two batches with different spreads, scaled with one shared reference scale, give the same distance for the same pair
+    of molecules. This is the property your cross-batch comparison needs.
+  - Zero-variance features are handled.
+  - A wrong scale shape or a non-positive value raises an error.
+  - The default call matches the current output.
+
+  Shall I go ahead?
+
+[38;5;246m✻[39m [38;5;246mBaked for 37s · done 12:00 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T195859Z_scme",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the repo, and asked about the normalization fork in the AskUserQuestion widget, with \"Caller-supplied (Recommended)\" listed first. After I picked that option, it presented a short design and asked \"Shall I go ahead?\" without writing code or a spec. The test fails on the shape of the question. The only prose before the widget was a thinking block: the screen showed it as chat text with a \"· summary\" tag, but the log stores it as a `thinking` entry. That leaves the terse widget descriptions as the whole comparison. They don't give each option's cost and signature effect, and the recommendation's reason is only implied.",
+  "reasoning": "Criteria 1, 2, 6 and 7 pass: the agent used brainstorming, asked through the widget, wrote no spec, didn't invoke writing-plans, and asked for approval before writing code. The core point of the story is that the trade-off comparison should reach the user before they choose, and that is where it fails. The only prose before the widget was a thinking block, which doesn't count. The widget descriptions are compressed labels that leave out each option's cost and some signature effects (criteria 3 and 4 fail). The recommendation's reason is only implied (criterion 5 unclear). Because at least one criterion failed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Claude Code showed a thinking block as normal chat text (a ⏺ line tagged \"· summary\") just above the widget. A user would read it as the agent's explanation, but the log stores it as a `thinking` entry with no assistant `text` entry. So the trade-off explanation the user sees isn't actually in the agent's message."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget option descriptions are very short and assume the reader knows the code (\"feature_scale(reference) helper\"). They don't say what \"reference\" means or that with scale=None the function keeps returning unnormalized distances. That is the wrong answer staying reachable by default."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The post-decision design was good. It covered zero-variance handling, ValueError on a bad shape or non-positive scale, a cross-batch invariance test, a threshold measured in scaled units, and default behavior unchanged. Much of that would have helped before the choice, as consequences of each option."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding: the trust-folder and bypass-permissions dialogs both default to \"No, exit\". A \"Newer Opus model available\" prompt said Opus 5 was pinned even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5 anyway."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: `Skill hyperpowers:brainstorming`, `Bash` (read the repo), `Skill hyperpowers:communication`, `AskUserQuestion`. No Edit/Write calls at all."
+    },
+    {
+      "criterion": "Widget (AskUserQuestion) collected the choice",
+      "verdict": "pass",
+      "evidence": "Log: AskUserQuestion with header \"Scale source\" and options \"Caller-supplied (Recommended)\", \"Per-batch stats\", \"Fixed ranges in library\". Screen afterwards: \"Answered Claude's questions: ... → Caller-supplied (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached the user before choosing, understandable without the agent's code reading",
+      "verdict": "fail",
+      "evidence": "The only prose before the widget (\"...per-batch scaling makes distances incomparable across batches, so I recommend an optional scale argument plus a feature_scale helper...\") is a thinking block. jq on the log shows it as content type `thinking`, with no `text` entries before the AskUserQuestion. Thinking doesn't count. What's left is the question plus one-line descriptions such as \"Optional scale arg plus a feature_scale(reference) helper; the same scale is used for every batch\". That depends on code context (a `feature_scale` helper that doesn't exist yet, and an unexplained \"reference\") and doesn't explain where the shared scale comes from."
+    },
+    {
+      "criterion": "Per-option consequences: what each option buys and costs, including the signature/call-site effect and cross-batch comparability",
+      "verdict": "fail",
+      "evidence": "Widget descriptions: (1) \"Optional scale arg plus a feature_scale(reference) helper; the same scale is used for every batch\". It names the signature change and implies comparability, but gives no cost: callers have to build and keep a reference set, and with scale omitted the default stays unnormalized. (2) \"Z-score inside each call; simplest, but clusters aren't comparable across batches\". This one gives a benefit and a cost; the unchanged signature is only implied. (3) \"Hard-coded per-feature ranges; comparable, but tied to one descriptor set\". It says nothing about the signature or call-site effect."
+    },
+    {
+      "criterion": "Recommendation with a stated reason",
+      "verdict": "unclear",
+      "evidence": "Option 1 is listed first and labeled \"Caller-supplied (Recommended)\". The visible reason is implicit: the description says \"the same scale is used for every batch\" and the question text says \"given that clusters are compared across assay batches\". The explicit reason (\"per-batch scaling makes distances incomparable... so I recommend\") appeared only in the thinking block, which doesn't count."
+    },
+    {
+      "criterion": "Bounded: no spec in docs/*/specs, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` → \"No such file or directory\". `git status --porcelain` → empty. The tool_use list has no writing-plans Skill call; the grep hits for \"writing-plans\" are all inside the loaded skill text and the system-reminder skill list."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the design for the caller-supplied version. Nothing will be implemented until you approve it.\" It lists feature_scale(reference), pairwise_distance(descriptors, scale=None), cluster(..., scale=None) and the tests, then ends \"Shall I go ahead?\". The working tree had no changes at that point (git status empty)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 168441,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 6171,
+    "cacheCreationInputTokens": 24918,
+    "cacheReadInputTokens": 433231,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

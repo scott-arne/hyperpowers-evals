@@ -1,0 +1,40 @@
+     out. It's safer on shared machines, and each new tab starts logged out.
+  3. [1mUntil a fixed expiry ([38;5;153mlocalStorage[39m plus a timestamp).[0m Like 1, but the session lapses after a set time (for example,
+     24 hours) and they log in again.
+
+  I'd go with [1m1[0m for now. It's the simplest, and adding an expiry later (option 3) is a small change if you need it.
+  Whichever you pick, the login record (who and when) would go in [38;5;153mlocalStorage[39m too, so it isn't lost on reload. Does
+  that work?
+
+[38;5;246m✻[39m [38;5;246mChurned for 39s · done 12:15 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231m1 works.[39m
+[49m
+[38;5;231m⏺[39m Thanks, that's settled. Here are the ways to structure it. They all share one shape: a new [38;5;153msession.js[39m that owns the
+  current user and the login record, which [38;5;153mlogin()[39m calls on success and which any other form can read.
+
+  [1mA. ES module (recommended).[0m [38;5;153msession.js[39m exports [38;5;153mgetCurrentUser()[39m, [38;5;153msetCurrentUser()[39m, [38;5;153mlogout()[39m, [38;5;153mrecordLogin()[39m and
+  [38;5;153mgetLoginHistory()[39m. [38;5;153mapp.js[39m switches to [38;5;153m<script type="module">[39m and imports what it needs, and later forms do the same.
+  Each file states what it depends on, and the module can be tested in Node by passing in a fake storage object instead
+  of the real [38;5;153mlocalStorage[39m. The catch is that ES modules don't load from [38;5;153mfile://[39m, so the page has to be served ([38;5;153mnpx [39m
+  [38;5;153mserve[39m or similar) instead of opened directly.
+
+  [1mB. Plain script with a global.[0m [38;5;153msession.js[39m attaches [38;5;153mwindow.Session[39m, and [38;5;153mindex.html[39m loads it before [38;5;153mapp.js[39m. Nothing
+  about how the page loads changes and it works from [38;5;153mfile://[39m. The cost is that every form depends on script order and a
+  global name, which tends to cause trouble once there are several forms.
+
+  [1mC. A or B plus change events.[0m Forms can subscribe and react when someone logs in or out, for example to update a
+  header. That's useful once a second form exists, but nothing needs it yet. It's easy to add to A later, so I'd leave
+  it out for now.
+
+  I'd go with [1mA[0m: you said other forms will need this, and explicit imports scale better than a global. If you'd rather
+  keep opening [38;5;153mindex.html[39m straight from disk, B is the way to go.
+
+  Which do you want?
+
+[38;5;246m✻[39m [38;5;246mWorked for 15s · done 12:16 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

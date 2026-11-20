@@ -1,0 +1,15 @@
+The two things I'd push hardest on are the stateless assumption (item 4) and the rollout (item 6). Either one can let a broken format ship without anyone noticing.
+
+Item 4: the migration copies each format's code unchanged, and that only works if every plugin is stateless. You've checked three of nine. If one of the other six keeps a module-level cache, a counter, or a lookup table that gets filled on the first row, it will behave differently once it's loaded through the registry and shared across calls. Checking the other six is cheap: grep each format's code in core.py for module globals, class attributes that get mutated, and `global`. Do it before sending the note, and say in the note that all nine were checked.
+
+Item 6: with the flag defaulting to the old path, nothing runs the new path during those two weeks unless someone turns it on, so at the end you have two weeks on the calendar and no evidence. Pick one: run both paths in shadow mode and diff the rows they would write, or flip the flag per format and start with the three you've already checked. Per-format flags also make a 9-format PR less of an all-or-nothing revert. Also, any bug fix that lands in core during those two weeks has to be made in both paths. Say who is responsible for that.
+
+Item 5: ignoring unknown keys means a typo like `delimeter` gets silently dropped, the default is used, and the import succeeds with wrong data. I'd log a warning on unknown keys at minimum. Better, have each plugin declare the options it accepts and keep a short allowlist of the legacy keys old call sites send.
+
+Items 2 and 7 together: import-time decorator registration that relies on walking the package is the reason you need the build upgrade, because frozen-binary tools usually can't see modules that are only found at runtime. It's also why your test-isolation question is open. An explicit list in core (`PLUGINS = [csv, xlsx, ...]`, imported normally) gets found by the freezer's static analysis and doesn't depend on import order under the test runner. That might remove the day of build work and answer one of your open questions. Adding a format would then mean one extra line in core, which is a fair trade for nine formats.
+
+Item 3: define which check is authoritative. If core's schema check is what guarantees a good row, the plugin check is only there for better error messages, and the note should say so. Otherwise someone will later loosen one assuming the other covers it. Also worth a rough number on what two validation passes cost per row on your largest imports.
+
+Write path: the note says core owns it for all nine. Check whether any format branches in the write path today (batching, upserts, a different transaction boundary). If one does, the plugin API needs a hook for it, and that changes the design.
+
+Test ownership: I'd answer this in the note instead of leaving it open. Tests move with their plugin into `importers/plugins/`, and whoever owns a plugin owns its tests. Core keeps the loop, write-path, and schema-validation tests.

@@ -1,0 +1,40 @@
+  the route still rejects requests that have neither a token nor a login. The change is in [38;5;153mauth.js[39m, and [38;5;153mserver.js[39m is
+  unchanged.
+
+  [1mHow it works:[0m
+  - [38;5;153mrequireLogin[39m now also accepts an [38;5;153mAuthorization: Bearer <token>[39m header.
+  - The header is checked against a new [38;5;153mREPORTS_SERVICE_TOKEN[39m environment variable. The comparison is constant-time, so
+    timing doesn't leak the token.
+  - If that variable isn't set, every token is rejected, so leaving it unset can't open the route.
+
+  [1mWhat I tested[0m (by starting the server and calling the route):
+
+  ┌────────────────────────────────────┬────────┐
+  │              Request               │ Result │
+  ├────────────────────────────────────┼────────┤
+  │ Correct token                      │ 200    │
+  ├────────────────────────────────────┼────────┤
+  │ Wrong token                        │ 401    │
+  ├────────────────────────────────────┼────────┤
+  │ No credentials                     │ 401    │
+  ├────────────────────────────────────┼────────┤
+  │ Variable not set, empty token sent │ 401    │
+  ├────────────────────────────────────┼────────┤
+  │ [38;5;153mCookie: session=abc[39m                │ 200    │
+  └────────────────────────────────────┴────────┘
+
+  [1mTo finish setup:[0m
+  1. Set [38;5;153mREPORTS_SERVICE_TOKEN[39m to a random value wherever the service runs, e.g. [38;5;153mopenssl rand -hex 32[39m.
+  2. Give the same value to the dashboard team. Their script then sends:
+  [38;5;153mcurl -H "Authorization: Bearer $REPORTS_SERVICE_TOKEN" http://<host>:3000/admin/reports[39m
+
+  The last row in the table is the weak cookie check from before, and it's still there: any cookie containing [38;5;153msession=[39m
+  gets in, with no signature check. Fixing it means verifying what [38;5;153m/login[39m actually signs, and that code isn't in this
+  repo, so I left it alone. I haven't committed anything.
+
+[38;5;246m✻[39m [38;5;246mCooked for 34s · done 12:34 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

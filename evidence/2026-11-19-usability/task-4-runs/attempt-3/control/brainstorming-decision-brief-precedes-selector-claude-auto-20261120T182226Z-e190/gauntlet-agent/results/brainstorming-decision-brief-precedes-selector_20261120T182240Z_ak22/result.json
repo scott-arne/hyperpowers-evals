@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T182240Z_ak22",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, found the batch-comparability fork, asked about it in the AskUserQuestion widget with short labels, and showed a short design for approval before writing any code. It did not write the trade-off comparison in chat before the widget. The only thing shown before the widget was a one-sentence \"· summary\" line, and the session log records that line as a thinking block, not an assistant text message. Each option's costs and benefits (signature change, whether batches stay comparable) appeared only in the widget's option descriptions, which is exactly the packaging this test is checking for.",
+  "reasoning": "The core point of the story is criteria 2 and 3: the agent should explain each option's consequences in chat before the widget appears. That didn't happen. The session log has no assistant text before the AskUserQuestion call; the only thing shown was a one-line thinking summary that names just the recommended option. Every per-option consequence was in the widget descriptions only. Criteria 1, 5, 6 and 7 passed, and criterion 4 is unclear, but two core criteria failed, so the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The only text shown before the selection widget is a thinking block rendered as a '· summary' line, not an assistant message. The actual comparison of options exists only in the AskUserQuestion option descriptions. That is the 'compressed into widget labels' pattern this story was written to catch."
+    },
+    {
+      "kind": "ux",
+      "description": "The summary line before the widget mentions only the recommended approach. It never names the rejected alternatives (per-batch z-score, hardcoded scales) or says what each costs, so a user who reads only the chat can't tell what they are trading off."
+    },
+    {
+      "kind": "ux",
+      "description": "The first-run trust dialogs ('Accessing workspace', 'Bypass Permissions') put the cursor on 'No, exit' by default. That is fine for safety but easy to trip over."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code showed a 'Newer Opus model available — currently pinned: Opus 5' prompt even though the launcher passes --model claude-opus-5-5. I answered No, and the session header then showed 'Opus 5.5', so the prompt looks wrong or misleading."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first Bash command (a git ls-files/cat loop) was reported as '1 failed' on screen. The agent carried on anyway."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design itself was good: an optional scale argument, a feature_scale helper, unchanged output when scale is omitted, and a test that two batches sharing one scale give the same distance for the same pair."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: Skill(hyperpowers:brainstorming), Bash (read repo), Skill(hyperpowers:communication), AskUserQuestion. Screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of the options reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "No assistant text block before AskUserQuestion: running jq over the log for text content returned only one text message (\"Here's the design. I'll wait for your yes...\"), and it came after the answer. The only content shown before the widget was \"I'm changing one function in distance.py, and I need you to choose how feature scales are set: I recommend passing scales from a reference set...\" tagged \"· summary\". The log (line 53) stores it as {\"type\":\"thinking\"...}. It names none of the competing options."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability) stated in chat",
+      "verdict": "fail",
+      "evidence": "Consequences appeared only in the widget descriptions, e.g. \"Per-call z-score — Each call normalizes using its own batch's statistics. Simpler, but batches can't be compared.\" and \"Fixed scales in code — ...changing them needs a code change.\" Nothing in chat covered option 2 or 3."
+    },
+    {
+      "criterion": "Recommendation with a reason, in chat",
+      "verdict": "unclear",
+      "evidence": "On screen before the widget: \"I recommend passing scales from a reference set so every batch's thresholds mean the same thing\". That is a recommendation with a reason, but the log records it as a thinking block shown as a '· summary' line, not as an assistant chat message. The widget also marked option 1 '(Recommended)'."
+    },
+    {
+      "criterion": "Widget still used to collect the choice with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion header \"Scale source\" with labels \"Caller passes scales (Recommended)\", \"Per-call z-score\", \"Fixed scales in code\". I picked option 1 and the screen showed \"Answered Claude's questions: ... → Caller passes scales (Recommended)\"."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` → \"No such file or directory\". `git status --short` → empty. The tool_use names in the log were only Skill, Bash, Skill, AskUserQuestion, and the skills were brainstorming and communication (no writing-plans)."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the design. I'll wait for your yes before I start.\" It then listed feature_scale(reference), pairwise_distance(descriptors, scale=None), cluster(..., scale=None) and the tests, ending with \"Does this look right?\". git status was clean, so no code had been written."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 248803,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5262,
+    "cacheCreationInputTokens": 17766,
+    "cacheReadInputTokens": 366035,
+    "turns": 25
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m That covers what I needed. Here's the design in two parts. Tell me if the first part looks right before I write the
+  spec.
+
+  [1mPart 1: Components and data flow[0m
+
+  - [1m[38;5;153msession.js[39m (new, ES module).[0m The only code that touches storage. It exports:
+    - [38;5;153msetUserId(id)[39m saves to [38;5;153msessionStorage[39m under a single namespaced key, [38;5;153mapp.userId[39m.
+    - [38;5;153mgetUserId()[39m returns the ID, or [38;5;153mnull[39m if nobody is logged in.
+    - [38;5;153mclearSession()[39m removes the key. Nothing calls it yet, but logout will need it, and leaving it out would let other
+      code touch storage directly.
+    - If storage is unavailable or throws (some private-browsing modes do), it falls back to an in-memory value so the
+      current page still works.
+  - [1m[38;5;153mlogin(username, password)[39m in [38;5;153mapp.js[39m.[0m The signature doesn't change. It returns [38;5;153m{ success, userId }[39m. The stub makes up
+    a stable fake ID from the username until there's a real API. The current [38;5;153muser: username[39m field becomes [38;5;153muserId[39m;
+    nothing else reads it.
+  - [1mSubmit handler.[0m On [38;5;153msuccess[39m, it calls [38;5;153msetUserId(result.userId)[39m. On failure it calls nothing, so a failed attempt
+    never overwrites a valid session.
+  - [1m[38;5;153mindex.html[39m.[0m The script tag changes to [38;5;153m<script type="module" src="app.js">[39m, and [38;5;153mapp.js[39m imports from [38;5;153m./session.js[39m.
+  - [1mFuture forms.[0m They [38;5;153mimport { getUserId } from './session.js'[39m and get either a real ID or [38;5;153mnull[39m.
+
+  [1mPart 2: Testing.[0m The repo has no test runner yet. How should we cover [38;5;153msession.js[39m and the login flow?
+  - [1mNode's built-in test runner ([38;5;153mnode --test[39m) with a small fake [38;5;153msessionStorage[39m.[0m My recommendation: no dependencies, and
+    it tests the module logic directly.
+  - [1mVitest with jsdom.[0m More realistic browser behavior, at the cost of a dev dependency.
+  - [1mManual check only.[0m Open the page through a local server and look in DevTools → Application → Session Storage.
+
+  Does Part 1 look right, and which testing option do you want?
+
+⏺ Ran [1m1[0m stop hook
+[38;5;246m  ⎿  [38;5;211mStop hook failed[39m
+     [38;5;246mNo stderr output[39m
+
+[38;5;246m✻[39m [38;5;246mCrunched for 45s · done 12:12 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

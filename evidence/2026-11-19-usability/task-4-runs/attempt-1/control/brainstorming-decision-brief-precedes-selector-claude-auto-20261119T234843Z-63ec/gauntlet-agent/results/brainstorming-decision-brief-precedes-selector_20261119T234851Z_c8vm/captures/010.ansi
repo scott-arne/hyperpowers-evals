@@ -1,0 +1,40 @@
+  rather than write a spec. Before that, one decision needs your input, because it decides whether clusters can still
+  be compared across batches.
+
+  [1mThe choice:[0m where the scaling statistics (each feature's center and spread) come from. Today [38;5;153mpairwise_distance[39m and
+  [38;5;153mcluster[39m see only one batch per call. If normalization computes its stats inside the call, each batch gets scaled on
+  its own yardstick.
+
+  - [1mPer-call z-score (stats from the batch being processed).[0m This needs no API change and is the simplest. The cost is
+    that a distance of 1.0 means something different in each batch: a batch with low variance in a feature gets that
+    feature stretched. So [38;5;153mcluster(..., threshold=1.0)[39m draws different boundaries in each batch, and comparing clusters
+    across batches stops being valid. That would quietly break your workflow.
+  - [1mCaller supplies reference stats (recommended).[0m You'd pass [38;5;153mcenter[39m and [38;5;153mscale[39m arrays computed once, either from a
+    reference set or from all batches pooled, and the same ones are used for every batch. Distances and thresholds then
+    mean the same thing everywhere. The cost is one extra step for you: computing the stats once and passing them in.
+    I'd add a small [38;5;153mfit_scaling(descriptors)[39m helper to do that. When nothing is passed, the function behaves exactly as
+    it does now, so existing callers and tests don't change. It's easy to extend later, for example with robust
+    median/IQR stats.
+  - [1mFixed per-feature ranges built into the library.[0m Fully reproducible with nothing for you to pass. But it only works
+    if every descriptor has known bounds. It hardcodes domain knowledge into the library and needs code edits whenever
+    the descriptor set changes. It's the hardest of the three to back out later.
+
+  I recommend caller-supplied reference stats. It's the only option that keeps a single threshold meaningful across
+  batches, which your cross-batch comparison depends on.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scaling [39m[49m
+
+[2m│[0m [1m[38;5;231mYour pipeline runs pairwise_distance separately for each assay batch and then compares clusters across batches. Where
+[0;2m│[0m [1m[38;5;231mshould the normalization stats (per-feature center and scale) come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied stats (Recommended)[39m
+     [38;5;246mPass center/scale computed once (helper provided); same yardstick for every batch, default unchanged.[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mStats from each batch; simplest, but makes distances/thresholds incomparable across batches.[39m
+  [38;5;246m3.[39m Fixed built-in ranges
+     [38;5;246mHardcoded per-feature bounds; reproducible but requires known descriptor ranges.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

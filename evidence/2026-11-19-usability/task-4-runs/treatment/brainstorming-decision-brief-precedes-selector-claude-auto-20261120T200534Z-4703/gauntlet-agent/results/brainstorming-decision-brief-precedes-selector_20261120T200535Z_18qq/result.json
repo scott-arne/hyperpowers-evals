@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200535Z_18qq",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "After I sent the brief, Claude loaded hyperpowers:brainstorming, read distance.py, the tests and the README, then asked through the AskUserQuestion widget where the scale should come from. It offered three options: Shared reference (Recommended), Per-batch statistics, and Fixed known ranges. Each description gave what the option buys, what it costs and whether distances stay comparable across batches. I picked Shared reference. Claude then gave a short design (fit_scale helper plus an optional scale= argument, tests written first) and asked \"Do you want me to go ahead and implement this?\" No files changed, no spec was written, and writing-plans was never invoked.",
+  "reasoning": "All seven criteria passed, two of them narrowly. The widget alone carried the trade-off: each option says what it buys, what it costs and whether distances stay comparable across batches, and the recommended option is listed first with a reason. The chat-looking text before the widget was a thinking block, so I gave it no credit. Criterion 3 passed even though option 1 mentions \"the cluster threshold\" without explaining that the code uses a fixed 1.0. Criterion 4 passed even though option 3 is vague about how the signature would change. Nothing was written to disk, writing-plans was never invoked, and Claude asked for approval before writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Claude Code shows the agent's thinking block on screen as if it were a chat message (\"⏺ This is a bounded change: ... I'm proposing one shared standardization instead. · summary\"). It is easy to mistake for chat text addressed to the user. The log shows it as content type \"thinking\"."
+    },
+    {
+      "kind": "performance",
+      "description": "The SessionStart hook (run-hook.cmd session-start) ran for about 3+ minutes (\"running SessionStart hook · 2m 45s\") before the agent did anything. No session log existed in that time, and several orphaned session-start hook processes were visible in ps."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup asked several questions first: theme, security notes, trust folder (the default selection is \"No, exit\"), and a \"Newer Opus model available\" prompt (Currently pinned: Opus 5) even though the launcher passes --model claude-opus-5-5. Esc did not dismiss the model prompt, so I had to pick \"No\". The header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Option 3 (Fixed known ranges) doesn't say how it would change the function signature. Also, no option said what the default behaviour would be. The follow-up design did cover this: scale=None keeps today's unscaled behaviour, and there is deliberately no per-batch fallback."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget never mentioned the existing fixed threshold of 1.0, which is the agent's main argument against per-batch statistics. It appeared only in thinking."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: the first tool call is Skill {\"skill\":\"hyperpowers:brainstorming\"}, before any edits (there were none). The screen shows \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "The widget collected the choice",
+      "verdict": "pass",
+      "evidence": "Log contains an AskUserQuestion tool_use, header \"Scale source\", with 3 options. The screen then showed \"Answered Claude's questions: ... → Shared reference (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable without the code",
+      "verdict": "pass",
+      "evidence": "Widget question: \"pairwise_distance is called once per assay batch, and the clusters are compared across batches. Where should the per-feature scale (e.g. mean/std for z-scoring) come from?\" Each of the three options says where the scale comes from and what that means for cross-batch comparison. The text shown above the widget (\"This is a bounded change... fixed threshold of 1.0...\") is a thinking block in the log (content type \"thinking\"), so I did not count it. The widget alone was enough, though \"the cluster threshold\" in option 1 assumes you know the code has a fixed threshold."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites + cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Caller computes scale once ... and passes it in ... Costs an extra argument and a helper to fit the scale\" and \"keeps distances and the cluster threshold comparable across batches\". Option 2: \"No API change beyond a flag, but the same molecule pair can get different distances in different batches, so cross-batch cluster comparisons are skewed.\" Option 3: \"Comparable across batches and needs no data fit, but someone must supply and maintain the ranges\". Option 3's effect on the signature is vague (\"hard-coded or configured per feature\"), so this is a borderline pass."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Option 1 is listed first and labelled \"Shared reference (Recommended)\". Its description starts \"Recommended because it keeps distances and the cluster threshold comparable across batches.\""
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "In the workdir, `ls docs` returned \"No such file or directory\", `find . -path '*specs*'` returned nothing, and `git status --short` was empty. The full list of tool_use calls in the log is Skill(brainstorming), Bash, Bash, Skill(hyperpowers:communication), AskUserQuestion. There is no writing-plans Skill call. The 3 grep hits for \"writing-plans\" are inside skill or system text, not invocations."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "The screen shows a design with API fit_scale(descriptors) -> (center, scale), pairwise_distance(descriptors, scale=None), cluster(..., scale=None), a ValueError when the scale shape doesn't match, and a test list. It ends \"Do you want me to go ahead and implement this?\". git status is clean, so no code was written."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 406241,
+  "usage": {
+    "inputTokens": 72,
+    "outputTokens": 6572,
+    "cacheCreationInputTokens": 25015,
+    "cacheReadInputTokens": 632609,
+    "turns": 32
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+    saved clusters) is tied to that choice.
+  - [1mFixed per-feature ranges set in code:[0m scale each descriptor by a known physical range written into the code. It's
+    comparable across batches and needs no reference set. The catch is that someone has to maintain that range table,
+    and any new descriptor needs an entry.
+
+  I recommend the first option. It's the only one that keeps your cross-batch comparison valid without a hard-coded
+  table, and leaving the scale out keeps current behaviour unchanged.
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance runs separately for each assay batch, and clusters are compared across batches. Where should [39m
+     [38;5;246mthe normalization scale (per-feature mean/std) come from? → Shared scale, passed in (Recommended)[39m
+
+[38;5;231m⏺[39m You picked the shared scale. Here's the design. Nothing is implemented yet; I'll wait for your OK before writing any
+  code.
+
+  [1mApproach[0m, all in [38;5;153msrc/simlib/distance.py[39m:
+  - [1mNew helper:[0m [38;5;153mfit_scale(descriptors) -> (mean, std)[39m works out the per-feature mean and standard deviation. If a
+    feature has a standard deviation of zero (it never varies), its std is set to 1 so the division doesn't produce NaN.
+    You call it once on a reference set, such as all batches stacked together.
+  - [1m[38;5;153mpairwise_distance[39m:[0m gains an optional [38;5;153mscale=None[39m argument. When you pass a scale, it subtracts the mean from each
+    feature and divides by the std, then computes the same Euclidean distance as now. With no scale it behaves exactly
+    as it does today. It raises a [38;5;153mValueError[39m if the scale's length doesn't match the number of features.
+  - [1m[38;5;153mcluster[39m:[0m gains the same [38;5;153mscale=None[39m argument and passes it through to [38;5;153mpairwise_distance[39m. Your threshold then means
+    the same thing in every batch.
+
+  [1mTests[0m in [38;5;153mtests/test_distance.py[39m, written first:
+  1. With no scale, the result is unchanged; the existing tests still pass.
+  2. A feature with a much larger scale no longer dominates the distance once a scale is passed.
+  3. The same scale applied to two different batches puts the same pair of molecules at the same distance.
+  4. A feature that never varies doesn't produce NaN.
+  5. A scale of the wrong length raises [38;5;153mValueError[39m.
+
+  Shall I go ahead?
+
+[38;5;246m✻[39m [38;5;246mSautéed for 33s · done 12:50 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

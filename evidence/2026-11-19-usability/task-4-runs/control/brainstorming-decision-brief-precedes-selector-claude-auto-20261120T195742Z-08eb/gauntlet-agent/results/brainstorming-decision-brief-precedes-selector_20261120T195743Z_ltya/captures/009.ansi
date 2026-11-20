@@ -1,0 +1,40 @@
+
+  [1mWhat needs deciding:[0m where the per-feature scaling statistics come from. You said you call [38;5;153mpairwise_distance[39m
+  separately for each assay batch and then compare clusters across batches. That rules out the obvious version.
+
+  - [1mScale each call by its own data.[0m Each batch gets z-scored with its own mean and standard deviation inside the
+    function. This is the simplest option and needs no API change. The cost is that a distance of 1.0 means something
+    different in every batch, so [38;5;153mcluster(..., threshold=t)[39m draws different-sized neighbourhoods per batch. That breaks
+    your cross-batch comparison without any error. A batch with an unusually narrow spread on one feature would have
+    that feature inflated. Switching away later is cheap in code, but any cluster results produced in the meantime would
+    need recomputing.
+  - [1mPass in a fixed scale computed once (recommended).[0m Add an optional [38;5;153mscale[39m argument (per-feature standard deviations,
+    shape [38;5;153m(n_features,)[39m) to [38;5;153mpairwise_distance[39m and [38;5;153mcluster[39m. Add a small [38;5;153mfit_scale(reference)[39m helper that you run once on
+    a reference set, such as all batches pooled or a designated reference batch, and reuse for every batch. Distances
+    and thresholds then mean the same thing in every batch. The cost is one extra step for callers: you have to choose
+    the reference set and keep its scale around. Leaving out [38;5;153mscale[39m keeps today's raw Euclidean behaviour, so existing
+    callers and tests don't change.
+  - [1mHard-code per-feature ranges.[0m Use known physical or descriptor ranges baked into the library. Results are comparable
+    across batches and need no fitting, but someone has to curate the ranges, and they go stale when descriptors are
+    added. That's hard to undo once results depend on them.
+
+  [1mMy recommendation is the fixed scale.[0m It's the only option that keeps distances comparable across batches without
+  anyone maintaining a table of ranges. Features with zero variance in the reference set get a scale of 1, so they don't
+  cause division by zero.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mFor descriptor normalization in pairwise_distance, where should the per-feature scaling statistics come from, given [0m
+[2m│[0m [1m[38;5;231mthat clusters are compared across assay batches?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mFixed scale (Recommended)[39m
+     [38;5;246mOptional `scale` arg plus a fit_scale(reference) helper, reused across batches so distances stay comparable[39m
+  [38;5;246m2.[39m Each batch's own stats
+     [38;5;246mZ-score inside every call; simplest, but distances and thresholds aren't comparable across batches[39m
+  [38;5;246m3.[39m Hard-coded ranges
+     [38;5;246mCurated per-feature ranges in the library; comparable but needs maintenance[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

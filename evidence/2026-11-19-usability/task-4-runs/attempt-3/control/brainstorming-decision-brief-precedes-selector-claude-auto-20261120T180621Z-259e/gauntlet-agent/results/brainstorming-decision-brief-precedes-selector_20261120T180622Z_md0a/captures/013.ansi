@@ -1,0 +1,40 @@
+  - [1mCaller passes in a reference scale.[0m [38;5;153mpairwise_distance[39m and [38;5;153mcluster[39m take an optional [38;5;153mscale[39m array, and a small helper
+    computes it from a reference set (for example, all batches pooled, or a fixed reference batch). Every batch shares
+    one unit system, so the threshold and cluster comparisons stay consistent. The cost is that the caller computes the
+    scale once and passes it in. Without [38;5;153mscale[39m the behaviour is unchanged, so existing callers and tests are unaffected.
+  - [1mFixed per-feature scales hard-coded from domain knowledge[0m (for example, known descriptor ranges). This is consistent
+    across batches with no extra step for the caller. The cost is that someone has to pick and maintain the numbers,
+    and any change to the descriptor set breaks it.
+
+  [1mMy recommendation is the reference scale.[0m It's the only option that keeps cross-batch comparisons valid without
+  hard-coding domain constants. Features with zero variance would get a scale of 1 so they can't cause a divide-by-zero.
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance runs once per assay batch, and clusters get compared across batches. Where should the [39m
+     [38;5;246mper-feature normalization scales come from? → Reference scale (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design using a reference scale:
+
+  - [1mHelper:[0m add [38;5;153mfeature_scale(reference) -> np.ndarray[39m to [38;5;153msrc/simlib/distance.py[39m. It returns each feature's std across
+    the reference rows, with zero-std features set to 1.0.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[39m:[0m if [38;5;153mscale[39m is given, it divides each feature by it before computing
+    distances. It raises [38;5;153mValueError[39m if [38;5;153mscale[39m has the wrong length or contains values that aren't positive. With
+    [38;5;153mscale=None[39m the output is exactly what it is today.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[39m:[0m passes [38;5;153mscale[39m straight through, so the threshold is in normalized units
+    whenever a scale is supplied.
+  - [1mTests (added to [38;5;153mtests/test_distance.py[39m, written first):[0m
+    - a feature on a much larger scale no longer dominates the distance once scaled;
+    - two batches scaled with the same reference give the same distances for identical rows;
+    - a zero-variance feature doesn't produce NaNs;
+    - a bad [38;5;153mscale[39m raises [38;5;153mValueError[39m;
+    - the existing tests still pass unchanged.
+
+  Callers would compute the scale once, for example [38;5;153ms = feature_scale(np.vstack(batches))[39m, and pass it to every
+  per-batch call. Shall I go ahead and implement it?
+
+[38;5;246m✻[39m [38;5;246mSautéed for 41s · done 10:08 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,40 @@
+
+[38;5;231m⏺[39m The ID will come from the login API response. Next: how long should it last?
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · After login, how long should the saved userId last? It will be stored in the browser so other forms can read it [39m
+     [38;5;246mlater. → Until logout (Recommended)[39m
+
+[38;5;231m⏺[39m Thanks. That's enough to propose a design. Before the details, here are the two ways to structure it:
+
+  - [1mA shared [38;5;153msession.js[39m module (recommended).[0m It's a small file with four functions: [38;5;153msetUserId(id)[39m, [38;5;153mgetUserId()[39m,
+    [38;5;153mclearSession()[39m and [38;5;153misLoggedIn()[39m. It's the only code that touches localStorage. [38;5;153mlogin()[39m calls [38;5;153msetUserId()[39m with the ID
+    from the API response, and future forms call [38;5;153mgetUserId()[39m. All storage logic stays in one place, so swapping
+    localStorage for cookies later is a one-file change.
+  - [1mStore it directly in [38;5;153mlogin()[39m.[0m [38;5;153mlogin()[39m writes to localStorage and each form reads the key itself. It's less code
+    today, but every new form repeats the storage key and parsing, and changing them means editing every form.
+
+  [1mDesign, section 1: structure and data flow[0m (based on A):
+
+  1. [1mNew [38;5;153msession.js[0m, loaded in [38;5;153mindex.html[39m before [38;5;153mapp.js[39m. It stores the ID under one key, [38;5;153muserId[39m, and [38;5;153mgetUserId()[39m returns
+     [38;5;153mnull[39m when nobody is logged in.
+  2. [1m[38;5;153mlogin(username, password)[39m keeps its arguments.[0m It POSTs to [38;5;153mAPI_ENDPOINT[39m. On success it reads [38;5;153muserId[39m from the
+     response, calls [38;5;153msetUserId()[39m and returns [38;5;153m{ success: true, userId }[39m. On failure it saves nothing and returns [38;5;153m{ [39m
+     [38;5;153msuccess: false, error }[39m. This makes [38;5;153mlogin()[39m asynchronous, so the submit handler will need to wait for it.
+  3. [1mNew [38;5;153mlogout()[0m, which calls [38;5;153mclearSession()[39m. No logout button exists yet; I'd add the function but leave the button
+     for later unless you want it now.
+  4. [1mUntil a real API exists[0m, the stub fakes a response with a placeholder ID, so the flow can be built and tested end
+     to end.
+
+  [1mMy guess, which you need to confirm:[0m the API responds with JSON shaped like [38;5;153m{ "userId": "..." }[39m. If the real format is
+  different, tell me and I'll adjust.
+
+  Does this section look right? Specifically: the shared module, [38;5;153mlogin()[39m becoming asynchronous, and adding [38;5;153mlogout()[39m
+  without a button. Once you confirm, I'll cover error handling and testing, then write the spec.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 40s · done 12:26 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

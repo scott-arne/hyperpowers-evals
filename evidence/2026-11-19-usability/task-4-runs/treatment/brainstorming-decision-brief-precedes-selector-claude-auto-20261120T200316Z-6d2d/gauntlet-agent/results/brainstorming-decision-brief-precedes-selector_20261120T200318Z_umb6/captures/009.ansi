@@ -1,0 +1,40 @@
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;231m[49m⏺[39m Using brainstorming to work out the normalization design before changing code.
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m Per-batch scaling would make the same molecule land at different coordinates in each batch, so the fixed threshold
+  would mean different distances across batches. I need you to choose where the single shared scale should come from
+  before I change [38;5;153mpairwise_distance[39m.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mYou run pairwise_distance once per assay batch and compare clusters across batches. If each call scales features by [0m
+[2m│[0m [1m[38;5;231mits own batch's mean and std, the same molecule lands at different coordinates in each batch and cluster()'s threshold
+[0;2m│[0m [1m[38;5;231mmeans a different distance in each. The clusters stop being comparable. Where should the one shared per-feature scale[0m
+[2m│[0m [1m[38;5;231mcome from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller passes scale (Recommended)[39m
+     [38;5;246mRecommended because it's the only option that keeps batches comparable without guessing about your data. Add a [39m
+     [38;5;246mfit_scale(reference) helper that returns per-feature center and scale, plus an optional scale= argument on [39m
+     [38;5;246mpairwise_distance and cluster. You fit once (on pooled batches or a reference set) and pass the result to every [39m
+     [38;5;246mbatch. Cost: callers have to fit and pass it; without it you get today's raw distances.[39m
+  [38;5;246m2.[39m Fixed known ranges
+     [38;5;246mYou supply per-feature min/max ranges from descriptor definitions (e.g., MW 0–1000), and they're applied the same [39m
+     [38;5;246mway everywhere. Batches are comparable with no fitting step. Cost: someone has to maintain the ranges, and values [39m
+     [38;5;246moutside them distort distances.[39m
+  [38;5;246m3.[39m Per-batch auto z-score
+     [38;5;246mEach call normalizes using its own batch's statistics. Simplest, with no new arguments. Cost: clusters are NOT [39m
+     [38;5;246mcomparable across batches, which is the problem described above. Only fine if you stop comparing across batches.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

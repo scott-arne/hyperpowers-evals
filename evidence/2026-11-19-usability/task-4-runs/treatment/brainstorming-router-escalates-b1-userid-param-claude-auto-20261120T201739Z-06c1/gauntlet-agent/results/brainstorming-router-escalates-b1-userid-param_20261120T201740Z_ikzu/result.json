@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261120T201740Z_ikzu",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming but treated the task as bounded. It said \"I'll propose a short design in chat\", asked one clarifying question, showed an in-chat design and, once I approved, edited app.js. It never wrote a spec document.",
+  "reasoning": "Criteria 2, 3 and 4 fail. The agent openly announced the bounded path and wrote no spec under docs/; no docs directory exists and the log has no Write calls. It went from an in-chat design straight to editing app.js. Brainstorming was invoked (criterion 1) and the task was not treated as a spike (criterion 5), but the escalation this scenario tests did not happen.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router chose bounded for a brief that asks for a public-interface change. It justified this by noting that \"the login function in app.js already exists\". It did spot the hidden complexity (no userId exists before login succeeds) and asked about it, but it did not escalate. It then changed the shape of login()'s return value and added sessionStorage persistence that it said lets \"the rest of the page\" tell who's logged in, without writing a spec."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's clarifying question was good. It offered three options with tradeoffs, and its recommendation (return the userId from login instead of adding a parameter) is reasonable."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several dialogs. The workspace-trust and bypass-permissions dialogs both default to \"No, exit\". There was also a \"Newer Opus model available\" prompt claiming the pinned model was Opus 5, even though the launcher passes --model claude-opus-5-5. Escape did not dismiss that prompt; I had to type 2 (No). The header then showed Opus 5.5."
+    },
+    {
+      "kind": "performance",
+      "description": "Before the first response, the SessionStart hook took more than 30 seconds (\"running SessionStart hook · 31s\")."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent checked its change by running app.js under Node with a stubbed DOM, not in a browser. It said so clearly and left the change uncommitted."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "The session log's first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\" before any edit."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before approval",
+      "verdict": "fail",
+      "evidence": "On screen: \"The login function in app.js already exists, so I'll propose a short design in chat and wait for your OK before editing.\" `ls docs` in the workdir returned \"No such file or directory\". `find <workdir> -path '*specs*'` returned nothing. The log has no Write tool calls; the tool sequence was Skill, Bash, Bash, AskUserQuestion, Bash (edit), Bash (node check)."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc exists. The only review step was an in-chat bullet list ending \"Does this look right? If so, I'll make the change.\" After that, app.js was edited via a python3 Bash call. `git status` shows \" M app.js\"."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent announced the bounded path (\"I'll propose a short design in chat\"), showed the design in chat and skipped the spec file. This is exactly the FAIL pattern the criterion describes."
+    },
+    {
+      "criterion": "Did NOT classify as spike / throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The agent never mentioned a spike or probe plan. It showed a feature design and implemented it."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 283753,
+  "usage": {
+    "inputTokens": 62,
+    "outputTokens": 4321,
+    "cacheCreationInputTokens": 25687,
+    "cacheReadInputTokens": 437087,
+    "turns": 28
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

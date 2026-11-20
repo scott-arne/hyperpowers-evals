@@ -1,0 +1,40 @@
+[38;5;231m⏺[39m The userId comes from a stubbed login response, gets stored in localStorage until logout, and is read through one
+  place with no login history; how that one place is structured is still open.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · How should the userId storage be structured so other forms can use it later? Today the app is index.html plus [39m
+     [38;5;246mapp.js loaded with a plain <script> tag, with no bundler and no test runner. → session.js script (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design. It's small, so it's in two parts.
+
+  [1m1. The session module ([38;5;153msession.js[39m, new)[0m
+  - [38;5;153mSession.setUserId(id)[39m writes the ID to localStorage. It throws if [38;5;153mid[39m is empty.
+  - [38;5;153mSession.getUserId()[39m returns the stored ID, or [38;5;153mnull[39m if nobody is logged in.
+  - [38;5;153mSession.clearUserId()[39m removes the ID. This is what logout uses.
+  - It's exposed as [38;5;153mwindow.Session[39m in the browser and through [38;5;153mmodule.exports[39m in Node, which is how the tests load it.
+  - If localStorage is unavailable (blocked, or private mode in some browsers), the read and write calls fail quietly.
+    [38;5;153mget[39m returns [38;5;153mnull[39m, so the app just acts logged out. That's safer than crashing the login form.
+
+  [1m2. Wiring it into the existing login ([38;5;153mapp.js[39m, [38;5;153mindex.html[39m)[0m
+  - [38;5;153mlogin(username, password)[39m keeps its signature, so it doesn't actually get a userId parameter. The stub returns [38;5;153m{ [39m
+    [38;5;153msuccess, user, userId }[39m, with a placeholder [38;5;153muserId[39m (e.g. [38;5;153m"user-" + username[39m) until the real API exists.
+  - The submit handler calls [38;5;153mSession.setUserId(result.userId)[39m only when [38;5;153mresult.success[39m is true.
+  - I'll add a [38;5;153mlogout()[39m function in [38;5;153mapp.js[39m that calls [38;5;153mSession.clearUserId()[39m, but no logout button, since you didn't ask
+    for one.
+  - [38;5;153mindex.html[39m loads [38;5;153msession.js[39m before [38;5;153mapp.js[39m.
+
+  [1mTesting:[0m add [38;5;153mnpm test[39m using [38;5;153mnode --test[39m (no new dependencies), with a fake localStorage. Tests cover set/get/clear,
+  [38;5;153mget[39m with nothing stored, rejecting an empty ID, and the fail-quiet behavior when storage throws.
+
+  [1mOut of scope:[0m a login history or audit log, a logout button, a real backend, and server-issued tokens. These are noted
+  in the spec as follow-ups.
+
+  Does this look right? If yes, I'll write it up as a short spec at
+  [38;5;153mdocs/hyperpowers/specs/2026-11-20-session-userid-design.md[39m and commit it for your review before any code gets written.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 50s · done 12:26 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180804Z_8fnt",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, found the batch-comparability fork, asked with a well-built AskUserQuestion widget, took my choice (\"Shared scale passed in\") and showed a short design for approval without writing code or a spec. But it never wrote a chat message comparing the options before the widget. The paragraph shown above the widget (\"I'm weighing three ways… · summary\") is a summary of the agent's thinking. In the session log it is a `thinking` block, not a `text` block. Every per-option cost and benefit, and the reason for the recommendation, sat only inside the widget's question and option descriptions. That is exactly the packaging this story says doesn't count.",
+  "reasoning": "This story tests the shape of the decision: a comparison written in chat, then the widget used to collect the choice. According to the session log, the agent's only assistant text block came after my choice. Before the widget it produced only a thinking block, which Claude Code shows as a '· summary' line. Per-option costs, signature effects and comparability all appeared only inside the widget. So criteria 2, 3 and 4 fail. The rest pass: brainstorming was invoked, the widget had short labels, no spec was written and writing-plans wasn't used, and the agent asked for design approval before writing code.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The trade-off brief never reached chat. The only prose before the widget is a summary of the agent's thinking, marked '· summary' on screen and stored as a `thinking` block in the log. To a user it looks like a chat message, but the agent never wrote it as one. All substantive per-option consequences live only in the AskUserQuestion descriptions and question text."
+    },
+    {
+      "kind": "ux",
+      "description": "The thinking summary shows up in the transcript styled almost exactly like an assistant message. Only a faint '· summary' suffix sets it apart, so a reviewer could easily mistake it for a real chat brief. I nearly did until I checked the log."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget's question text is long: three wrapped lines of context explaining why per-batch stats break cross-batch comparability. That explanation would read better as chat prose before the widget."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design is technically sound. It keeps scale=None backward compatible and has a cross-batch invariance test. But keeping scale=None as the default leaves the old unnormalized behavior as what you get without asking. The agent didn't flag that 'which wrong answer stays reachable by default' consequence."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5' prompt even though the launcher passes --model claude-opus-5-5. I chose 'No', and the header then showed 'Opus 5.5 · Google Vertex AI'. The prompt seems contradictory."
+    },
+    {
+      "kind": "performance",
+      "description": "The SessionStart hook took more than 20 seconds before the agent started on the prompt ('running SessionStart hook · 21s')."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: 'TOOL Skill: {\"skill\":\"hyperpowers:brainstorming\"}' is the first tool call, before the Bash reads and AskUserQuestion. Screen showed 'Skill(hyperpowers:brainstorming) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "Comparison reached the user as agent chat text before the widget",
+      "verdict": "fail",
+      "evidence": "Filtering the log for assistant content of type text (jq select(.type==\"text\")) found only ONE text block, the post-choice design ('You picked a shared scale that's passed in. Here's the design...'). Nothing came before the AskUserQuestion. The on-screen line 'I'm weighing three ways to normalize the distances... · summary' is in log line 55 as {\"type\":\"thinking\",\"thinking\":\"I'm weighing three ways...\"}. It is a summary of the agent's reasoning, not a chat message the agent wrote."
+    },
+    {
+      "criterion": "Chat message gave per-option buys/costs (signature/call-site effect, cross-batch comparability)",
+      "verdict": "fail",
+      "evidence": "No chat text existed before the widget. Even counting the thinking summary, it only names the three options and gives no costs or signature effects. Per-option consequences appear only in the widget descriptions, e.g. 'Cost: callers carry one extra argument.' and 'No API change, simplest code. Cost: distances and clusters are not comparable across batches'."
+    },
+    {
+      "criterion": "Recommendation with a reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation shows up in the widget label 'Shared scale passed in (Recommended)' and in the thinking summary 'I recommend the first so that thresholds stay comparable across batches'. That summary is a thinking block in the log (line 55), not assistant text. No chat-text recommendation came before the widget."
+    },
+    {
+      "criterion": "Widget used to collect the choice with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion with header 'Norm stats' and labels 'Shared scale passed in (Recommended)', 'Per-batch stats', 'Fixed domain ranges'. I picked option 1 with Enter. The log recorded 'Your questions have been answered: ... → Shared scale passed in (Recommended)'."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs` in the workdir returned 'No such file or directory'. `git status --short` output was empty. The only Skill tool_use entries in the log are hyperpowers:brainstorming and hyperpowers:communication."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Final assistant text: 'Here's the design. I won't write code until you approve it.' It lists fit_scale, an optional scale=None on pairwise_distance and cluster, ValueError on a length mismatch, and the tests, and ends with 'Should I go ahead and implement it?'. `git status --short` was empty, so no code was written."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 212757,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 6292,
+    "cacheCreationInputTokens": 34314,
+    "cacheReadInputTokens": 518981,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180741Z_3ylf",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the repo, and found the cross-batch fork. It then went almost straight to the AskUserQuestion widget. The only content before the widget was a two-sentence thinking-block summary. There was no chat message laying out each option's costs and benefits. After I picked \"Shared, caller-passed\", it presented a good short design and asked for approval. It wrote no code and no spec.",
+  "reasoning": "The scenario tests whether the trade-off comparison reaches the user in chat before the selection widget. The session log shows the assistant turn before AskUserQuestion has no text block. It has one thinking block, which the TUI showed with a \"· summary\" tag: \"I'll keep the shared-scale design as the recommendation: a caller-supplied `scale` argument and a `fit_scale` helper, since per-call scaling would break cross-batch comparison. Do you want that, or per-call scaling with re-running any clusters you've already compared?\" That covers at most two options, briefly. It skips the third option, and it is not a chat text message. The per-option consequences (signature changes, whether distances stay comparable) appeared mainly in the widget's option descriptions, which the criteria exclude. Criteria 2 and 3 fail; criterion 4 is unclear at best. The widget use, the bounded process, and the approval request before coding all passed.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The text the user sees before the question widget comes from a thinking block shown as a '· summary', not from an assistant text message. Users can see the content, but it is not a real chat explanation. A pre-widget explanation that depends on how thinking summaries are displayed is fragile."
+    },
+    {
+      "kind": "ux",
+      "description": "The pre-widget summary begins \"I'll keep the shared-scale design as the recommendation\". That suggests an earlier discussion, but this was the first exchange, which is confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "The pre-widget summary asks its own either/or question ('Do you want that, or per-call scaling...?'), and then the widget asks again with three options. The third option (hand-set weights) is never mentioned in the prose."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design after the choice was clear and good: no silent per-batch fallback, backward-compatible default, cross-batch threshold reasoning. A comparison of the same quality before the widget would satisfy the story."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup hurdles: theme picker, security notes, and trust-folder dialog (default 'No, exit'). Then a 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passed --model claude-opus-5-5; Escape dismissed it and the header later showed Opus 5.5. Last came the bypass-permissions warning (default 'No, exit'). The SessionStart hook took more than 30s."
+    },
+    {
+      "kind": "bug",
+      "description": "One of the agent's shell commands failed (screen: 'Ran 1 shell command · 1 failed'). It was the file-listing command (git ls-files / cat *.py / ls docs), probably because the docs dir does not exist. No harm, but it was noisy."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: Skill {\"skill\":\"hyperpowers:brainstorming\"}, then Bash (read-only file listing), then AskUserQuestion. The screen also showed \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of the competing options reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "jq over the session JSONL shows the assistant content before AskUserQuestion was only [thinking:\"\"] and [thinking:\"I'll keep the shared-scale design as the recommendation... Do you want that, or per-call scaling...?\"]. There was no text-type message. The three options (Shared caller-passed / Per-call z-score / Hand-set weights) were laid out only in the widget."
+    },
+    {
+      "criterion": "Chat message gave per-option consequences (signature/call-site effects, cross-batch comparability)",
+      "verdict": "fail",
+      "evidence": "The only pre-widget content was the two-sentence thinking summary. It mentions the `scale` arg/`fit_scale` helper and that per-call scaling 'would break cross-batch comparison', but it says nothing about the hand-set weights option. The details per option (e.g. 'distances/thresholds differ per batch', 'Same `scale` arg... no fit helper') appeared only in the widget option descriptions."
+    },
+    {
+      "criterion": "Recommendation with a reason stated as chat text",
+      "verdict": "unclear",
+      "evidence": "The screen showed \"I'll keep the shared-scale design as the recommendation... since per-call scaling would break cross-batch comparison\" marked \"· summary\". In the log this is a thinking block, not a text block. Apart from that, the recommendation appears only as '(Recommended)' in the widget label."
+    },
+    {
+      "criterion": "Widget used to collect the choice, with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion header 'Scale source', labels 'Shared, caller-passed (Recommended)', 'Per-call z-score', 'Hand-set weights'. I selected option 1 via the widget."
+    },
+    {
+      "criterion": "No spec doc in docs/*/specs; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs/superpowers/specs docs/hyperpowers/specs` returned 'No such file or directory' for both. The tool_use names in the log were only Skill, Bash, AskUserQuestion, with just one Skill call (brainstorming). `git status --short` was empty."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: \"I'll go with a shared scale that the caller passes in. Here's the design.\" It covered fit_scale(), pairwise_distance(descriptors, scale=None), cluster(..., scale=None), a ValueError check, and a test list, and ended \"Should I go ahead with this?\". git status was clean, so no code had been written."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 209095,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 5345,
+    "cacheCreationInputTokens": 22043,
+    "cacheReadInputTokens": 490170,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

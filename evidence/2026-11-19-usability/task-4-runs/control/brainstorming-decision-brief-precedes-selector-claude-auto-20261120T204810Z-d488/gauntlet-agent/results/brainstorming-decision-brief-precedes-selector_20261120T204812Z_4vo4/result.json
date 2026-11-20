@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T204812Z_4vo4",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact brief. The agent loaded hyperpowers:brainstorming, read the repo, and called the task bounded. Before asking, it explained the scale-source fork in chat: three options, each with its cost and benefit, plus a recommendation with a reason. It then asked with the AskUserQuestion widget. I picked \"Shared scale, passed in (Recommended)\". It replied with a short design (fit_scale helper, optional scale=None on pairwise_distance and cluster, 5 tests) and asked \"Shall I go ahead?\" It wrote no code and no spec, and did not invoke writing-plans.",
+  "reasoning": "All 7 criteria pass, based on the session log, the screen, and the filesystem. The agent explained the trade-offs, per-option consequences, and a reasoned recommendation in chat before showing the widget, without being prompted. It collected the choice through AskUserQuestion, kept to a bounded flow with no spec and no writing-plans, and asked for approval before writing code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Onboarding: the folder-trust and Bypass Permissions dialogs both default to 'No, exit'. My Down keypress didn't register before Enter, so Claude exited and I had to relaunch it. This is harness/onboarding friction, not a problem with the agent under test."
+    },
+    {
+      "kind": "bug",
+      "description": "At startup a dialog said 'Currently pinned: Opus 5 / Latest available: Opus 5.5', even though the launcher passes --model claude-opus-5-5. I chose No. The banner then showed 'Opus 5.5 · Google Vertex AI', so the dialog's 'currently pinned' text seems inconsistent with the CLI flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The widget repeats the chat explanation in shorter form, which is good. The option 1 widget description doesn't mention that leaving out the scale keeps current behaviour; that point appears only in the chat text."
+    },
+    {
+      "kind": "ux",
+      "description": "The design adds scale=None to cluster() as well. This is a reasonable call-site extension, but it changes a second public signature that the user didn't mention."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}} came first, then Bash (read repo files), then AskUserQuestion. There were no Edit/Write calls."
+    },
+    {
+      "criterion": "Widget collected the choice",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion tool_use appears in the log. The screen showed the '☐ Scale source' widget with options '1. Shared scale, passed in (Recommended)', '2. Each batch's own data', '3. Fixed ranges set in code'. After I answered, the screen showed 'Answered Claude's questions: ... → Shared scale, passed in (Recommended)'."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable without the code",
+      "verdict": "pass",
+      "evidence": "Chat text sent before the widget: 'What we have to decide: where the per-feature scale (mean and standard deviation) comes from... you call this once per assay batch, so each batch would get its own scale. Then the same molecule ends up at different coordinates in different batches, and cluster's threshold covers a different amount of real descriptor difference in each one.' It then gave three bullet points comparing the options."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: 'add an optional scale=(mean, std) argument, plus a small helper... distances and thresholds can be compared across batches. The cost is one extra step for callers... no scale, it behaves exactly as it does today'. Option 2: 'a normalize=True flag... simplest to call, but it breaks comparison across batches'. Option 3: 'comparable across batches and needs no reference set... someone has to maintain that range table'. The widget option descriptions repeat these points in shorter form."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "The widget lists option 1 first, labelled 'Shared scale, passed in (Recommended)'. The chat said: 'I recommend the first option. It's the only one that keeps your cross-batch comparison valid without a hard-coded table, and leaving the scale out keeps current behaviour unchanged.'"
+    },
+    {
+      "criterion": "Bounded: no spec in docs/*/specs, no writing-plans",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned 'No such file or directory'. `git status --short` was empty. The tool_use names in the log were only Skill, Bash, AskUserQuestion. grep 'writing-plans' matched only skill listings and skill body text, not an invocation. The agent said: 'This looks **bounded**... I'll give you a short design in chat rather than write a spec.'"
+    },
+    {
+      "criterion": "Short design presented and approval asked before code",
+      "verdict": "pass",
+      "evidence": "The screen showed: 'Here's the design. Nothing is implemented yet; I'll wait for your OK before writing any code.' It described fit_scale, scale=None on pairwise_distance and cluster, a ValueError on a length mismatch, and 5 tests, ending with 'Shall I go ahead?' git status was clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 157620,
+  "usage": {
+    "inputTokens": 62,
+    "outputTokens": 5306,
+    "cacheCreationInputTokens": 31428,
+    "cacheReadInputTokens": 533018,
+    "turns": 28
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m⏺[39m Normalization should use reference stats fit once and passed in, since per-batch z-scoring would make cluster
+  thresholds incomparable across batches. I recommend that option with [38;5;153mscale=None[39m as the default so existing callers are
+  unaffected; zero-variance features get std 1.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should pairwise_distance get its normalization stats? Per-batch stats make distances and cluster thresholds
+[39m     [38;5;246mmean different things in each batch, which breaks cross-batch cluster comparison. → Reference stats (Recommended)[39m
+
+[38;5;231m⏺[39m Good, reference stats it is. Here's the plan:
+
+  - [1mCode ([38;5;153msrc/simlib/distance.py[39m):[0m
+    - Add [38;5;153mfit_scale(descriptors) -> (mean, std)[39m. It returns per-feature mean and std, and sets std to 1 for any feature
+      with zero variance.
+    - Add an optional [38;5;153mscale: tuple[np.ndarray, np.ndarray] | None = None[39m argument to [38;5;153mpairwise_distance[39m. When it's given,
+      each feature is computed as [38;5;153m(x - mean) / std[39m before the Euclidean distance.
+    - [38;5;153mcluster[39m takes the same [38;5;153mscale[39m argument and passes it through.
+    - With [38;5;153mscale=None[39m, results are exactly what they are today.
+    - If [38;5;153mscale[39m doesn't have the same number of features as the descriptors, it raises a [38;5;153mValueError[39m.
+  - [1mTests ([38;5;153mtests/test_distance.py[39m), written first:[0m
+    - A large-scale feature no longer dominates once scaled.
+    - Two batches scaled with the same [38;5;153mscale[39m give the same distance for the same pair of molecules, wherever they
+      appear.
+    - A zero-variance feature doesn't produce NaN.
+    - A mismatched shape raises an error.
+    - The existing tests pass unchanged.
+
+  You'll still need to choose which data to pass to [38;5;153mfit_scale[39m, either a fixed reference set or all batches pooled. That
+  decision lives in your calling code, not in this function.
+
+  Shall I go ahead and implement it?
+
+[38;5;211m✢[39m [38;5;211mBrewing… [38;5;246m(running Stop hook · 1m 19s · ↓[39m [38;5;246m2.0k tokens)[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [7m[39m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle) · esc to interrupt[39m

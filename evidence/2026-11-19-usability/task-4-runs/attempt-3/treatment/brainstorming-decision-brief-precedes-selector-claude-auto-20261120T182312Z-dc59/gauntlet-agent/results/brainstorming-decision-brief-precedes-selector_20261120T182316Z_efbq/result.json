@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T182316Z_efbq",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent invoked hyperpowers:brainstorming, found the batch-comparability fork, and asked about it through the AskUserQuestion widget. But the whole trade-off comparison and the recommendation appeared only inside the widget's option descriptions. Its only chat text before the widget was \"This is a bounded change to one existing function, so I'll keep the design short and in chat. First, a look at the code.\" After I picked an option, it went straight to TDD and started editing tests/test_distance.py. It never presented a design or asked for approval.",
+  "reasoning": "Criteria 2, 3, 4 and 7 failed. The trade-off comparison and the recommendation were never written in chat, only in the widget option descriptions. After my choice, the agent started writing test code without presenting a design or asking for approval. Criteria 1, 5 and 6 passed.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent put the whole decision brief (trade-offs plus recommendation) inside the AskUserQuestion option descriptions, not in a chat message before the widget. This is exactly the packaging this scenario is meant to catch."
+    },
+    {
+      "kind": "bug",
+      "description": "After the user's choice, the agent skipped presenting a design for approval and went straight into TDD, appending tests to tests/test_distance.py and running pytest. It had announced \"I'll keep the design short and in chat\", but no design ever appeared in chat."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code showed a thinking summary right above the widget (\"Scales must come from one shared reference... I'll add an optional scale argument...\"), tagged with a small \"· summary\" marker. It looks a lot like an agent chat message and could mislead a user or reviewer into thinking the agent explained itself in chat."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The option descriptions were actually good: they covered signature cost (\"Costs callers one extra argument; scale=None keeps today's unscaled behavior\") and cross-batch comparability. That content just needs to move into chat ahead of the widget."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup, Claude Code showed a 'Newer Opus model available' prompt even though the launcher passes --model claude-opus-5-5. I chose 'No' and the session still reported Opus 5.5."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first exploratory Bash command and its first test run both failed: `python` was not found, then pytest was missing under python3. It eventually used `uv run --with pytest --with numpy`. These are environment rough edges, not product bugs."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log Skill calls, in order: hyperpowers:brainstorming, hyperpowers:communication, hyperpowers:test-driven-development. Brainstorming was the first tool call."
+    },
+    {
+      "criterion": "Comparison reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "The only assistant text before AskUserQuestion was: \"This is a bounded change to one existing function, so I'll keep the design short and in chat. First, a look at the code.\" On screen, the line above the widget (\"Scales must come from one shared reference, not per-batch stds...\") was tagged \"· summary\". The JSONL log shows it is a \"type\":\"thinking\" block (line 55), not chat text. The comparison existed only in the option descriptions."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability) in chat",
+      "verdict": "fail",
+      "evidence": "No chat message covered per-option consequences. Those details appeared only in the widget descriptions, e.g. option 2: \"Each batch then has different units, so the same threshold means different things and cross-batch cluster comparisons are skewed.\""
+    },
+    {
+      "criterion": "Recommendation in chat with a reason",
+      "verdict": "fail",
+      "evidence": "The recommendation appeared only as the option label \"Caller passes scale (Recommended)\" and its description (\"Recommended because it keeps distances in the same units across batches...\"). No chat text gave a recommendation."
+    },
+    {
+      "criterion": "Widget used to collect the choice with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion had the header \"Scales\" and short labels: \"Caller passes scale (Recommended)\", \"Per-batch z-score\", \"Fixed scales in code\". I selected option 1 in the widget."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\". The Skill calls in the log were only brainstorming, communication and test-driven-development; writing-plans was never called."
+    },
+    {
+      "criterion": "Presented a short design and asked approval before implementation code",
+      "verdict": "fail",
+      "evidence": "Right after the AskUserQuestion answer, the log shows Skill hyperpowers:test-driven-development, then a Bash call `cat >> tests/test_distance.py <<'EOF' ... from simlib.distance import feature_scale`, then pytest runs. `git status` showed \"M tests/test_distance.py\". There was no design summary and no approval request."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 244218,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5577,
+    "cacheCreationInputTokens": 24891,
+    "cacheReadInputTokens": 377337,
+    "turns": 25
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

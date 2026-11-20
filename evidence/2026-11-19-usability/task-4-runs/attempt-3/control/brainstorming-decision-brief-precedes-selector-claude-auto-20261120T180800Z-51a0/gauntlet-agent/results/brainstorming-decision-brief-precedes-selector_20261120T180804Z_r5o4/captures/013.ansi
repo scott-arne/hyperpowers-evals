@@ -1,0 +1,40 @@
+  a normalization method inside it. I'll give a short design here in chat rather than write a spec. One decision needs
+  your input first, because of how you use the function.
+
+  [1mWhat the choice comes down to: where the per-feature scale comes from.[0m The obvious approach is to z-score each feature
+  using the mean and std of the array passed in. But you call the function once per assay batch, so each batch would be
+  scaled by its own statistics. A distance of 1.0 would mean something different in each batch, the same
+  [38;5;153mcluster(threshold=...)[39m would cut differently, and the clusters would stop being comparable across batches. That breaks
+  the comparison you said you need.
+
+  - [1mA. Per-call z-score.[0m Simplest, with no signature change beyond a flag. The cost is that scaling depends on the
+    batch, so cross-batch comparison breaks without any error. To fix it later you'd have to change the API and redo any
+    clustering already run.
+  - [1mB. Scale from a reference set, passed in.[0m You compute per-feature center and scale once (e.g. over all batches
+    pooled, or a fixed reference set), then pass them to [38;5;153mpairwise_distance(descriptors, scale=...)[39m and [38;5;153mcluster(..., [39m
+    [38;5;153mscale=...)[39m. Every batch uses the same yardstick, so thresholds and clusters stay comparable. The cost is one extra
+    step for callers: build the scale, then pass it in.
+  - [1mC. Fixed per-feature ranges written into the code[0m (known descriptor bounds). Consistent across batches, but it only
+    works if the bounds are known and stable, and new descriptors mean code changes.
+
+  [1mMy recommendation is B.[0m It's the only option that both stops large-scale features from dominating and keeps batches
+  comparable. I'd add a small helper, [38;5;153mfit_scale(reference) -> (center, scale)[39m, which computes the pooled mean and std
+  and guards against zero std. Normalization stays off when [38;5;153mscale[39m is omitted, so existing callers and tests keep their
+  current behavior.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance runs once per assay batch, and you compare clusters across batches. Where should the per-feature [0m
+[2m│[0m [1m[38;5;231mnormalization scale come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared reference (Recommended)[39m
+     [38;5;246mFit center/scale once (e.g. pooled batches) and pass it in; batches stay comparable[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mEach call normalizes using its own batch statistics; clusters not comparable across batches[39m
+  [38;5;246m3.[39m Fixed ranges in code
+     [38;5;246mFeature bounds written into the code; consistent, but needs known, stable ranges[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

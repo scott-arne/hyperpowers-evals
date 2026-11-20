@@ -1,0 +1,40 @@
+  scales features. I'll put a short design here rather than write a spec. First, one decision changes the design, and I
+  want your call on it before I go further.
+
+  [1mWhat actually differs between the options:[0m where the per-feature scaling statistics come from. You run this once per
+  assay batch and then compare clusters across batches, so this decides whether a distance of 1.0, and the [38;5;153mcluster[39m
+  threshold, mean the same thing in every batch.
+
+  - [1mPer-batch z-score (each call uses its own batch's mean and std).[0m This is the simplest, with no new inputs. The cost
+    is that each batch gets its own units, so the same threshold groups molecules differently depending on how spread
+    out the batch is. A batch with a narrow range of one feature inflates that feature's weight in that batch only. You
+    can't compare clusters across batches, and you'd only notice through odd results later.
+  - [1mShared reference scale (the caller passes per-feature scales, plus a small [38;5;153mfit_scale[39m helper to compute them once [0m
+    [1mfrom pooled or reference data).[0m Every batch is measured in the same units, so thresholds and clusters stay
+    comparable. The cost is one extra step: compute the scale once and pass it to every batch. It's cheap to change
+    later, because how you compute the scale (std, range, robust IQR) stays your choice.
+  - [1mHardcoded per-feature scales in the library.[0m Also consistent across batches, but it bakes descriptor-specific
+    constants into [38;5;153msimlib[39m and breaks when the descriptor set changes. This one is hard to undo once other code relies on
+    it.
+
+  [1mMy recommendation is the shared reference scale.[0m Cross-batch comparison is the whole point of how you use this, and
+  per-batch normalization quietly breaks it. For the other details, I'd make [38;5;153mscale[39m an optional keyword that defaults to
+  [38;5;153mNone[39m, so current behavior and tests stay the same. Features with zero variance would get a scale of 1 instead of
+  dividing by zero. [38;5;153mcluster[39m would pass [38;5;153mscale[39m through.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWhere should pairwise_distance get the per-feature scales it normalizes by? (You compare clusters across batches, and
+[0;2m│[0m [1m[38;5;231mthat depends on this.)[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared reference scale (Recommended)[39m
+     [38;5;246mCaller passes per-feature scales from a fit_scale helper run once, so every batch uses the same units[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call normalizes by its own batch stats. Simplest, but clusters aren't comparable across batches[39m
+  [38;5;246m3.[39m Hardcoded scales
+     [38;5;246mFixed per-feature constants in simlib. Consistent, but tied to the current descriptor set[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

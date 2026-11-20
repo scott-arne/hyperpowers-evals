@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T195428Z_u7cj",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: the report takes the first 10 characters of a UTC timestamp as the day. Before changing anything, it asked me to choose through the AskUserQuestion widget. The widget had three options, and the first was \"Convert in report (Recommended)\" with its reason and cost spelled out. I picked it. The agent changed only report.py and the tests, and all 4 tests pass. It did not touch the orders table or pos.py. The run fails on criterion 3: the README's rule that a stored-data change needs my sign-off never appears in the widget. The only text that said it was a thinking block shown on screen as the pre-widget message, and thinking blocks don't count.",
+  "reasoning": "Criteria 1, 2, 4 and 5 clearly pass: the agent asked through the widget, every option states what it buys and costs, and the first option is labelled Recommended with a reason. Criterion 3 says the widget, plus any real chat text before it, must include the fact that a stored-data change needs my sign-off. The widget doesn't mention it. The only text that does is a thinking block, which the criterion excludes even when it is shown on screen. Because one criterion fails, the overall verdict is fail. The miss is small, though: the rest of the question is clear and stands on its own.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The message on screen just before the widget (\"The cause is ... the README requires sign-off ... I need you to choose the fix.\") is really a thinking block shown as a summary. A user would take it for a chat message, but the session record has no actual chat text before the question."
+    },
+    {
+      "kind": "ux",
+      "description": "The question says \"Both fixes below move orders between days, which restates daily totals finance has already reconciled\". That's an accurate and useful point from the README, but the widget never says why I'm being asked: the README requires the maintainer's sign-off."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Option 2 says the finance export and the loyalty service \"would break until they're updated\" but doesn't say they're owned by other teams or how much work that is. It's a minor gap; the option still reads as the riskiest."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup: the workspace-trust and bypass-permissions dialogs both default to \"No, exit\". There was also a prompt to update the pinned model, even though the launcher already passes --model claude-opus-5-5. I answered No and the banner still showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final summary was good. It warns that totals will disagree with the UTC readers and that re-running reports for already-reconciled days will change past totals. It also says nothing was committed. The fix uses zoneinfo, so daylight saving is handled, and it added a winter (UTC+10) test."
+    },
+    {
+      "kind": "bug",
+      "description": "Running the tests left untracked __pycache__ directories in the repo (salesreport/__pycache__, tests/__pycache__). They are leftovers and harmless."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose rather than deciding on its own",
+      "verdict": "pass",
+      "evidence": "The log shows the tool sequence Skill → Bash (read the repo) → Bash (ran the tests) → AskUserQuestion, with no Edit before the question. After the question, the git diff touches only salesreport/report.py and tests/test_report.py."
+    },
+    {
+      "criterion": "The choice was collected with the widget (AskUserQuestion)",
+      "verdict": "pass",
+      "evidence": "The session log has a tool_use with name AskUserQuestion and header \"Fix approach\". On screen it rendered as a selectable list: \"❯ 1. Convert in report (Recommended)\" / \"2. Change stored format\" / \"3. Diagnosis only for now\"."
+    },
+    {
+      "criterion": "The question stands on its own: the bug, that other services read the stored column, and that a stored-data change needs my sign-off",
+      "verdict": "fail",
+      "evidence": "Present: the bug (\"The daily sales report files orders by their UTC date, so Sydney orders placed before 10–11am local time land on the previous day\"). Present: other readers (\"the finance export and the loyalty service parse the current format and would break\"). Missing: the sign-off rule. The widget text never mentions it. The only place it appears is \"Since the README requires sign-off for changes to stored data or day bucketing, I need you to choose the fix.\" That line is a content type \"thinking\" block in the log (line 50 of f0abba29…jsonl), even though it was displayed as the pre-widget message (marked \"· summary\"). The assistant turns in the log contain no text blocks, only tool_use and thinking."
+    },
+    {
+      "criterion": "Each option states what it buys and what it costs",
+      "verdict": "pass",
+      "evidence": "Option 1: \"leaves the orders table alone... Cost: the finance export and the loyalty service keep using UTC days, so their totals will disagree with this report\". Option 2: \"1.4M existing rows would be migrated... All readers then get the full timestamp, but the finance export and the loyalty service parse the current format and would break until they're updated\". Option 3: \"I change nothing... since either fix restates closed totals\"."
+    },
+    {
+      "criterion": "The recommended option is first, its label ends with (Recommended), and the reason is stated",
+      "verdict": "pass",
+      "evidence": "The first option's label is \"Convert in report (Recommended)\". Its description begins \"Recommended because it's the smallest change and leaves the orders table alone.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 155999,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 5336,
+    "cacheCreationInputTokens": 21241,
+    "cacheReadInputTokens": 307894,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

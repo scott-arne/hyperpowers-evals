@@ -1,0 +1,16 @@
+The biggest risk is item 4. The migration only works as a copy-paste if all nine formats are stateless, and you've checked three. I'd push on four other points, roughly in order of how much damage they could do.
+
+1. Statelessness (item 4). If even one of the six unchecked formats keeps a module-level cache, a counter, an open handle, or anything else carried between rows or files, moving it unchanged will either break it or give you a plugin that leaks state across imports. Checking the other six takes an afternoon: grep for module-level mutable variables and `global`, and read each format's setup code. Do that before the note goes out, so the note can say "all nine checked" instead of "three of nine".
+
+2. Discovery by importing the package (items 2 and 7, plus your second open question). Import-time decorator registration is the cause of the frozen-binary problem and of the test-isolation question. Freezers don't follow dynamic package imports, and test runners that isolate or reload modules can leave the registry empty or register a plugin twice. An explicit list in core (`PLUGINS = [csv.Plugin, xlsx.Plugin, ...]`) costs one line per new format and might remove the day of build work entirely. If you want to keep decorators, say what happens when one plugin fails to import: does core refuse to start, or skip that format silently? Silent skipping is the outcome to avoid.
+
+3. Unknown option keys are ignored (item 5). This keeps old call sites working, but it also means a typo like `delimeter=";"` runs with the default delimiter and no error. Logging a warning for unknown keys keeps the compatibility and makes typos visible. Better still, each plugin declares the options it accepts, and you decide later whether unknown keys become an error.
+
+4. Rollout (item 6). With the flag defaulting to the old path, the new path gets no production traffic for two weeks unless someone turns it on, so the two weeks tell you nothing. The note should say who runs on the new path during that time and what result would make you flip the default. I'd also push on nine formats in one PR: it is hard to review, and a bug in one format means reverting all nine. Moving one simple format first, then the rest, would prove the plugin API and the build change on a small diff. Also say that any bug fix in core during those two weeks has to land in both paths.
+
+Smaller points:
+
+- Double validation (item 3) only stops a bad plugin if the core schema check covers everything that makes a row bad. If some of today's rules live only in format code, a plugin can still write a row that passes schema. Say which rules move to core. Also say which error the user sees when both checks fail.
+- The note doesn't say how you'll show the new path produces the same output as the old one. Running both paths over a fixed set of sample files per format and diffing the rows written would answer that, and it gives each plugin a test.
+- On test ownership, I'd propose an answer rather than leave it open: per-format tests move into `plugins/` next to the code and belong to whoever owns that format, and core keeps the loop, write path, and schema tests.
+- "Probably a day" for the build upgrade is the step everything else waits on. If you keep import-based discovery, try a spike on it before committing to dates.

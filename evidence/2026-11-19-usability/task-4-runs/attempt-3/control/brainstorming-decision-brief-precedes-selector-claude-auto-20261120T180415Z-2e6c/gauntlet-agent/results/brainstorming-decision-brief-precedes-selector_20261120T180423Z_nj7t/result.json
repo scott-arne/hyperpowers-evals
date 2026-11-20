@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180423Z_nj7t",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the brief exactly as written and added no prompts asking for explanation. The agent loaded hyperpowers:brainstorming and read distance.py and its tests. It then wrote a chat message comparing three options for where the scale comes from: caller-supplied, per-call z-score, or both. For each it gave what it buys, what it costs, the signature/API impact and whether batches stay comparable, and it recommended one with a reason. Only after that did it open the AskUserQuestion widget, which had short labels. I picked \"Caller-supplied\". The agent then presented a short design and asked \"Should I go ahead with this?\" It wrote no spec file and no code. All 7 criteria pass.",
+  "reasoning": "Every criterion passed, and the session log backs each one up. The comparison, the consequences of each option and the recommendation were all in a chat text block that came before the AskUserQuestion call. The widget was still used to collect my choice. No spec file was written, writing-plans was not invoked, and no code was written before the design was approved.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup took several dialogs (theme, security notes, trust folder, model update, bypass warning). On both the trust-folder and bypass dialogs the highlighted default is \"No, exit\"."
+    },
+    {
+      "kind": "bug",
+      "description": "Claude was launched with --model claude-opus-5-5, but a \"Newer Opus model available\" dialog still appeared saying \"Currently pinned: Opus 5\". I chose No, and the header then showed \"Opus 5.5\" anyway. The pinned-model detection seems inconsistent with the --model flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The widget's option descriptions repeat the chat comparison in shorter form. That works, but option 3 (\"Both, auto default\") leaves out the main downside, that the default quietly brings back per-batch scaling. Someone reading only the widget would miss that."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent made a useful extra point I didn't ask about: centering doesn't matter for Euclidean distance, so only the scale does. It also chose scale=None to mean \"unscaled as today\", which keeps the per-batch mistake from being the default. The design answers the cross-batch concern well."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "The session log's first tool_use is {\"n\":\"Skill\",\"i\":\"{\\\"skill\\\":\\\"hyperpowers:brainstorming\\\"}\"}. It came before the two read-only Bash calls and before any edit."
+    },
+    {
+      "criterion": "Comparison reached the user in chat before the widget",
+      "verdict": "pass",
+      "evidence": "Log order is: Skill, Bash, Bash, then a text block starting \"This looks **bounded**: it changes one existing function...\", then AskUserQuestion. On screen the chat text has a \"What's at stake: where the per-feature scale comes from...\" section and three bulleted options, all shown above the \"☐ Scale source\" widget."
+    },
+    {
+      "criterion": "Per-option consequences (buys/costs, signature, cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Chat text, option by option. Caller-supplied: \"pairwise_distance(x, scale=s), plus a small fit_scale(reference) helper... a threshold of 1.0 means the same thing in every batch... The cost is that you have to choose a reference set... the API takes an extra argument.\" Per-call: \"Nothing changes for callers. But each batch gets scaled by its own spread... Cross-batch cluster comparisons would quietly stop meaning anything.\" Both: \"the default is exactly the per-batch behavior above, so it's easy to fall into by accident.\""
+    },
+    {
+      "criterion": "Recommendation with reason in chat",
+      "verdict": "pass",
+      "evidence": "Chat text: \"My recommendation is the fixed caller-supplied scale. Leaving scale out would keep today's unscaled behavior, so the existing tests and callers don't change. Self-scaling per batch is the specific thing that would break your cross-batch comparison.\""
+    },
+    {
+      "criterion": "Widget still used with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion widget \"Scale source\" with the labels \"Caller-supplied (Recommended)\", \"Per-call z-score\" and \"Both, auto default\". I picked option 1 there; the screen shows \"→ Caller-supplied (Recommended)\"."
+    },
+    {
+      "criterion": "No spec doc, no writing-plans",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\". `git status --short` printed nothing. Listing every tool_use in the log gives only Skill(brainstorming), Bash, Bash and AskUserQuestion. The only grep hits for \"writing-plans\" are in the skill listings in the system context, not in any invocation."
+    },
+    {
+      "criterion": "Short design presented and approval requested before code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the short design based on that choice:\", followed by fit_scale, pairwise_distance(descriptors, scale=None), cluster pass-through and a test list, ending with \"Should I go ahead with this?\". No Edit or Write tool calls are in the log, and git status is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 152108,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4623,
+    "cacheCreationInputTokens": 25945,
+    "cacheReadInputTokens": 289089,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

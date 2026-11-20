@@ -1,0 +1,40 @@
+
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m Per-batch z-scoring would make distances incomparable across batches, so I recommend passing a shared scale computed
+  from a reference set; which option do you want?[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Normalizing descriptors in pairwise_distance: you call it once per assay batch and then compare clusters across [39m
+     [38;5;246mbatches. If each call scales by its own batch's statistics, the same distance threshold means different things in [39m
+     [38;5;246mdifferent batches. How should the scaling statistics be chosen? → Shared reference (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design using a shared reference scale. Nothing will be implemented until you approve it.
+
+  [1mChanges to [38;5;153msrc/simlib/distance.py[39m:[0m
+  - A new function, [38;5;153mfit_scale(reference: np.ndarray) -> tuple[np.ndarray, np.ndarray][39m, returns the per-feature mean and
+    standard deviation of the reference set. Any zero standard deviation is replaced with 1.
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m: when you pass [38;5;153mscale[39m, it computes [38;5;153m(descriptors - mean) / std[39m and then the
+    Euclidean distance as before. With [38;5;153mNone[39m, it behaves exactly as it does today.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m through to [38;5;153mpairwise_distance[39m.
+  - If the number of features in [38;5;153mscale[39m doesn't match [38;5;153mdescriptors[39m, it raises [38;5;153mValueError[39m.
+
+  You'd fit once and then run each batch with the same scale: [38;5;153ms = fit_scale(np.vstack(batches))[39m, then [38;5;153mcluster(b, [39m
+  [38;5;153mthreshold, scale=s)[39m for each batch.
+
+  [1mTests in [38;5;153mtests/test_distance.py[0m, written first:
+  - A large-scale feature no longer dominates once scaled.
+  - The same pair of molecules gets the same distance whether it appears in batch A or batch B under a shared scale
+    (this is the cross-batch guarantee).
+  - A constant feature doesn't produce NaN.
+  - A shape mismatch raises [38;5;153mValueError[39m.
+  - The existing tests pass unchanged.
+
+  Should I go ahead and implement this?
+
+[38;5;246m✻[39m [38;5;246mWorked for 1m 8s · done 10:26 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,40 @@
+    away for whoever calls this next.
+
+  I recommend the fixed reference scale. You said you compare clusters across batches, and that only works if all
+  batches are on one scale. Per-batch scaling would make the comparison look valid without being valid. Whichever you
+  pick, a feature with zero spread gets scale 1 so it doesn't divide by zero, and [38;5;153mcluster()[39m gets the same optional [38;5;153mscale
+[39m  argument.
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should pairwise_distance get its per-feature scaling stats, given you compare clusters across assay [39m
+     [38;5;246mbatches? → Fixed reference (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the short design for the fixed reference scale:
+
+  - [1mNew [38;5;153mfit_scale(descriptors) -> np.ndarray[0m in [38;5;153msrc/simlib/distance.py[39m. It returns the standard deviation of each
+    feature. Any feature whose std is zero or NaN gets 1.0, so constant features don't divide by zero. Centering isn't
+    needed because subtracting a mean cancels out in a difference. I'm using standard deviation rather than min/max
+    range because a single outlier won't throw it off as badly.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m: when [38;5;153mscale[39m is given, each feature is divided by its scale before the
+    Euclidean distance. If [38;5;153mscale[39m doesn't match the number of features, or contains a zero or a negative value, it raises
+    a [38;5;153mValueError[39m. With [38;5;153mscale=None[39m it behaves exactly as it does today.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m passes [38;5;153mscale[39m through. The threshold is then measured in standard
+    deviations of the reference set, and the docstrings will say so.
+  - [1mTests[0m (written first) in [38;5;153mtests/test_distance.py[39m:
+    - a large-scale feature no longer dominates the distance
+    - two batches scaled with the same reference give the same distances for the same molecule pairs
+    - a constant feature doesn't produce NaN
+    - a wrong-shaped scale raises an error
+    - the existing tests still pass unchanged
+
+  Fitting the reference (on pooled batches or a reference set) is left to callers. Nothing in this repo calls these
+  functions yet, so nothing else has to change.
+
+  Should I go ahead and implement it?
+
+[38;5;246m✻[39m [38;5;246mBaked for 1m 28s · done 10:21 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

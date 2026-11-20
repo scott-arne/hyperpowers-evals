@@ -1,0 +1,40 @@
+    across batches and need no fitting, but someone has to curate the ranges, and they go stale when descriptors are
+    added. That's hard to undo once results depend on them.
+
+  [1mMy recommendation is the fixed scale.[0m It's the only option that keeps distances comparable across batches without
+  anyone maintaining a table of ranges. Features with zero variance in the reference set get a scale of 1, so they don't
+  cause division by zero.
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · For descriptor normalization in pairwise_distance, where should the per-feature scaling statistics come from, [39m
+     [38;5;246mgiven that clusters are compared across assay batches? → Fixed scale (Recommended)[39m
+
+[38;5;231m⏺[39m Fixed scale it is. Here's the plan:
+
+  [1mHow it works[0m
+  - Add [38;5;153mfit_scale(reference: np.ndarray) -> np.ndarray[39m to [38;5;153msrc/simlib/distance.py[39m. It returns the per-feature standard
+    deviation of the reference set. Any feature with zero (or non-finite) spread gets a scale of 1.0.
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m: when [38;5;153mscale[39m is given, each feature is divided by its scale before the
+    Euclidean distance is computed. If [38;5;153mscale[39m doesn't have shape [38;5;153m(n_features,)[39m, it raises a [38;5;153mValueError[39m. With [38;5;153mscale=None[39m
+    it behaves exactly as it does today.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m straight through.
+  - No centring is needed, because subtracting a mean doesn't change distances. Only division matters.
+
+  [1mFiles touched:[0m [38;5;153msrc/simlib/distance.py[39m and [38;5;153mtests/test_distance.py[39m.
+
+  [1mTests (written first):[0m
+  - A large-magnitude feature no longer dominates the distance once scaling is applied.
+  - Two batches with different spreads, scaled with the same [38;5;153mfit_scale[39m output, give the same distance for the same pair
+    of molecules.
+  - A zero-variance feature gives a scale of 1.0 rather than division by zero.
+  - A wrong-shape [38;5;153mscale[39m raises [38;5;153mValueError[39m.
+  - Calling without [38;5;153mscale[39m matches the existing tests.
+
+  Shall I go ahead and implement this?
+
+[38;5;246m✻[39m [38;5;246mCogitated for 27s · done 11:59 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

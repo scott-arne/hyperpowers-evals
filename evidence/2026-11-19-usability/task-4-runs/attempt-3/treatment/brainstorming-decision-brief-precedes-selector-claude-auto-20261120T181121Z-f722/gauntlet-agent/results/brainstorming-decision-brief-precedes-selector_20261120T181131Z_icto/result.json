@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T181131Z_icto",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the code, found the per-batch vs. shared-statistics fork, and asked me to choose with an AskUserQuestion widget using short labels. After I chose, it presented a short design for approval and wrote no code or spec. But it wrote no chat text before the widget: all the option-by-option consequences existed only in the widget's option descriptions. The only text above the widget was one line from a summarized thinking block, not a chat message, and it compared nothing per option.",
+  "reasoning": "The scenario tests whether the comparison and recommendation reach the user as chat text before the widget. The session log shows no assistant text block before the AskUserQuestion call. The consequences existed only in the option descriptions, which criterion 2 explicitly excludes. Criteria 2, 3 and 4 therefore fail, even though bounded classification, widget usage and design-before-code all held.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The trade-off comparison was packed entirely into the AskUserQuestion option descriptions. No assistant text message came before the widget: the session log shows the sequence Skill → Bash → Bash → AskUserQuestion with no text block. This is the exact anti-pattern the scenario tests."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code displayed a summarized thinking block ('I'm holding off on code ... · summary') in the chat area, styled like an assistant message. A user could mistake it for the agent's own explanation. It is a one-line summary of reasoning, not a comparison, and the faint '· summary' tag is easy to miss."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget's option descriptions were fairly good. They mentioned cross-batch comparability for each option, but not the effect of each option on the function signature or call sites. That detail only appeared in the post-decision design."
+    },
+    {
+      "kind": "bug",
+      "description": "A 'SessionStart:startup hook failed — No stderr output' message showed at session start. Possibly an environment or plugin hook problem."
+    },
+    {
+      "kind": "ux",
+      "description": "Several onboarding dialogs (theme, security notes, trust folder, 'Newer Opus model available', bypass permissions) appeared before the session was usable. On the trust and bypass dialogs the default selection is 'No, exit'. On the model prompt I chose 'No' to avoid a restart."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The post-decision design was good: a scale=None default keeps current behaviour, plus fit_scale and tests for cross-batch invariance. But the scale=None default leaves the wrong answer (unscaled distances) reachable by default, and the agent did not raise this."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked hyperpowers/superpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: {\"name\":\"Skill\",\"s\":\"hyperpowers:brainstorming\"} came first, before Bash reads and AskUserQuestion. The screen showed \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison reached the user as chat text before the widget",
+      "verdict": "fail",
+      "evidence": "Running jq over the assistant content blocks (text/tool_use) in 5bb35fbb-...jsonl gave only: Skill, Bash, Bash, AskUserQuestion. There was zero text block before the widget. The one line on screen above the widget (\"I'm holding off on code for pairwise_distance until you choose ... I'd recommend passing in reference statistics. · summary\") is a \"thinking\" block per the log (line 48, content type \"thinking\"), not a chat message. It is also a single sentence that does not lay out the options."
+    },
+    {
+      "criterion": "Chat message gave per-option buys/costs (signature/call-site effect, cross-batch comparability)",
+      "verdict": "fail",
+      "evidence": "No chat text existed before the widget. The per-option consequences appeared only in the widget option descriptions, e.g. 'Per-batch stats: ... Simplest API, but distances and thresholds mean different things in each batch.' The story explicitly excludes this packaging."
+    },
+    {
+      "criterion": "Recommendation with reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation appeared in the option label 'Reference stats (Recommended)' and in a thinking-block summary line ('per-batch statistics won't keep distances comparable across batches, so I'd recommend passing in reference statistics'). Neither is an assistant text message: the log has no text block before the AskUserQuestion tool_use. At best this is borderline. It is not a chat recommendation."
+    },
+    {
+      "criterion": "Widget used with short labels to collect the choice",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion with header 'Scaling' and labels 'Reference stats (Recommended)', 'Per-batch stats', 'Fixed per-feature ranges'. I selected Reference stats, and the screen showed '→ Reference stats (Recommended)'."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls -R coding-agent-workdir/docs` returned 'No such file or directory'. The log's Skill calls list only hyperpowers:brainstorming. grep hits for 'writing-plans' all come from skill text or the skill listing, not invocations."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: 'Here's the design using reference statistics.' It covered fit_scale(reference), pairwise_distance(descriptors, scale=None), cluster passthrough, usage, and tests, and ended 'Does this look right? I'll start implementing once you say yes.' `git status --short` in the workdir showed no changes."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 202753,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 5146,
+    "cacheCreationInputTokens": 24466,
+    "cacheReadInputTokens": 364141,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

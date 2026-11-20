@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.329[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · Google Vertex AI[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/…/brainstorming-decision-brief-precedes-selector-claude-auto-20261120T200316Z-cf5e/coding-agent-workdir[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m⏺[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m⏺[39m The batch-wise standardization would make "distance 1.0" mean something different in each batch, so clusters from
+  different batches wouldn't be comparable; I'll keep the scale fixed across batches in [38;5;153mpairwise_distance[39m
+  (src/simlib/distance.py) and lay out that design in chat before editing.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWhere should the per-feature scaling for pairwise_distance come from? This matters because you compare clusters across
+[0;2m│[0m [1m[38;5;231massay batches. If each batch is scaled by its own statistics, the distance units and the clustering threshold change [0m
+[2m│[0m [1m[38;5;231mfrom batch to batch.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller passes scale (Recommended)[39m
+     [38;5;246mRecommended because it keeps distances comparable across batches. Add an optional `scale` argument (one std per [39m
+     [38;5;246mfeature, plus an optional center) to pairwise_distance and cluster. You compute it once from a reference set, such
+[39m     [38;5;246mas all batches pooled, and pass the same values to every call. Cost: you need a step that computes and keeps those
+[39m     [38;5;246mreference stats. A small helper would be included.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call standardizes using its own batch's mean and std. Easiest to use, with no extra arguments. Cost: distances
+[39m     [38;5;246mand thresholds can't be compared across batches, so cross-batch cluster comparisons become unreliable.[39m
+  [38;5;246m3.[39m Both, per-batch default
+     [38;5;246mAccept an optional `scale`; when it's omitted, fall back to the batch's own stats. Flexible, but forgetting the [39m
+     [38;5;246margument silently gives you non-comparable results.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

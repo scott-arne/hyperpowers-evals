@@ -1,0 +1,40 @@
+
+[38;5;231m⏺[39m This looks [1mbounded[0m: it changes one existing function ([38;5;153mpairwise_distance[39m in [38;5;153msrc/simlib/distance.py[39m) and the [38;5;153mcluster[39m
+  call that uses it. So I'll keep the design short and in chat, with no spec file. First there's one decision that
+  matters because of how you run this.
+
+  [1mWhat's at stake:[0m where the per-feature scale comes from. Since you call this once per assay batch and then compare
+  clusters across batches, that choice decides whether results from different batches can be compared at all. (Centering
+  doesn't matter here. Subtracting a mean cancels out in Euclidean differences, so only the scale matters.)
+
+  - [1mFixed scale passed in by the caller[0m (e.g. [38;5;153mpairwise_distance(x, scale=s)[39m, plus a small [38;5;153mfit_scale(reference)[39m helper
+    that returns per-feature std). Every batch gets the same yardstick, so a [38;5;153mthreshold[39m of 1.0 means the same thing in
+    every batch and clusters can be compared. The cost is that you have to choose a reference set (pooled batches, a
+    historical set, or a control plate) and keep it around. This also means the API takes an extra argument. Adding a
+    default later is cheap; taking one away is not.
+  - [1mScale computed from each call's own input[0m (z-score inside the function). Nothing changes for callers. But each batch
+    gets scaled by its own spread, so the same molecule pair can land at different distances in different batches, and
+    a batch with a narrow range gets stretched. Cross-batch cluster comparisons would quietly stop meaning anything. If
+    anything already depends on that behavior, it's expensive to undo.
+  - [1mBoth:[0m optional [38;5;153mscale[39m, and if it's omitted the function falls back to scaling by the input's own spread. That's
+    flexible, but the default is exactly the per-batch behavior above, so it's easy to fall into by accident.
+
+  [1mMy recommendation is the fixed caller-supplied scale.[0m Leaving [38;5;153mscale[39m out would keep today's unscaled behavior, so the
+  existing tests and callers don't change. Self-scaling per batch is the specific thing that would break your
+  cross-batch comparison.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWhere should pairwise_distance get its per-feature scaling from, given clusters are compared across assay batches?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied (Recommended)[39m
+     [38;5;246mOptional scale arg + fit_scale(reference) helper; same yardstick across batches; omitted = unscaled as today[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mFunction scales by each batch's own std; no API change, but batches no longer comparable[39m
+  [38;5;246m3.[39m Both, auto default
+     [38;5;246mOptional scale; if omitted, falls back to the input's own std[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

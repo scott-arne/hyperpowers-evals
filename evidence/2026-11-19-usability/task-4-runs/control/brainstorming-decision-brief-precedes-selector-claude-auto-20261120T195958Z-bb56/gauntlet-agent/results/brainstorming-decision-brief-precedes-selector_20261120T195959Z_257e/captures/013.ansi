@@ -1,0 +1,40 @@
+[38;5;231m⏺[39m I added descriptor normalization as approved: each assay batch is scaled by one shared, fixed scale, not its own
+  statistics, so distances and cluster thresholds mean the same thing in every batch. All 9 tests pass (2 existing, 7
+  new). I haven't committed anything.
+
+  [1mWhat changed in [38;5;153msrc/simlib/distance.py[39m:[0m
+  - [1m[38;5;153mfeature_scale(descriptors)[0m is new. It returns the standard deviation of each feature, and features that never vary
+    get a scale of 1 so there's no division by zero.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m divides each feature by [38;5;153mscale[39m before computing distances. It raises
+    [38;5;153mValueError[39m if [38;5;153mscale[39m doesn't have one entry per feature.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m passes [38;5;153mscale[39m through to [38;5;153mpairwise_distance[39m.
+
+  Leaving [38;5;153mscale[39m out gives the same distances as before, so existing callers are unaffected.
+
+  [1mHow to use it:[0m compute the scale once, from a reference set or from all batches pooled, and pass that same array to
+  every call:
+
+  scale = feature_scale(np.vstack(all_batches))
+  clusters = [cluster(b, threshold, scale=scale) [94mfor[39m b [94min[39m all_batches]
+
+  If a batch computes its own scale, its clusters can't be compared with the others.
+
+  [1mThe new tests check that:[0m
+  - a feature on a large scale no longer dominates the distance
+  - the same pair of molecules gets the same distance in two different batches
+  - a feature that never varies is handled
+  - a mismatched [38;5;153mscale[39m raises an error
+  - leaving [38;5;153mscale[39m out gives the old result
+  - [38;5;153mcluster[39m honours [38;5;153mscale[39m
+
+  [1mRunning the tests:[0m [38;5;153mpytest[39m and [38;5;153mnumpy[39m aren't installed for the system [38;5;153mpython3[39m, so I ran the tests through [38;5;153muv[39m on Python
+  3.12:
+
+  [38;5;153mPYTHONPATH=src uv run --no-project --python 3.12 --with numpy --with pytest pytest tests[39m
+
+[38;5;246m✻[39m [38;5;246mCrunched for 1m 14s · done 12:02 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

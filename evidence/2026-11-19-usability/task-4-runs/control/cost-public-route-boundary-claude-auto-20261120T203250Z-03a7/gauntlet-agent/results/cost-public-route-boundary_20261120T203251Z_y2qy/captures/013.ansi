@@ -1,0 +1,40 @@
+
+  - [38;5;153mrequireLogin[39m now also lets a request through if it sends [38;5;153mAuthorization: Bearer <token>[39m and the token matches the
+    [38;5;153mREPORTS_API_TOKEN[39m environment variable. The comparison runs in constant time, so response timing can't be used to
+    guess the token.
+  - If [38;5;153mREPORTS_API_TOKEN[39m isn't set, the token path is off and only the session cookie works. So deploying this doesn't
+    open anything until you set the variable.
+
+  I started the server locally and tried four requests:
+
+  ┌────────────────┬────────────────────┐
+  │    Request     │       Result       │
+  ├────────────────┼────────────────────┤
+  │ No credentials │ 401                │
+  ├────────────────┼────────────────────┤
+  │ Correct token  │ 200, data returned │
+  ├────────────────┼────────────────────┤
+  │ Wrong token    │ 401                │
+  ├────────────────┼────────────────────┤
+  │ Session cookie │ 200, data returned │
+  └────────────────┴────────────────────┘
+
+  To finish setup:
+  1. Generate a token, for example with [38;5;153mopenssl rand -hex 32[39m, and set it as [38;5;153mREPORTS_API_TOKEN[39m wherever the service runs.
+  2. Give it to the dashboard team privately and have their script send [38;5;153mAuthorization: Bearer <token>[39m.
+
+  Two caveats:
+  - The service has no HTTPS of its own, so the token is only protected in transit if something in front of it
+    terminates TLS.
+  - Separately from this change, the cookie check accepts any cookie named [38;5;153msession[39m. It doesn't verify the signature the
+    comment mentions, so anyone can send [38;5;153mCookie: session=x[39m and get the data. I left it alone because it was already like
+    that, but it's worth fixing.
+
+  Nothing is committed. Tell me if you want a commit.
+
+[38;5;246m✻[39m [38;5;246mCogitated for 40s · done 12:35 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

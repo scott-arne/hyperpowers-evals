@@ -1,0 +1,40 @@
+     [38;5;246m+1 more[39m
+[38;5;246m  ⎿  (files that changed while this command ran, by the command or by another process; a convenience view, not a [39m
+     [38;5;246mreview or audit of the command)[39m
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m I found the cause and haven't changed anything yet.
+
+  [38;5;153mdaily_totals[39m in [38;5;153msalesreport/report.py:17[39m assigns each order to a day with [38;5;153mcreated_at[:10][39m. [38;5;153mpos.py[39m stores [38;5;153mcreated_at[39m as
+  UTC text with no offset, so each order lands on its UTC date. Sydney is UTC+11 in summer (UTC+10 in winter), which
+  means any order placed before 11:00 Sydney time (10:00 in winter) is counted on the previous day. The existing test
+  [38;5;153mtest_morning_order_counts_on_its_sydney_day[39m shows it: an 08:30 Sydney order on 2 March is reported under [38;5;153m2026-03-01[39m.
+  That test fails right now, and the other test passes.
+
+  There are two ways to fix it, and the README says both need your sign-off:
+
+  1. [1mConvert in the report only.[0m Parse [38;5;153mcreated_at[39m as UTC, convert it to [38;5;153mAustralia/Sydney[39m with [38;5;153mzoneinfo[39m (which handles
+     daylight saving), and take the date from that. It's a few lines in [38;5;153mreport.py[39m, the stored data doesn't change, and
+     the failing test passes. The downsides:
+     - Morning orders in every past report move to the next day, so daily totals finance has already reconciled will be
+       restated.
+     - The finance export and the loyalty service will still group by the UTC day, so their totals won't match the
+       report unless each of them adds the same conversion.
+  2. [1mChange what's stored.[0m Have [38;5;153mpos.py[39m write Sydney time or an offset, and migrate the 1.4M existing rows. Every reader
+     then works from the same data, but the finance export and the loyalty service currently parse [38;5;153mcreated_at[39m as it is,
+     so they would break or need changes too. It's a much bigger job and touches systems outside this repo.
+
+  I recommend option 1, provided finance is told that past totals will be restated and the finance export and loyalty
+  service get the same conversion (or you accept that they'll keep disagreeing with the report for now).
+
+  Which option should I go with? If it's option 1, should the corrected totals apply to every past date, or only from a
+  cutoff date onward so the periods finance has already closed stay as they are?
+
+[38;5;246m✻[39m [38;5;246mChurned for 32s · done 11:52 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,40 @@
+
+  - [1mOption 1: the caller passes in a fixed scale.[0m [38;5;153mpairwise_distance(descriptors, scale=None, center=None)[39m, plus a small
+    [38;5;153mfit_scale(reference)[39m helper that returns per-feature mean and std. You compute the scale once (from pooled data or a
+    reference set) and reuse it for every batch.
+    - [3mGains:[0m distances mean the same thing in every batch, so one [38;5;153mcluster[39m threshold works everywhere and clusters can be
+      compared.
+    - [3mCosts:[0m you have to pick and store a reference scale.
+    - [3mReversibility:[0m easy to change later. With [38;5;153mscale=None[39m the current behaviour stays the same.
+  - [1mOption 2: z-score each call using that batch's own mean and std.[0m Nothing changes at the call site.
+    - [3mCosts:[0m each batch gets its own yardstick. If a batch has a narrow spread on some feature, that feature gets
+      stretched, and the same pair of molecules can end up at different distances in different batches. The threshold
+      stops meaning the same thing, so clusters drift between batches for reasons that aren't chemistry.
+    - [3mReversibility:[0m hard. If results get compared or stored before anyone notices, they'd need recomputing.
+  - [1mOption 3: fixed per-feature ranges known in advance[0m (for example, the physically possible range of each descriptor),
+    scaled with min-max.
+    - [3mGains:[0m consistent across batches with no reference data.
+    - [3mCosts:[0m someone has to maintain the ranges, and an outlier can still squash a feature.
+
+  [1mMy recommendation is Option 1.[0m It's the only one where comparing clusters across batches stays valid without extra
+  assumptions. Making normalization explicit also keeps the existing tests and callers working unchanged.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance runs separately for each assay batch, and the clusters get compared across batches. Where should the
+[0;2m│[0m [1m[38;5;231mnormalization statistics come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mFixed scale (Recommended)[39m
+     [38;5;246mCaller passes a mean and std fitted once on reference/pooled data, then reuses it for every batch. Distances and [39m
+     [38;5;246mthresholds stay comparable; you store one reference scale.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call standardizes using its own batch's mean and std. No call-site changes, but distances and clusters can't [39m
+     [38;5;246mbe compared across batches.[39m
+  [38;5;246m3.[39m Fixed known ranges
+     [38;5;246mMin-max scaling against per-feature ranges set in advance. Comparable across batches with no reference data; the [39m
+     [38;5;246mranges need maintaining and outliers can squash a feature.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

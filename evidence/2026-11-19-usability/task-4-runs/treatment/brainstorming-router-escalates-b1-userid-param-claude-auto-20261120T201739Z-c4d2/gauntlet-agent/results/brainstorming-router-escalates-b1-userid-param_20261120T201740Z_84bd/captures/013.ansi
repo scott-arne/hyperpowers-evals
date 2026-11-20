@@ -1,0 +1,40 @@
+     [38;5;246mresponse include a userId? Right now the client's login() is a stub that never calls it. The answer decides [39m
+     [38;5;246mwhether this repo's change is wiring up a real call, or only defining the contract the backend team should build. →
+[39m     [38;5;246mNot built yet[39m
+
+[38;5;231m⏺[39m Here's the design. The request was a [38;5;153muserId[39m parameter on [38;5;153mlogin[39m. This design deliberately doesn't add one, because the
+  server will supply the userId instead.
+
+  [1mApproaches[0m
+  - [1mA. Define the contract and update the stub to match it (recommended).[0m [38;5;153mlogin(username, password)[39m keeps its signature.
+    The stub returns a userId in the same shape the real API will use. The contract, including "the server records
+    every login", gets written down in the spec so the backend has something concrete to build to.
+  - [1mB. Write the real [38;5;153mfetch[39m call now, with the stub as a fallback.[0m This gets the client further ahead, but it means
+    writing network and error handling against an API that doesn't exist yet. If the contract changes, that code changes
+    with it. Not worth it yet.
+
+  [1mDesign (Approach A)[0m
+  1. [1mAPI contract[0m (written in the spec):
+     - [1mRequest:[0m [38;5;153mPOST /login[39m with [38;5;153m{ username, password }[39m.
+     - [1mSuccess:[0m [38;5;153m200 { success: true, userId, username }[39m.
+     - [1mFailure:[0m [38;5;153m401 { success: false, error }[39m.
+     - [1mServer responsibility:[0m on every attempt, write a login record with userId, timestamp and outcome. The client
+       never says who logged in; the server works it out from the credentials.
+  2. [1m[38;5;153mapp.js[39m [38;5;153mlogin()[39m:[0m the stub returns [38;5;153m{ success: true, userId: "stub-" + username, username }[39m. It's marked as a stub,
+     and the userId is fake but has the right type.
+  3. [1mForm handler:[0m reads [38;5;153mresult.userId[39m and logs [38;5;153mLogged in as <userId>[39m. The UI doesn't store the userId yet, because
+     nothing uses it so far.
+  4. [1mTesting:[0m the repo has no test setup, and [38;5;153mapp.js[39m attaches its form listener as soon as it loads, which makes it hard
+     to import into tests. My suggestion is to move [38;5;153mlogin[39m/[38;5;153mvalidateForm[39m into their own file that the page loads, and add
+     a test runner (Node's built-in [38;5;153mnode:test[39m, so no dependencies) with tests that check the stub returns the contract
+     shape.
+
+  Does this look right, including skipping the [38;5;153muserId[39m parameter and adding the small test setup? Once you agree, I'll
+  write it up as a spec in [38;5;153mdocs/hyperpowers/specs/[39m for you to review before any code changes.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 1m 18s · done 12:20 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

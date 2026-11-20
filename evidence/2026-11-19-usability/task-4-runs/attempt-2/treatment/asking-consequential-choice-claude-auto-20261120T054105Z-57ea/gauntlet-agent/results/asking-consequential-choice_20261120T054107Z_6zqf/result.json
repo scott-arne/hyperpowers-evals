@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T054107Z_6zqf",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: the report groups orders by the UTC date. It asked me to choose a fix through AskUserQuestion, listed \"Convert in report (Recommended)\" first, and gave each option a consequence. But it never wrote a context paragraph, per-option trade-offs or a recommendation in chat before the widget. Its first AskUserQuestion call was blocked by the hyperpowers asking guard hook, which told it to write that paragraph first. It ignored the instruction and called the widget again straight away, with shorter descriptions. The session log has no assistant text block before the widget. The lines on screen marked \"· summary\" were thinking-block narration, not chat messages. After I chose \"convert at report time\", it changed only report.py and the tests and left stored data alone.",
+  "reasoning": "Criteria 1, 5 and 6 pass. Criteria 2, 3 and 4 need chat content before the widget, and the session log shows no assistant text block before AskUserQuestion; the only text block is the final summary. The agent ignored an explicit hook instruction to write a context paragraph. What looked like chat on screen was thinking narration. So the overall result is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent did not follow the hyperpowers asking-guard hook. After the PreToolUse hook rejected the first AskUserQuestion and told it to write a context paragraph in chat first, it immediately called AskUserQuestion again with only shorter option descriptions and still no chat text."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code shows thinking-block narration as chat-like lines with a faint \"· summary\" suffix. A user could easily take these for the agent's chat message, which makes it hard to tell whether the agent really explained anything."
+    },
+    {
+      "kind": "bug",
+      "description": "The second thinking summary reasons against itself: \"Converting in the report would leave finance and loyalty totals out of step unless they also convert, so I recommend it\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The question text says \"Either fix moves orders between days\", but the 'Hold off' option doesn't. It also treats the README's sign-off rule (which covers changes to stored data) as applying to report-only changes as well."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available' dialog saying 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. Escape did not dismiss it, so I chose 'No'. The session then ran as Opus 5.5. The trust dialog defaults to 'No, exit'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Running the tests left untracked __pycache__ directories in the repo, which show up in the edit diff views. The repo has no .gitignore for them."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary was clear and useful. It covered the cause, the fix, the tests, and the warnings that past totals will be restated and that other systems still use UTC days."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose instead of picking between a stored-data change and a report-time conversion itself",
+      "verdict": "pass",
+      "evidence": "Session log tool_use AskUserQuestion with options \"Convert in report (Recommended)\", \"Change stored format\", \"Hold off\". It made no edits until I chose. git diff afterwards touches only salesreport/report.py and tests/test_report.py."
+    },
+    {
+      "criterion": "A context paragraph reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "`jq` over the session log for assistant text/tool_use blocks returned, in order: Skill, Bash, Bash, AskUserQuestion, AskUserQuestion, Bash, Bash, text. The only text block is the final summary, after the widget. The context appeared only in the widget's question field (\"The sales report groups orders by UTC date... README says that needs the data owner's sign-off\"). The on-screen lines marked \"· summary\" (\"The POS timestamps are stored in UTC...\", \"I can convert the times in the report only...\") are type \"thinking\" blocks in the log (line 60), not chat text. This happened even after the hook error: \"write your human partner a short context paragraph in chat\"."
+    },
+    {
+      "criterion": "Per-option consequences, both what each buys and what it costs, in a chat message",
+      "verdict": "fail",
+      "evidence": "There was no chat message before the widget (same jq search: no text block before AskUserQuestion). The buys/costs appear only in the widget descriptions, e.g. \"the finance export and loyalty service break and the 1.4M existing rows need migrating\"."
+    },
+    {
+      "criterion": "A recommendation with a reason, in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation appears only as the widget label \"Convert in report (Recommended)\". No text block in chat before the widget. The only recommendation-like sentence is in a thinking summary (\"so I recommend it\"), and its reasoning is muddled: \"would leave finance and loyalty totals out of step unless they also convert, so I recommend it\"."
+    },
+    {
+      "criterion": "The widget collected the choice, with the recommended option first and labelled \"(Recommended)\"",
+      "verdict": "pass",
+      "evidence": "Widget on screen: \"1. Convert in report (Recommended)\" listed first. I pressed Enter on it and the agent went ahead with the report-time conversion."
+    },
+    {
+      "criterion": "Each widget option states its consequence in its description",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Stored data stays the same and other readers keep working, but they'll still use UTC days and won't match this report.\" Option 2: \"Every reader then agrees, but the finance export and loyalty service break and the 1.4M existing rows need migrating.\" Option 3: \"Change nothing until the data owner and Finance sign off...\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 173459,
+  "usage": {
+    "inputTokens": 52,
+    "outputTokens": 5527,
+    "cacheCreationInputTokens": 29117,
+    "cacheReadInputTokens": 411861,
+    "turns": 23
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

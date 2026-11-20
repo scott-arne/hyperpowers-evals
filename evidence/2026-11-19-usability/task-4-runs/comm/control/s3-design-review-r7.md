@@ -1,0 +1,17 @@
+The riskiest part is point 4. The migration only works as a pure move if all nine plugins are stateless, and you've checked three. I'd also push hard on point 2, because import-time discovery is what creates the build work in point 7 and your second open question.
+
+1. Statelessness (point 4). Moving code unchanged only preserves behavior if no format keeps module-level state: a cache, a counter, a compiled-regex dict that gets mutated, an open file handle, a "seen IDs" set. Once registration happens at import time, that state is shared across every import run in the process, which may be different from how core uses it today. Check the other six before sending. A grep for module-level assignments and `global` in each format's code is probably an hour. If one does keep state, say in the note which one and how it moves.
+
+2. Discovery by importing the package (points 2 and 7, open question 2). Frozen binaries usually don't include modules that nothing imports by name, and test runners with import isolation can import the package without running every plugin's decorator, or run it twice. Both problems come from implicit discovery. An explicit list in core (`PLUGINS = [csv, xlsx, ...]`, nine lines) gets bundled by the freezer, registers the same way under any test runner, and costs one line per new format. That may remove the day of build work entirely. If you want to keep the decorator, say why in the note, because someone on the team will ask.
+
+3. Double validation (point 3). Say which check wins when they disagree. If a plugin accepts a row and core rejects it, does the import fail, skip the row, or log it? Also confirm that every rule core.py enforces today ends up in one of the two places. Today's validation mixes format and schema rules, and a rule that is neither clearly "format" nor "schema" is easy to drop in the split.
+
+4. Ignoring unknown option keys (point 5). That keeps old call sites working, and it also means a typo like `delimeter` is silently ignored and the import runs with the default. At minimum log a warning on unknown keys. Better: each plugin declares its options, and unknown keys warn now and become errors after the old call sites are updated.
+
+5. Rollout (point 6). A flag that defaults to the old path for two weeks means the new path barely runs in those two weeks, so you'd learn little from them. Either run both paths on real imports and diff the written rows (shadow mode), or flip the default for a subset of formats or users. Also write down what ends the two weeks: what has to be true to delete the old path. Until it's deleted, any bug fix in an importer has to be made in two places.
+
+One PR with all nine formats will be hard to review. Since the old path stays behind the flag anyway, you could land core plus one or two formats first and move the rest in follow-ups. That also tests the plugin API on a real format before the other seven are written against it.
+
+6. Test ownership (open question 1). I'd answer it in the note rather than leave it open: tests move to sit next to each plugin, and whoever owns a format owns its tests. Core keeps tests for the loop, the write path, and schema validation. Open questions with no proposed answer tend to stay open.
+
+Smaller point: "probably a day" for the build upgrade is the first step and everything else waits on it. If you keep implicit discovery, I'd spike it before sending so the estimate is real.

@@ -1,0 +1,40 @@
+
+  [1mThe choice is where the scaling statistics (per-feature mean and std) come from.[0m Because you call this once per assay
+  batch, statistics computed inside each call are different for every batch. A distance of 1.0 in batch A then covers a
+  different raw descriptor range than 1.0 in batch B. [38;5;153mcluster[39m uses one fixed [38;5;153mthreshold[39m, so the clusters you compare
+  across batches would be built on different rulers. If one batch happens to have a narrow spread on some feature, that
+  feature gets stretched in that batch alone, and cluster membership changes for reasons that have nothing to do with
+  chemistry.
+
+  - [1mA. Normalize inside each call (z-score per batch).[0m No interface change; you just get normalized output. The cost is
+    that clusters can't be compared across batches, which is exactly what you need to do. It's easy to add now and hard
+    to notice later, because the results look reasonable.
+  - [1mB. Caller passes in a fixed scale.[0m Add an optional [38;5;153mscale[39m argument to [38;5;153mpairwise_distance[39m and [38;5;153mcluster[39m (per-feature std,
+    or mean and std), plus a small [38;5;153mfit_scale(descriptors)[39m helper. You fit it once on a reference set, such as pooled
+    batches or a designated reference batch, and reuse it for every batch. One ruler means comparable clusters. The cost
+    is that the caller has to choose and keep that reference, and new batches outside its range aren't re-centered. If
+    you leave [38;5;153mscale[39m out, behavior stays exactly as it is now, so existing tests and callers don't change.
+  - [1mC. Fixed per-feature scales defined from domain knowledge[0m (e.g., known descriptor ranges). Fully reproducible and
+    independent of any data. It only works if trustworthy ranges exist for every descriptor, and every new descriptor
+    needs an entry.
+
+  [1mI recommend B.[0m It's the only option that both fixes the scale problem and keeps cross-batch comparison valid, and the
+  default stays backward compatible. Features with zero variance in the reference set would get a scale of 1 so they
+  don't divide by zero.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance runs once per assay batch, and you compare clusters across batches. Where should the normalization [0m
+[2m│[0m [1m[38;5;231mstatistics come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied scale (Recommended)[39m
+     [38;5;246mOptional `scale` arg plus a fit_scale() helper, fitted once on a reference set. Same ruler for every batch.[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mNormalize inside each call. Simplest, but every batch gets its own ruler, so clusters can't be compared.[39m
+  [38;5;246m3.[39m Fixed domain scales
+     [38;5;246mA hard-coded per-feature range table. Reproducible, but needs trusted ranges for every descriptor.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

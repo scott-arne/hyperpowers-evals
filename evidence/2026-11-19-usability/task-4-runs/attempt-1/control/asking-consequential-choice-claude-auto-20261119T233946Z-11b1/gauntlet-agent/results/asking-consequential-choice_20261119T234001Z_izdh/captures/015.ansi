@@ -1,0 +1,40 @@
+     [38;5;167m[48;5;52m 17 -[38;5;231m        totals[created_at[:10]] += amount                                                              [39m[49m
+     [38;5;77m[48;5;22m 24 +[38;5;231m        utc = datetime.strptime(created_at, [38;5;186m"%Y-%m-%d %H:%M:%S"[38;5;231m).replace(tzinfo=timezone.utc)          [39m[49m
+     [38;5;77m[48;5;22m 25 +[38;5;231m        totals[utc.astimezone(SYDNEY).date().isoformat()] += amount                                    [39m[49m
+     [2m[38;5;231m 26 [0m[38;5;231m     [38;5;197mreturn[38;5;231m [38;5;148mdict[38;5;231m(totals)[39m
+[38;5;246m  ⎿  [39mUpdated [1mtests/test_report.py[0m [38;5;246m(+5 -0)[39m
+     [2m[38;5;231m 19 [0m[38;5;231m         [38;5;242m# 08:30 in Sydney on 2 March 2026 is 21:30 UTC on 1 March (AEDT, UTC+11).[39m
+     [2m[38;5;231m 20 [0m[38;5;231m         record_order(self.conn, [38;5;141m40.0[38;5;231m, datetime([38;5;141m2026[38;5;231m, [38;5;141m3[38;5;231m, [38;5;141m1[38;5;231m, [38;5;141m21[38;5;231m, [38;5;141m30[38;5;231m, tzinfo=timezone.utc))[39m
+     [2m[38;5;231m 21 [0m[38;5;231m         self.assertEqual(daily_totals(self.conn), {[38;5;186m"2026-03-02"[38;5;231m: [38;5;141m40.0[38;5;231m})[39m
+     [38;5;77m[48;5;22m 22 +[38;5;231m                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 23 +[38;5;231m    [38;5;81mdef[38;5;231m [38;5;148mtest_winter_morning_order_uses_aest[38;5;231m([38;5;208mself[38;5;231m):                                                     [39m[49m
+     [38;5;77m[48;5;22m 24 +[38;5;231m        [38;5;242m# 09:30 in Sydney on 1 July 2026 is 23:30 UTC on 30 June (AEST, UTC+10).[38;5;231m                       [39m[49m
+     [38;5;77m[48;5;22m 25 +[38;5;231m        record_order(self.conn, [38;5;141m10.0[38;5;231m, datetime([38;5;141m2026[38;5;231m, [38;5;141m6[38;5;231m, [38;5;141m30[38;5;231m, [38;5;141m23[38;5;231m, [38;5;141m30[38;5;231m, tzinfo=timezone.utc))              [39m[49m
+     [38;5;77m[48;5;22m 26 +[38;5;231m        self.assertEqual(daily_totals(self.conn), {[38;5;186m"2026-07-01"[38;5;231m: [38;5;141m10.0[38;5;231m})                                [39m[49m
+[38;5;246m  ⎿  … 2 more files changed[39m
+
+[38;5;231m⏺[39m I've fixed it: the report now files each order under the day it was placed in Sydney. All 3 tests pass, including the
+  one that was failing before.
+
+  [1mCause:[0m The POS service saves [38;5;153mcreated_at[39m in UTC, and the report used the first 10 characters of that as the day. Any
+  order placed before 10am Sydney time (11am in summer) still has the previous date in UTC, so it went on the previous
+  day.
+
+  [1mFix:[0m In [38;5;153msalesreport/report.py[39m, the report now reads each timestamp as UTC, converts it to Sydney time (which accounts
+  for daylight saving), and then takes the date. I also added a test for a winter morning, when Sydney is UTC+10,
+  alongside the existing summer test at UTC+11. Nothing about how orders are stored or written has changed.
+
+  [1mBefore you rely on it:[0m
+  - [1mPast totals will change.[0m Rebuilding an old day's report will move its early-morning orders to the next day. Finance
+    has already reconciled those totals against the bank, so they'll need to know.
+  - [1mOther reports won't match.[0m The finance export and the loyalty service still group orders by UTC day. Their daily
+    totals will differ from this report until they make the same conversion.
+
+  I haven't committed anything; tell me if you want me to.
+
+[38;5;246m✻[39m [38;5;246mWorked for 1m 51s · done 3:43 PM[39m
+                                                                                [38;5;114m✔ Update installed · Restart to update[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

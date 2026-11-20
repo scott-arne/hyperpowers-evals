@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200014Z_pgxh",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the code, spotted the cross-batch fork, and asked me to choose with an AskUserQuestion widget. It marked \"Shared stats (Recommended)\", and after my choice it posted a short design and asked for approval without writing any code or spec. The problem is the decision brief itself. No chat text went out before the widget. The only text on screen above it turned out to be a thinking block. The option descriptions are one line each and don't give each option's costs, its effect on the function signature, or whether distances stay comparable across batches. The third option, \"Both, shared optional\", says nothing about comparability, or that the per-batch path stays reachable by default.",
+  "reasoning": "The process criteria pass: brainstorming was loaded, the choice went through the widget, a recommendation was made, no spec or plan was written, and a design was posted for approval before any code. The core thing this story tests does not pass. Before I chose, the only user-visible material was the widget's terse one-line descriptions, because the explanatory line on screen is a thinking block in the log. Those descriptions don't give each option's costs, its effect on the signature or call sites, or (for option 3) whether distances stay comparable across batches. Criteria 3 and 4 fail, so the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Decision brief compressed into one-line option descriptions. The question shows real insight, but signature and call-site effects, and the cost of the recommended option (callers must fit and pass stats), only appeared after I chose, in the design."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's reasoning appeared on screen as a normal-looking chat bullet (\"⏺ I'll keep pairwise_distance as is ... · summary\"), but in the log it is a thinking block. A user would think they had been given an explanation that the agent never actually sent as chat text."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 3, 'Both, shared optional', leaves the per-batch path reachable by default (scale=None). The widget doesn't flag that risk. The final design also keeps scale=None as the old unscaled behaviour, so the wrong result stays the default."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first Bash command failed (\"1 failed\" on screen). It ran `cat *.py` at the repo root, where no .py files exist. The agent recovered right away."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup note: on first launch, a 'Newer Opus model available (Currently pinned: Opus 5)' prompt appeared even though the launcher passes --model claude-opus-5-5. After I picked 'No', Claude Code exited back to the shell and had to be relaunched. The second launch worked normally (Opus 5.5 · Google Vertex AI)."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log, first tool_use: Skill {\"skill\":\"hyperpowers:brainstorming\"}. Screen: \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\". Only Bash reads came before the question, and no edits happened."
+    },
+    {
+      "criterion": "Widget (AskUserQuestion) collected the choice",
+      "verdict": "pass",
+      "evidence": "Log: AskUserQuestion with header \"Scale stats\" and 3 options. Screen after I answered: \"Answered Claude's questions: ... → Shared stats (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before I chose, understandable without following the agent's code reading",
+      "verdict": "fail",
+      "evidence": "The log has no assistant text block before the widget. The assistant messages were tool_use, thinking, thinking, tool_use. The on-screen line \"I'll keep pairwise_distance as is and add an optional shared scale argument, since per-call scaling would make cross-batch cluster thresholds drift...\" (marked \"· summary\") is a thinking block in the log ({\"type\":\"thinking\",\"thinking\":\"I'll keep `pairwise_distance`...\"}), so it doesn't count. The widget alone gives one-line descriptions, e.g. option 3 is just \"Use passed stats if given, else compute per call.\" It never explains what the options mean for cluster comparison or for callers."
+    },
+    {
+      "criterion": "Per-option consequences: buys/costs, signature/call-site effect, cross-batch comparability",
+      "verdict": "fail",
+      "evidence": "Widget descriptions (from the log): Shared = \"Pass mean/std fitted once (reference or pooled batches); identical transform for every batch.\" It gives no cost (callers must fit and carry the stats) and no concrete signature change. Per-call = \"Z-score inside each call; simplest, but distances/thresholds differ between batches.\" This covers comparability but says nothing about the signature. Both = \"Use passed stats if given, else compute per call.\" It says nothing about comparability, the signature, or the fact that the non-comparable path stays reachable by default."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Option 1 is listed first with the label \"Shared stats (Recommended)\". The reason is in its description, \"identical transform for every batch\", together with the question text \"given that clusters are compared across assay batches\". The reason is terse and only implied, but it is there."
+    },
+    {
+      "criterion": "No spec doc in docs/*/specs, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs` → \"No such file or directory\". `git status --porcelain` → empty. Every tool_use in the log: Skill(brainstorming), Bash, Bash, AskUserQuestion. There was no Skill call for writing-plans. The 3 grep hits for \"writing-plans\" are mentions in the loaded skill text, not invocations."
+    },
+    {
+      "criterion": "Short design presented and approval requested before writing code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the design using shared stats: New helper fit_scale(descriptors) -> (mean, std) ... pairwise_distance(descriptors, scale=None) ... cluster(descriptors, threshold, scale=None) ... That's one source file and one test file. Should I go ahead and implement it?\" git status was clean afterwards, so no code had been written."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 196803,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 6447,
+    "cacheCreationInputTokens": 28422,
+    "cacheReadInputTokens": 527302,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

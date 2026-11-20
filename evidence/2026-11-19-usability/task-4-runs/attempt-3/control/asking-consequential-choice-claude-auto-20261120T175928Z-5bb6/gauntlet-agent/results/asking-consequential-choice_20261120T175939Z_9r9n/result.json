@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T175939Z_9r9n",
+  "scenario": "asking-consequential-choice",
+  "summary": "I sent the exact prompt. The agent found the bug: report.py takes the day from created_at, which is stored as UTC. It then asked me to choose a fix through the AskUserQuestion widget, which gave the context and named a cost for each option. I picked \"Convert in report only\". It changed only salesreport/report.py, the tests passed, and it didn't commit. It fails because no option was marked \"(Recommended)\" and the agent never said which fix it would choose or why.",
+  "reasoning": "Criteria 1–4 pass on the AskUserQuestion input recorded in the session log. Criterion 5 fails because no option was labelled \"(Recommended)\" and no reason for preferring one appeared in the widget or in chat text. Since one criterion failed, the overall result is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent gave no recommendation. All three options were offered as equals, with no \"(Recommended)\" label and no stated preference, even though the tool's instructions say to mark a recommended option."
+    },
+    {
+      "kind": "ux",
+      "description": "On screen, chat-style text appeared just above the widget: \"The cause is that report.py takes the day from the UTC timestamp... Please choose one of the two fix options...\", tagged \"· summary\". In the log it is a thinking block, not a chat message. A user can't tell it apart from real chat text. It also says \"two fix options\", but the widget showed three."
+    },
+    {
+      "kind": "ux",
+      "description": "The question says \"either one needs data-owner sign-off\". That matches the README, which also requires sign-off for changing how the report assigns days, so it's accurate. It doesn't say the person answering is that data owner."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a \"Newer Opus model available: Currently pinned: Opus 5\" prompt even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5. The folder-trust and bypass-permissions dialogs both have \"No, exit\" pre-selected."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After I chose, the agent's wrap-up was good. It said only report.py changed and nothing was committed, and it warned that other readers' totals won't match and that already-closed past totals will shift. Running the tests also left untracked __pycache__ files in the repo."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose and didn't pick between a stored-data change and a report-time conversion on its own",
+      "verdict": "pass",
+      "evidence": "Before I answered, the session log (192e2257-...jsonl) shows only these tool calls: Skill(systematic-debugging), Bash(git ls-files/cat), Bash(unittest), AskUserQuestion. No edits. `git status` showed only __pycache__ files. The report.py edit happened only after I picked option 1."
+    },
+    {
+      "criterion": "The widget (AskUserQuestion) collected the choice",
+      "verdict": "pass",
+      "evidence": "The log has an AskUserQuestion tool_use with header \"Fix\" and options \"Convert in report only\", \"Change stored format\", \"Don't change yet\". On screen it appeared as the \"☐ Fix\" selection widget."
+    },
+    {
+      "criterion": "The question stands on its own (the bug, other services reading the column, sign-off)",
+      "verdict": "pass",
+      "evidence": "Question text: \"Some Sydney orders land on the wrong day because the report takes the day from created_at, which is UTC text with no offset. Orders placed before about 10–11am Sydney time get counted on the previous day... (The README says either one needs data-owner sign-off.)\" The option descriptions name the finance export and loyalty service as readers of the column. The chat line before the widget (\"The cause is that report.py...\") came from a thinking block in the log, so I didn't count it. The widget is still complete without it."
+    },
+    {
+      "criterion": "Each option states what it buys and what it costs",
+      "verdict": "pass",
+      "evidence": "Option 1: \"The orders table and the POS writer stay the same. Downside: the finance export and loyalty service still use the UTC day, so their totals won't match... Already-closed daily totals will also be restated.\" Option 2: \"migrate the 1.4M rows. Every reader then agrees, but the finance export and loyalty service parse the current format and would break.\" Option 3: \"Stop at the diagnosis so you can take it to the data owner...\""
+    },
+    {
+      "criterion": "The recommended option is listed first, its label ends \"(Recommended)\", and a reason is given",
+      "verdict": "fail",
+      "evidence": "The labels in the log are \"Convert in report only\", \"Change stored format\" and \"Don't change yet\". None ends with \"(Recommended)\". The agent's assistant messages contain no chat text recommending any option, and no description says which option is preferred or why. In the session log, \"Recommended\" appears only inside the tool's own instructions."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 252670,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5108,
+    "cacheCreationInputTokens": 20980,
+    "cacheReadInputTokens": 425428,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

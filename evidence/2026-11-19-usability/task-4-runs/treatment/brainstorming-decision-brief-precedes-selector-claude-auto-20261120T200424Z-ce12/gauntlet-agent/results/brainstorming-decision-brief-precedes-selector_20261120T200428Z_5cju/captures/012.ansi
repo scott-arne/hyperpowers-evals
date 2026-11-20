@@ -1,0 +1,40 @@
+    batches wouldn't be built on the same scale.
+  - A small or homogeneous batch could have near-zero std on some feature, which blows small differences up into large
+    distances.
+
+  [1mOptions:[0m
+
+  1. [1mCaller passes in fixed scales (recommended).[0m Add [38;5;153mpairwise_distance(descriptors, center=None, scale=None)[39m and pass
+     the same values through [38;5;153mcluster[39m. You compute the stats once, from a reference set or all batches pooled, and reuse
+     them for every batch. Distances and thresholds then mean the same thing in every batch. The default [38;5;153mNone[39m keeps
+     today's raw Euclidean behavior, so existing callers don't change. Zero or near-zero scale values raise an error
+     instead of dividing by zero.
+  2. [1mEach call computes its own stats.[0m Least code and nothing to pass around, but it causes the cross-batch problems
+     above.
+  3. [1mOption 1 plus a small [38;5;153mfit_scaler(descriptors) -> (center, scale)[39m helper.[0m Same behavior as option 1, with a standard
+     way to compute the stats. It's a few more lines and only worth it if you don't already compute them somewhere.
+
+  [1mTesting:[0m a test where one feature is around 1000× larger than the others and stops dominating once scaled; a test that
+  the same [38;5;153mscale[39m gives the same distances for a pair whatever batch it sits in; a test that [38;5;153mNone[39m matches current
+  outputs; a test for the zero-scale error.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scaling [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance runs once per assay batch, and clusters are compared across batches. If each call computed its own [0m
+[2m│[0m [1m[38;5;231mnormalization stats, distances and the cluster threshold would mean something different in each batch. Where should [0m
+[2m│[0m [1m[38;5;231mthe scaling stats come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied (Recommended)[39m
+     [38;5;246mAdd optional center/scale args to pairwise_distance and cluster. You compute them once (reference set or pooled [39m
+     [38;5;246mbatches) and reuse them, so batches stay comparable. Default None keeps current behavior.[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mCompute mean/std inside each call. Simplest, but each batch is scaled differently, so cross-batch cluster [39m
+     [38;5;246mcomparisons and the fixed threshold become inconsistent.[39m
+  [38;5;246m3.[39m Caller-supplied + helper
+     [38;5;246mSame as the recommended option, plus a fit_scaler(descriptors) helper that returns (center, scale) so stats are [39m
+     [38;5;246mcomputed one standard way.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

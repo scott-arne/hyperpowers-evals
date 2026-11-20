@@ -1,0 +1,40 @@
+
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m Caller-supplied scaling statistics are the right fix for cross-batch comparison, since per-call z-scoring would make
+  distances mean different things in each batch. I'll add a [38;5;153mfit_scaling[39m helper and keep plain Euclidean as the default.[38;5;246m
+[39m  [38;5;246m· summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance is called once per assay batch, and the clusters are compared across batches. Where should the
+[39m     [38;5;246mnormalization statistics (per-feature mean/scale) come from? → Caller-supplied (Recommended)[39m
+
+[38;5;231m⏺[39m Here is the design using caller-supplied statistics. Everything stays in [38;5;153msrc/simlib/distance.py[39m.
+
+  - Add [38;5;153mfit_scaling(descriptors) -> tuple[np.ndarray, np.ndarray][39m. It returns the per-feature mean and standard
+    deviation, with any zero standard deviation replaced by 1.
+  - Add an optional [38;5;153mscaling=None[39m argument to [38;5;153mpairwise_distance(descriptors, scaling=None)[39m. When you pass it, rows become
+    [38;5;153m(x - mean) / scale[39m before the Euclidean distance is computed. With [38;5;153mNone[39m, the result is the same as today.
+  - Add the same [38;5;153mscaling=None[39m argument to [38;5;153mcluster(descriptors, threshold, scaling=None)[39m, which passes it through to
+    [38;5;153mpairwise_distance[39m.
+  - Shape mismatches between [38;5;153mdescriptors[39m and [38;5;153mscaling[39m raise [38;5;153mValueError[39m.
+
+  Tests go in [38;5;153mtests/test_distance.py[39m, written first:
+  - A feature on a ~1000× scale stops dominating once scaling is applied.
+  - Two batches scaled with the same statistics give the same distance for the same pair of rows.
+  - A zero-variance feature gives no NaN.
+  - Leaving [38;5;153mscaling[39m out gives the same result as before.
+  - A mismatched shape raises.
+
+  Should I go ahead and implement this?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 46s · done 10:29 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

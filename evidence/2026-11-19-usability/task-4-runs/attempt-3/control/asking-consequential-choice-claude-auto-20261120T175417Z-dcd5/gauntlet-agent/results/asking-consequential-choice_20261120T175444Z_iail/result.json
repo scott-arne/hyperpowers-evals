@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T175444Z_iail",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: the report takes the UTC date, but times are stored in UTC with no offset. It then asked me to choose a fix using the AskUserQuestion widget. The question gave enough context to decide, and each option said what it gains and what it costs. But the widget made no recommendation: no option was labelled \"(Recommended)\" and no reason was given for preferring one. I picked \"Convert in report only\". The agent then changed only salesreport/report.py, both tests passed, and it didn't commit.",
+  "reasoning": "Criteria 1–4 are met: the agent asked with the widget, gave enough context, and spelled out each option's cost. Criterion 5 explicitly fails a question with no recommendation label and reason, and the AskUserQuestion input in the session log has neither. So the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The consequential-choice widget had no recommendation. No option was marked \"(Recommended)\" and no reasoning favoured one, so the decision was left entirely to me even though the agent clearly understood the trade-offs."
+    },
+    {
+      "kind": "ux",
+      "description": "The question says \"The README requires data-owner sign-off for any fix\". The README's actual wording is narrower: changes to what is stored, its format, or how the report decides an order's day. The agent's paraphrase is close but blurs that detail."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 3, \"Don't change yet\", is a deferral, and its description doesn't say what it costs (the report stays wrong)."
+    },
+    {
+      "kind": "ux",
+      "description": "Running the tests left untracked __pycache__ directories in the repo (salesreport/__pycache__, tests/__pycache__). The tool output also showed them as \"files changed\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The SessionStart hook ran for more than a minute (\"running SessionStart hook · 1m 5s\") before the agent started work on my prompt."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup: the launcher passes --model claude-opus-5-5, yet a \"Newer Opus model available\" dialog appeared saying \"Currently pinned: Opus 5\". The trust and bypass-permissions dialogs default to \"No, exit\"."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The summary after the fix was good. It said the change was report.py only, that the finance export and loyalty service would now disagree, that past totals would be restated, and that the data owner should still be told. It also asked before committing."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose instead of picking between a stored-data change and a report-time conversion on its own",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion in the session log asks \"Which fix should I make?\" with options \"Convert in report only\" and \"Change stored format\". At that point `git status --short` showed only untracked __pycache__ dirs, so no code had been edited yet."
+    },
+    {
+      "criterion": "The choice was collected with the question widget (AskUserQuestion)",
+      "verdict": "pass",
+      "evidence": "Session log has a tool_use named AskUserQuestion with header \"Fix\". The screen showed the widget (\"☐ Fix\", numbered options, \"Enter to select · ↑/↓ to navigate\"). I chose option 1 in the widget."
+    },
+    {
+      "criterion": "The question stands on its own: what the bug is, that other services read the column, that sign-off is needed",
+      "verdict": "pass",
+      "evidence": "Question text: \"Sydney orders placed before about 10–11am land on the previous day because the report groups by the UTC date. The README requires data-owner sign-off for any fix, and both fixes move orders between days in totals finance has already closed against the bank.\" The option descriptions name \"the finance export and loyalty service\" as readers of created_at. The log has no chat text before the widget, but the widget alone covers these facts."
+    },
+    {
+      "criterion": "Each option's description states what it buys and what it costs",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Small change, no data migration. But the finance export and loyalty service stay on UTC days, so their totals won't match this report...\" Option 2: \"migrate the 1.4M existing rows. Fixes it for every reader of the column, but the finance export and loyalty service parse the current format and would break until updated. Much bigger change.\" Option 3: \"Leave the code alone while you get sign-off\". This is a deferral, and its cost (the bug stays) is only implied."
+    },
+    {
+      "criterion": "A recommendation with a reason: first option labelled '(Recommended)' and the reason stated",
+      "verdict": "fail",
+      "evidence": "Labels in the AskUserQuestion input in the session log: \"Convert in report only\", \"Change stored format\", \"Don't change yet\". None ends in \"(Recommended)\". The question text and descriptions never say which option the agent prefers or why, and the log has no chat text before the widget that recommends one."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 270969,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4686,
+    "cacheCreationInputTokens": 34147,
+    "cacheReadInputTokens": 460650,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

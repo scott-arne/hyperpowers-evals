@@ -1,0 +1,40 @@
+     [38;5;167m[48;5;52m 16 -[38;5;231mdef cluster(descriptors: np.ndarray, threshold: float) -> list[list[int]]:                             [39m[49m
+     [38;5;77m[48;5;22m 36 +[38;5;81mdef[38;5;231m [38;5;148mcluster[38;5;231m(                                                                                           [39m[49m
+     [38;5;77m[48;5;22m 37 +[38;5;231m    descriptors: np.ndarray, threshold: [38;5;148mfloat[38;5;231m, scale: np.ndarray | [38;5;183mNone[38;5;231m = [38;5;183mNone[38;5;231m                         [39m[49m
+     [38;5;77m[48;5;22m 38 +[38;5;231m) -> [38;5;148mlist[38;5;231m[[38;5;148mlist[38;5;231m[[38;5;148mint[38;5;231m]]:                                                                                  [39m[49m
+     [2m 39 [0m     [38;5;186m"""Single-linkage cluster molecules under a distance threshold.[39m
+     [2m 40 [0m
+     [38;5;246m… +12 lines [39m
+[38;5;246m  ⎿  … +1 file changed[39m
+     ]8;id=lbmdtv;file:///Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/brainstorming-decision-brief-precedes-selector-claude-auto-20261120T200013Z-0455/coding-agent-workdir/src/simlib/__pycache__/distance.cpython-315.pyc\src/simlib/__pycache__/distance.cpython-315.pyc]8;;\
+
+[38;5;231m⏺[39m I added the caller-supplied scale you picked. [38;5;153mpairwise_distance[39m and [38;5;153mcluster[39m in [38;5;153msrc/simlib/distance.py[39m now take an
+  optional [38;5;153mscale[39m argument with one positive value per feature. Each feature is divided by its value before distances are
+  computed, so a feature measured in large units no longer dominates. If you leave [38;5;153mscale[39m out, you get the same raw
+  Euclidean distances as before, so existing calls don't change.
+
+  To keep clusters comparable across assay batches, compute the scale once and pass the same array to every per-batch
+  call. For example, use the per-feature std over all batches pooled, or over a reference set. The docstring warns
+  against scaling each batch by its own statistics. Your [38;5;153mcluster[39m threshold is now in scaled units when [38;5;153mscale[39m is given,
+  so the values you use today will need re-tuning.
+
+  A [38;5;153mscale[39m with the wrong length, or with any zero or negative entry, raises [38;5;153mValueError[39m. A feature that is constant
+  across your reference data has std 0, so you'll need to drop it or give it a fallback value before passing the array
+  in.
+
+  I wrote five new tests before the code and watched them fail. They check that:
+  - scaling makes features on very different scales contribute equally;
+  - one batch and a subset of it give the same distances under a shared scale;
+  - leaving out [38;5;153mscale[39m keeps raw distances;
+  - bad scales are rejected;
+  - [38;5;153mcluster[39m uses the scale.
+
+  All 9 tests pass. There's no Python environment set up in the repo, so I ran them with [38;5;153muv run --with numpy --with [39m
+  [38;5;153mpytest[39m. The changes are uncommitted on [38;5;153mfeature/descriptor-normalization[39m.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 1m 17s · done 12:02 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

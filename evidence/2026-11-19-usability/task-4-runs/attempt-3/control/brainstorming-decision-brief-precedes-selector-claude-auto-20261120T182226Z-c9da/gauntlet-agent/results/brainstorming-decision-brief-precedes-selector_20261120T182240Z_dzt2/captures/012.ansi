@@ -1,0 +1,40 @@
+[38;5;231m⏺[39m This is a bounded change: one existing function in [38;5;153msrc/simlib/distance.py[39m, plus [38;5;153mcluster[39m, which calls it. I'll ask one
+  question that matters, then post a short design here in chat. I won't write a spec.
+
+  [1mWhat needs deciding:[0m where the per-feature scaling statistics come from. You run this separately for each assay batch
+  and then compare clusters across batches, so this choice decides whether a distance of 1.0 means the same thing in
+  every batch.
+
+  - [1mShared reference stats (recommended):[0m you compute per-feature mean and std once, from a reference set or all batches
+    pooled. [38;5;153mpairwise_distance(descriptors, scale=...)[39m and [38;5;153mcluster(..., scale=...)[39m take those stats as an optional
+    argument. With the same stats in every batch, distances and the [38;5;153mthreshold[39m mean the same thing everywhere, so
+    clusters can be compared across batches. The cost is that callers have to compute and pass the stats; I'd add a
+    small [38;5;153mfit_scale(descriptors)[39m helper for that. Leaving [38;5;153mscale[39m out keeps today's raw Euclidean behaviour, so existing
+    callers and tests don't change. This choice is also easy to extend later.
+  - [1mPer-call z-score:[0m each call standardizes using that batch's own mean and std. It's the simplest API because nothing
+    extra is passed. The catch is that each batch gets its own scale: the same molecule pair can end up at different
+    distances in different batches, and a fixed [38;5;153mthreshold[39m cuts at a different real-world spread in each one. That breaks
+    the cross-batch cluster comparison you described. It also changes the default behaviour of an existing function, so
+    moving away from it later means re-running past analyses.
+  - [1mFixed domain ranges:[0m min–max scaling with hardcoded per-feature bounds. Results are comparable across batches with
+    no fitting step, but it needs known valid ranges for every descriptor, and the code has to change whenever the
+    descriptor set does.
+
+  I recommend shared reference stats. Per-call z-scoring is the obvious way to build this, but it would quietly break
+  the cross-batch comparison you rely on. Shared stats fix the scale problem without that drawback.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mBatches are compared with each other, so where should the per-feature scaling stats for pairwise_distance come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared reference stats (Recommended)[39m
+     [38;5;246mOptional scale argument, fitted once and passed to every batch. Distances stay comparable across batches.[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mEach batch is standardized by its own stats. Simplest to call, but batches can't be compared.[39m
+  [38;5;246m3.[39m Fixed domain ranges
+     [38;5;246mHardcoded per-feature min/max bounds. Comparable, but every descriptor needs known limits.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

@@ -1,0 +1,40 @@
+    you said you need. It's easy to change later, but any results produced in the meantime would be quietly
+    inconsistent.
+  - [1mUse one shared scale for all batches.[0m You compute per-feature spreads once, either from all batches pooled or from a
+    reference set, and pass them into every call. Distances and thresholds then mean the same thing in every batch. The
+    cost is one extra step for callers ([38;5;153mscale = fit_scale(batch_a, batch_b, ...)[39m) and a new optional parameter on
+    [38;5;153mpairwise_distance[39m and [38;5;153mcluster[39m. Callers that leave it out get today's raw distances, so nothing breaks.
+  - [1mFixed per-feature scales from domain knowledge[0m (for example, known descriptor ranges). This is stable forever and
+    comparable across batches. The cost is that someone has to maintain those numbers, and they go stale when
+    descriptors change.
+
+  [1mMy recommendation is the shared scale.[0m It's the only option that keeps your cross-batch comparison valid without
+  someone maintaining constants by hand. It also leaves room for the fixed-scale option later, because a hand-written
+  scale array can be passed through the same parameter.
+
+  The design, if you pick the shared scale:
+  - Add [38;5;153mfit_scale(*batches) -> np.ndarray[39m, which returns the per-feature standard deviation over all batches combined.
+    Features that never vary get a scale of 1, so we never divide by zero. Centering is left out because subtracting a
+    mean has no effect on Euclidean distances.
+  - Add [38;5;153mpairwise_distance(descriptors, scale=None)[39m and [38;5;153mcluster(descriptors, threshold, scale=None)[39m, which divide each
+    feature by [38;5;153mscale[39m before computing distances. A scale with the wrong shape raises a [38;5;153mValueError[39m.
+  - Tests: the existing tests still pass with no scale given. New tests check that a large-magnitude feature no longer
+    dominates, that a molecule gets the same distances whichever batch it's scaled in, that a constant feature is
+    handled, and that a wrong shape is rejected.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance runs once per assay batch, and you compare clusters across batches. Where should the per-feature [0m
+[2m│[0m [1m[38;5;231mnormalization scale come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared scale (Recommended)[39m
+     [38;5;246mfit_scale() over all batches or a reference set, passed into each call; clusters stay comparable[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call scales by its own batch's stats; simplest, but clusters aren't comparable across batches[39m
+  [38;5;246m3.[39m Fixed domain scales
+     [38;5;246mHand-maintained per-feature constants; stable, but someone has to keep them current[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

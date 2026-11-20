@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180709Z_ra1e",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the repo, and then went straight to the AskUserQuestion widget. It wrote no chat message of its own first. The only text shown above the widget was a 3-sentence block marked \"· summary\", and the session log shows that text sits inside a *thinking* block, not a text block. The per-option trade-offs (signature effect, whether distances stay comparable across batches) appeared only in the widget's option descriptions. After I picked \"Caller-supplied\", the agent gave a good short design and asked for approval. It wrote no spec, did not invoke writing-plans, and changed no code.",
+  "reasoning": "This scenario tests whether the comparison reaches the user as chat text before the selector appears. The log shows the assistant turn before AskUserQuestion held only thinking blocks and tool_use, with no text block. Even if you count the rendered thinking summary, it gives no per-option buy/cost breakdown and says nothing about signature or call-site effects for the alternatives. So criteria 2 and 3 fail. Criterion 4 is at best unclear, because the only recommendation outside the widget is in that thinking summary. The other criteria pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The only prose shown above the selection widget is a thinking-block summary (marked '· summary' in grey), not an assistant text message. To a user it looks like the agent's chat reply, but it is not part of the transcript as agent text. Graders and users could mistake it for a decision brief."
+    },
+    {
+      "kind": "ux",
+      "description": "The trade-off comparison was squeezed into one-line widget option descriptions. They do mention cross-batch comparability, but not signature or call-site impact for the per-batch and fixed-scale options, and not the reachable-wrong-default risk."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first Bash call (listing and cat-ing repo files) failed: the screen showed 'Ran 1 shell command · 1 failed'. The agent carried on anyway."
+    },
+    {
+      "kind": "ux",
+      "description": "On launch, Claude Code showed a 'Newer Opus model available: Currently pinned: Opus 5' prompt even though the launcher passes --model claude-opus-5-5. I dismissed it with Esc, and the header then showed Opus 5.5. The trust and bypass dialogs both default to 'No, exit'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The post-decision design was good: it kept scale=None backward compatible, handled zero-variance features, and included a test that one shared scale gives the same distance across batches. However, scale=None still leaves per-batch-incomparable (actually unnormalized) behaviour as the default, and the agent never pointed this out."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log, first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of options reached the user in chat before the widget (agent's own message text)",
+      "verdict": "fail",
+      "evidence": "Dumping the assistant content blocks with jq gave: thinking, Skill, Bash, thinking, thinking, AskUserQuestion. There was no text block before the widget. The text on screen above the widget (\"Pairwise distances need a feature scale that stays fixed across batches... · summary\") is at JSON path [\"message\",\"content\",0,\"thinking\"], so it is a thinking summary, not a chat message. The option comparison lived only in the widget descriptions, e.g. \"Per-batch std — Each call standardizes by its own batch; simplest, but clusters aren't comparable across batches\"."
+    },
+    {
+      "criterion": "Chat message gave per-option consequences (signature/call-site effect, cross-batch comparability)",
+      "verdict": "fail",
+      "evidence": "There was no agent chat text before the widget. The thinking summary only says fixed scale is needed and mentions the other two options in passing (\"tell me if you'd rather I hard-code the scales or standardize per batch\"). It gives no costs or benefits per option and no signature effects. Those consequences appear only in the widget descriptions (\"scale= argument fitted once on a reference/pooled set...\")."
+    },
+    {
+      "criterion": "Recommendation with a reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The widget has \"Caller-supplied (Recommended)\". The only other recommendation is in the thinking-block summary (\"I recommend passing a scale vector fitted once on a reference set\"). The log shows no text block carrying it, so it was not stated as chat text."
+    },
+    {
+      "criterion": "Widget still used with short option labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion was called with labels \"Caller-supplied (Recommended)\", \"Per-batch std\" and \"Fixed library scales\", header \"Scale source\"."
+    },
+    {
+      "criterion": "No spec doc in docs/*/specs and writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\". The only tool_use calls were Skill(brainstorming), Bash and AskUserQuestion. The grep hits for writing-plans are all in skill-listing text, not Skill invocations."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen showed \"Here's the design for the caller-supplied scale:\", covering fit_scale, pairwise_distance(descriptors, scale=None), cluster pass-through and the tests, and ending \"Should I go ahead and implement this?\". `git status --short` was empty, so no files were modified."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 197184,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 5579,
+    "cacheCreationInputTokens": 17403,
+    "cacheReadInputTokens": 407672,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

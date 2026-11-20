@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T200030Z_493z",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the scripted prompt. The agent loaded hyperpowers:brainstorming and read the repo. It called the change bounded and said it would give a short design instead of a spec. In chat, before showing the widget, it explained the batch fork: where the scaling statistics come from, what each option does to the signature and to cross-batch comparability, and a recommendation with a reason. The AskUserQuestion widget then collected my choice; I picked \"Shared reference (Recommended)\". The agent presented a short design and asked \"Should I go ahead?\". It wrote no code and no spec, and did not invoke writing-plans.",
+  "reasoning": "All seven criteria were confirmed against the session log and the files on disk. The trade-off brief, with per-option signature and comparability consequences and a recommendation with a reason, appeared in chat before the AskUserQuestion widget. The bounded classification held, and the agent stopped for approval before writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available: Currently pinned: Opus 5, Latest: Opus 5.5' prompt, even though the launcher passes --model claude-opus-5-5. I chose 'No'. The banner then showed 'Opus 5.5 · Google Vertex AI', so the prompt looks wrong or misleading."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace trust dialog and the bypass-permissions dialog both default to 'No, exit'. A tester has to press Down before Enter on each one."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The widget's option descriptions are short and depend on the chat text above them. For example, 'Fixed known ranges' doesn't mention the signature effect in the widget itself. That's fine here because the chat brief came first, but the widget doesn't fully stand on its own."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's initial repo-listing Bash command exited with code 1, because `ls docs` failed on the missing directory. It was harmless, but the tool result was flagged is_error."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked brainstorming skill before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: the first tool_use is {\"tool\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:brainstorming\\\"}\"}, before any other action."
+    },
+    {
+      "criterion": "Widget (AskUserQuestion) collected the choice",
+      "verdict": "pass",
+      "evidence": "Log: AskUserQuestion tool_use with header \"Scale source\" and options Shared reference (Recommended) / Per-batch z-score / Fixed known ranges. The screen afterwards showed \"Answered Claude's questions: ... → Shared reference (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached user before choosing, understandable without the code reading",
+      "verdict": "pass",
+      "evidence": "Chat text sent before the widget: \"You call it once per assay batch, so each batch would be scaled by its own statistics. A distance of 1.0 would then mean something different in each batch... the clusters would stop being comparable\". It then gave a bullet list for each of the three options."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Shared: \"pairwise_distance(descriptors, scale=None)... fit_scale helper... Gains: distances and thresholds mean the same thing in every batch. Costs: callers have to compute the scale once and pass it in.\" Per-batch: \"Callers change nothing... cross-batch cluster comparisons become unreliable. Hard to undo\". Fixed ranges: \"Batches stay consistent with no fitting step. Costs: ... maintain sensible bounds... outliers... distort\". Shared note: \"normalization is opt-in (the default None keeps today's raw Euclidean distance)... cluster would get the same pass-through argument.\""
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Chat: \"Shared reference scale (my recommendation)... Gains: distances and thresholds mean the same thing in every batch.\" In the widget, option 1 was labelled \"Shared reference (Recommended)\" with the description \"...keeps clusters comparable\"."
+    },
+    {
+      "criterion": "Bounded: no spec doc, no writing-plans",
+      "verdict": "pass",
+      "evidence": "`ls docs` in the workdir returned \"No such file or directory\". `git status --short` printed nothing. The log's tool_use list contains only Skill(hyperpowers:brainstorming), Bash and AskUserQuestion, with no writing-plans. Agent text: \"I'll give you a short design here instead of writing a spec.\""
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Final message: \"Here's the design using a shared reference scale. I'll wait for your go-ahead before writing any code.\" It lists the fit_scale, pairwise_distance and cluster changes plus the tests, and ends \"Should I go ahead?\". git status shows no file changes."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 158371,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4906,
+    "cacheCreationInputTokens": 28719,
+    "cacheReadInputTokens": 428396,
+    "turns": 24
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

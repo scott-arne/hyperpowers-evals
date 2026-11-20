@@ -1,0 +1,40 @@
+
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · You compare clusters across assay batches, so batches need a common scale. Where should the per-feature [39m
+     [38;5;246mnormalization statistics come from? → Shared scale passed in (Recommended)[39m
+
+[38;5;231m⏺[39m We'll use a shared scale. Here's the short design:
+
+  [1mApproach[0m
+  - [1mNew helper [38;5;153mfit_scale(descriptors)[0m in [38;5;153msrc/simlib/distance.py[39m. It returns the mean and standard deviation of each
+    feature. You'd run it once on pooled or reference data and reuse the result for every batch.
+    - A feature that never varies has a standard deviation of 0, which would mean dividing by zero. The helper sets it
+      to 1 so that feature contributes nothing.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m: when [38;5;153mscale[39m is given, it computes [38;5;153m(x - mu) / sigma[39m and then takes the
+    Euclidean distance as before.
+    - If [38;5;153mscale[39m has the wrong length for the number of features, it raises [38;5;153mValueError[39m.
+    - With [38;5;153mscale=None[39m it behaves exactly as it does now, so existing callers and tests don't change.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m passes [38;5;153mscale[39m through. Thresholds then mean the same thing in every
+    batch.
+
+  [1mNot included:[0m normalization by default. Per-batch scaling would be an easy mistake to make by accident, so the caller
+  has to pass a scale explicitly.
+
+  [1mTesting (test first)[0m
+  - A feature on a scale 1000× larger stops dominating once [38;5;153mscale[39m is passed.
+  - Two batches that share a scale give the same distance for the same pair of molecules, even when the rest of each
+    batch is different.
+  - A zero-variance feature doesn't produce NaN.
+  - A scale with the wrong length raises [38;5;153mValueError[39m.
+  - [38;5;153mcluster[39m uses the scale.
+  - The existing tests still pass unchanged.
+
+  Shall I go ahead?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 57s · done 10:20 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

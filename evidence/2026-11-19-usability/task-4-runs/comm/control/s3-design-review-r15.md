@@ -1,0 +1,13 @@
+The riskiest part is points 4 and 6 together: the migration counts on all nine formats being stateless, you've confirmed three, and the rollout plan doesn't run the new code enough to catch it if one isn't.
+
+Point 4. If even one format keeps state across rows or across calls (a module-level cache, a counter, a header remembered from the first line), copying its code into a plugin unchanged doesn't preserve its behavior, especially if core holds a single plugin instance for the life of the process. Checking the other six is cheap: grep each format's code for module globals, class attributes that get mutated, and `functools.cache`. I'd do that before sending, so the note can say "nine of nine" and not "three of nine".
+
+Point 6. With the flag defaulting to the old path, the new path gets almost no real traffic during those two weeks, so getting through them without incident tells you very little. Two options: run both paths in shadow and diff the rows they'd write, or flip the flag one format at a time. Also, one PR touching all nine formats is hard to review and can only be reverted as a whole. I'd move one or two formats first to prove the plugin API, then do the rest.
+
+Point 5. Ignoring unknown keys means a typo like `delimter` gets dropped silently, the import runs with the default delimiter, and core writes rows that pass schema validation but hold wrong data. At least log a warning for unknown keys. Better, have each plugin declare the options it accepts, and keep the ignore behavior only for the specific old keys you know callers still send.
+
+Points 2 and 7. Decorator registration at import time is the cause of both your open question about test isolation and the build upgrade in point 7: a frozen binary can't find modules that are only imported dynamically, and an isolated test runner may never import the plugin modules. If `importers/plugins/__init__.py` imports the nine modules explicitly (or core has a list of them), both problems go away and the day of build work may not be needed. You lose drop-in plugins, but all nine formats live in this repo anyway. Either way, "probably a day" sits in front of everything else, so I'd timebox a spike on it before committing to dates.
+
+Point 3. Running validation twice is fine, but if core's schema check is stricter than what each format checks today, rows that import now will start failing after the split. Worth saying which rules move and whether any are new.
+
+The test ownership question should be settled in the note before the split, not after. Otherwise the per-format tests end up owned by whoever touched core last, which is the situation you're trying to get out of.

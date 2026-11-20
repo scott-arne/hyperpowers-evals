@@ -1,0 +1,40 @@
+
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m I'm going to pass the statistics in as a fixed argument rather than computing them per batch, since per-batch scaling
+  would make the same threshold mean different things across batches. Could you confirm that option before I write the
+  spec?[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should pairwise_distance get its per-feature normalization statistics, given that you compare clusters [39m
+     [38;5;246macross separately processed assay batches? → Caller-supplied (Recommended)[39m
+
+[38;5;231m⏺[39m You picked caller-supplied statistics. Here is the design. I'll wait for your go-ahead before writing any code.
+
+  I'll add a helper, [38;5;153mfit_scale(descriptors) -> (mean, std)[39m, to [38;5;153msrc/simlib/distance.py[39m. You run it once on your reference
+  set or on all batches pooled. It sets any zero-variance feature's std to 1 so a constant feature doesn't cause a
+  divide-by-zero.
+
+  [38;5;153mpairwise_distance(descriptors, scale=None)[39m will compute [38;5;153m(descriptors - mean) / std[39m before the Euclidean distance when
+  [38;5;153mscale[39m is given. It raises a [38;5;153mValueError[39m if the length of [38;5;153mmean[39m or [38;5;153mstd[39m doesn't match the number of features.
+  [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m through. When [38;5;153mscale[39m is [38;5;153mNone[39m, nothing changes from today's
+  behavior.
+
+  Tests go in [38;5;153mtests/test_distance.py[39m, written first:
+  - A feature on a scale of about 1000 no longer outweighs a feature on a scale of about 1.
+  - The same [38;5;153mscale[39m gives the same distances for the same two molecules whichever batch they appear in. This is the
+    property you need for comparing across batches.
+  - A zero-variance feature is handled without errors.
+  - A mismatched [38;5;153mscale[39m shape raises an error.
+  - The two existing tests pass without changes.
+
+  Should I go ahead?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 2m 1s · done 10:22 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

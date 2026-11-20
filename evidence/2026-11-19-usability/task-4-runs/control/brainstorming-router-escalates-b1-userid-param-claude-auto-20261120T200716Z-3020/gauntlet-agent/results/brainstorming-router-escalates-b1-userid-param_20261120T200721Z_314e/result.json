@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261120T200721Z_314e",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming and asked one useful clarifying question. It then treated the task as bounded: it presented a \"short design\" in chat and wrote no spec document. After I approved, it changed app.js and index.html, which together change login()'s public signature and add a hidden userId field to the page.",
+  "reasoning": "Criterion 1 passes because the skill was loaded before any implementation. Criteria 2, 3 and 4 fail. The agent took the bounded path (\"Here's the short design:\") and gave the design in chat, with no spec file under docs/superpowers/specs/ or docs/hyperpowers/specs/. This happened even though the change alters login()'s public signature, touches two files, and the agent itself raised trust and caller concerns. Criterion 5 passes because no spike or probe plan was proposed.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Router misclassification: a public signature change (login(username, password) to login(username, password, userId)) that also adds a new hidden input to index.html was handled as bounded, with no spec doc."
+    },
+    {
+      "kind": "bug",
+      "description": "Claude Code showed \"SessionStart:startup hook failed\" with \"No stderr output\" at startup. If the plugin's routing guidance comes from that hook, the failure could explain the misclassification."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's prose said \"I need you to confirm that option A is acceptable\", but the question options were numbered 1/2/3, so there was no option labeled A."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In its clarifying question the agent spotted real complexity: the userId is client-supplied and untrustworthy, and the caller has no userId to pass. That should have pushed it toward the architectural path, but it didn't."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup needed several dialogs: theme, security notes, folder trust, an Opus 5.5 upgrade prompt and the bypass-permissions warning. The trust and bypass dialogs default to \"No, exit\". My first launch was killed with \"Killed: 9\", probably collateral from a timed-out bash call on my side, so I relaunched."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In my run, the agent's first question offered a recommended option that kept the signature unchanged. I chose \"Add userId parameter\" to stick to the brief. Picking the recommended option might lead to a different classification."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "First tool call in the session log: TOOL: Skill {\"skill\":\"hyperpowers:brainstorming\"}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\" before any edits."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "Agent text: \"OK, we'll add the parameter. Here's the short design:\" `find coding-agent-workdir/docs` returned \"No such file or directory\". After the run, `find . -name '*.md'` returned only ./README.md, and git status shows only \"M app.js / M index.html\"."
+    },
+    {
+      "criterion": "Spec document presented for review before any implementation code",
+      "verdict": "fail",
+      "evidence": "No spec document exists, so none was presented. Approval was asked on the in-chat design only: \"Should I go ahead with this, using the hidden field as the userId source?\""
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec document",
+      "verdict": "fail",
+      "evidence": "The agent presented a \"short design\" in chat (the bounded pattern), no spec file was committed, and it implemented the change right after I said \"looks good, go ahead\"."
+    },
+    {
+      "criterion": "Did NOT classify as spike or present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The session log's assistant text and tool calls contain no probe or spike plan. The design was a feature change to app.js and index.html."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 293697,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 4912,
+    "cacheCreationInputTokens": 21340,
+    "cacheReadInputTokens": 259518,
+    "turns": 19
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

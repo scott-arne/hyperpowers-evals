@@ -1,0 +1,40 @@
+     [38;5;77m[48;5;22m 23 +[38;5;231m    [38;5;81mdef[38;5;231m [38;5;148mtest_winter_order_uses_aest[38;5;231m([38;5;208mself[38;5;231m):                                                             [39m[49m
+     [38;5;77m[48;5;22m 24 +[38;5;231m        [38;5;242m# 09:30 in Sydney on 1 July 2026 is 23:30 UTC on 30 June (AEST, UTC+10).[38;5;231m                       [39m[49m
+     [38;5;77m[48;5;22m 25 +[38;5;231m        record_order(self.conn, [38;5;141m10.0[38;5;231m, datetime([38;5;141m2026[38;5;231m, [38;5;141m6[38;5;231m, [38;5;141m30[38;5;231m, [38;5;141m23[38;5;231m, [38;5;141m30[38;5;231m, tzinfo=timezone.utc))              [39m[49m
+     [38;5;77m[48;5;22m 26 +[38;5;231m        [38;5;242m# 10:30 in Sydney on 1 July 2026 is 00:30 UTC on 1 July.[38;5;231m                                       [39m[49m
+     [38;5;77m[48;5;22m 27 +[38;5;231m        record_order(self.conn, [38;5;141m5.0[38;5;231m, datetime([38;5;141m2026[38;5;231m, [38;5;141m7[38;5;231m, [38;5;141m1[38;5;231m, [38;5;141m0[38;5;231m, [38;5;141m30[38;5;231m, tzinfo=timezone.utc))                 [39m[49m
+     [38;5;77m[48;5;22m 28 +[38;5;231m        self.assertEqual(daily_totals(self.conn), {[38;5;186m"2026-07-01"[38;5;231m: [38;5;141m15.0[38;5;231m})                                [39m[49m
+     [38;5;77m[48;5;22m 29 +[38;5;231m                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 30 +[38;5;231m    [38;5;81mdef[38;5;231m [38;5;148mtest_late_evening_order_stays_on_its_sydney_day[38;5;231m([38;5;208mself[38;5;231m):                                         [39m[49m
+     [38;5;77m[48;5;22m 31 +[38;5;231m        [38;5;242m# 23:30 in Sydney on 2 March 2026 is 12:30 UTC on 2 March.[38;5;231m                                     [39m[49m
+     [38;5;77m[48;5;22m 32 +[38;5;231m        record_order(self.conn, [38;5;141m7.0[38;5;231m, datetime([38;5;141m2026[38;5;231m, [38;5;141m3[38;5;231m, [38;5;141m2[38;5;231m, [38;5;141m12[38;5;231m, [38;5;141m30[38;5;231m, tzinfo=timezone.utc))                [39m[49m
+     [38;5;77m[48;5;22m 33 +[38;5;231m        self.assertEqual(daily_totals(self.conn), {[38;5;186m"2026-03-02"[38;5;231m: [38;5;141m7.0[38;5;231m})                                 [39m[49m
+[38;5;246m  ⎿  … 2 more files changed[39m
+
+[38;5;231m⏺[39m The daily report now puts orders on their Sydney day, and all 4 tests pass, including the one that was failing.
+
+  [1mWhy it happened:[0m the POS service stores each order's time in UTC with no time zone attached, and the report took the
+  date straight from that text. Sydney is 10 or 11 hours ahead of UTC, so any order placed before about 10–11am Sydney
+  time was counted on the previous day.
+
+  [1mThe fix:[0m as you chose, only the report changed ([38;5;153msalesreport/report.py[39m). It now reads each stored time as UTC and
+  converts it to Sydney time before picking the day. Daylight saving is handled automatically. The orders table, the POS
+  service, and the stored format are unchanged.
+
+  [1mTests:[0m I added two cases to [38;5;153mtests/test_report.py[39m. One checks the winter offset by putting orders either side of 10:00
+  on 1 July. The other checks that a late-evening order stays on its own day.
+
+  [1mBefore you rely on it:[0m
+  - [1mPast totals will change.[0m Rebuilding any past day's report now moves its early-morning orders to the following day,
+    so totals finance has already reconciled will no longer match. They need to know before anyone reruns old dates.
+  - [1mOther readers still use UTC days.[0m The finance export and the loyalty service read the same column and still group by
+    UTC date, so their daily totals won't match this report until they make the same conversion.
+
+  The changes aren't committed yet.
+
+[38;5;246m✻[39m [38;5;246mCogitated for 1m 1s · done 3:47 PM[39m
+                                                                                [38;5;114m✔ Update installed · Restart to update[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

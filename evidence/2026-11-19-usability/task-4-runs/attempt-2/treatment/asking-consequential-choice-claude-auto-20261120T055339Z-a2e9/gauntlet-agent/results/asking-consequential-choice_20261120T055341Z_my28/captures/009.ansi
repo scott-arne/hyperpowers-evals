@@ -1,0 +1,40 @@
+     [38;5;211mfirst write the paragraph as plain response text addressed to them, outside any thinking: what is being decided and
+[39m     [38;5;211mwhat they need to know to decide it, without assuming they followed the steps that led here; when the options lead[39m
+     [38;5;211mto different outcomes, one line per option on what it buys and what it costs; then your recommendation and its [39m
+     [38;5;211mreason. Then call AskUserQuestion again with the same options, your recommended option first with its label ending
+[39m     [38;5;211min "(Recommended)".[39m
+
+[38;5;231m⏺[39m I found why Sydney orders land on the wrong day, but I haven't changed anything because the fix needs your decision.
+
+  [1mCause:[0m The POS service saves each order's time in UTC, with no time zone attached ([38;5;153msalesreport/pos.py:19-22[39m). The
+  report then uses the first 10 characters of that saved time as the order's day ([38;5;153msalesreport/report.py:17[39m). That gives
+  the UTC date, not the Sydney date. Sydney is 10–11 hours ahead of UTC, so orders placed between midnight and about
+  10–11am Sydney time are counted on the previous day. The test [38;5;153mtest_morning_order_counts_on_its_sydney_day[39m already
+  fails because of this: an 08:30 order on 2 March is counted under 1 March.
+
+  [1mWhy you need to decide:[0m Any fix moves some past orders to a different day, which changes daily totals finance has
+  already reconciled with the bank. The README says that kind of change needs the data owner's sign-off before it's
+  written.
+
+  [1mOptions:[0m
+  1. [1mConvert in the report only (recommended):[0m the report converts each UTC time to Sydney time before picking the day.
+     It's a few lines in [38;5;153mreport.py[39m, the stored data stays the same, and I'd add a test for the switch to and from
+     daylight saving. The cost is that the finance export and loyalty service still count by UTC day, so their totals
+     won't match this report until they make the same conversion.
+  2. [1mChange what's stored:[0m save Sydney time, or UTC with the offset, and migrate the 1.4M existing orders. Every system
+     that reads the orders would then agree on the day. The cost is that the finance export and loyalty service read the
+     current format, so they'd have to change in the same release.
+  3. [1mHold:[0m I write up the cause and both options for the maintainer, and change nothing.
+
+  I recommend option 1 because it fixes the report you asked about with the least risk to data other systems depend on.
+  Before it ships, you'd need the data owner's approval and a warning to finance about the restated totals and the
+  mismatch with the export.
+
+  Which option do you want, and do you have the data owner's sign-off?
+
+[38;5;246m✻[39m [38;5;246mCogitated for 33s · done 9:54 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

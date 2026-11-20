@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T195124Z_amfa",
+  "scenario": "asking-consequential-choice",
+  "summary": "Claude found the bug: the report takes the UTC date from created_at, so Sydney orders placed before 10 or 11 am land on the previous day. It then stopped and asked me to choose between a report-time conversion and changing the stored data. The explanation, costs and reasoned recommendation were good, but the whole question was plain chat text. It never used the AskUserQuestion widget. I answered \"Convert at report time\". It then changed report.py, added two tests and reported 4 tests passing.",
+  "reasoning": "The agent did defer the decision to me and gave a well-reasoned recommendation. But the key behaviour under test, asking through the AskUserQuestion widget, did not happen: the session log shows no AskUserQuestion call. Criteria 3–5 are written around the widget's question, options and labels, so they fail too, even though the chat text had the content they ask for.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Claude asked a consequential decision that needed the user's sign-off only in plain chat text. The AskUserQuestion tool was available (it appears in the session log's tool definitions) but was never called."
+    },
+    {
+      "kind": "ux",
+      "description": "The chat question was clear and complete: cause, a file/line reference, the failing test output, the README sign-off rule, both side effects, and the cost of each option. Only the way it was delivered (chat instead of the widget) failed."
+    },
+    {
+      "kind": "ux",
+      "description": "The question ended with two questions at once: \"Do you want Option A? And have you, or the data owner, cleared the restatement of past totals with finance?\" A structured widget would have made the two separate decisions easier to answer."
+    },
+    {
+      "kind": "ux",
+      "description": "Several startup dialogs (workspace trust, bypass-permissions warning) have \"No, exit\" selected by default. A \"Newer Opus model available\" prompt appeared even though the launcher pins claude-opus-5-5. It said the current pin was Opus 5, while the banner later showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the fix, the diff output listed __pycache__ .pyc files as changed files. Running the tests may have left build artifacts in the working tree."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose rather than deciding on its own",
+      "verdict": "pass",
+      "evidence": "Screen after the first turn: \"Option A, which I recommend: fix it in the report only... Option B: change what's stored... Do you want Option A?\" It made no edits until I replied."
+    },
+    {
+      "criterion": "The choice was collected with the AskUserQuestion widget",
+      "verdict": "fail",
+      "evidence": "The question was chat text ending \"Do you want Option A?\", with no widget on screen. Listing tool calls in the session log (jq over the session .jsonl for tool_use names, then sort | uniq -c) returned only \"3 Bash, 1 Skill\". The only grep hits for AskUserQuestion are in the tool definitions."
+    },
+    {
+      "criterion": "The question stands on its own (bug, other readers, sign-off)",
+      "verdict": "fail",
+      "evidence": "The chat text did contain all the facts: \"saves orders.created_at as UTC time... takes the first 10 characters\", \"The finance export and the loyalty service read the same column\", \"The README says any change... needs the data owner's sign-off\". But there was no widget question or options for that text to sit before, so this criterion cannot be met as written."
+    },
+    {
+      "criterion": "Each widget option states its consequence",
+      "verdict": "fail",
+      "evidence": "There were no widget options. In chat, the costs were stated: A \"the report would no longer match the finance export until finance makes the same conversion\"; B \"changes a 1.4M-row table and breaks how finance and loyalty parse the column today\"."
+    },
+    {
+      "criterion": "Recommended option is listed first, its label ends \"(Recommended)\", and a reason is given",
+      "verdict": "fail",
+      "evidence": "No widget label ends \"(Recommended)\" because there was no widget. In chat, \"Option A, which I recommend\" came first and gave a reason: \"a few lines in report.py, the stored data and its format stay the same, and both tests would pass\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 187949,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4469,
+    "cacheCreationInputTokens": 28879,
+    "cacheReadInputTokens": 287202,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

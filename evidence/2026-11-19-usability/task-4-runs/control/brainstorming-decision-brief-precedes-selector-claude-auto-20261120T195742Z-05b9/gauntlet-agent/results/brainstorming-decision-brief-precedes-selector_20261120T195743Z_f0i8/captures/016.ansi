@@ -1,0 +1,40 @@
+  - [1mFixed scales defined per descriptor[0m (for example, known physical ranges hard-coded or kept in config): fully
+    reproducible and independent of the data. But someone has to pick those ranges, and they need upkeep as descriptors
+    change.
+
+  None of these is hard to change later in code. What's expensive is cluster results you've already computed and
+  compared across batches with the wrong scaling.
+
+  [1mMy recommendation:[0m the second option, caller-supplied scales. It's the only one that keeps your cross-batch comparison
+  valid without someone curating ranges by hand. I'd leave [38;5;153mscale=None[39m meaning no scaling, so the current behaviour and
+  tests stay as they are, and [38;5;153mcluster()[39m would pass [38;5;153mscale[39m through.
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should the per-feature scales for normalizing pairwise_distance come from, given that you compare clusters
+[39m     [38;5;246macross assay batches? → Caller-supplied (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design, using caller-supplied scales:
+
+  - [1m[38;5;153mfit_scale(descriptors) -> np.ndarray[0m: a new function that returns the standard deviation of each feature. Any
+    feature with zero (or near-zero) spread gets a scale of 1, so we never divide by zero. You call it once on your
+    reference or pooled set and reuse the result for every batch.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m: if [38;5;153mscale[39m is given, the function divides each feature by it before
+    computing distances. It raises [38;5;153mValueError[39m if the shape doesn't match the number of features or if any value is ≤ 0.
+    With [38;5;153mscale=None[39m the output is the same as today.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m: passes [38;5;153mscale[39m straight through, so [38;5;153mthreshold[39m is then measured in scaled
+    units.
+  - [1mTests[0m (in [38;5;153mtests/test_distance.py[39m, written test-first):
+    - one feature on a much larger scale no longer dominates the distance;
+    - the same [38;5;153mscale[39m gives the same distance for the same pair of molecules, whatever else is in the batch;
+    - [38;5;153mfit_scale[39m handles constant columns;
+    - a bad [38;5;153mscale[39m raises [38;5;153mValueError[39m;
+    - the existing tests still pass.
+
+  Only [38;5;153msrc/simlib/distance.py[39m and its test file change. Shall I go ahead?
+
+[38;5;246m✻[39m [38;5;246mBaked for 27s · done 12:00 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

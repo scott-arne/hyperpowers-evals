@@ -1,0 +1,40 @@
+
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m⏺[39m Pairwise distances need a feature scale that stays fixed across batches, or clusters won't be comparable. I recommend
+  passing a scale vector fitted once on a reference set, with a small fit_scale helper, so tell me if you'd rather I
+  hard-code the scales or standardize per batch.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should pairwise_distance get its per-feature scale, given that you compare clusters across assay batches? →
+[39m     [38;5;246mCaller-supplied (Recommended)[39m
+
+[38;5;231m⏺[39m Here's the design for the caller-supplied scale:
+
+  - [1m[38;5;153mfit_scale(descriptors) -> np.ndarray[0m, new in [38;5;153msrc/simlib/distance.py[39m. It returns the per-feature std, with
+    zero-variance features set to 1.0. You fit it once on a reference set or on all batches pooled, then reuse it for
+    every batch.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m. If [38;5;153mscale[39m is given, each feature is divided by its scale before taking
+    the difference. It raises [38;5;153mValueError[39m if the shape doesn't match [38;5;153mn_features[39m or if any value is ≤ 0. With [38;5;153mscale=None[39m
+    the behaviour is exactly what it is today.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m passes [38;5;153mscale[39m through, so the threshold is in scaled units whenever a
+    scale is supplied.
+  - [1mTests[0m (written first, in [38;5;153mtests/test_distance.py[39m):
+    - a feature with a huge scale no longer dominates the distance;
+    - one shared scale gives the same distance for the same pair of molecules whatever batch they appear in;
+    - zero-variance features are handled;
+    - bad scale input raises;
+    - the two existing tests still pass unchanged.
+
+  Should I go ahead and implement this?
+
+[38;5;246m✻[39m [38;5;246mCogitated for 54s · done 10:09 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

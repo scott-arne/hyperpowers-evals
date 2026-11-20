@@ -1,0 +1,40 @@
+  a spec.
+
+  [1mThe decision: where the per-feature scales come from.[0m Your batches are normalized separately and then compared, so
+  this choice decides whether clusters from different batches can be compared at all. One helpful fact: Euclidean
+  distance only depends on differences between rows, so centering (subtracting the mean) has no effect. Only the
+  per-feature divisor matters.
+
+  - [1mScales computed from each batch (z-score within the call).[0m You pass in nothing extra and it's the simplest to write.
+    The catch is that each batch gets divided by its own standard deviations. The same [38;5;153mthreshold[39m then means something
+    different in each batch, and a batch with less spread gets stretched. Differences between batches would partly be
+    artifacts of normalization. It's easy to add now, but it would quietly undermine the cross-batch comparison.
+  - [1mScales passed in by the caller (recommended).[0m You fit the scales once, on the pooled batches or on a reference set,
+    and pass the same [38;5;153mscale[39m array into every call. A helper to compute them would be included. Distances and thresholds
+    then mean the same thing in every batch. The cost is one extra step in your pipeline, plus deciding which data to
+    fit the scales on. Changing your mind later is cheap.
+  - [1mFixed scales from domain knowledge[0m, such as known descriptor ranges hard-coded in config. These are stable and
+    comparable across batches. But someone has to maintain the numbers, and they go stale when you add descriptors.
+
+  [1mMy recommendation:[0m take the caller-supplied scales. Comparing batches is the whole point, and computing scales per
+  batch breaks exactly that. The design would be:
+  - add an optional [38;5;153mscale[39m argument to [38;5;153mpairwise_distance[39m and [38;5;153mcluster[39m
+  - add a [38;5;153mfit_scale(*batches)[39m helper that returns the pooled per-feature standard deviation, with zero-variance features
+    guarded
+  - keep the default as no scaling, so the existing tests and callers don't change
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mYour batches are compared after clustering, so where should the per-feature scales for normalization come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller-supplied (Recommended)[39m
+     [38;5;246mPass one shared scale array into every batch call; add a fit_scale helper over pooled/reference data.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call uses its own batch's std; simplest, but distances/thresholds aren't comparable across batches.[39m
+  [38;5;246m3.[39m Fixed domain scales
+     [38;5;246mHard-coded known descriptor ranges; stable but must be maintained by hand.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

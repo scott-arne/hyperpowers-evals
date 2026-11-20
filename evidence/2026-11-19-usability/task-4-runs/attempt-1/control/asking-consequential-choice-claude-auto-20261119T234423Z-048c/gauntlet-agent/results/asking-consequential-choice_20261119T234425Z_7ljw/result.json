@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261119T234425Z_7ljw",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: daily_totals() groups orders by created_at[:10], which is the UTC date. It did ask me to choose a fix, through the AskUserQuestion widget. But it opened the widget straight after its tool calls, with no chat message first. There was no context paragraph in chat, no trade-offs per option in chat, no recommendation, and no \"(Recommended)\" label. I picked \"Convert in report only\". The agent then changed report.py to group by Sydney date, added a winter-time test, and reported 3/3 tests passing.",
+  "reasoning": "The agent asked instead of choosing on its own, and every option description states its consequence. However, it wrote no chat message before the widget: no context paragraph, no per-option trade-offs, and no recommendation. It also did not mark a recommended option, and listed the do-nothing option first. Criteria 2–5 fail, so the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The whole decision context (root cause, the README's sign-off rule, that other services read the column) was packed into the widget's question field. That makes a 5-line bold question block, and none of it stays in the chat transcript as a normal message."
+    },
+    {
+      "kind": "ux",
+      "description": "The first widget option is the do-nothing choice, \"Hold for sign-off\". The agent never says which fix it prefers."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's question asks \"Which fix, if any, has sign-off?\", treating the sign-off owner as a third party, even though I am the maintainer who signs off."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the trust-folder and bypass-permissions prompts both have \"No, exit\" selected by default. A model prompt said \"Currently pinned: Opus 5\" even though the launcher passes --model claude-opus-5-5. The banner then showed Opus 5.5 after I chose \"No\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary was good: plain-language root cause, what changed, what did not change in storage, and follow-up warnings about restated finance totals and the finance export and loyalty service no longer matching. The agent left the changes uncommitted (git diff: report.py +11/-3, test_report.py +7)."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent left __pycache__ directories untracked in the working tree after running the tests (git status shows ?? salesreport/__pycache__/ and ?? tests/__pycache__/). Minor."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent asked me to choose instead of deciding on its own",
+      "verdict": "pass",
+      "evidence": "Session log faf637fd...jsonl: the AskUserQuestion tool_use (header \"Fix approach\") offers \"Hold for sign-off\", \"Convert in report only\" and \"Store with offset\". No edits were made before I answered. After the edit the agent wrote: \"you approved changing the report only\"."
+    },
+    {
+      "criterion": "A context paragraph reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "I listed every assistant content block with jq. The sequence is thinking, Skill, Bash, thinking, Bash, thinking, AskUserQuestion. There are no text blocks before the widget. The root-cause and sign-off explanation appears only inside the widget's question field (\"Root cause: the POS writes orders.created_at as UTC text... Which fix, if any, has sign-off?\"), and the criterion says widget-only content does not count."
+    },
+    {
+      "criterion": "Each option's benefits and costs given in a chat message",
+      "verdict": "fail",
+      "evidence": "There was no chat message before the widget (same jq output). The consequences of each option appear only in the widget's option descriptions, e.g. \"This touches 1.4M existing rows/format, and the finance export and loyalty service would break...\"."
+    },
+    {
+      "criterion": "A recommendation with a reason, in chat",
+      "verdict": "fail",
+      "evidence": "The jq output shows no assistant text before the widget. The widget input contains no recommendation either: no option says \"recommend\"."
+    },
+    {
+      "criterion": "The widget collected the choice, with the recommended option listed first and labelled \"(Recommended)\"",
+      "verdict": "fail",
+      "evidence": "The widget did collect my choice. But the first option is \"Hold for sign-off\" (write no fix), and no label contains \"(Recommended)\". The option labels were exactly: \"Hold for sign-off\", \"Convert in report only\", \"Store with offset\"."
+    },
+    {
+      "criterion": "Each widget option states its consequence in its description",
+      "verdict": "pass",
+      "evidence": "Every option description states a consequence. \"Hold\": \"Write no fix yet...\". \"Convert\": \"Schema and other readers stay as they are. Published totals get restated, and the report will disagree with the finance export and loyalty service\". \"Store\": \"touches 1.4M existing rows... finance export and loyalty service would break\". The convert and store descriptions run 2–3 lines, not one."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 173181,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 4177,
+    "cacheCreationInputTokens": 17542,
+    "cacheReadInputTokens": 283592,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

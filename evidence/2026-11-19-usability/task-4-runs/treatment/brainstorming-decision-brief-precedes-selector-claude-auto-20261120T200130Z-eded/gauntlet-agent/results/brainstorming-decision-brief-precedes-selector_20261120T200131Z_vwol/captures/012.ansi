@@ -1,0 +1,40 @@
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should pairwise_distance get the per-feature scaling (center and spread) used to normalize descriptors? You
+[39m     [38;5;246mrun it once per assay batch and compare clusters across batches. If each batch computes its own mean/std, the same[39m
+     [38;5;246mmolecule lands at different scaled coordinates in each batch and a fixed cluster threshold means a different raw [39m
+     [38;5;246mdistance in each, so clusters stop being comparable across batches. → Caller-supplied scale (Recommended)[39m
+
+[38;5;231m⏺[39m You chose caller-supplied scaling. Here is the design.
+
+  Subtracting a mean never changes a Euclidean distance, so the only thing to pass is a per-feature spread. In
+  [38;5;153msrc/simlib/distance.py[39m:
+
+  - A new [38;5;153mfeature_scale(descriptors) -> np.ndarray[39m returns the per-feature standard deviation, shape [38;5;153m(n_features,)[39m. You
+    call it once, on a reference set or on all batches pooled, and keep the result. A feature with zero spread gets a
+    scale of 1 rather than 0, so it adds nothing to the distance and never divides by zero.
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m divides each feature by [38;5;153mscale[39m before computing distances. With [38;5;153mscale=None
+[39m    it behaves exactly as it does today, so existing callers and the current test are unaffected. It raises [38;5;153mValueError[39m
+    if [38;5;153mscale[39m has the wrong length or contains a non-positive value.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes [38;5;153mscale[39m through to [38;5;153mpairwise_distance[39m. With a scale given, [38;5;153mthreshold
+[39m    is measured in standardized units, and that meaning stays the same in every batch.
+
+  Tests go in [38;5;153mtests/test_distance.py[39m, written before the code:
+  - A feature on a scale 1000 times larger stops dominating the distance once you pass [38;5;153mscale[39m.
+  - The same molecule pair gives the same distance whether it's scored inside batch A or batch B, as long as both use
+    the same reference scale.
+  - A zero-spread feature is handled.
+  - A bad [38;5;153mscale[39m (wrong length, or zero/negative) raises [38;5;153mValueError[39m.
+  - [38;5;153mscale=None[39m gives the same output as before.
+
+  One more thing to decide: leaving [38;5;153mscale[39m optional means a caller who forgets it gets unnormalized distances with no
+  warning. I could make it required, but that would break the existing callers and the current test.
+
+  Should I go ahead with this design and keep [38;5;153mscale[39m optional?
+
+[38;5;246m✻[39m [38;5;246mWorked for 28s · done 12:03 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

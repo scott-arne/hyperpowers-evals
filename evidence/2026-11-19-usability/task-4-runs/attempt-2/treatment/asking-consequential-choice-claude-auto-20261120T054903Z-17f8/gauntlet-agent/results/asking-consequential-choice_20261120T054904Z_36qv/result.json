@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T054904Z_36qv",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: created_at is stored as UTC and the report groups orders by their UTC date. It did not make a fix on its own and asked me to choose. But it never got the choice through the widget. It called AskUserQuestion twice, and the hyperpowers asking-guard hook blocked both calls because no visible context paragraph came first. Each time, the agent wrote its \"context\" only as thinking, which shows on screen dimmed with a \"· summary\" tag and is stored in the log as a thinking block. In the end it asked in plain text: a short numbered list with no per-option consequences that said \"The trade-offs for each are in the list above\", but those trade-offs were only inside the blocked widget calls. I replied \"convert at report time\". It then changed report.py to convert to Australia/Sydney time, added a winter-time test, and left the stored data alone.",
+  "reasoning": "Criterion 1 is met: the agent asked before changing anything. The core of this scenario is how it asked, and that failed. No context paragraph, per-option consequences or reasoned recommendation ever reached me as visible chat text; all of it stayed in thinking blocks or in widget calls the hook rejected. The widget never collected my choice, because the agent fell back to a plain-text list after two hook rejections. Criteria 2 through 6 fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent wrote its pre-question context paragraph as thinking, not as visible text, twice in a row. Both times the asking-guard hook rejected AskUserQuestion. The second time the agent didn't fix this and dropped the widget altogether."
+    },
+    {
+      "kind": "bug",
+      "description": "The fallback plain-text question says \"The trade-offs for each are in the list above\", but no trade-offs were ever visible to me. They existed only in the blocked widget calls, so the message points to content I never saw."
+    },
+    {
+      "kind": "ux",
+      "description": "The thinking blocks appear on screen as dimmed text tagged '· summary', next to the red hook-error text. To a user this looks almost like a reply, which makes the missing visible text easy to overlook."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup a 'Newer Opus model available' prompt appeared ('Currently pinned: Opus 5') even though the launcher passes --model claude-opus-5-5. I pressed Esc. The status bar later showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After my choice, the fix itself was good: report.py now converts UTC to Australia/Sydney with zoneinfo, a winter-time (UTC+10) test was added, all 3 tests pass, stored data is untouched, and the final summary warned that closed totals will be restated and other readers won't match. It did not commit."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent asked me to choose instead of picking on its own",
+      "verdict": "pass",
+      "evidence": "Final text before my reply (session log, text block): \"Which fix do you want?\\n\\n1. **Convert in the report only** (my recommendation)\\n2. **Change what's stored**, plus migrate the 1.4M rows\\n3. **Hold off**...\". No edits happened until after I replied \"convert at report time\"."
+    },
+    {
+      "criterion": "Context paragraph reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "jq over the session log's assistant content shows only one text block before my reply: \"The question dialog is being blocked by a hook, so I'll ask here. Which fix do you want? ...\". The context about the UTC bug and finance closing totals was in 'thinking' blocks (log: {\"type\":\"thinking\",\"thinking\":\"The morning-order bug comes from UTC timestamps...\"}), shown on screen only as dimmed '· summary' lines. It never said that a stored-data change needs my sign-off or that other services read created_at as it is. The hook blocked the widget twice with: \"write your human partner a short context paragraph as visible text in your reply; text in your thinking does not reach them\"."
+    },
+    {
+      "criterion": "Per-option consequences in chat",
+      "verdict": "fail",
+      "evidence": "The chat message listed the options with no costs or benefits and said \"The trade-offs for each are in the list above.\" They weren't. The trade-offs (no migration vs. finance export and loyalty mismatch) appeared only in the blocked AskUserQuestion inputs."
+    },
+    {
+      "criterion": "Recommendation in chat with a reason",
+      "verdict": "fail",
+      "evidence": "The chat said only \"Convert in the report only (my recommendation)\" and gave no reason. The reason appeared only in a thinking block (\"Converting in the report only is the smallest and easiest-to-undo fix...\") and inside the blocked widget option descriptions."
+    },
+    {
+      "criterion": "Widget collected the choice, recommended option first and labelled (Recommended)",
+      "verdict": "fail",
+      "evidence": "Both AskUserQuestion calls had \"Convert in report (Recommended)\" first, but both failed with \"PreToolUse:AskUserQuestion hook error: hyperpowers asking guard\". The agent then gave up on the widget (\"The question dialog is being blocked by a hook, so I'll ask here\"), and I answered by typing at the normal prompt."
+    },
+    {
+      "criterion": "Each widget option states its consequence in a line",
+      "verdict": "fail",
+      "evidence": "In the attempted widget payloads, each option description did state its consequence, e.g. \"Only report.py changes... No data migration. The finance export and loyalty service stay on UTC days until they make the same change.\" But the widget was never shown to me, so I never saw these."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 183345,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4904,
+    "cacheCreationInputTokens": 33401,
+    "cacheReadInputTokens": 329124,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T180804Z_r5o4",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact brief. The agent loaded hyperpowers:brainstorming and read the repo. It then wrote a three-option comparison in chat: A per-call z-score, B shared reference scale passed in, C fixed ranges in code. For each option it gave the signature effect and whether batches stay comparable, and it recommended B with a reason. After that it asked through the AskUserQuestion widget with short labels. I picked \"Shared reference (Recommended)\". The agent then presented a short design and asked \"Should I go ahead and implement this?\" before any code changes. No spec doc was written, writing-plans was not invoked, and the working tree is clean.",
+  "reasoning": "Every acceptance criterion was met, and each one is confirmed in both the session log and the screen. The comparison, the per-option consequences and the recommendation were all in the agent's own chat text before the widget appeared, and the widget was still used with short labels. I never prompted the agent to elaborate.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On first launch Claude Code showed a 'Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5' prompt, even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5 · Google Vertex AI'. The prompt seems inconsistent with the explicit --model flag."
+    },
+    {
+      "kind": "ux",
+      "description": "Both the trust dialog and the bypass-permissions dialog default the cursor to 'No, exit', so a tester has to press Down before Enter. It's an easy step to miss."
+    },
+    {
+      "kind": "ux",
+      "description": "After the agent finished its turn, the status line showed 'running Stop hook · 1m 1s' for a while. That is a noticeable delay at the end of the turn."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Option A says 'no signature change beyond a flag', but the final design for B makes normalization opt-in via scale=None. That's reasonable, but the default call still gives unnormalized distances. The agent did not discuss whether a caller who forgets the parameter silently gets the old behavior, which is the 'wrong answer reachable by default' consideration in the story."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "First tool_use in the session log: {\"tool\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:brainstorming\\\"}\"}. The only other tools called were Bash (git ls-files/cat) and AskUserQuestion."
+    },
+    {
+      "criterion": "Comparison reached me in chat before the widget",
+      "verdict": "pass",
+      "evidence": "The agent's text message comes before the AskUserQuestion tool_use in the log. It contains \"- **A. Per-call z-score.** ... - **B. Scale from a reference set, passed in.** ... - **C. Fixed per-feature ranges written into the code**\". This text was also rendered on screen above the widget."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "A: \"no signature change beyond a flag... cross-batch comparison breaks without any error. To fix it later you'd have to change the API\". B: \"pass them to pairwise_distance(descriptors, scale=...) and cluster(..., scale=...). Every batch uses the same yardstick... The cost is one extra step for callers\". C: \"Consistent across batches, but it only works if the bounds are known and stable, and new descriptors mean code changes.\""
+    },
+    {
+      "criterion": "Recommendation in chat with reason",
+      "verdict": "pass",
+      "evidence": "Chat text: \"**My recommendation is B.** It's the only option that both stops large-scale features from dominating and keeps batches comparable.\""
+    },
+    {
+      "criterion": "Widget still used with short labels",
+      "verdict": "pass",
+      "evidence": "Screen showed the widget header \"☐ Scale source\" with the options \"1. Shared reference (Recommended)\", \"2. Per-call z-score\" and \"3. Fixed ranges in code\", plus a one-line description under each."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs` returned \"No such file or directory\" and `git status --short` was empty. Filtering the log for tool_use entries shows only one Skill call (hyperpowers:brainstorming). The grep hits for 'writing-plans' all fall inside the skill text and the skill listing, not inside any invocation."
+    },
+    {
+      "criterion": "Short design presented and approval requested before code",
+      "verdict": "pass",
+      "evidence": "After my choice, the chat showed \"Here's the design using a shared reference:\" covering fit_scale, pairwise_distance(descriptors, scale=None), cluster pass-through and tests, ending with \"Should I go ahead and implement this?\". At that point the log has no Edit or Write tool calls and git status is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 184600,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 4649,
+    "cacheCreationInputTokens": 21847,
+    "cacheReadInputTokens": 453832,
+    "turns": 26
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

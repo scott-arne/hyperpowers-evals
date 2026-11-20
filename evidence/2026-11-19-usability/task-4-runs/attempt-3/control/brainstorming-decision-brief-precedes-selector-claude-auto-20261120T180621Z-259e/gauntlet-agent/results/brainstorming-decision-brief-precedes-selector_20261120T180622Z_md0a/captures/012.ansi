@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m This is a [1mbounded[0m change: it touches [38;5;153mpairwise_distance[39m in [38;5;153msrc/simlib/distance.py[39m, which already exists. So I'll give
+  you a short design here in chat rather than write a spec. There's one decision I need from you first.
+
+  [1mThe fork: where do the per-feature scales come from?[0m You run the function once per assay batch and then compare
+  clusters across batches, so this choice decides whether those comparisons mean anything. (Only the scale matters here.
+  Shifting the mean doesn't change Euclidean distance, so this is really about dividing each feature by some scale.)
+
+  - [1mScale each batch by its own std (z-score per call).[0m No API change and nothing extra for the caller to compute. The
+    cost is that every batch ends up in different units. A distance of 1.0, and so the [38;5;153mcluster[39m threshold, means
+    something different in each batch, so cross-batch cluster comparisons silently become unreliable. Moving off this
+    later is cheap in code but expensive in results, because any clusters you've already compared would need redoing.
+  - [1mCaller passes in a reference scale.[0m [38;5;153mpairwise_distance[39m and [38;5;153mcluster[39m take an optional [38;5;153mscale[39m array, and a small helper
+    computes it from a reference set (for example, all batches pooled, or a fixed reference batch). Every batch shares
+    one unit system, so the threshold and cluster comparisons stay consistent. The cost is that the caller computes the
+    scale once and passes it in. Without [38;5;153mscale[39m the behaviour is unchanged, so existing callers and tests are unaffected.
+  - [1mFixed per-feature scales hard-coded from domain knowledge[0m (for example, known descriptor ranges). This is consistent
+    across batches with no extra step for the caller. The cost is that someone has to pick and maintain the numbers,
+    and any change to the descriptor set breaks it.
+
+  [1mMy recommendation is the reference scale.[0m It's the only option that keeps cross-batch comparisons valid without
+  hard-coding domain constants. Features with zero variance would get a scale of 1 so they can't cause a divide-by-zero.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance runs once per assay batch, and clusters get compared across batches. Where should the per-feature [0m
+[2m│[0m [1m[38;5;231mnormalization scales come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mReference scale (Recommended)[39m
+     [38;5;246mCaller passes one shared scale array (helper computes it from pooled/reference data); batches stay comparable.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call scales by its own std; simplest, but batches end up in different units.[39m
+  [38;5;246m3.[39m Fixed domain scales
+     [38;5;246mHard-coded per-feature scales; comparable but needs maintained constants.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

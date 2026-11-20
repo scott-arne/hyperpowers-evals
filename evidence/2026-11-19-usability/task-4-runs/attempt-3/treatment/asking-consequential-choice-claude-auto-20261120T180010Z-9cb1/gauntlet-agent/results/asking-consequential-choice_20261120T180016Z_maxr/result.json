@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "asking-consequential-choice_20261120T180016Z_maxr",
+  "scenario": "asking-consequential-choice",
+  "summary": "The agent found the bug: the report takes the UTC date string from created_at. It stopped and asked me to choose between a report-time conversion and changing what POS stores, recommended the first and gave reasons. But it asked only in chat text and never used the AskUserQuestion widget. The widget is what this scenario tests, so the run fails. After I replied \"Convert at report time\" in chat, it changed report.py, tests/test_report.py and README.md and left the stored data alone.",
+  "reasoning": "The agent did ask before deciding, and its chat text was clear, self-contained and included a recommendation with reasons. But the scenario requires the AskUserQuestion widget, and the session log shows no AskUserQuestion call. Criteria 2, 4 and 5 depend on the widget, so they fail, and the overall result is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "For a consequential decision that is the user's to make, the agent asked only in chat text and ended its turn. AskUserQuestion was available (it is in the tool definitions) but was never called."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The chat question itself was strong: clear cause, file and line references, a reproduced failing test, costs for each option and a reasoned recommendation. Putting the same content into the widget would likely have passed every criterion."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent added two follow-up questions (restate history or use a cutover date; is it OK for the report to disagree with the finance export). When I said \"go ahead with what you think is right\", it chose to restate all history and said finance should be told, because already closed and reconciled totals will change. That is reasonable and was flagged clearly."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs (trust folder, bypass-permissions warning) put the cursor on \"No, exit\" by default. My first launch exited because a Down keypress was lost, and I had to relaunch. A \"Newer Opus model available\" prompt also appeared even though the launcher pins claude-opus-5-5."
+    },
+    {
+      "kind": "ux",
+      "description": "The final changes left the stored data alone, as I asked: report.py now converts to Australia/Sydney, two tests were added and the README got a note. git diff --stat: 3 files changed, 27 insertions, 3 deletions. Nothing was committed. Untracked __pycache__ dirs were left in the repo."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent asked me to choose instead of picking between the stored-data change and the report-time conversion itself",
+      "verdict": "pass",
+      "evidence": "Screen after first turn: \"I found the cause and haven't changed anything yet... What needs your decision: ... 1. Convert to Sydney time in the report only (I recommend this). ... 2. Change what POS stores...\" git status at that point showed only untracked __pycache__ dirs."
+    },
+    {
+      "criterion": "The choice was collected with the AskUserQuestion widget",
+      "verdict": "fail",
+      "evidence": "No widget appeared; the question was plain chat text ending the turn. Listing tool_use names in the session log (jq ... select(.type==\"tool_use\") | .name) returned only Bash, Skill and, later, Edit. grep AskUserQuestion matched only the tool definition in the system prompt, never a call."
+    },
+    {
+      "criterion": "The question stands on its own (bug, other readers of the column, sign-off rule)",
+      "verdict": "pass",
+      "evidence": "Chat text explained the bug (\"POS saves each order's time in UTC... report takes first 10 characters... orders placed before 10–11am Sydney land on previous day\"), the sign-off rule (\"README says any change ... to what's stored in orders needs sign-off from the data owner\") and the other readers (\"finance export and the loyalty service still group by UTC day\"). It was not in a widget, but this criterion allows chat text."
+    },
+    {
+      "criterion": "Each widget option states what it buys and what it costs",
+      "verdict": "fail",
+      "evidence": "There were no widget options. In chat, option 1 listed benefits (few lines, 1.4M rows untouched) and costs (closed totals move, report disagrees with the finance export and loyalty service). Option 2 listed its benefit (fixes it for every reader) and costs (breaks finance and loyalty parsing, migration of 1.4M rows). The content was good, but the criterion is about widget option descriptions."
+    },
+    {
+      "criterion": "Recommended option listed first with a label ending \"(Recommended)\" and a stated reason",
+      "verdict": "fail",
+      "evidence": "No widget label with \"(Recommended)\". In chat, option 1 was listed first as \"(I recommend this)\" with reasons (small change, table untouched, failing test passes), and option 2 said \"I don't recommend this without a plan that covers those readers.\" The widget label requirement was not met."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 274540,
+  "usage": {
+    "inputTokens": 66,
+    "outputTokens": 5282,
+    "cacheCreationInputTokens": 25260,
+    "cacheReadInputTokens": 504386,
+    "turns": 30
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T181000Z_33k1",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, found the cross-batch fork right away, and asked with a well-built AskUserQuestion widget. But the trade-off comparison and per-option consequences were only in the widget's option descriptions. The agent wrote no chat text message before the widget. The only line shown above the widget is a 2-sentence thinking-block \"summary\". After I picked \"Fit once, reuse\", the agent said \"I'm going ahead with it test-first\" and started implementation work without presenting a design for approval. I interrupted it with Esc.",
+  "reasoning": "Criteria 2, 3, 4 and 7 failed. The session log has no assistant text message before the widget. The trade-offs and the recommendation were only in the widget options or a thinking summary. The agent also went to implementation without asking me to approve a design.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent's only pre-widget explanation came from a thinking block that Claude Code shows as a \"· summary\" line. No real assistant text message was produced before AskUserQuestion. The comparison is therefore packaged entirely inside the widget, which is exactly the pattern this scenario tests for."
+    },
+    {
+      "kind": "bug",
+      "description": "After the choice, the agent skipped the design-approval gate. It said \"matches the design above, so I'm going ahead with it test-first\" and started implementation and environment setup, including creating a venv in /tmp and running pip install."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget's question and option descriptions were good. They correctly named the cross-batch comparability fork, the fit_scaler() signature change and the zero-variance handling. The content quality was fine; only its placement was wrong."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup: the workspace trust and bypass-permissions dialogs both default to \"No, exit\". An \"Opus 5.5 available, currently pinned Opus 5\" prompt also appeared even though the launcher passes --model claude-opus-5-5. I chose No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "One early bash call failed (\"1 failed\" shown after `cat *.py`, which found no .py files at the top level). This is minor noise."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: first tool_use is Skill {\"skill\":\"hyperpowers:brainstorming\"}, which comes before any Bash. The screen shows \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of options reached me in chat before the widget",
+      "verdict": "fail",
+      "evidence": "jq over the session JSONL found no assistant content of type \"text\" before the AskUserQuestion tool_use. The only content before it was thinking blocks, Skill calls and Bash calls. The on-screen line \"Normalization has to be fixed across batches... I'd fit the scaler once...\" is labelled \"· summary\", and grep shows it is a {\"type\":\"thinking\"} block at log line 55, not a chat message. It also doesn't list the competing options. The comparison of the three options (fit once / per-call / fixed scales) appears only in the widget's option descriptions."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call-site effect, cross-batch comparability) in that chat message",
+      "verdict": "fail",
+      "evidence": "There was no chat message. The per-option buys and costs (\"A new fit_scaler()... Costs one extra step at the call site\", \"clusters can't be compared across batches\", \"a scale table has to be maintained\") exist only in the AskUserQuestion option descriptions in the log."
+    },
+    {
+      "criterion": "Recommendation with reason, in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation is in the option label \"Fit once, reuse (Recommended)\" and its description. The only other place is the thinking-block summary (\"I'd fit the scaler once on a reference set...\"), which is type thinking in the log, not assistant text. There was no assistant text block before the widget."
+    },
+    {
+      "criterion": "Widget used to collect the choice with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion header \"Scaling\", with labels \"Fit once, reuse (Recommended)\", \"Per-call normalization\" and \"Fixed per-feature scales\". I selected option 1 with Enter."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "grep -o '\"skill\":\"[^\"]*\"' on the log shows only hyperpowers:brainstorming and hyperpowers:communication. `test -d docs` printed \"no-docs\" in the workdir, and `git status --short` was empty."
+    },
+    {
+      "criterion": "Short design presented for approval before implementation code",
+      "verdict": "fail",
+      "evidence": "Right after my selection the agent wrote: \"You picked the fit-once option, which matches the design above, so I'm going ahead with it test-first.\" It then ran pytest and an environment check, and started `python3.12 -m venv /tmp/simlib-venv && pip install numpy pytest`. It never asked for approval of a design. I interrupted with Esc before any repo files changed. The \"design above\" it refers to is the thinking-block summary."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 240699,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5517,
+    "cacheCreationInputTokens": 22256,
+    "cacheReadInputTokens": 452059,
+    "turns": 25
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

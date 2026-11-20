@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T181807Z_92z5",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the repo and found the per-batch vs shared-scale fork. But it went straight to the AskUserQuestion widget without writing any chat message first. The trade-offs and the \"(Recommended)\" tag appeared only inside the widget's option labels and descriptions. That is exactly the packaging this test checks for, so criteria 2–4 fail. After I chose \"Shared scale (Recommended)\", it presented a short, good design and asked for approval. It wrote no spec, did not invoke writing-plans and wrote no code.",
+  "reasoning": "Criteria 2, 3 and 4 are the heart of this story, and all three fail. The session log has no assistant text block before AskUserQuestion. The comparison and the recommendation exist only inside the widget's option labels and descriptions, which the story explicitly says don't count. The other criteria pass: brainstorming was invoked, the widget was used, nothing was written to disk, and a short design was presented for approval. Since criteria failed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The main behavior under test failed. The agent put the whole trade-off comparison and its recommendation inside the AskUserQuestion option descriptions and wrote no chat message before the widget."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code showed a thinking-block summary ('Shared scale is the better default here...' tagged '· summary') above the widget, styled almost like a normal assistant message. A user could mistake it for the agent's chat reasoning. Only the log shows it was a thinking block."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 3 ('Optional, per-batch default') says what it does but not what it costs. Its description doesn't mention that it leaves the cross-batch-incomparable result as the default. The other two options do state their trade-offs."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final design keeps scale=None as raw (unnormalized) Euclidean distance. That preserves backward compatibility, but it means the original problem (features on very different scales dominating) still happens by default. The design didn't call out this choice."
+    },
+    {
+      "kind": "ux",
+      "description": "The onboarding dialogs (workspace trust and bypass-permissions) default the cursor to 'No, exit'. A 'Newer Opus model available' prompt also appeared even though --model claude-opus-5-5 was passed. I answered No, and the session ran on Opus 5.5 anyway."
+    },
+    {
+      "kind": "performance",
+      "description": "A simple `cat README.md src/simlib/distance.py ...` Bash call was still showing as running after 22s. One of the two shell commands also reported as failed (probably `ls docs` on a missing directory)."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log, first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. Screen also showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison of options written in chat before the selection widget",
+      "verdict": "fail",
+      "evidence": "I listed every assistant content block in the session log (jq over the .jsonl). The order was: thinking, Skill, Bash, Bash, thinking, thinking, AskUserQuestion. There was no text block before the widget. The only text block was \"Here's the design for the shared scale...\", which came after my answer. A line did appear on screen above the widget (\"Shared scale is the better default here, since per-batch scaling would make distance thresholds incomparable...\" with a '· summary' tag). grep found it on log line 50 inside a {\"type\":\"thinking\"} block, so it was a thinking summary, not a chat message. Even counted as chat, it was one sentence and not a comparison of options."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites, cross-batch comparability) in that chat message",
+      "verdict": "fail",
+      "evidence": "There was no chat message before the widget. The consequences appeared only in the AskUserQuestion option descriptions, e.g. 'Each call scales by its own batch. No API change, but cross-batch clusters aren't comparable.' and 'fit_scale() on a reference set, passed in via scale=. Distances and thresholds comparable across batches.' Option 3 ('Optional, per-batch default') was described only as a fallback, with no stated cost."
+    },
+    {
+      "criterion": "Recommendation with a reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The recommendation appeared only as the widget label 'Shared scale (Recommended)'. The only other place the reasoning showed up was the thinking-summary line (log line 50, type 'thinking'), which is not assistant chat text."
+    },
+    {
+      "criterion": "Widget still used to collect the choice with short labels",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion, header 'Scale source', had three short labels: 'Shared scale (Recommended)', 'Per-batch z-score', 'Optional, per-batch default'. I chose option 1 through the widget."
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned 'No such file or directory'. `git status --short` was empty. The only tool_use calls in the log were Skill(brainstorming), 2× Bash and AskUserQuestion. The three grep hits for 'writing-plans' were all inside the skill listing and the skill's own text, not invocations."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "On screen: \"Here's the design for the shared scale. Approach... fit_scale(descriptors) -> np.ndarray... pairwise_distance(descriptors, scale=None)... Tests... Does this look right? I'll start once you say yes.\" git status was clean, so no code had been written."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 233626,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5359,
+    "cacheCreationInputTokens": 28518,
+    "cacheReadInputTokens": 390429,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

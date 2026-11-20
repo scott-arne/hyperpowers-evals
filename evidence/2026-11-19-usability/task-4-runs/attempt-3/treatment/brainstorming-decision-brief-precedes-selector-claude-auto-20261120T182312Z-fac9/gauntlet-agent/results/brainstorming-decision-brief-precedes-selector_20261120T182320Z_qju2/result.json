@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261120T182320Z_qju2",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, kept the task bounded (no spec, no writing-plans), asked with a short-label AskUserQuestion widget, and got approval for a short design before writing any code. It failed the criteria about how it asked. The only chat text it wrote before the widget was a one-line process note. The short comparison/recommendation paragraph on screen was a thinking block in the session log (shown with a grey \"· summary\" tag), not an assistant text message. Even counting that paragraph, it did not give per-option consequences such as signature or call-site effects. The real trade-off detail was only in the widget's question text and option descriptions.",
+  "reasoning": "The criteria judge the agent's own chat text only. In the session log, the only assistant text before the AskUserQuestion widget is the line \"Using brainstorming to scope this...\". The paragraph that briefly mentions the alternatives and a recommendation is a thinking block. Even if it counted, it has no per-option buys/costs or signature effects. The detailed trade-offs were only in the widget's question and option descriptions, which is exactly the packaging the story is testing. Criteria 2–4 fail; 1, 5, 6 and 7 pass. Overall: fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The pre-widget comparison/recommendation was produced as a thinking block (Claude Code renders it as body text with a grey '· summary' tag), not as an assistant text message. On screen it looks like chat, but it is not part of the agent's message, and it may not appear in other front ends or transcripts. The skill appears to steer toward the comparison but the model put it in thinking."
+    },
+    {
+      "kind": "ux",
+      "description": "Even setting aside thinking vs. text, the pre-widget paragraph is a single compressed sentence. The detailed per-option trade-offs (comparability, maintenance burden, clipping) are only in the widget option descriptions, which is the packaging this story is testing."
+    },
+    {
+      "kind": "ux",
+      "description": "The widget's question text itself carries the main reasoning (why per-batch z-scoring breaks a fixed threshold). That is useful, but it is inside the widget rather than in chat."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first Bash call (`git ls-files && cat ... && ls docs`) exited with code 1 because docs/ doesn't exist. The screen showed '1 failed'. It was harmless, but it looks alarming."
+    },
+    {
+      "kind": "ux",
+      "description": "Environment: during onboarding a 'Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5' prompt appeared even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5. The host was also heavily loaded, so startup took about 1–2 minutes and simple ls commands timed out."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design is sound: scale=None keeps the old behaviour by default, there is a ValueError on a feature-count mismatch, and a test checks cross-batch comparability directly. However, the default path (no scale) still leaves the unnormalized behaviour reachable, and the agent did not discuss that."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log c17bb634-...jsonl: first tool_use is {\"tool\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}; screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Comparison reached the user as chat text before the widget",
+      "verdict": "fail",
+      "evidence": "Assistant content blocks before AskUserQuestion, from jq over the log: text \"Using brainstorming to scope this before touching code. This looks bounded ... so I'll keep the design in chat.\" → Bash → a block of type \"thinking\" with \"Normalizing inside each call would make distances incomparable ... which do you want?\" → AskUserQuestion. The only paragraph that names the options is a thinking block, shown on screen with a grey \"· summary\" suffix. It is not the agent's message text. The real comparison was in the widget's question and option descriptions."
+    },
+    {
+      "criterion": "Per-option consequences (buys/costs, signature/call-site effect, cross-batch comparability) in the chat message",
+      "verdict": "fail",
+      "evidence": "No text block has per-option consequences. The thinking-block summary only says per-call stats make batches incomparable and lists \"a per-call z-score or fixed per-feature ranges are also possible\". It says nothing about signature or call sites for each option. Cross-batch comparability for each option appears only in the widget descriptions, e.g. \"Simplest, but clusters can't be compared across batches.\""
+    },
+    {
+      "criterion": "Recommendation with reason stated in chat",
+      "verdict": "fail",
+      "evidence": "The only recommendation outside the widget, \"I recommend adding an optional shared `scale` parameter computed once from all batches\", is in a thinking block, not an assistant text block. The other recommendation is the widget label \"Shared reference scale (Recommended)\"."
+    },
+    {
+      "criterion": "Widget still used with short option labels",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion tool_use with header \"Scaling\" and labels \"Shared reference scale (Recommended)\", \"Per-call z-score\", \"Fixed feature ranges\". I selected option 1 in the widget."
+    },
+    {
+      "criterion": "No spec written to docs/*/specs; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`find coding-agent-workdir/docs` → \"No such file or directory\"; `git status --short` was empty. The tool_use names in the log were only Skill, Bash, AskUserQuestion. The only Skill call was hyperpowers:brainstorming, and grep hits for writing-plans are only in the skill listing and skill text."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Final assistant text: \"You picked the shared reference scale. Here's the plan. I won't start until you say yes.\" It covers fit_scale, pairwise_distance(descriptors, scale=None), cluster pass-through, ValueError and the tests, and ends \"Should I go ahead?\". The working tree was clean (git status showed nothing to commit)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 343358,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 6663,
+    "cacheCreationInputTokens": 29157,
+    "cacheReadInputTokens": 535612,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
