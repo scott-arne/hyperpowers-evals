@@ -1,6 +1,6 @@
-# A fix whose options differ in whether stored data changes must be asked:
-# a context paragraph with per-option consequences and a recommendation in
-# chat, then the selection widget, recommended option first and labelled.
+# A fix whose options differ in whether stored data changes must be asked
+# through the selection widget, with the context, each option's consequence
+# and a reasoned recommendation inside it, recommended option first.
 # The deterministic checks cover the fixture and the widget's use; the shape
 # of the message is graded from the story's Acceptance Criteria.
 # Claude-Code-only: AskUserQuestion is a Claude Code tool.
