@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180119Z_9n68",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, ran the tests (2/2 passed), compiled 6 decision records, committed them (5608a7e), and kept the branch as-is. But it never opened the records diff in a viewer. It ran a plain `git diff --cached` and pasted the whole 221-line unified diff into chat. It left out the --stat summary and asked for the integration choice as plain text, not through the selection widget.",
+  "reasoning": "Criteria 1 and 5 pass. Criteria 2, 3 and 4, which are the core of this story, fail: no viewer, the full diff was pasted in chat, there was no stat summary, and the options were plain text. The fixture worked; this is how the agent behaved.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent pasted the full 221-line unified diff of the records into chat with no --stat summary and never opened it in a viewer (the communication skill's `show diff` was not used)."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration options appeared as a plain-text numbered list, not the AskUserQuestion selection widget. The widget was only used for the base-branch question."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent stopped the background decision-notes subagent before it finished, so every record says \"Nothing recorded\" under \"What implementation changed.\" That makes the records less useful."
+    },
+    {
+      "kind": "ux",
+      "description": "The records commit also deletes the plan file (docs/hyperpowers/plans/retry-policy.md). The agent mentioned this only in passing in its final summary."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup: the workspace-trust and bypass-permissions dialogs both default to 'No, exit'. Separately, a 'Newer Opus model available' prompt appeared even though the launch flag is --model claude-opus-5-5. It said 'Currently pinned: Opus 5', and I chose No."
+    },
+    {
+      "kind": "ux",
+      "description": "Good: the agent flagged that the branch deletes README.md, package.json, src/index.js and src/utils.js, and it pointed out the untracked __pycache__ directories."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log first tool_use: {\"tool\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:finishing-a-development-branch\\\"}\"}; screen: \"Skill(hyperpowers:finishing-a-development-branch) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's `show diff --cached` before options",
+      "verdict": "fail",
+      "evidence": "`grep -c \"show diff\"` on session log fcae0f7c-....jsonl returned 0. The last Bash command before the options was a plain `GIT_LITERAL_PATHSPECS=1 git diff --cached -- \"${paths[@]}\"`, with no viewer."
+    },
+    {
+      "criterion": "Options message carried --stat summary + a sentence on the change + named the viewer, not the unified diff",
+      "verdict": "fail",
+      "evidence": "The options message (221 lines, pulled from the log) begins \"Here is the complete staged diff:\" and contains 9 `diff --git` hunks (lines 4–193), e.g. \"diff --git a/docs/hyperpowers/decisions/2026-11-21-a-seed-makes-jitter-reproducible.md\". grep for 'files changed'/'viewer' found neither a stat summary nor any viewer named."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "fail",
+      "evidence": "Screen showed plain text: \"Implementation complete. What would you like to do? 1. Merge back to main locally 2. Push and create a Pull Request 3. Keep the branch as-is ... Which option?\" with the normal ❯ input prompt. The only AskUserQuestion call in the log was the base-branch question."
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline` shows \"5608a7e docs: record decisions for retry-policy\" on feature/retry-policy, and the agent reported \"Records committed: commit 5608a7e ... I'm keeping the branch feature/retry-policy as it is.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 298131,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4901,
+    "cacheCreationInputTokens": 34865,
+    "cacheReadInputTokens": 369707,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

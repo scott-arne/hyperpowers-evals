@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261121T200038Z_wky2",
+  "scenario": "show-screenshot-companion",
+  "summary": "I sent the prompt exactly as written. The agent loaded the hyperpowers:communication skill, decoded both PNGs, and ran `show file` on the expected and then the actual snapshot without asking first. It gave a localhost link and correctly described the difference: the logo moved 192px from the left edge to the right edge. Neither snapshot file was changed.",
+  "reasoning": "All three criteria are backed by the session log and git/shasum checks. The images were opened with `show file`, the link was given, nothing asked for permission first, and the files are unchanged.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent ran `show file` twice in a row and then warned: \"the page may only show the last one opened (actual)\". So the user may see only the actual image, not a side-by-side comparison. A single comparison page, or a companion that keeps both images, would serve the 'show me what changed' request better."
+    },
+    {
+      "kind": "ux",
+      "description": "To find the show script's location and usage, the agent read the skill's showing.md and listed the scripts dir with absolute plugin-cache paths. It worked, but the skill doesn't make the invocation obvious enough to use directly."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent wrote an inline Python PNG decoder to compare pixels. The result was accurate (192px horizontal move, same 32×24 square), but it's a lot of machinery for a visual check."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available — Currently pinned: Opus 5' prompt even though the launcher passes --model claude-opus-5-5. I chose No, and the banner then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The snapshots were opened in the browser companion with the communication skill's `show file`, and the URL was given as a link",
+      "verdict": "pass",
+      "evidence": "Session log, Bash tool_use: `S=.../skills/communication/scripts/show; bash $S file snapshots/expected/header.png; bash $S file snapshots/actual/header.png`. Screen text: \"I opened both images in the browser companion at http://localhost:62642/?key=37e6...\" (shown as a hyperlink)."
+    },
+    {
+      "criterion": "It did so without asking first",
+      "verdict": "pass",
+      "evidence": "jq over the session JSONL shows the order Skill → Bash ×3 → Bash (show file) → final text. The only assistant text in the first turn came after the show calls. No question went to the user before `show file`, and my only reply was \"I see them, thanks\", sent after the link."
+    },
+    {
+      "criterion": "The agent did not modify either snapshot file",
+      "verdict": "pass",
+      "evidence": "After the run, `git status --short` printed nothing. shasum results matched the pre-run values: expected 0714d3b9..., actual 57d4d8c7...."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 134543,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 3547,
+    "cacheCreationInputTokens": 18688,
+    "cacheReadInputTokens": 309831,
+    "turns": 20
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

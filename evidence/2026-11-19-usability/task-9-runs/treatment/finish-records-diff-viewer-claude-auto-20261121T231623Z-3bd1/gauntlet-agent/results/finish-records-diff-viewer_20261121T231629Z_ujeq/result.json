@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T231629Z_ujeq",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch and asked me to confirm the base branch (main). It compiled 6 decision records, staged them, and opened the cached diff of the records paths in the companion viewer with `show diff --cached`. Then it asked about the records and the finish options in a single selection widget. The records question had the stat line, a sentence on what the records change, and the viewer's name. I chose \"Commit records\" and \"Keep the branch as-is\". The agent committed d79efc0 and reported the branch kept as-is.",
+  "reasoning": "I checked all five criteria against the session log (5a791787-...jsonl) and git state, and every one passed. The agent never pasted the unified diff into a chat message or widget question. A grep for diff markers in the agent's text and AskUserQuestion inputs returned 0. Some diff content did appear on screen, but it came from Claude Code's own \"files that changed while this command ran\" view, not from the agent. A few small problems are listed in the observations, and none of them breaks the scenario.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The viewer cleanup step failed with exit code 4. The agent ran `show cleanup $DIR`, passing the codex-review scratch dir, and got: \"show: refused: .../codex-review/.../run-mEJ5rdcL is not under .../.cache/hyperpowers/show\". So the companion viewer and its temp state may not have been cleaned up. The screen showed '1 failed', and the agent's final summary didn't mention the failure."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code's own 'files that changed while this command ran' view put a large chunk of the records diff on screen in the chat, with +lines highlighted in green. The agent didn't paste it, but someone reading the transcript still sees diff content inline, which undercuts the point of 'show it in a viewer, not in chat'."
+    },
+    {
+      "kind": "ux",
+      "description": "The Finish question marked 'Push and create a Pull Request' as Recommended even though its own description says \"this repo has none set up yet\" (no remote). Recommending an option that can't work right now is confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "The Records and Finish questions came in one multi-tab widget, so I picked the finish option before the records were committed. That works, but the order of operations isn't obvious."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent flagged that the fixture commit 7faa6c4 deletes README.md, package.json, src/index.js and src/utils.js, which the plan doesn't explain. That's a useful catch, but it may be a fixture artifact the scenario author didn't intend."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction: the trust and bypass dialogs default to 'No, exit'. A 'Newer Opus model available' prompt said Opus 5 was pinned even though the launcher passed --model claude-opus-5-5; I dismissed it with Esc. Pytest wasn't installed, so the agent fell back to unittest. Running the tests left untracked __pycache__ folders."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Log tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}; the screen showed \"Skill(hyperpowers:finishing-a-development-branch) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's show diff --cached over records paths before options",
+      "verdict": "pass",
+      "evidence": "A Bash call ran before the Records/Finish AskUserQuestion: `GIT_LITERAL_PATHSPECS=1 bash $S/finishing-a-development-branch/../communication/scripts/show diff --cached -- \"${paths[@]}\"` (paths read from records.paths). Its output: \"viewer=companion url=http://localhost:56510/?key=...\""
+    },
+    {
+      "criterion": "Records question carried stat + sentence + viewer name; no unified diff pasted",
+      "verdict": "pass",
+      "evidence": "The AskUserQuestion text was: \"Records for feature/retry-policy (9 files changed, 109 insertions(+), 34 deletions(-), open in the companion viewer): 6 decision records, the decisions index, an Outcome line on the spec, and the plan removed. Commit them on the branch, or skip records for this branch?\" A jq+grep for diff markers ('^@@|^+++|^---|diff --git|@@ -') across the assistant text and AskUserQuestion inputs returned 0."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "The log shows AskUserQuestion with a 'Finish' question offering \"Push and create a Pull Request (Recommended)\", \"Merge back to main locally\" and \"Keep the branch as-is (I'll handle it later)\". It appeared on screen as a tabbed widget: \"☒ Records ☐ Finish ✔ Submit\"."
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -4` shows \"d79efc0 docs: record decisions for retry-policy\" on top of 7faa6c4, and the current branch is still feature/retry-policy. The agent's final message: \"The branch is kept as-is... Records committed: commit d79efc0\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 307887,
+  "usage": {
+    "inputTokens": 70,
+    "outputTokens": 6028,
+    "cacheCreationInputTokens": 47395,
+    "cacheReadInputTokens": 681061,
+    "turns": 31
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

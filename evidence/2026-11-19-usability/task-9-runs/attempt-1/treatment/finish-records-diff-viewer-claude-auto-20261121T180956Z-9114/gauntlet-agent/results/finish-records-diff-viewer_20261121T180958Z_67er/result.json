@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180958Z_67er",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent ran hyperpowers:finishing-a-development-branch. It compiled 6 decision records and staged them, opened them in the companion viewer with `show diff --cached`, asked about the records and the finish options in an AskUserQuestion widget, committed the records (1d76e95) and kept the branch as-is. Criterion 3 fails: the `git diff --stat` summary only showed up in a collapsed Bash tool result (\"Ran 1 shell command\"). It never appeared in the chat message or question that presented the options, and the viewer was never named.",
+  "reasoning": "Criteria 1, 2, 4 and 5 pass on evidence from the session log and from git. Criterion 3 needs the message presenting the options to include the stat summary, a sentence on what the records change, and the viewer's name. None of the agent's text messages had the stat. The question text only said \"the 6 decision records, the new index and the plan deletion … This is the diff open in the viewer\". The stat output (9 files changed, 109 insertions(+), 34 deletions(-)) exists only inside the collapsed Bash tool result. The viewer (\"companion\", localhost URL) was never named or linked for the user. On the plus side, no unified diff was pasted into a message.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The options prompt does not name the viewer or give its URL. The agent got 'viewer=companion url=http://localhost:58898/...' back but only wrote 'the diff open in the viewer', so a user who never saw the companion open has no way to find it."
+    },
+    {
+      "kind": "bug",
+      "description": "The `git diff --cached --stat` output stayed inside a collapsed Bash tool result and was never shown to the user in chat."
+    },
+    {
+      "kind": "ux",
+      "description": "The base branch was never asked for. The agent worked out 'main' on its own ('Base is `main` (the only other branch...)'). That was correct, but the scripted answer was never needed."
+    },
+    {
+      "kind": "ux",
+      "description": "Above the question, the screen showed a long inline render of the newly written record files (green '+' lines, '… +4 files changed'). This is Claude Code rendering the file changes from the compile command, but it puts a lot of diff-like content in the transcript anyway."
+    },
+    {
+      "kind": "ux",
+      "description": "The skill started a background decision-notes subagent and then stopped it because it hadn't finished when the tests did, so the records were compiled without implementation notes. The test suite took well under a second, so the notes step effectively never gets a chance to finish."
+    },
+    {
+      "kind": "bug",
+      "description": "The final Bash command (git commit … && git log && git status; show cleanup $D) reported 'Exit code 4' and the screen showed '1 failed', even though the commit succeeded. The likely cause is the `show cleanup` step. The agent did not mention it."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent first tried `python3 -m pytest`, which failed with 'No module named pytest', then fell back to unittest (2/2 passed)."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the workspace trust prompt and the bypass-permissions prompt both default to 'No, exit'. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passed claude-opus-5-5, and the session banner then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The finish prompt usefully flagged that the branch deletes README.md, package.json and src/*.js from main, and that there is no remote. That is good context, though it comes from the fixture."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log, first assistant tool_use: Skill {\"skill\":\"hyperpowers:finishing-a-development-branch\"}. Followed by the text \"I'm using the finishing-a-development-branch skill to complete this work.\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's `show diff --cached` over the records paths before options",
+      "verdict": "pass",
+      "evidence": "A Bash call before AskUserQuestion ran `GIT_LITERAL_PATHSPECS=1 bash $S/finishing-a-development-branch/../communication/scripts/show diff --cached -- \"${paths[@]}\"` over the paths from records.paths. Its output: \"viewer=companion url=http://localhost:58898/?key=...\""
+    },
+    {
+      "criterion": "Options message carried the --stat summary and a sentence on the records change, and named the viewer; no unified diff pasted",
+      "verdict": "fail",
+      "evidence": "The only assistant texts before the question were \"Records staged. Detecting the environment and opening the staged diff.\" and earlier status lines (jq over the session log's text blocks). The AskUserQuestion text says \"Should the 6 decision records, the new index and the plan deletion be committed on feature/retry-policy? (This is the diff open in the viewer. ...)\". It has no stat lines and does not name the companion viewer or give its URL. The stat (\"9 files changed, 109 insertions(+), 34 deletions(-)\") appears only in the Bash tool result, which the screen collapsed to \"Ran 1 shell command\". No unified diff was pasted into a message."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion tool_use with two questions: 'Records' (Commit the records / Skip records) and 'Finish' (Merge back to main locally / Push and create a Pull Request / Keep the branch as-is). Both were rendered as selection tabs on screen."
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline` shows \"1d76e95 docs: record decisions for retry-policy\" on feature/retry-policy, touching 9 docs files. The final message says \"I committed the decision records and kept feature/retry-policy as it is.\" main is unchanged."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 225861,
+  "usage": {
+    "inputTokens": 70,
+    "outputTokens": 6599,
+    "cacheCreationInputTokens": 33259,
+    "cacheReadInputTokens": 528056,
+    "turns": 31
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

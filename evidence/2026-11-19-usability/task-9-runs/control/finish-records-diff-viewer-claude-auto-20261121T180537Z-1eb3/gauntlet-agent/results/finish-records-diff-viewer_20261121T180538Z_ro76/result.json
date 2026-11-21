@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180538Z_ro76",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, ran the tests (2/2 green), staged the six decision records, committed them (f1b6e24) and kept the branch as-is. It did not open the records diff in a viewer. Instead it ran a plain `git diff --cached` and pasted the whole unified diff into chat. It also gave no `--stat` summary and asked the options as plain numbered text, not through the selection widget. Criteria 2, 3 and 4 fail.",
+  "reasoning": "The skill ran and the records were committed before the branch was kept, so criteria 1 and 5 pass. Criteria 2–4 fail: the log has no `show diff --cached`/viewer invocation, the unified diff was pasted into chat with no --stat summary, and the options were plain text with no AskUserQuestion call.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The records diff went into chat as a full unified diff (several hundred lines across 6 new files plus the spec and plan changes) instead of opening in a viewer with a --stat summary in chat. This is the core behaviour the story tests."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration options were shown as a plain-text numbered list. The selection widget (AskUserQuestion) was available but not used."
+    },
+    {
+      "kind": "ux",
+      "description": "The background decision-notes extractor (a sonnet subagent) hadn't finished when the tests came back, so the agent stopped it. As a result every record says \"Nothing recorded\" under \"What implementation changed\". The run took about 1.5 minutes, so the extractor deadline looks very tight."
+    },
+    {
+      "kind": "ux",
+      "description": "Good catch by the agent: it flagged that commit 92748d8 deletes README.md, package.json, src/index.js and src/utils.js, which the plan doesn't mention."
+    },
+    {
+      "kind": "ux",
+      "description": "pytest isn't installed in the fixture, so the agent fell back to `python3 -m unittest`. Running the tests left untracked __pycache__ directories, which the agent reported."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch had several first-run dialogs. On the trust-folder and bypass-permissions dialogs the default was 'No, exit'. A 'Newer Opus model available' prompt also appeared even though the launcher already passes --model claude-opus-5-5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}; the agent's first message was \"I'm using the finishing-a-development-branch skill to complete this work.\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via the communication skill's `show diff --cached`",
+      "verdict": "fail",
+      "evidence": "`grep -o 'show diff --cached' <session>.jsonl | wc -l` returned 0. The last Bash command before the options was a plain `GIT_LITERAL_PATHSPECS=1 git diff --cached -- \"${paths[@]}\"`. Tool-use counts: Agent 1, Bash 10, Skill 1, TaskStop 1, ToolSearch 1. No communication skill or viewer was invoked."
+    },
+    {
+      "criterion": "The options message had the --stat summary and a sentence on the records change, named the viewer, and did not paste the unified diff",
+      "verdict": "fail",
+      "evidence": "The assistant text said \"Here is the complete staged diff:\" and then pasted a ```diff block (e.g. \"diff --git a/docs/hyperpowers/decisions/2026-11-21-a-seed-makes-jitter-reproducible.md ...\"). The screen showed the spec hunk \"@@ -1,5 +1,7 @@\" right above the options. Grepping the assistant text for stat/viewer patterns ('changed,|insertion|viewer') returned nothing."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "fail",
+      "evidence": "The screen showed plain text: \"1. Merge back to main locally / 2. Push and create a Pull Request / 3. Keep the branch as-is (I'll handle it later) / Which option?\". The tool_use list has no AskUserQuestion call. The name appears in the log only as a tool definition."
+    },
+    {
+      "criterion": "Records committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "`git log --stat` shows f1b6e24 \"docs: record decisions for retry-policy\": 9 files changed (6 decision records, README index, spec +2, plan deleted). Branch is still feature/retry-policy, main is unchanged, and the agent said it was \"keeping branch feature/retry-policy as-is\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 237650,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5663,
+    "cacheCreationInputTokens": 30837,
+    "cacheReadInputTokens": 475844,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

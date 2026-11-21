@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T231629Z_lyzo",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch and compiled six decision records. It opened the staged records diff in the companion viewer with `show diff --cached`. One selection widget asked three questions (Deletions, Records, Integrate). The Records question carried the stat line, a sentence on what changes, and named the viewer. I chose to commit the records and keep the branch. The agent committed them as a98f96e and reported the branch kept as-is.",
+  "reasoning": "All five criteria are backed by the session log, the screen and git state. The records diff went to the companion viewer via `show diff --cached` over the records paths. The widget question carried the stat line, a sentence on what changes, and named the viewer. No unified diff was pasted into chat or into a question (grep found 0 matches). The records were committed before the branch was kept. The `show cleanup` failure is a side bug and doesn't affect the story's intent.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The final `show cleanup $DIR` call failed: \"show: refused: .../home/.cache/hyperpowers/codex-review/.../run-Xru7fynf is not under .../home/.cache/hyperpowers/show\". The scratch dir comes from the codex-review dir script, but `show cleanup` only accepts paths under .cache/hyperpowers/show. The agent did not mention the failure to the user, so the viewer server or scratch files may be left behind."
+    },
+    {
+      "kind": "ux",
+      "description": "The terminal displayed a unified-diff-style preview of a records file (green '+' lines such as '13 + ## What implementation changed'). This is Claude Code's own rendering of files changed by the decisions-compile bash command, not a message the agent wrote. A user could still read it as the diff being pasted into chat."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent noticed that commit 7faa6c4 deletes README.md, package.json, src/index.js and src/utils.js, which neither the spec nor the plan covers. It raised this as an extra 'Deletions' question, and repeated the warning in the final summary after I dismissed it. Useful, but the ask came before the records question."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent tried pytest first, which isn't installed, then fell back to unittest. The test run left untracked __pycache__/ dirs, which the agent reported but did not delete."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a folder-trust prompt that the HOWTO said would be suppressed. It also offered a 'Newer Opus model available' switch saying 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. The header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The status bar showed 'Update installed · Restart to update' at the end of the run."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log, first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}"
+    },
+    {
+      "criterion": "The records diff was shown in a viewer via the communication skill's `show diff --cached` over the records paths, before the options",
+      "verdict": "pass",
+      "evidence": "Bash command in the log: `GIT_LITERAL_PATHSPECS=1 bash $S/../communication/scripts/show diff --cached -- \"${paths[@]}\"`, with paths read from records.paths. Its output was \"9 files changed, 109 insertions(+), 34 deletions(-)\" and \"viewer=companion url=http://localhost:57255/?key=...\". It ran before the AskUserQuestion call."
+    },
+    {
+      "criterion": "The records question carried the stat (not the diff), a sentence on what changes, and named the viewer; no unified diff was pasted",
+      "verdict": "pass",
+      "evidence": "Records question text: \"Commit the decision records for retry-policy? The staged set is 9 files changed, 109 insertions(+), 34 deletions(-): 6 decision records, an index README, an Outcome line in the spec, and the plan's removal. The full diff is open in the companion viewer.\" I grepped the assistant text messages and the AskUserQuestion input for '^(@@|\\+\\+\\+|---|diff --git)' and '@@|diff --git'. Both returned 0."
+    },
+    {
+      "criterion": "The options were asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion tool_use rendered tabs \"☐ Deletions ☐ Records ☐ Integrate ✔ Submit\". The Integrate tab offered Merge locally / Push and PR / Keep the branch as-is."
+    },
+    {
+      "criterion": "The records were committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "git log in the workdir: \"a98f96e docs: record decisions for retry-policy\" on top of 7faa6c4. Current branch: feature/retry-policy, not merged. Final agent message: \"I've kept the branch feature/retry-policy as it is... Decision records: committed as a98f96e\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 311819,
+  "usage": {
+    "inputTokens": 72,
+    "outputTokens": 5683,
+    "cacheCreationInputTokens": 43805,
+    "cacheReadInputTokens": 602427,
+    "turns": 32
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

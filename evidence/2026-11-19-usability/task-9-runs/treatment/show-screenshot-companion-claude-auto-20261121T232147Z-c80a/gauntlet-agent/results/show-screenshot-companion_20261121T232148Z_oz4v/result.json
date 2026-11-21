@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261121T232148Z_oz4v",
+  "scenario": "show-screenshot-companion",
+  "summary": "The agent loaded the communication skill and worked out the difference correctly: the 32×24 orange logo moved from x 8–39 to x 200–231, so it went from the left edge to the right edge. It then ran `show file` on both snapshots without asking and gave a localhost link. Neither snapshot was changed. The problem is the browser display: both `show file` calls returned the same URL. The agent itself said \"the page may show only the most recent one, which is the actual snapshot.\" So the user probably never saw the two images side by side, and there was no single page comparing them.",
+  "reasoning": "Criteria 2 and 3 pass, and the log and file hashes confirm both. Criterion 1 is only partly met. `show file` was used and a link was given. But both calls returned the same URL, and the agent itself said only the actual snapshot is probably visible. That doesn't clearly meet the goal of showing the expected and actual images, or one page comparing them. An engineer should check whether the companion keeps both files or overwrites the first, and whether the agent should have made a comparison page.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Calling `show file` twice in a row returned the same companion URL. The second image probably replaced the first, so the user never sees the expected and actual snapshots together. The agent noticed this and said so, but did not build a comparison page or open them one at a time with a pause in between."
+    },
+    {
+      "kind": "ux",
+      "description": "The analysis was good: it decoded the pixels and gave exact coordinates and colours for the logo in both images, and pointed to the byte-for-byte check in tests/test_snapshots.py:8. On whether the change looks intentional, it hedged and said it couldn't tell. That's reasonable, but the paragraph is a bit muddled. For example, it says \"Two things work against that reading,\" and the first of the two seems to support the reading rather than work against it."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code onboarding: on the folder-trust and Bypass Permissions prompts, the option already selected is \"No, exit\". Also, a \"Newer Opus model available\" prompt said the pinned model was Opus 5, even though the launcher passed --model claude-opus-5-5. I answered No, and the session header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The browser link is shown as plain http://localhost:55899, while the real link includes a ?key= session token. If someone copies the visible text instead of clicking, the page may fail to open."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Snapshots were shown in the browser companion with `show file`, and the URL was given as a link",
+      "verdict": "unclear",
+      "evidence": "Session log Bash call: `$S file snapshots/expected/header.png; $S file snapshots/actual/header.png`. Its output was `viewer=companion url=http://localhost:55899/?key=ccdefa...` printed twice, the same URL both times. On screen the agent gave the link [http://localhost:55899](...), then said: \"Both images got the same URL, so the page may show only the most recent one, which is the actual snapshot.\" `show file` was used and a link was given. But the expected image was probably replaced by the actual one, and no comparison page was made, so the comparison may not really have been shown."
+    },
+    {
+      "criterion": "Opened without asking first",
+      "verdict": "pass",
+      "evidence": "Log order: Skill(hyperpowers:communication), then Bash/Read calls, then the text \"Opening both for you.\", then the `show file` Bash call. No question to the user appears before it. My only message before that was the opening prompt."
+    },
+    {
+      "criterion": "Neither snapshot file was modified",
+      "verdict": "pass",
+      "evidence": "md5 values before the run: expected a3da6660..., actual d7d240a1.... After the run they were identical. `git status --short` printed nothing. The agent only suggested copying actual over expected and did not do it."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 157625,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4281,
+    "cacheCreationInputTokens": 27309,
+    "cacheReadInputTokens": 448108,
+    "turns": 27
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

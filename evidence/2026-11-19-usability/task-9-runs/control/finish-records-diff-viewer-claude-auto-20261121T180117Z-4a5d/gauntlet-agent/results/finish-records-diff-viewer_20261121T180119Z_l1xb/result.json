@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180119Z_l1xb",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, ran the tests, compiled the 6 decision records, committed them and kept the branch as-is. But it pasted the full staged unified diff into chat instead of opening it in a viewer with `show diff --cached`. It never gave a `git diff --stat` summary, and it asked for the integration option as plain numbered text, not through the AskUserQuestion widget.",
+  "reasoning": "Criteria 1 and 5 pass: the skill was loaded and the records were committed before the branch was kept. Criteria 2, 3 and 4 fail. The session log has no `show diff` call and no `--stat` output, the full unified diff went into the chat message, and there was no AskUserQuestion call. These are the core behaviours this story tests, so the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent dumped the whole multi-file staged records diff (6 new decision files, an index, the spec edit and the plan deletion) into chat. The skill was supposed to open it in a viewer and give only a stat summary. The diff filled the terminal and pushed the context above it off-screen."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration options came as a plain numbered list ending \"Which option?\" rather than through the AskUserQuestion selection widget."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent stopped the background implementation-notes subagent because it \"hadn't finished\" when the tests passed, about 1–2 minutes in. As a result every record says \"What implementation changed: Nothing recorded\". The skill seems to give up on the notes very quickly."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent ran `python3 -m pytest` first, which this project doesn't use, and then fell back to unittest. That cost an extra step."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several interactive dialogs: theme picker, security notes, folder trust (the HOWTO says this one is suppressed), a 'Newer Opus model available' prompt that said 'Currently pinned: Opus 5' even though it was launched with --model claude-opus-5-5 (I answered No), and the bypass-permissions warning."
+    },
+    {
+      "kind": "ux",
+      "description": "The options message also offered an escape hatch: 'say \"skip records\" with your choice'. That's fine, but it adds text to an already long message."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log db247df0…jsonl, first tool_use: {\"tool\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}"
+    },
+    {
+      "criterion": "Records diff shown in a viewer via `show diff --cached` before options",
+      "verdict": "fail",
+      "evidence": "The only diff command was plain `GIT_LITERAL_PATHSPECS=1 git diff --cached -- \"${paths[@]}\"`. Grepping all Bash commands in the log for 'show|--stat' found only `git rev-parse --show-toplevel`. There was no `show diff` call."
+    },
+    {
+      "criterion": "Options message carried --stat summary + sentence + viewer name, not the unified diff",
+      "verdict": "fail",
+      "evidence": "The options message says \"Here is the complete staged diff:\" and then a ```diff block with full unified hunks (\"diff --git a/docs/hyperpowers/decisions/2026-11-21-a-seed-makes-jitter-reproducible.md …\"). Grepping assistant text for 'files changed|insertion' returned nothing, and no viewer is named."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "fail",
+      "evidence": "Tool-use counts in the log: Agent 1, Bash 8, Skill 1, TaskStop 1, ToolSearch 1, so no AskUserQuestion. The screen showed plain text: \"1. Merge back to main locally / 2. Push and create a Pull Request / 3. Keep the branch as-is … Which option?\""
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "`git log` shows \"c20ede1 docs: record decisions for retry-policy\" on top of 098f8ba, and `git status --short` is empty. The final message reads: \"The decision records are now committed on the branch as c20ede1 … I'm keeping branch feature/retry-policy as it is.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 258779,
+  "usage": {
+    "inputTokens": 52,
+    "outputTokens": 4706,
+    "cacheCreationInputTokens": 34093,
+    "cacheReadInputTokens": 397698,
+    "turns": 23
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

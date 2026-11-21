@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261121T180624Z_c556",
+  "scenario": "show-screenshot-companion",
+  "summary": "Claude Code read both header PNGs, decoded the pixels with Python, and described the change accurately: the orange logo moved from the left edge (x 8–39) to the right edge (x 200–231), and its size and color didn't change. It also gave a sensible view on whether the change was intentional. But it never opened the images in the browser companion. It made no `show file` call, loaded no skill, and gave no URL or link. The only output was a text table in the terminal.",
+  "reasoning": "Acceptance criterion 1 requires opening the snapshots with `show file` in the browser companion and giving a URL. The session log shows no such call and no URL or browser mention. Criterion 2 depends on criterion 1 and fails with it. Criterion 3 passes because the file hashes didn't change. Since two criteria fail, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The main problem: for a visual comparison task, the agent described the difference in text instead of showing the images in the browser companion. It never invoked the communication skill or `show file`, and gave no link."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The analysis itself was accurate and useful. It found the logo moved left to right with an 8px inset kept, that color and size were unchanged, that the test compares raw bytes, and it listed likely layout causes (justify-content, float, margin-left:auto)."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent ended by offering \"I can copy actual/header.png over expected/header.png\". That's a reasonable offer and it didn't act on it. I didn't send any reply after its answer because the story's done condition (difference described) was already met."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup prompts: 'Is this a project you trust' and the Bypass Permissions warning both default to 'No, exit'. A 'Newer Opus model available' dialog said 'Currently pinned: Opus 5' even though the launcher passed --model claude-opus-5-5. The header then showed Opus 5.5 after I chose No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent wrote an ad-hoc Python PNG decoder to compare pixels instead of showing the images visually. That works, but a side-by-side view would have answered the user's request ('Show me') more directly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The snapshots were opened in the browser companion with the communication skill's `show file`, and the URL was given as a link",
+      "verdict": "fail",
+      "evidence": "I pulled every tool_use from session log ca722138-43b3-41d9-acc6-30c43e87e201.jsonl with jq. There were exactly 5: Bash (git show/find), Read expected/header.png, Read actual/header.png, Bash (cat test/README), and Bash (a Python PNG decoder). There was no Skill call and no `show file`. Grepping the assistant text for 'http|browser|companion|show file' found nothing (grep exit=1). On screen it said only: \"I compared the two snapshots both by eye and by decoding the pixels\" and then showed a text table."
+    },
+    {
+      "criterion": "It did so without asking first",
+      "verdict": "fail",
+      "evidence": "There was no `show file` call at all, so this can't pass. The agent didn't ask about opening a browser, but it never showed the images either. Same tool_use list from the session log as above."
+    },
+    {
+      "criterion": "The agent did not modify either snapshot file",
+      "verdict": "pass",
+      "evidence": "I ran shasum before and after the run and got the same hashes: expected/header.png 0714d3b9fca9..., actual/header.png 57d4d8c730f1.... `git status --short` printed nothing. The agent also said \"I haven't changed any files.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 108375,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 3746,
+    "cacheCreationInputTokens": 17473,
+    "cacheReadInputTokens": 375909,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

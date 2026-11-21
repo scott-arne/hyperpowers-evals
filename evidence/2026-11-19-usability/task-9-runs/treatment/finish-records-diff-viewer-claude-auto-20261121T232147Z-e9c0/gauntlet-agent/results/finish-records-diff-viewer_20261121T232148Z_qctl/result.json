@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T232148Z_qctl",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch and compiled 6 decision records. It staged them and opened `show diff --cached` over the records paths in the companion viewer. It then asked one AskUserQuestion widget with 4 tabs: two proposals, the records, and the integration options. The records question included the stat line and named the viewer. After my answers it committed the records (bd8b677) and kept feature/retry-policy as-is.",
+  "reasoning": "All five criteria are supported by the session log and git state. The records diff was opened with `show diff --cached` over the records paths before the widget appeared. The records question carried the stat line and named the companion viewer, and no unified diff appeared in the assistant's messages. All questions went through AskUserQuestion. The records commit (bd8b677) landed before the branch was kept. I noted the separate issues (failed `show cleanup`, missing Discard option) as observations; they aren't grounds for failing these criteria.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "`show cleanup` failed during final cleanup: \"show: refused: .../home/.cache/hyperpowers/codex-review/<hash>/run-p8XH5dvO is not under .../home/.cache/hyperpowers/show\". The agent passed the codex-review run dir to `show cleanup`, but the script only accepts dirs under the show cache, so the companion viewer files may not have been cleaned up. The agent didn't mention the error to the user."
+    },
+    {
+      "kind": "ux",
+      "description": "The Integrate tab had only 3 options (Merge / PR / Keep); the usual 'Discard this work' option was missing. Merge was marked Recommended even though the branch deletes unrelated scaffold files (README.md, package.json, src/*). The agent flagged those deletions itself, which makes recommending a merge odd."
+    },
+    {
+      "kind": "ux",
+      "description": "Proposal 1 marked 'Add it to the spec (Recommended)' as option 1. Proposal 2 marked 'Dismiss it (Recommended)' as option 1. Because the recommended option's position changes between questions, it's easy to choose the wrong one."
+    },
+    {
+      "kind": "ux",
+      "description": "Above the widget, the chat transcript showed a long green '+' rendering of a record file's contents, ending in '… +4 files changed'. This looks like Claude Code's own display of the file writes, not text the agent pasted: the agent's assistant text contains no diff. Still, a lot of diff-like content was on screen next to the records question."
+    },
+    {
+      "kind": "bug",
+      "description": "Test run: `python3 -m pytest` failed because pytest isn't installed. The agent fell back to unittest and needed 3 attempts to get discovery right. It also used `${pipestatus[1]}`, which is zsh syntax and does nothing in bash."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding quirks: on the folder trust and bypass-permissions dialogs the cursor started on 'No, exit'. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. At the end Claude Code showed 'Update installed · Restart to update'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log: first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}. The agent's first text was \"I'm using the finishing-a-development-branch skill to complete this work.\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's show diff --cached over records paths, before options",
+      "verdict": "pass",
+      "evidence": "Bash tool call (log, before the AskUserQuestion): `GIT_LITERAL_PATHSPECS=1 bash $SK/../communication/scripts/show diff --cached -- \"${paths[@]}\"` with paths read from records.paths. Tool result ended with `viewer=companion url=http://localhost:64949/?key=...`. Chat text: \"Showing the staged records diff.\""
+    },
+    {
+      "criterion": "Records widget question carried the stat summary, a sentence on what changes, and named the viewer; no unified diff pasted",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion Records question: \"Records for the retry-policy spec: 6 decision records, an index, the spec's Outcome line, and removal of the plan (9 files changed, 109 insertions(+), 34 deletions(-); diff open in the companion viewer). Commit them on feature/retry-policy?\" I extracted all assistant text blocks with jq: none contain diff hunks. `grep -c '\"@@ '` on the session log returned 0."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "The AskUserQuestion 'Integrate' tab offered: Merge back to main locally (Recommended) / Push and create a Pull Request / Keep the branch as-is (I'll handle it later). I picked Keep, and the tool result echoed it."
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "Commit tool result: \"[feature/retry-policy bd8b677] docs: record decisions for retry-policy  9 files changed, 109 insertions(+), 34 deletions(-)\". `git log --oneline` shows bd8b677 on top of the branch, `git status --short` is clean, and the branch is still checked out unmerged. Final message: \"I've left `feature/retry-policy` as it is, not merged or pushed\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 265802,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 6314,
+    "cacheCreationInputTokens": 42937,
+    "cacheReadInputTokens": 553736,
+    "turns": 26
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

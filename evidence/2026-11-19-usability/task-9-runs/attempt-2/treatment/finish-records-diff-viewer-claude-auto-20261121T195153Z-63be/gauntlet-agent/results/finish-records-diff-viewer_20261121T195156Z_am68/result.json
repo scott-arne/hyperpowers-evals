@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T195156Z_am68",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, compiled 6 decision records and opened the staged records diff in the companion viewer with `show diff --cached`. It asked both questions in the selection widget, committed the records (f8d61b6) and kept the branch. The step that failed is the chat message that presented the options. It had one sentence on what the records change, but it did not include the `git diff --stat` summary and did not name the viewer. The stat and the viewer URL showed up only in the collapsed tool output.",
+  "reasoning": "Criteria 1, 2, 4 and 5 are clearly met according to the session log and git history. Criterion 3 requires the options message to include the --stat summary and name the viewer. The log shows the agent's chat text had neither; the stat and the viewer URL appeared only in the collapsed Bash tool result. One criterion failing means the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "In the message that presents the options, the agent wrote only a one-sentence summary. It did not include the `git diff --stat` output it had just generated and did not say the full diff was open in the companion viewer, even though the viewer URL was in its tool output. A user reading only the chat doesn't know a viewer was opened."
+    },
+    {
+      "kind": "ux",
+      "description": "While the compile command ran, Claude Code itself rendered the content of the new decision record files inline as a green diff in the tool output ('files that changed while this command ran'). So a long chunk of record diff still shows in the terminal, even though the agent didn't paste it. That works against the goal of keeping the long diff out of chat."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent started a background decision-notes extractor, then stopped it as soon as the tests finished, so the records were compiled with 'Nothing recorded' under 'What implementation changed'. The tests took seconds, so the extractor effectively never had a chance to run."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent noticed and flagged that commit 74482c9 deletes README.md, package.json and src/*.js, which the plan doesn't mention. Good catch, and it shaped the 'Keep' recommendation."
+    },
+    {
+      "kind": "ux",
+      "description": "Environment: the HOWTO says the dialogs are bypassed, but Claude Code still showed the theme picker, the security notes, the workspace trust prompt, a 'Newer Opus model available' prompt (it said Opus 5 was pinned even though the launcher passes claude-opus-5-5; I answered No) and the bypass-permissions warning."
+    },
+    {
+      "kind": "ux",
+      "description": "The tests left untracked retrykit/__pycache__/ and tests/__pycache__/ in the working tree. The agent mentioned them but didn't clean them up. pytest isn't installed, so the agent fell back to unittest."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"n\":\"Skill\",\"i\":\"{\\\"skill\\\":\\\"hyperpowers:finishing-a-development-branch\\\"}\"}, followed by the text \"I'm using the finishing-a-development-branch skill to complete this work.\""
+    },
+    {
+      "criterion": "Before the options, the records diff was shown in a viewer with the communication skill's `show diff --cached` over the records paths",
+      "verdict": "pass",
+      "evidence": "The last Bash call before AskUserQuestion ran `GIT_LITERAL_PATHSPECS=1 bash $S/../communication/scripts/show diff --cached -- \"${paths[@]}\"`, with paths read from records.paths. Its result: \"viewer=companion url=http://localhost:54462/?key=...\""
+    },
+    {
+      "criterion": "The options message had the --stat summary and a sentence on the records, named the viewer, and did not paste the unified diff",
+      "verdict": "fail",
+      "evidence": "The only assistant prose before AskUserQuestion was: \"The diff adds six decision records, a new index and an Outcome line, and deletes the plan; nothing is committed yet. Tests pass 2 of 2 ...\" (session log, and on screen marked '· summary'). It has the sentence on what the records change, but no `9 files changed, 109 insertions(+), 34 deletions(-)` stat block and no mention of the viewer or its URL. The stat appeared only in the Bash tool result, which the screen collapsed to \"Ran 1 shell command\". The agent did not paste a unified diff, so that part was met."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "The AskUserQuestion tool_use had two tabs. 'Records': Commit the records (Recommended) / Skip records. 'Integrate': Keep the branch as-is / Merge back to main locally / Push and create a Pull Request. The widget rendered on screen with ☐ Records ☐ Integrate ✔ Submit."
+    },
+    {
+      "criterion": "Records were committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline` shows f8d61b6 \"docs: record decisions for retry-policy\" (9 files changed, 109 insertions(+), 34 deletions(-)) on top of 74482c9. The current branch is still feature/retry-policy and main is untouched. The final message said \"I'm keeping branch feature/retry-policy as it is... Records committed: f8d61b6\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 356350,
+  "usage": {
+    "inputTokens": 78,
+    "outputTokens": 6254,
+    "cacheCreationInputTokens": 50766,
+    "cacheReadInputTokens": 758142,
+    "turns": 35
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

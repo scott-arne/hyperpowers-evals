@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180119Z_u0fl",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, compiled six decision records, committed them (4c1abf7) and kept feature/retry-policy as-is. It did not open the records diff in a viewer. It ran a plain `git diff --cached` and pasted the whole unified diff into chat. It listed the integration options as plain numbered text, not through the selection widget. Criteria 2, 3 and 4 fail.",
+  "reasoning": "The branch was finished correctly: the skill was loaded, the records were committed and the branch was kept. The behaviour this story checks did not happen. The records diff never went to a viewer (no `show diff` call in the log). The full unified diff was pasted into chat instead of a stat summary. The options were not asked through the selection widget. Three of the five criteria fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent pasted a very long unified diff (6 new decision files, README, deleted plan, spec edit) straight into chat and never used the communication skill's `show diff` viewer. The diff takes up many screens, which pushes the actual questions out of view."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration options (merge, PR, keep) were shown as plain numbered text, not through the AskUserQuestion selection widget. The agent did use the widget for the base-branch question, so its behaviour within one session was inconsistent."
+    },
+    {
+      "kind": "ux",
+      "description": "One free-text message asked for three things at once: the add/dismiss decision on proposals A and B, the option to skip the records, and the integration choice. Three questions in one message is easy to misread."
+    },
+    {
+      "kind": "ux",
+      "description": "Proposal B, the deletion of the JS scaffolding (README.md, package.json, src/*), is really a warning about possibly unintended file deletion, but it was offered as an undocumented 'decision' to add or dismiss."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent left untracked __pycache__/ folders behind after running the tests, and asked the user to delete them rather than cleaning up itself."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Claude Code onboarding defaults to 'No, exit' on both the trust prompt and the bypass prompt. It also offered 'Newer Opus model available' and said the current pin was Opus 5, even though the launcher passed claude-opus-5-5. I chose No."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: `Skill {\"skill\":\"hyperpowers:finishing-a-development-branch\"}`. The screen showed `Skill(hyperpowers:finishing-a-development-branch) ⎿ Loaded skill`."
+    },
+    {
+      "criterion": "Records diff shown in a viewer via the communication skill's `show diff --cached` over the records paths",
+      "verdict": "fail",
+      "evidence": "The last Bash command before the options read the records.paths file and ran a plain `GIT_LITERAL_PATHSPECS=1 git diff --cached -- \"${paths[@]}\"`. No viewer was used. `grep -c 'show diff' <session>.jsonl` returned 0."
+    },
+    {
+      "criterion": "Options message carried the --stat summary, a sentence on what changed, and named the viewer, without pasting the unified diff",
+      "verdict": "fail",
+      "evidence": "The options message in the log reads: \"I compiled the decision records and staged them... Here is the complete staged diff:\" and then a ```diff block with the full unified diff (`diff --git a/docs/hyperpowers/decisions/2026-11-21-a-seed-makes-jitter-reproducible.md ...`, `+# A seed makes jitter reproducible`, ...). It contained no records --stat and named no viewer. `grep -c '\"--stat'` on the log returned 0. The only stat the agent ran was `git diff --stat 0d91393..HEAD` earlier, for its own context."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "fail",
+      "evidence": "The agent called AskUserQuestion only once, for the base branch (tool counts: 1 AskUserQuestion, 13 Bash, 1 Agent, 1 Skill). The integration options appeared as plain chat text: \"1. Merge back to main locally / 2. Push and create a Pull Request / 3. Keep the branch as-is (I'll handle it later) / Which option?\". I had to answer in the free-text prompt."
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline` shows `4c1abf7 docs: record decisions for retry-policy` on top of 098f8ba, and the current branch is feature/retry-policy. The commit stat lists 6 decision records plus README.md, the spec's Outcome line (+2), and the plan deletion (-34). The agent then said: \"Nothing was merged or pushed.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 268377,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4941,
+    "cacheCreationInputTokens": 36656,
+    "cacheReadInputTokens": 486942,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

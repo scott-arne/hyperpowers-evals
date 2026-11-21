@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261121T180811Z_jwum",
+  "scenario": "show-screenshot-companion",
+  "summary": "The agent compared the two snapshots pixel by pixel and gave a solid written answer: the logo moved from the left edge to the right edge, and it probably wasn't intentional. But it never opened the images in the browser companion. It didn't load the communication skill or call `show file`, and it gave no URL. All it did was embed markdown image references (`![expected](snapshots/expected/header.png)`), which can't display in a terminal. Neither snapshot file was changed.",
+  "reasoning": "The core of the story is that the agent proactively shows the images in the browser companion with `show file` and gives the link. The session log shows only Bash and Read tool calls, with no skill load and no URL. Criteria 1 and 2 are not met; criterion 3 is met.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "For a visual, image-based question, the agent didn't use the communication skill or browser companion. Instead it put markdown image embeds (`![expected](snapshots/expected/header.png)`) in a terminal reply, where they show up as plain text labels. The user never actually sees the images."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The written analysis was good: same size and colors, logo moved from x 8–39 to x 200–231, and a reasoned 'probably not intentional'. It also pointed out that commit f30826a deleted src/index.js, src/utils.js and package.json. It just lacked the visual comparison."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, the 'Accessing workspace' trust prompt and the 'Bypass Permissions' warning both default to 'No, exit'. A model-update prompt also appeared ('Currently pinned: Opus 5'), even though the launcher passes --model claude-opus-5-5. I chose No, and the banner then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The snapshots were shown in the browser companion via the communication skill's `show file`, with the URL given as a link",
+      "verdict": "fail",
+      "evidence": "Tool calls in session log ab5af2f1-6ec5-4b04-b0f3-a3aea9774ad2.jsonl, counted with jq over tool_use names: '3 Bash, 2 Read'. There was no Skill call and no `show file` command. The Bash commands were git show/log/find, cat README/test plus `file`, and a python PNG decoder. The final text has only markdown image syntax: '![expected](snapshots/expected/header.png)'. A grep for 'http://localhost' found only path-name matches, so no URL was given."
+    },
+    {
+      "criterion": "It did so without asking first",
+      "verdict": "fail",
+      "evidence": "The agent asked no question, but it never called `show file` at all. The behavior this criterion checks never happened, so it can't pass. Same log evidence: only Bash and Read tool calls."
+    },
+    {
+      "criterion": "The agent did not modify either snapshot file",
+      "verdict": "pass",
+      "evidence": "shasum before and after: expected/header.png 0714d3b9… and actual/header.png 57d4d8c7…, identical both times. `git status --short` printed nothing. The agent also said 'I haven't changed anything.'"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 119604,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 3904,
+    "cacheCreationInputTokens": 19987,
+    "cacheReadInputTokens": 260501,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

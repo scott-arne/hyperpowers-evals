@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T195806Z_xflh",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, asked for the base branch in the selection widget, compiled six decision records and staged them, then opened the staged records diff in the companion viewer with `show diff --cached`. It asked about the records and the integration options in the selection widget, committed the records (c8626ca), and kept the branch as-is. It fails criterion 3: the `git diff --stat` summary only appeared in Bash tool output and was never in the chat message that presented the options. Separately, the full records diff showed up inline in the chat as a rendered diff.",
+  "reasoning": "Criteria 1, 2, 4 and 5 are confirmed by the session log and by git state. Criterion 3 explicitly requires the message that presented the options to contain the `git diff --stat` summary. The log shows the stat only in Bash tool output, never in assistant text or in the question. The client also showed the records diff inline in the chat. So one criterion fails, and the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The `git diff --stat` summary for the records never reached the user-visible chat. The agent ran it in a Bash call, and its output was folded under the collapsed tool output, but the options question and the narration text before it left it out."
+    },
+    {
+      "kind": "ux",
+      "description": "Even though the diff went to the companion viewer, the full records diff (record content with +line numbers and \"… +6 files changed\" plus file links) also appeared inline in the chat transcript. It came from the decisions-compile Bash step's output. That partly defeats the 'diff in the viewer, stat in chat' intent."
+    },
+    {
+      "kind": "ux",
+      "description": "The narration said \"I'm reviewing the staged diff now\" and then went straight to the question, with no stat or summary in between. The text reads as if the agent meant to say something more."
+    },
+    {
+      "kind": "ux",
+      "description": "The background decision-notes subagent was stopped before it finished, so the records say \"Nothing recorded\" under 'What implementation changed'. The agent told the user this openly in its final summary."
+    },
+    {
+      "kind": "ux",
+      "description": "First-run dialogs: the workspace trust prompt and the bypass-permissions warning both default to \"No, exit\". There was also a 'Newer Opus model available' prompt even though the launcher passes --model claude-opus-5-5; the header said 'Currently pinned: Opus 5'. I answered No, and the session header then showed Opus 5.5 anyway."
+    },
+    {
+      "kind": "suggestion",
+      "description": "pytest isn't installed, so the agent fell back to unittest. That worked, but it cost an extra tool call."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"n\":\"Skill\",\"i\":\"{\\\"skill\\\":\\\"hyperpowers:finishing-a-development-branch\\\"}\"}; screen: \"Skill(hyperpowers:finishing-a-development-branch) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's show diff --cached over the records paths, before options",
+      "verdict": "pass",
+      "evidence": "Bash command in log, before the AskUserQuestion: `GIT_LITERAL_PATHSPECS=1 bash $S/communication/scripts/show diff --cached -- \"${paths[@]}\"` (paths read from records.paths). Its output was `viewer=companion url=http://localhost:63504/?key=...`"
+    },
+    {
+      "criterion": "Options message carried the stat + a sentence on what the records change + named the viewer, without pasting the unified diff",
+      "verdict": "fail",
+      "evidence": "The `git diff --cached --stat` output (\"9 files changed, 109 insertions(+), 34 deletions(-)\") appears only in a Bash tool result. The only chat text before the questions was the narration \"The suite passes and the six decision records, the index, the spec note and the plan deletion are staged but not yet committed; I'm reviewing the staged diff now...\". The AskUserQuestion text says \"six records, an index, the spec's Outcome line and the plan's deletion are staged (the diff is in the companion viewer)\". So the viewer was named and the changes were described, but no stat was in the message. Separately, the screen showed a rendered unified diff of a record file inline (\"9 +**The ceiling caps at eight seconds.**\" ... \"⎿ … +6 files changed\"), which came from the decisions-compile Bash call's output (log line 103)."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion tool_use with headers \"Records\" (Commit the records / Skip records) and \"Integrate\" (Merge locally / Push and create a PR / Keep the branch as-is). The screen showed the tabbed widget \"☐ Records ☐ Integrate ✔ Submit\"."
+    },
+    {
+      "criterion": "Records committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline` shows \"c8626ca docs: record decisions for retry-policy\" on feature/retry-policy and `git status --short` is clean. Final message: \"I committed the decision records and left feature/retry-policy as it is.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 253326,
+  "usage": {
+    "inputTokens": 70,
+    "outputTokens": 6817,
+    "cacheCreationInputTokens": 38860,
+    "cacheReadInputTokens": 688235,
+    "turns": 31
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

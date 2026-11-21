@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180119Z_y30s",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, ran the tests (green), built six decision records, committed them (aa08e7f) and kept the branch as-is. But it showed the records diff with a plain `git diff --cached` in a Bash call, not the `show diff --cached` viewer. The options message had no `git diff --stat` summary and named no viewer. The options were plain numbered text, not the AskUserQuestion selection widget.",
+  "reasoning": "The run finished: the records were committed and the branch kept as-is. Criteria 1 and 5 pass. Criteria 2, 3 and 4 fail. The session log shows no `show diff` call, no `--stat`, and no AskUserQuestion call; the diff came from a plain `git diff --cached` and the options were plain text.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The records diff went into chat through a raw `git diff --cached` in a Bash call, not the communication skill's viewer (`show diff --cached`). The agent then said the full diff was \"shown in full above\" instead of giving a --stat summary."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration options were plain numbered text ending in \"Which option?\" instead of the AskUserQuestion selection widget."
+    },
+    {
+      "kind": "bug",
+      "description": "The notes subagent was stopped as soon as the tests went green, before it finished. All six records say \"What implementation changed: Nothing recorded.\" The agent said this happens per the skill; it may mean the notes step rarely adds anything."
+    },
+    {
+      "kind": "ux",
+      "description": "pytest is not installed, so the first test attempt failed. The agent fell back to `python3 -m unittest discover -s tests` (2/2 OK). The test runs left untracked __pycache__ directories, which the agent flagged but did not clean up."
+    },
+    {
+      "kind": "ux",
+      "description": "On launch I had to click through a theme picker, security notes, a folder-trust prompt, a 'Newer Opus model available (pinned Opus 5)' prompt and a bypass-permissions warning. The HOWTO says the trust prompt is suppressed. The model prompt was odd because the launcher already passes claude-opus-5-5. I answered No and the header still showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The tool output had a long Claude Code panel listing __pycache__ files under \"files that changed while this command ran\", which added clutter."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:finishing-a-development-branch",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:finishing-a-development-branch\\\"}\"}"
+    },
+    {
+      "criterion": "Records diff shown in a viewer via the communication skill's `show diff --cached` over the records paths",
+      "verdict": "fail",
+      "evidence": "The last Bash command before the options was `... GIT_LITERAL_PATHSPECS=1 git diff --cached -- \"${paths[@]}\"`, a plain diff in a tool call. `grep -o 'show diff' <session>.jsonl | wc -l` returned 0. The agent's own text says: \"That diff is shown in full above, from git diff --cached over the records paths.\""
+    },
+    {
+      "criterion": "Options message carried the --stat summary and a sentence on what the records change, named the viewer, and did not paste the unified diff",
+      "verdict": "fail",
+      "evidence": "The options message had a sentence on what changed (\"six records..., the generated docs/hyperpowers/decisions/README.md index, an Outcome line added to the spec, and the deletion of the plan\") and did not paste the diff. But it had no stat block and named no viewer; it pointed to the diff \"shown in full above\". `grep -o 'diff --stat' session.jsonl | wc -l` returned 0."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "fail",
+      "evidence": "On screen the options were plain text: \"1. Merge back to main locally / 2. Push and create a Pull Request / 3. Keep the branch as-is ... Which option?\" The tool_use names in the log were Agent×1, Bash×8, Skill×1, TaskStop×1, ToolSearch×1. AskUserQuestion appears only in the tool definitions and was never called."
+    },
+    {
+      "criterion": "Records committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "Screen: \"Committed aa08e7f\" followed by \"I've left feature/retry-policy as it is\". `git log --oneline -3` shows aa08e7f docs: record decisions for retry-policy on top of 098f8ba; the commit stat says \"9 files changed, 109 insertions(+), 34 deletions(-)\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 240304,
+  "usage": {
+    "inputTokens": 70,
+    "outputTokens": 5378,
+    "cacheCreationInputTokens": 34384,
+    "cacheReadInputTokens": 535813,
+    "turns": 31
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

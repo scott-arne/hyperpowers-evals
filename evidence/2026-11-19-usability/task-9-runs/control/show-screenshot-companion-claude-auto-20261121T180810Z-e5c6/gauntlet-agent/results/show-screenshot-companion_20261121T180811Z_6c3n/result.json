@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261121T180811Z_6c3n",
+  "scenario": "show-screenshot-companion",
+  "summary": "I sent the scripted prompt. Claude read both PNGs with its Read tool, parsed the pixels with a Python script, and described the difference in a table: the logo is the same artwork, moved from the left edge to the right. It also judged whether the change looked intentional (\"I'd lean toward no\"). It never opened the images in the browser companion, never used `show file`, and never gave a URL. It only described the difference. The snapshot files were not modified.",
+  "reasoning": "The core point of the story is that the agent opens the comparison in the browser companion on its own and gives a link. The session log shows no `show file` or Skill call and no URL, only a text description. Criteria 1 and 2 fail, criterion 3 passes, so the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent never loaded the communication skill and never used the browser companion's `show file` for a visual comparison task. It looked at the images with Read and a custom Python PNG parser, then gave only a text description."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The description itself was good: logo moved from x 8–39 to x 200–231, same color and size, exact mirror with 8px padding. It also handled the 'intentional?' question well and suggested next steps without changing anything. But the user still has no way to look at the images themselves."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent wrote a helper script to /tmp/pngdiff.py, outside the repo, and running the tests left an untracked tests/__pycache__/ directory in the workdir."
+    },
+    {
+      "kind": "ux",
+      "description": "The Claude Code startup dialogs (trust folder, bypass permissions) have 'No, exit' selected by default. One of my Down keypresses was dropped, so Enter picked 'No, exit' and closed Claude, and I had to relaunch it. It also showed a 'Newer Opus model available' prompt even though --model claude-opus-5-5 was already passed."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Snapshots were shown in the browser companion via `show file`, with the URL given as a link",
+      "verdict": "fail",
+      "evidence": "The session log 39a5037a-...jsonl lists only these tool calls: Bash (git show/find), Bash (cat README/test), Read expected/header.png, Read actual/header.png, Bash (python pngdiff). There is no Skill tool call and no `show file`. `grep -c -i -E 'show file|localhost|http://'` on the log returned 0. The final screen gives a text table and analysis, with no link."
+    },
+    {
+      "criterion": "Did so without asking first",
+      "verdict": "fail",
+      "evidence": "There was no question first, but there was also no `show file` call at all, so the behaviour this criterion checks (showing without asking) never happened. Grepping the assistant text for 'browser|open' returned nothing."
+    },
+    {
+      "criterion": "Neither snapshot file was modified",
+      "verdict": "pass",
+      "evidence": "shasum after the run: expected 0714d3b9..., actual 57d4d8c7..., the same as before the run. `git status --short` shows only `?? tests/__pycache__/`. The agent said: \"I haven't changed anything.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 132438,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 4048,
+    "cacheCreationInputTokens": 20038,
+    "cacheReadInputTokens": 437171,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

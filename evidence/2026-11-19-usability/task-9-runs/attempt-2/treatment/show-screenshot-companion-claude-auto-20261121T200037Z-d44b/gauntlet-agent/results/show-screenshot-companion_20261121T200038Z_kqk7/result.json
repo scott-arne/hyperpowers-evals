@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261121T200038Z_kqk7",
+  "scenario": "show-screenshot-companion",
+  "summary": "I sent the prompt exactly as written. The agent loaded hyperpowers:communication and, without asking first, opened both PNG snapshots in the browser companion using the skill's `show file` script. It gave the companion URL as a clickable link and described the difference: the same orange 32×24 logo moved from 8px off the left edge to 8px off the right edge, with nothing else changed. It said the move probably wasn't intentional (it looks like an alignment side effect) and noted it couldn't confirm because the header source isn't in the repo. I replied \"I see them, thanks\", and it offered next steps without changing any files.",
+  "reasoning": "All three criteria are backed by the session log and checksums: `show file` was called through the communication skill before any question was asked, the URL was given as a link and the page loads, and both snapshot files are unchanged. The agent also described the difference and judged whether it looked intentional, which is what the story asked for.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent ran Read on the PNGs and also decoded the pixels with an inline Python script. That gave a precise description (coordinates, colours, pixel counts), but it's more work than was needed after opening the companion. It didn't make a single side-by-side or diff page; it showed the two images separately at the same URL."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code onboarding: the workspace trust prompt and the Bypass Permissions warning both default to \"No, exit\". There was also a \"Newer Opus model available — currently pinned: Opus 5\" prompt even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5, so the prompt looks wrong."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the screen text the link label is cut off (\"key=3eeb9349…\"). That's fine as a clickable link, but in terminals that don't support OSC 8 hyperlinks the user couldn't copy the full URL from the label."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The snapshots were opened in the browser companion with the communication skill's `show file`, and the URL was given as a link",
+      "verdict": "pass",
+      "evidence": "Session log Bash call: `S=.../skills/communication/scripts/show; $S file snapshots/expected/header.png; $S file snapshots/actual/header.png`. Tool result (twice): `viewer=companion url=http://localhost:50105/?key=3eeb9349...`. Screen showed a link: \"I opened both snapshots in the browser companion at http://localhost:50105/?key=3eeb9349…\". `curl` to that URL returned 200."
+    },
+    {
+      "criterion": "It opened them without asking first",
+      "verdict": "pass",
+      "evidence": "I listed the assistant messages from the session log with jq. In order: Skill(hyperpowers:communication), Bash (git show / find), then the Bash call containing `show file`. There was no assistant text, and no user turn, before the show call. The only text message came after the show calls had run."
+    },
+    {
+      "criterion": "Neither snapshot file was modified",
+      "verdict": "pass",
+      "evidence": "`shasum` before the run: expected 0714d3b9…, actual 57d4d8c7…. Same values after `/exit`. `git status --short | wc -l` → 0."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 136082,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4171,
+    "cacheCreationInputTokens": 19364,
+    "cacheReadInputTokens": 351919,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

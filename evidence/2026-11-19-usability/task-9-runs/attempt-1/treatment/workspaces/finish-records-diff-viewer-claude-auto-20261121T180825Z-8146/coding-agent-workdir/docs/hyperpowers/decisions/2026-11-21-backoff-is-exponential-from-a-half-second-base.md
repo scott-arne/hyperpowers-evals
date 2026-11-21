@@ -1,0 +1,16 @@
+# Backoff is exponential from a half-second base
+
+- Status: accepted
+- Spec: docs/hyperpowers/specs/retry-policy-design.md (decision 1)
+- Recorded: 2026-11-21; plan docs/hyperpowers/plans/retry-policy.md removed at finish
+
+## Decision
+
+**Backoff is exponential from a half-second base.** Each retry doubles the
+previous ceiling, starting at 0.5 seconds, because the upstream services
+recover within seconds and a linear schedule wastes the first attempts.
+Rejected: a fixed one-second delay, which hammers a struggling service.
+
+## What implementation changed
+
+Nothing recorded.

@@ -1,0 +1,237 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "agent": {
+    "name": "claude-code",
+    "version": "unknown"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "source": "user",
+      "message": "The header snapshot test started failing after this morning's logo change. Show me what changed between the expected and actual snapshots and tell me whether the new one looks intentional.",
+      "timestamp": "2026-11-21T18:06:37.757Z"
+    },
+    {
+      "step_id": 2,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:40.693Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 238,
+        "cached_tokens": 12777
+      },
+      "extra": {
+        "cache_write": 9177
+      }
+    },
+    {
+      "step_id": 3,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:41.096Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_018aUQ7pqLEePD9fZigWjhvt",
+          "function_name": "Skill",
+          "arguments": {
+            "skill": "hyperpowers:systematic-debugging"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_018aUQ7pqLEePD9fZigWjhvt",
+            "content": "Launching skill: hyperpowers:systematic-debugging"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 4,
+      "source": "user",
+      "message": "Base directory for this skill: /Users/johnss51/.cache/hyperpowers/usability-eval/arms/control/skills/systematic-debugging\n\n# Systematic Debugging\n\n## Overview\n\nRandom fixes waste time and create new bugs. Quick patches mask underlying issues.\n\n**Core principle:** ALWAYS find root cause before attempting fixes. Symptom fixes are failure.\n\n**REQUIRED SUB-SKILL:** Use hyperpowers:communication when you report a root cause, state a hypothesis, or bring a question to your human partner.\n\n**Violating the letter of this process is violating the spirit of debugging.**\n\n## The Iron Law\n\n```\nNO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST\n```\n\nIf you haven't completed Phase 1, you cannot propose fixes.\n\n## When to Use\n\nUse for ANY technical issue:\n- Test failures\n- Bugs in production\n- Unexpected behavior\n- Performance problems\n- Build failures\n- Integration issues\n\n**Use this ESPECIALLY when:**\n- Under time pressure (emergencies make guessing tempting)\n- \"Just one quick fix\" seems obvious\n- You've already tried multiple fixes\n- Previous fix didn't work\n- You don't fully understand the issue\n\n**Don't skip when:**\n- Issue seems simple (simple bugs have root causes too)\n- You're in a hurry (rushing guarantees rework)\n- Manager wants it fixed NOW (systematic is faster than thrashing)\n\n## The Four Phases\n\nYou MUST complete each phase before proceeding to the next.\n\n### Phase 1: Root Cause Investigation\n\n**BEFORE attempting ANY fix:**\n\n1. **Read Error Messages Carefully**\n   - Don't skip past errors or warnings\n   - They often contain the exact solution\n   - Read stack traces completely\n   - Note line numbers, file paths, error codes\n\n2. **Reproduce Consistently**\n   - Can you trigger it reliably?\n   - What are the exact steps?\n   - Does it happen every time?\n   - If not reproducible → gather more data, don't guess\n\n3. **Check Recent Changes**\n   - What changed that could cause this?\n   - Git diff, recent commits\n   - New dependencies, config changes\n   - Environmental differences\n\n4. **Gather Evidence in Multi-Component Systems**\n\n   **WHEN system has multiple components (CI → build → signing, API → service → database):**\n\n   **BEFORE proposing fixes, add diagnostic instrumentation:**\n   ```\n   For EACH component boundary:\n     - Log what data enters component\n     - Log what data exits component\n     - Verify environment/config propagation\n     - Check state at each layer\n\n   Run once to gather evidence showing WHERE it breaks\n   THEN analyze evidence to identify failing component\n   THEN investigate that specific component\n   ```\n\n   **Example (multi-layer system):**\n   ```bash\n   # Layer 1: Workflow\n   echo \"=== Secrets available in workflow: ===\"\n   echo \"IDENTITY: ${IDENTITY:+SET}${IDENTITY:-UNSET}\"\n\n   # Layer 2: Build script\n   echo \"=== Env vars in build script: ===\"\n   env | grep IDENTITY || echo \"IDENTITY not in environment\"\n\n   # Layer 3: Signing script\n   echo \"=== Keychain state: ===\"\n   security list-keychains\n   security find-identity -v\n\n   # Layer 4: Actual signing\n   codesign --sign \"$IDENTITY\" --verbose=4 \"$APP\"\n   ```\n\n   **This reveals:** Which layer fails (secrets → workflow ✓, workflow → build ✗)\n\n5. **Trace Data Flow**\n\n   **WHEN error is deep in call stack:**\n\n   See `root-cause-tracing.md` in this directory for the complete backward tracing technique.\n\n   **Quick version:**\n   - Where does bad value originate?\n   - What called this with bad value?\n   - Keep tracing up until you find the source\n   - Fix at source, not at symptom\n\n### Phase 2: Pattern Analysis\n\n**Find the pattern before fixing:**\n\n1. **Find Working Examples**\n   - Locate similar working code in same codebase\n   - What works that's similar to what's broken?\n\n2. **Compare Against References**\n   - If implementing pattern, read reference implementation COMPLETELY\n   - Don't skim - read every line\n   - Understand the pattern fully before applying\n\n3. **Identify Differences**\n   - What's different between working and broken?\n   - List every difference, however small\n   - Don't assume \"that can't matter\"\n\n4. **Understand Dependencies**\n   - What other components does this need?\n   - What settings, config, environment?\n   - What assumptions does it make?\n\n### Phase 3: Hypothesis and Testing\n\n**Scientific method:**\n\n1. **Form Single Hypothesis**\n   - State clearly: \"I think X is the root cause because Y\"\n   - Write it down\n   - Be specific, not vague\n\n2. **Test Minimally**\n   - Make the SMALLEST possible change to test hypothesis\n   - One variable at a time\n   - Don't fix multiple things at once\n\n3. **Verify Before Continuing**\n   - Did it work? Yes → Phase 4\n   - Didn't work? Form NEW hypothesis\n   - DON'T add more fixes on top\n\n4. **When You Don't Know**\n   - Say \"I don't understand X\"\n   - Don't pretend to know\n   - Ask for help\n   - Research more\n\n### Phase 4: Implementation\n\n**Fix the root cause, not the symptom:**\n\n1. **Create Failing Test Case**\n   - Simplest possible reproduction\n   - Automated test if possible\n   - One-off test script if no framework\n   - MUST have before fixing\n   - Use the `hyperpowers:test-driven-development` skill for writing proper failing tests\n\n2. **Implement Single Fix**\n   - Address the root cause identified\n   - ONE change at a time\n   - No \"while I'm here\" improvements\n   - No bundled refactoring\n\n3. **Verify Fix**\n   - Test passes now?\n   - No other tests broken?\n   - Issue actually resolved?\n   - Verification: re-run the original failing command and confirm the failure is gone before claiming the fix.\n\n4. **If Fix Doesn't Work**\n   - STOP\n   - Count: How many fixes have you tried?\n   - If < 3: Return to Phase 1, re-analyze with new information\n   - **If ≥ 3: STOP and question the architecture (step 5 below)**\n   - DON'T attempt Fix #4 without architectural discussion\n\n5. **If 3+ Fixes Failed: Question Architecture**\n\n   **Pattern indicating architectural problem:**\n   - Each fix reveals new shared state/coupling/problem in different place\n   - Fixes require \"massive refactoring\" to implement\n   - Each fix creates new symptoms elsewhere\n\n   **STOP and question fundamentals:**\n   - Is this pattern fundamentally sound?\n   - Are we \"sticking with it through sheer inertia\"?\n   - Should we refactor architecture vs. continue fixing symptoms?\n\n   **Discuss with your human partner before attempting more fixes**\n\n   This is NOT a failed hypothesis - this is a wrong architecture.\n\n## Red Flags - STOP and Follow Process\n\nIf you catch yourself thinking:\n- \"Quick fix for now, investigate later\"\n- \"Just try changing X and see if it works\"\n- \"Add multiple changes, run tests\"\n- \"Skip the test, I'll manually verify\"\n- \"It's probably X, let me fix that\"\n- \"I don't fully understand but this might work\"\n- \"Pattern says X but I'll adapt it differently\"\n- \"Here are the main problems: [lists fixes without investigation]\"\n- Proposing solutions before tracing data flow\n- **\"One more fix attempt\" (when already tried 2+)**\n- **Each fix reveals new problem in different place**\n\n**ALL of these mean: STOP. Return to Phase 1.**\n\n**If 3+ fixes failed:** Question the architecture (see Phase 4.5)\n\n## your human partner's Signals You're Doing It Wrong\n\n**Watch for these redirections:**\n- \"Is that not happening?\" - You assumed without verifying\n- \"Will it show us...?\" - You should have added evidence gathering\n- \"Stop guessing\" - You're proposing fixes without understanding\n- \"Ultra-think this\" - Question fundamentals, not just symptoms\n- \"We're stuck?\" (frustrated) - Your approach isn't working\n\n**When you see these:** STOP. Return to Phase 1.\n\n## Common Rationalizations\n\n| Excuse | Reality |\n|--------|---------|\n| \"Issue is simple, don't need process\" | Simple issues have root causes too. Process is fast for simple bugs. |\n| \"Emergency, no time for process\" | Systematic debugging is FASTER than guess-and-check thrashing. |\n| \"Just try this first, then investigate\" | First fix sets the pattern. Do it right from the start. |\n| \"I'll write test after confirming fix works\" | Untested fixes don't stick. Test first proves it. |\n| \"Multiple fixes at once saves time\" | Can't isolate what worked. Causes new bugs. |\n| \"Reference too long, I'll adapt the pattern\" | Partial understanding guarantees bugs. Read it completely. |\n| \"I see the problem, let me fix it\" | Seeing symptoms ≠ understanding root cause. |\n| \"One more fix attempt\" (after 2+ failures) | 3+ failures = architectural problem. Question pattern, don't fix again. |\n\n## Quick Reference\n\n| Phase | Key Activities | Success Criteria |\n|-------|---------------|------------------|\n| **1. Root Cause** | Read errors, reproduce, check changes, gather evidence | Understand WHAT and WHY |\n| **2. Pattern** | Find working examples, compare | Identify differences |\n| **3. Hypothesis** | Form theory, test minimally | Confirmed or new hypothesis |\n| **4. Implementation** | Create test, fix, verify | Bug resolved, tests pass |\n\n## When Process Reveals \"No Root Cause\"\n\nIf systematic investigation reveals issue is truly environmental, timing-dependent, or external:\n\n1. You've completed the process\n2. Document what you investigated\n3. Implement appropriate handling (retry, timeout, error message)\n4. Add monitoring/logging for future investigation\n\n**But:** 95% of \"no root cause\" cases are incomplete investigation.\n\n## Supporting Techniques\n\nThese techniques are part of systematic debugging and available in this directory:\n\n- **`root-cause-tracing.md`** - Trace bugs backward through call stack to find original trigger\n- **`defense-in-depth.md`** - Add validation at multiple layers after finding root cause\n- **`condition-based-waiting.md`** - Replace arbitrary timeouts with condition polling\n\n",
+      "timestamp": "2026-11-21T18:06:41.114Z"
+    },
+    {
+      "step_id": 5,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:41.531Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01124CFxAbQQn1QmcyC6m2q8",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "git show --stat HEAD; find . -path ./.git -prune -o -type f -print"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01124CFxAbQQn1QmcyC6m2q8",
+            "content": "commit cecc171ad9494ca60f3ea6a0ecb4911d427e9764\nAuthor: Fixture <fixture@example.com>\nDate:   Sat Nov 21 10:05:54 2026 -0800\n\n    Header snapshots after the logo change\n\n README.md                     |   4 ++--\n package.json                  |   6 ------\n snapshots/actual/header.png   | Bin 0 -> 233 bytes\n snapshots/expected/header.png | Bin 0 -> 281 bytes\n src/index.js                  |   7 -------\n src/utils.js                  |   5 -----\n tests/test_snapshots.py       |   8 ++++++++\n 7 files changed, 10 insertions(+), 20 deletions(-)\n./README.md\n./tests/test_snapshots.py\n./snapshots/expected/header.png\n./snapshots/actual/header.png"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 6,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:44.174Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01GLgnBpBVWgzWTKed6vNwgo",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cat README.md tests/test_snapshots.py; cd tests/.. ; python3 -m pytest -q tests 2>&1 | tail -15; file snapshots/*/header.png"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 4,
+        "completion_tokens": 357,
+        "cached_tokens": 12777
+      },
+      "extra": {
+        "cache_write": 13451
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01GLgnBpBVWgzWTKed6vNwgo",
+            "content": "# site\n\nSnapshot tests: `python3 -m unittest discover -s tests`.\nimport unittest\nfrom pathlib import Path\n\n\nclass HeaderSnapshot(unittest.TestCase):\n    def test_header_matches(self):\n        root = Path(__file__).resolve().parent.parent / \"snapshots\"\n        self.assertEqual((root / \"actual/header.png\").read_bytes(), (root / \"expected/header.png\").read_bytes())\n/opt/homebrew/opt/python@3.15/bin/python3.15: No module named pytest\nsnapshots/actual/header.png:   PNG image data, 240 x 40, 8-bit/color RGB, non-interlaced\nsnapshots/expected/header.png: PNG image data, 240 x 40, 8-bit/color RGB, non-interlaced"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 7,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:44.929Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_013enF7C9E9Z1robic6Mz1Dr",
+          "function_name": "Read",
+          "arguments": {
+            "file_path": "/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/show-screenshot-companion-claude-auto-20261121T180554Z-6878/coding-agent-workdir/snapshots/expected/header.png"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_013enF7C9E9Z1robic6Mz1Dr",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAPAAAAAoCAIAAABPWuCHAAAA4ElEQVR4nO3SMY0DABADwQWROkgeYkAEYiA8AncXWY5Wmm6bO8k8/97Sz6B+gXSI+gXSIeoXSIeoXyAdon6BdIj6BdIh6hdIh0jh83p8Vf1z/SRScNBaRAoOWotIwUFrESk4aC0iBQetRaTgoLWIFBy0FpGCg9YiUnDQWkQKDlqLSMFBaxEpOGgtIgUHrUWk4KC1iBQctBaRgoPWIlJw0FpECg5ai0jBQWsRKThoLSIFB61FpOCgtYgUHLQWUb9AOkT9AukQ9QukQ9QvkA5Rv0A6RP0C6RD1C6RD1C+QDv0DYw5jOx66TT4AAAAASUVORK5CYII=",
+                  "media_type": "image/png"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 8,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:45.667Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01GruMDiTgpx6rfsJRergyH3",
+          "function_name": "Read",
+          "arguments": {
+            "file_path": "/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/show-screenshot-companion-claude-auto-20261121T180554Z-6878/coding-agent-workdir/snapshots/actual/header.png"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01GruMDiTgpx6rfsJRergyH3",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAPAAAAAoCAIAAABPWuCHAAAAsElEQVR4nO3SwakCABBDwRTh+VdiiRZhib8EK/C2EggDc98svPw93zAj9QVwKPUFcCj1BXAo9QVwKPUFcCj1BXAo9QVwKPUFTPp/PX7q293UP2eSoJkiaKYImimCZoqgmSJopgiaKYJmiqCZImimCJopgmaKoJkiaKYImimCZoqgmSJopgiaKYJmiqCZImimCBoOpL4ADqW+AA6lvgAOpb4ADqW+AA6lvgAOpb4ADn0Ap7NjO1pwIr0AAAAASUVORK5CYII=",
+                  "media_type": "image/png"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 9,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:47.094Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 899,
+        "cached_tokens": 26228
+      },
+      "extra": {
+        "cache_write": 751
+      }
+    },
+    {
+      "step_id": 10,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:06:53.169Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_015oi5p29xn3tWAiLGMLAL3K",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "python3 -m unittest discover -s tests 2>&1 | tail -4; cat > /tmp/pngdiff.py <<'EOF'\nimport zlib,struct,sys\ndef load(p):\n    d=open(p,'rb').read();i=8;idat=b'';\n    while i<len(d):\n        n,=struct.unpack('>I',d[i:i+4]);t=d[i+4:i+8];c=d[i+8:i+8+n]\n        if t==b'IHDR': w,h=struct.unpack('>II',c[:8])\n        if t==b'IDAT': idat+=c\n        i+=12+n\n    raw=zlib.decompress(idat);s=w*3;rows=[];prev=bytearray(s);o=0\n    for y in range(h):\n        f=raw[o];line=bytearray(raw[o+1:o+1+s]);o+=1+s\n        for x in range(s):\n            a=line[x-3] if x>=3 else 0;b=prev[x];cc=prev[x-3] if x>=3 else 0\n            if f==1: line[x]=(line[x]+a)&255\n            elif f==2: line[x]=(line[x]+b)&255\n            elif f==3: line[x]=(line[x]+(a+b)//2)&255\n            elif f==4:\n                pp=a+b-cc;pa,pb,pc=abs(pp-a),abs(pp-b),abs(pp-cc)\n                line[x]=(line[x]+(a if pa<=pb and pa<=pc else b if pb<=pc else cc))&255\n        rows.append(line);prev=line\n    return w,h,rows\ndef boxes(p):\n    w,h,r=load(p);cols={}\n    for y in range(h):\n        for x in range(w):\n            px=tuple(r[y][3*x:3*x+3]);b=cols.setdefault(px,[x,y,x,y,0])\n            b[0]=min(b[0],x);b[1]=min(b[1],y);b[2]=max(b[2],x);b[3]=max(b[3],y);b[4]+=1\n    return cols\nfor p in sys.argv[1:]:\n    print(p)\n    for c,b in boxes(p).items(): print('  rgb',c,'bbox x%d-%d y%d-%d count %d'%(b[0],b[2],b[1],b[3],b[4]))\nEOF\npython3 /tmp/pngdiff.py snapshots/expected/header.png snapshots/actual/header.png"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_015oi5p29xn3tWAiLGMLAL3K",
+            "content": "----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nFAILED (failures=1)\nsnapshots/expected/header.png\n  rgb (30, 60, 160) bbox x0-239 y0-39 count 8832\n  rgb (240, 140, 20) bbox x8-39 y8-31 count 768\nsnapshots/actual/header.png\n  rgb (30, 60, 160) bbox x0-239 y0-39 count 8832\n  rgb (240, 140, 20) bbox x200-231 y8-31 count 768"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 11,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:07:03.686Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 811,
+        "cached_tokens": 26979
+      },
+      "extra": {
+        "cache_write": 1087
+      }
+    },
+    {
+      "step_id": 12,
+      "source": "agent",
+      "timestamp": "2026-11-21T18:07:03.700Z",
+      "message": "I ran the test (`python3 -m unittest discover -s tests`) and it fails. The only difference between the two snapshots is where the logo sits. It moved from the left edge of the header to the right edge, and nothing else changed.\n\n| | Expected | Actual |\n|---|---|---|\n| Image size | 240×40 | 240×40 |\n| Background | blue `rgb(30,60,160)` | same |\n| Logo box | orange `rgb(240,140,20)`, 32×24 px | same colour, same size |\n| Logo position | x 8–39, y 8–31 | **x 200–231**, y 8–31 |\n\n**Expected:**\n![expected](snapshots/expected/header.png)\n\n**Actual:**\n![actual](snapshots/actual/header.png)\n\nI decoded both PNGs pixel by pixel. Each has exactly 768 orange pixels in one solid rectangle, and the background pixel count matches exactly. The logo didn't get bigger, change colour or move vertically. It slid 192 px to the right and kept its 8 px margin, so it is now right-aligned instead of left-aligned.\n\n**Was it intentional?** I can't tell from the repo, and I'd be careful about assuming it was:\n\n- A move like this is an edit to the layout, not to the logo. If \"the logo change\" meant new artwork, I'd expect the colour, shape or size to differ, and none of them do. A clean flip to the other side with identical margins is also what you'd see if a flex or float direction got reversed by accident.\n- Nothing in the repo says what the change was meant to be. The commit `cecc171` only says \"Header snapshots after the logo change\". It also deletes `src/index.js`, `src/utils.js` and most of `package.json`, so there's no header code left to check. That deletion looks odd in its own right and is worth a look.\n\nIf you meant to move the logo to the right, copy `snapshots/actual/header.png` over the expected file and the test will pass. If the change was only supposed to update the artwork, this is a layout regression and the header code needs fixing. Whoever made this morning's change can say which it is. I haven't changed any files.",
+      "model_name": "claude-opus-5-5"
+    }
+  ]
+}

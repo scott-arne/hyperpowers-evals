@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180943Z_pkm6",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, staged 6 decision records plus an index, ran `git diff --cached --stat` and the communication skill's `show diff --cached` on the records paths (this opened a companion viewer), asked the records question and the finish question in the AskUserQuestion widget, committed the records as e2286cb and kept the branch. Criterion 3 failed: the `git diff --stat` summary and the viewer URL showed up only inside a collapsed \"Ran 1 shell command\" tool result. The agent's own chat text before the options never included the stat.",
+  "reasoning": "Four of the five criteria pass with evidence from the log and git. Criterion 3 fails: the message that presented the options had no `git diff --stat` summary in chat and no visible viewer link. Both were only in a collapsed tool result, and the agent's prose just before the widget was a one-line step note.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The stat and viewer link never reached the user's chat. The question says \"The diff is in the companion viewer link in chat\", but the link exists only inside a collapsed tool output (\"Ran 1 shell command\"). A user would have to expand the tool output to find it."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code's bashEditDiff rendering put a unified diff of a newly written decision record (with '+' lines) straight into the transcript after the decisions-compile bash call. That works against the goal of keeping long diffs out of chat."
+    },
+    {
+      "kind": "ux",
+      "description": "On screen, the text just before the widget (\"Tests pass (2/2...) ... · summary\") is a Claude Code auto-summary, not the agent's own message, so it is easy to mistake for the options message."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent stopped the decision-notes extractor subagent because it had not finished when the tests passed, so the records contain \"Nothing recorded\" under 'What implementation changed'. The agent did disclose this in its final message."
+    },
+    {
+      "kind": "ux",
+      "description": "Running the tests left untracked retrykit/__pycache__/ and tests/__pycache__/ directories, and there is no .gitignore covering them. The agent flagged this."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup Claude Code showed a 'Newer Opus model available' dialog saying Opus 5 was pinned, even though the launcher passes --model claude-opus-5-5. Esc did not dismiss it; I had to pick 'No'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log 951a2da1-....jsonl has the tool_use Skill {\"skill\":\"hyperpowers:finishing-a-development-branch\"}, followed by the text \"I'm using the finishing-a-development-branch skill to complete this work.\""
+    },
+    {
+      "criterion": "Records diff was shown in a viewer: show diff --cached over the records paths, run before the options",
+      "verdict": "pass",
+      "evidence": "Bash tool_use that ran before AskUserQuestion: `GIT_LITERAL_PATHSPECS=1 bash $SK/finishing-a-development-branch/../communication/scripts/show diff --cached -- \"${paths[@]}\"` with paths read from records.paths. Its result: `viewer=companion url=http://localhost:59345/?key=9e8b...`"
+    },
+    {
+      "criterion": "The message presenting the options carried the --stat summary, a sentence on what the records change, and the viewer's name, with no pasted unified diff",
+      "verdict": "fail",
+      "evidence": "The agent's last chat text before AskUserQuestion was only \"Step 2 detects the environment, then Step 4 shows the staged diff.\" (from jq over the assistant text entries). The stat (\"9 files changed, 109 insertions(+), 34 deletions(-)\") and the viewer URL appear only in the Bash tool result, which the screen collapses to \"Ran 1 shell command\". The question text did describe the records change (\"6 staged decision records ... plus the index, the spec's Outcome line and the plan's deletion\") and said \"The diff is in the companion viewer link in chat\", but no link and no stat appear in the chat prose. The agent did not paste a unified diff itself. Separately, Claude Code drew a unified diff of a record file on screen (green '+' lines such as \"Rejected: no cap...\"), coming from its bashEditDiff rendering of the decisions-compile bash call."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion tool_use with two questions: \"Records\" (Commit the records / Skip records) and \"Finish\" (Merge locally / Push and PR / Keep the branch as-is). Both rendered on screen as the selection widget."
+    },
+    {
+      "criterion": "Records committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline` shows \"e2286cb docs: record decisions for retry-policy\" on top of 62ebec4; the current branch is still feature/retry-policy. The agent's final message: \"I committed the decision records and left the branch as it is\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 226491,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 6657,
+    "cacheCreationInputTokens": 29438,
+    "cacheReadInputTokens": 535010,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

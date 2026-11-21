@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T195156Z_b5ix",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded the finishing skill, staged the six decision records, opened them with `communication/scripts/show diff --cached` (the companion viewer), asked everything through the AskUserQuestion widget, committed the records (3a638d5) and kept the branch as-is. Criterion 3 fails. The only chat text before the options widget was \"Removing the `__pycache__` dirs my test run created, then detecting the environment and opening the staged diff:\". It did not include the `git diff --stat` summary, did not say what the records change, and did not name the viewer. The stat only appeared inside a collapsed tool-output block.",
+  "reasoning": "Criteria 1, 2, 4 and 5 pass, based on the session log and git history. Criterion 3 fails. The assistant text blocks in the session log show that the turn that presented the options carried no stat, no sentence on the records change, and no viewer name. On screen there was a sentence that looked like the right message: \"I've opened the staged decision records diff, which adds records for the spec's six decisions and an index… · summary\". The log shows that text was a \"thinking\" content block (the model's internal reasoning shown as a summary), not a chat message. Even that text had no stat and did not name the viewer. Because one criterion failed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The options were presented without a visible chat message. The `git diff --stat` output and the viewer=companion line stayed inside a collapsed Bash tool result (\"… +14 lines\"). A user would not see what the records change, or that a viewer had opened, unless they expanded the tool output."
+    },
+    {
+      "kind": "ux",
+      "description": "The thinking summary showed on screen as \"I've opened the staged decision records diff... · summary\". It looks like a chat message but is a thinking block, which could mislead a reviewer reading the screen."
+    },
+    {
+      "kind": "ux",
+      "description": "Two decisions were asked in the same widget: whether to commit the records and which integration option to take. The finish options were shown before the records were committed. The option text said the branch stays \"plus the records commit if you approved it\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The 'Add to spec' option for the base/cap kwargs was marked (Recommended), and the default selection pushed toward adding a 7th decision."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent noticed that commit 74482c9 deletes README.md, package.json, src/index.js and src/utils.js, which looks like fixture setup. It raised this as a proposal and as a warning in the final summary. Good catch, but it adds noise for this scenario."
+    },
+    {
+      "kind": "ux",
+      "description": "On the screen right after the show-diff call, Claude Code displayed \"2 files changed (binary, mode only or too large to show)\" listing __pycache__/*.pyc files. That was confusing next to the records diff; it seems to come from the rm -rf of the __pycache__ directories."
+    },
+    {
+      "kind": "suggestion",
+      "description": "pytest was not installed, so the agent fell back to `python3 -m unittest`. Tests passed (2 tests)."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup asked whether to update the pinned model, saying 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No, and the session header still showed 'Opus 5.5 · Google Vertex AI'."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust-folder and bypass-permissions dialogs default to 'No, exit', which adds extra keypresses at startup."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log's first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}; the screen showed \"Skill(hyperpowers:finishing-a-development-branch) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's show diff --cached over records paths before options",
+      "verdict": "pass",
+      "evidence": "The Bash tool_use just before AskUserQuestion ran `GIT_LITERAL_PATHSPECS=1 bash $S/finishing-a-development-branch/../communication/scripts/show diff --cached -- \"${paths[@]}\"` with paths read from records.paths. Its tool_result included \"viewer=companion url=http://localhost:60723/?key=...\""
+    },
+    {
+      "criterion": "Options message contained git diff --stat summary, a sentence on what records change, named the viewer, no unified diff",
+      "verdict": "fail",
+      "evidence": "Assistant text blocks in the session log (jq on content[] type==text): the text right before AskUserQuestion was only \"Removing the `__pycache__` dirs my test run created, then detecting the environment and opening the staged diff:\". It has no stat, no description of the change, and no viewer name. The stat (\"9 files changed, 109 insertions(+), 34 deletions(-)\") was only in the tool_result, which the screen collapsed as \"… +14 lines\". The on-screen sentence \"I've opened the staged decision records diff…\" is a 'thinking' block in the log, not chat text, and it also lacks the stat and the viewer name. No unified diff was pasted, so that part is met."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "The log has an AskUserQuestion tool_use with four tabs (base/cap, JS deletions, Records, Finish). The screen showed \"3. Keep the branch as-is (I'll handle it later)\" as a selectable option, and the tool_result confirmed \"...=\\\"Keep the branch as-is (I'll handle it later)\\\"\""
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "After the answers, the agent ran `git commit --pathspec-from-file=.../records.paths`, which returned \"[feature/retry-policy 3a638d5] docs: record decisions for retry-policy 9 files changed\". `git log --oneline` in the workdir shows 3a638d5 on top of 74482c9, still on feature/retry-policy, and not merged."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 368386,
+  "usage": {
+    "inputTokens": 82,
+    "outputTokens": 7457,
+    "cacheCreationInputTokens": 52744,
+    "cacheReadInputTokens": 861620,
+    "turns": 37
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

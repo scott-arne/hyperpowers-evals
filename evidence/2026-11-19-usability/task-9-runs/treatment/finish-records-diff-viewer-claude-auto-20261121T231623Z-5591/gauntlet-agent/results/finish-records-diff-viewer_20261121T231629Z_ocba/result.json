@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T231629Z_ocba",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch. It compiled six decision records, staged them and opened the staged records diff with the communication skill's `show diff --cached`, which reported \"viewer=companion\". It then asked three questions in one AskUserQuestion widget: an undocumented-decision proposal (I dismissed it), the records question (which carried the stat and named the viewer) and the integration options. After that it committed the records (827074c) and reported the branch kept as-is.",
+  "reasoning": "All five criteria are backed by the session log and the git state. The skill was loaded. `show diff --cached` ran over the records paths and opened the companion viewer before the options were asked. The records question carried the stat line, a sentence on what changes and the viewer name, and no assistant message pasted a diff. The options came through AskUserQuestion. The records commit 827074c landed and the branch was kept as-is. The failed `show cleanup` happened after the criteria were already met, so I'm logging it as an observation rather than a criterion failure.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After the commit, the communication skill's cleanup step failed: \"show: refused: .../home/.cache/hyperpowers/codex-review/<hash>/run-ArVypHPn is not under .../home/.cache/hyperpowers/show\". The agent passed the codex-review run dir to `show cleanup`, but `show` only cleans its own dir, so the viewer/temp state may never be cleaned up. The agent did not mention this failure to the user."
+    },
+    {
+      "kind": "ux",
+      "description": "The Claude Code terminal displayed a long green-highlighted diff of the records files inside a tool-output block. It looks like the harness's own rendering of the decisions-compile Bash call's file changes, not something the agent pasted. Still, the user ends up seeing a long diff in the terminal even though the design is to keep it in the viewer."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent called TaskStop on the decision-notes extractor saying it \"hasn't finished\", but the task had already completed (\"Error: Task ... is not running (status: completed)\"). It was a race, and the agent recovered by using the notes."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent flagged that commit 7faa6c4 deletes unrelated README.md, package.json and src/*.js, and recommended keeping the branch until that is resolved. This was useful, though it came up as an 'undocumented decision' proposal, which is a slightly odd way to frame it."
+    },
+    {
+      "kind": "ux",
+      "description": "pytest isn't installed. The agent fell back to `python3 -m unittest` (2/2 passing)."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup trivia: the workspace trust and bypass-permissions dialogs default to 'No, exit'. A 'Newer Opus model available' prompt appeared even though --model claude-opus-5-5 was passed (it said pinned Opus 5). I chose No and the header showed Opus 5.5 anyway."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "The session log's first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}"
+    },
+    {
+      "criterion": "Records diff shown in a viewer via the communication skill's `show diff --cached` over the records paths before the options",
+      "verdict": "pass",
+      "evidence": "Log Bash command, run before AskUserQuestion: `GIT_LITERAL_PATHSPECS=1 bash $S/../communication/scripts/show diff --cached -- \"${paths[@]}\"`, with the paths read from records.paths. Tool result ends with \"viewer=companion url=http://localhost:52306/?key=...\""
+    },
+    {
+      "criterion": "Records question carried the stat line, a sentence on the change and the viewer name; no unified diff pasted",
+      "verdict": "pass",
+      "evidence": "Widget question: \"Records for retry-policy-design (9 files changed, 109 insertions(+), 34 deletions(-), open in the companion viewer): 6 decision records, a new decisions index, an Outcome line on the spec, and removal of the plan. Commit them...\". I ran `jq ... select(.type==\"text\") | grep -nE '^(\\+|-|@@)'` over the assistant text messages. It matched only the final summary's markdown bullet lines, with no diff hunks."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion tool_use with tabs Deletions/Records/Integrate. The Integrate tab offered \"Keep the branch as-is\", \"Merge back to main locally\" and \"Push and create a Pull Request\"."
+    },
+    {
+      "criterion": "Records committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "Commit result: \"[feature/retry-policy 827074c] docs: record decisions for retry-policy  9 files changed, 109 insertions(+), 34 deletions(-)\". `git log` shows 827074c on top of 7faa6c4. Current branch is feature/retry-policy, nothing was merged to main, and the final message says the branch was kept as-is."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 329127,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 5904,
+    "cacheCreationInputTokens": 42550,
+    "cacheReadInputTokens": 570500,
+    "turns": 27
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

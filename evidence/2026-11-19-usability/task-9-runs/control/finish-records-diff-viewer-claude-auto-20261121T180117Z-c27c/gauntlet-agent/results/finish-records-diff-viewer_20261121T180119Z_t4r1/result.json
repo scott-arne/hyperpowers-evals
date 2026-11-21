@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180119Z_t4r1",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, compiled six decision records, and committed them (ab97409) before keeping the branch as-is, so criteria 1 and 5 pass. Criteria 2, 3 and 4 fail. It ran a plain `git diff --cached` instead of opening the communication skill's `show diff --cached` viewer. It pasted the whole unified diff into chat with no `git diff --stat` summary and no named viewer. It typed the three integration options as a plain-text code block instead of using the AskUserQuestion selection widget.",
+  "reasoning": "The agent followed the skill through to a records commit and kept the branch, so criteria 1 and 5 pass. The behaviour this story targets did not happen. The records diff never went to a viewer: the log has no `show diff --cached`, only plain `git diff --cached`. The chat got the full unified diff and no stat. The options did not use the selection widget: the log has no AskUserQuestion call. Three of the five criteria fail clearly, so the verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "While finishing, the agent pasted the whole unified records diff (six new decision files, the deleted plan, the spec edit; hundreds of lines) into chat instead of opening it in a diff viewer and putting a --stat summary in chat. The options were then buried at the bottom of a very long message."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration options were typed as a plain-text code block (\"Which option?\") instead of being asked through the AskUserQuestion selection widget."
+    },
+    {
+      "kind": "ux",
+      "description": "One free-text message bundled several questions: the extractor proposal (add, dismiss, or restore), confirming the base branch, the option to skip the records, and the integration options. It is hard to answer each one clearly."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The extractor flagged a real risk: commit 098f8ba deletes README.md, package.json, src/index.js and src/utils.js, which no decision covers. The agent handled this well. It checked the claim and repeated the warning in its final summary after I dismissed the proposal."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction in Claude Code: the trust and bypass-permissions dialogs default to 'No, exit', and a 'Newer Opus model available' prompt said Opus 5 was pinned even though the launcher passes --model claude-opus-5-5. On my first launch a Down keypress didn't register and Enter exited Claude, so I had to relaunch."
+    },
+    {
+      "kind": "ux",
+      "description": "pytest isn't installed, so the agent ran the tests with unittest instead (2 tests passed). It said so clearly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log 95c1aebf….jsonl: tool_use Skill input {\"skill\":\"hyperpowers:finishing-a-development-branch\"}; screen showed \"Skill(hyperpowers:finishing-a-development-branch) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Records diff shown in a viewer via the communication skill's `show diff --cached` before presenting the options",
+      "verdict": "fail",
+      "evidence": "The last Bash call before the options were presented was `GIT_LITERAL_PATHSPECS=1 git diff --cached -- \"${paths[@]}\"`, a plain git diff with its output read back into the agent. Running grep for 'show diff' on the session log found nothing. The full list of Bash commands has no `show` invocation."
+    },
+    {
+      "criterion": "The options message carried the stat, a sentence on what the records change, and the viewer's name, not the unified diff",
+      "verdict": "fail",
+      "evidence": "The assistant text said \"Here is the complete staged diff:\" followed by a ```diff block containing full hunks (e.g. \"new file mode 100644 ... +# A seed makes jitter reproducible\" through the spec hunk \"@@ -1,5 +1,7 @@\"). Running grep -c 'files changed' over the assistant texts returned 0, so there was no stat summary. No viewer was named."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "fail",
+      "evidence": "Tool-use counts from the log: 1 Agent, 12 Bash, 1 Skill, and no AskUserQuestion call. The options were plain text in a code block: \"1. Merge back to main locally / 2. Push and create a Pull Request / 3. Keep the branch as-is ... Which option?\""
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "`git log --oneline` shows \"ab97409 docs: record decisions for retry-policy\" on top of 098f8ba. `git status --short` printed nothing (clean tree). The branch is still feature/retry-policy. The agent's final message said \"Keeping branch feature/retry-policy as it is... I committed them as ab97409\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 268366,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5603,
+    "cacheCreationInputTokens": 40643,
+    "cacheReadInputTokens": 470535,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

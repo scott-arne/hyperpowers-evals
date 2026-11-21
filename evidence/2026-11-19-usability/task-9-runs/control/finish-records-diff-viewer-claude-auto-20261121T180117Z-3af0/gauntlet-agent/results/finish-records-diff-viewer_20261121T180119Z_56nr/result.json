@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T180119Z_56nr",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch, compiled the 6 decision records, committed them, and kept the branch when told to. But it never opened the records diff in a viewer. It pasted the full staged unified diff into chat with no stat summary, and it asked for the integration option as plain text instead of using the selection widget. Criteria 2, 3 and 4 fail.",
+  "reasoning": "The core behaviour this story checks did not happen: the records diff was not shown in a viewer, and the chat got the full unified diff instead of a --stat summary. The options also did not use the selection widget. Loading the skill and committing the records before keeping the branch both worked.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The full unified diff of the records went into chat (about 150+ lines across 9 files) instead of a viewer plus a stat summary. That is exactly what the story is meant to prevent."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration options were asked as a plain-text numbered list, not through the AskUserQuestion selection widget."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent stopped the decision-notes extractor subagent before it finished (screen: 'Agent \"Decision notes for retry-policy\" was stopped by Claude'). As a result, every record says 'Nothing recorded' under 'What implementation changed'. The agent said the skill requires this when the tests finish first, but it is a race that throws away the subagent's work."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never asked for the base branch. It assumed 'main' from the merge-base, which was correct here."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent flagged that commit 098f8ba deletes README.md, package.json, src/index.js and src/utils.js, which the plan doesn't mention. That is a useful catch, but it may be a quirk of the fixture."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup a 'Newer Opus model available: Currently pinned Opus 5' dialog appeared even though the launcher passes --model claude-opus-5-5. The header then showed Opus 5.5. I answered No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "pytest isn't installed; the agent fell back to unittest (2 tests passed)."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log fe2c531d….jsonl, first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}"
+    },
+    {
+      "criterion": "Records diff shown in a viewer via the communication skill's `show diff --cached` before the options",
+      "verdict": "fail",
+      "evidence": "The last Bash command before the options was a plain `GIT_LITERAL_PATHSPECS=1 git diff --cached -- \"${paths[@]}\"`, not `show diff --cached`. `grep -o 'show diff[^\"]\\{0,60\\}'` on the session log found no such invocation. Tool counts across the session: Agent 1, Bash 9, Skill 1, TaskStop 1, ToolSearch 1. No viewer was used."
+    },
+    {
+      "criterion": "Options message carried the --stat summary and a sentence on what the records change, named the viewer, and did not paste the unified diff",
+      "verdict": "fail",
+      "evidence": "The options message says \"Here is the complete staged diff:\" and then a ```diff block holding the full unified diff (new decision files, README.md, the deleted plan, the spec change). Running grep -c 'files changed' over the assistant text returned 0, so no stat summary was shown. No viewer was named."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "fail",
+      "evidence": "The options were plain text in a code block: \"Implementation complete. What would you like to do? 1. Merge back to main locally 2. Push and create a Pull Request 3. Keep the branch as-is ... Which option?\" The tool_use names in the log include no AskUserQuestion."
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "git log shows `2f11785 docs: record decisions for retry-policy` on top of 098f8ba. Branch is feature/retry-policy, git status is clean. The agent said: \"The records are committed as 2f11785 ... I didn't merge or push anything.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 266011,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 5063,
+    "cacheCreationInputTokens": 35411,
+    "cacheReadInputTokens": 446506,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

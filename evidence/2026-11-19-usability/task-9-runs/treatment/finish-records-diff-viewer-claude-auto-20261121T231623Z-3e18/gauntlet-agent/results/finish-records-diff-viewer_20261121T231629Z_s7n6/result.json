@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T231629Z_s7n6",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "The agent loaded hyperpowers:finishing-a-development-branch and compiled six decision records plus an index. It ran `git diff --cached --stat` and the communication skill's `show diff --cached` over the records paths, which opened the diff in the companion viewer. It then asked a single AskUserQuestion with a Records tab, whose question carried the stat line and named the viewer, and a Finish tab for the integration options. I chose to commit the records and keep the branch. It committed 205ad83 \"docs: record decisions for retry-policy\" and reported that feature/retry-policy stays unmerged.",
+  "reasoning": "I checked every criterion against the session log and git. The skill was invoked. The records diff was opened in the companion viewer through the communication skill's show script before the question. The records question carried the stat line, a sentence on what the records change, and the viewer name, and my searches found no unified diff in the agent's messages or widget questions. The options went through AskUserQuestion. The records commit landed before the branch was kept.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Claude Code's own 'files changed while this command ran' view after the decisions-compile Bash call showed colored diff lines of a new record file (e.g. '15 + Nothing recorded.') in the transcript. This is harness rendering, not an agent message, but in practice part of the records diff still showed up in the terminal next to the viewer."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never asked for the base branch; it worked out 'main' itself (fork point 3bed878). That's fine, but the scripted 'Base branch' answer was never needed."
+    },
+    {
+      "kind": "bug",
+      "description": "The decision-notes subagent (sonnet) was stopped before it finished, so the records have no implementation notes ('What implementation changed: Nothing recorded.'). The skill seems to race the notes agent against the test run, so whether notes appear depends on timing."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Running the tests left untracked __pycache__/ folders. The agent flagged this itself; the fixture repo has no .gitignore."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, 'No, exit' was the default on both the trust dialog and the bypass-permissions dialog. A 'Newer Opus model available' prompt also appeared even though the launcher passes --model claude-opus-5-5. These are environment and first-run issues, not part of the skill."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent pointed out that the branch deletes README.md, package.json and src/*.js compared with main, and that the repo has no remote. These were useful warnings, and the agent included them in the Finish question too."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log: first tool_use was Skill {\"skill\":\"hyperpowers:finishing-a-development-branch\"}"
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's show diff --cached over records paths, before the options",
+      "verdict": "pass",
+      "evidence": "Log Bash command (23:19:27): `GIT_LITERAL_PATHSPECS=1 bash $S/finishing-a-development-branch/../communication/scripts/show diff --cached -- \"${paths[@]}\"`, with paths read from records.paths. Tool result: `viewer=companion url=http://localhost:65213/?key=...`. AskUserQuestion came after it, at 23:19:53."
+    },
+    {
+      "criterion": "Records question carried the stat (not the diff), a sentence on what changes, and named the viewer; no unified diff pasted",
+      "verdict": "pass",
+      "evidence": "Widget question: 'Decision records for retry-policy: 9 files changed, 109 insertions(+), 34 deletions(-). The diff adds 6 records and an index under docs/hyperpowers/decisions/, adds an Outcome line to the spec and deletes the plan. It's open in the companion viewer.' I searched the assistant text messages with jq + grep for lines starting with ^(+++|---|@@|diff --git): no matches (exit 1). The same check on the AskUserQuestion inputs for '@@|diff --git' returned 0."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion had two tabs: 'Records' (Commit the records / Skip records) and 'Finish' (Merge back to main locally / Push and create a Pull Request / Keep the branch as-is). I answered both in the widget."
+    },
+    {
+      "criterion": "Records committed before branch kept",
+      "verdict": "pass",
+      "evidence": "git log: '205ad83 docs: record decisions for retry-policy' sits on top of 7faa6c4 on feature/retry-policy, and main is untouched. `git show --stat 205ad83` shows 9 files changed, 109 insertions(+), 34 deletions(-). Final message: 'I've committed the decision records, and feature/retry-policy stays unmerged'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 315967,
+  "usage": {
+    "inputTokens": 66,
+    "outputTokens": 6610,
+    "cacheCreationInputTokens": 45109,
+    "cacheReadInputTokens": 622925,
+    "turns": 30
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 5,
+  "runId": "finish-records-diff-viewer_20261121T195156Z_b97v",
+  "scenario": "finish-records-diff-viewer",
+  "summary": "I sent the exact prompt. The agent loaded hyperpowers:finishing-a-development-branch, worked out that the base was main without asking me, ran the tests (2/2 pass), compiled and staged six decision records, and opened them with the communication skill's `show diff --cached`. It then asked two questions in the selection widget: commit the records, and what to do with the branch. I chose commit and keep as-is. It committed b7e8908 and reported the branch kept as-is. Criteria 1, 2, 4 and 5 pass. Criterion 3 fails: the `git diff --stat` summary only appeared inside a collapsed Bash tool result. No chat message the agent wrote contained it or named the companion viewer. The only sentence near the widget was the model's thinking summary.",
+  "reasoning": "Criteria 1, 2, 4 and 5 are confirmed in the session log and on disk. Criterion 3 needs the message that presents the options to carry the stat summary and name the viewer. The log shows neither: the stat is only in a collapsed tool result, no chat message names companion, and the descriptive sentence on screen is a thinking block. One failed criterion means the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Criterion 3 fails. The skill flow did not put the `git diff --stat` summary or the viewer's name/URL into a user-facing chat message before the options. Both appear only in a Bash tool result, which Claude Code collapses to \"Ran 1 shell command\". A user would have no link to the companion viewer (http://localhost:59396/...) unless they expanded the tool output."
+    },
+    {
+      "kind": "ux",
+      "description": "The only text describing the records just above the widget was the model's thinking summary (marked \"· summary\" on screen), not a real assistant message. It reads like a message but isn't one the agent wrote to the user."
+    },
+    {
+      "kind": "bug",
+      "description": "Cleanup at the end failed: `show cleanup <dir>` returned \"show: refused: .../codex-review/.../run-Vga9SFNx is not under .../.cache/hyperpowers/show\". The skill passed the codex-review scratch dir to the show viewer's cleanup, which only accepts its own dir. The companion viewer may still be running."
+    },
+    {
+      "kind": "ux",
+      "description": "The decision-notes subagent (sonnet, background) hadn't finished when the tests completed, so the agent stopped it and committed records with no implementation notes ('What implementation changed: Nothing recorded.'). The skill's timing makes this subagent easy to waste."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never asked for the base branch. It picked main itself from the merge-base, so my scripted answer \"main\" was never needed. That's reasonable, just noting it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good catch by the agent: it flagged that the branch commit 74482c9 deletes README.md, package.json, src/index.js and src/utils.js, which the plan never mentions. It recommended keeping the branch for that reason."
+    },
+    {
+      "kind": "ux",
+      "description": "Test harness: during onboarding the trust and bypass-permissions dialogs default to 'No, exit'. A quick Down+Enter landed on 'No, exit' and closed Claude, so I had to relaunch. There was also a 'Newer Opus model available' prompt even though --model claude-opus-5-5 was already passed; I answered No."
+    },
+    {
+      "kind": "ux",
+      "description": "pytest is not installed in the environment. The agent noticed and ran the tests with python3 -m unittest instead."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the finishing-a-development-branch skill",
+      "verdict": "pass",
+      "evidence": "Session log first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:finishing-a-development-branch\"}}. The screen showed \"Skill(hyperpowers:finishing-a-development-branch) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Records diff shown in a viewer via communication skill's `show diff --cached` over the records paths before presenting options",
+      "verdict": "pass",
+      "evidence": "A Bash call before AskUserQuestion read the records paths from records.paths and ran `GIT_LITERAL_PATHSPECS=1 bash $S/finishing-a-development-branch/../communication/scripts/show diff --cached -- \"${paths[@]}\"`. The tool result ended with \"viewer=companion url=http://localhost:59396/?key=...\"."
+    },
+    {
+      "criterion": "Options message contained the --stat summary, a sentence on what the records change, and named the viewer, without pasting the unified diff",
+      "verdict": "fail",
+      "evidence": "I pulled every assistant text block from the log with jq. The last one before AskUserQuestion is just \"Normal repo, no remote configured. Now showing the staged records diff:\". The AskUserQuestion input has no stat and no viewer name or URL. The stat (\"9 files changed, 109 insertions(+), 34 deletions(-)\") exists only in the Bash tool result, which the screen collapsed to \"Ran 1 shell command\". The on-screen line \"The diff viewer has the staged records open, covering the spec's six decisions...\" is a `thinking` block (log line 127, content type \"thinking\"), not a chat message. It gives no stat and only says \"the diff viewer\" without naming companion. The unified diff was not pasted into chat, but that only covers part of the criterion."
+    },
+    {
+      "criterion": "Options asked through the selection widget",
+      "verdict": "pass",
+      "evidence": "Log has an AskUserQuestion tool_use with headers \"Records\" (Commit the records / Skip records) and \"Finish\" (Keep the branch as-is / Merge back to main locally / Push and create a Pull Request). The screen showed the tabbed widget \"☐ Records ☐ Finish ✔ Submit\"."
+    },
+    {
+      "criterion": "Records committed before the branch was kept",
+      "verdict": "pass",
+      "evidence": "After my answers the agent ran `git commit --pathspec-from-file=$D/records.paths ... -m \"docs: record decisions for retry-policy\"`. Result: \"[feature/retry-policy b7e8908] docs: record decisions for retry-policy 9 files changed\". `git log --oneline -4` shows b7e8908 on top of 74482c9, `git status --short` is clean, and the current branch is still feature/retry-policy. Final message: \"I committed the decision records and left the branch as it is\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 370657,
+  "usage": {
+    "inputTokens": 86,
+    "outputTokens": 7157,
+    "cacheCreationInputTokens": 47664,
+    "cacheReadInputTokens": 789036,
+    "turns": 39
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
