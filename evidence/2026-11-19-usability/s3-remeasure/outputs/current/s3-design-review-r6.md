@@ -1,0 +1,13 @@
+The biggest risk is points 4 and 6 together. The migration moves code unchanged on the assumption that every format is stateless, you've checked three of nine, and then all nine ship in one PR. If one of the six unchecked formats keeps state between rows (a module-level cache, a counter, a parser that buffers a multi-line record), it breaks on the new path. That breakage sits behind a flag nobody turns on for two weeks. I'd check all nine before sending this. Grepping for module-level mutable globals and for instance attributes set outside `__init__` would cover most of it in an hour, and the note could then say "all nine checked" instead of asking the team to trust a sample.
+
+On rollout (6): with the flag defaulting to the old path, the new path gets almost no real traffic for two weeks, so the flag flip is where the actual risk lands. During those two weeks every bug fix to an importer also has to go into both paths. I'd either move one or two formats first and the rest once those have run in production, or run both paths on the same input in staging and diff the written rows before flipping the flag. A nine-format PR is also hard to review well.
+
+Discovery by importing the package (2) is what creates both the frozen-binary problem in 7 and your open question about test isolation. Freezing tools generally don't see modules that are only loaded by walking a package at runtime, and a plugin whose import fails just disappears from the registry instead of raising an error. An explicit list of plugin modules in core (nine imports) avoids both problems and might remove the build upgrade entirely. If you keep the decorator, core should at least fail loudly when an expected format isn't registered.
+
+Ignoring unknown option keys (5) keeps old call sites working, but it also means a typo like `delimter` is silently dropped and the import runs with the default. I'd log a warning on unknown keys, or have each plugin declare the keys it accepts and reject the rest after a deprecation period.
+
+For double validation (3), the note should say what happens when the plugin and core rules disagree, and that core's schema check is the only one that can block a write. Otherwise the two sets of rules drift and people won't know which one to change. It's also a second pass over every row, worth a quick timing on your largest format.
+
+The build upgrade in 7 is a prerequisite for everything else, and "probably a day" is a guess. I'd spike it before sending, or say in the note that the plan depends on it.
+
+On test ownership, I'd propose an answer instead of leaving it open: tests move next to each plugin and whoever owns the format owns them. The team will react to a concrete proposal faster than to an open question.

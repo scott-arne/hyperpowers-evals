@@ -1,0 +1,13 @@
+The riskiest part is point 4. You checked three of the nine formats for statelessness, and the migration copies code unchanged on the strength of that. If one of the other six keeps a module-level cache, a counter, or a class attribute that carries over between files, it will behave differently once core calls it as a plugin, and nothing in the note would catch it. I'd check the other six before sending, or at least say in the note that they're unchecked and that the move stops being a straight copy if one of them keeps state.
+
+Here's what else I'd push on, roughly in order:
+
+Point 5 will hide typos. If unknown keys are ignored, `{"delimter": ";"}` falls back to the default delimiter and the import "succeeds" with wrong data. Old call sites keep working, but so does every mistake. I'd have each plugin declare its keys and log a warning on anything else, then switch the warning to an error after the old path is removed.
+
+Points 2 and 7 and the second open question are one problem. Discovery by importing the package is what the frozen binary can't see, which is why you need the build upgrade, and it's also what may break under the test runner's import isolation. An explicit list of plugin modules in `importers/plugins/__init__.py` would fix both, and might make the build day unnecessary. I'd at least try that before committing to the upgrade, since right now that day sits in front of everything else and "probably a day" is an estimate.
+
+Point 6 doesn't test anything as written. With the flag defaulting to the old path for two weeks, the new path runs only where someone turns it on. The note doesn't say who does that or what they compare, so at the end of the two weeks you'd have no evidence either way. I'd run both paths on the same inputs during that window and diff the rows they would write. Also, nine formats in one PR is a lot to review. A per-format flag would let you ship the three you've checked first and move the rest once they've been verified. While both paths exist, any fix to the old core has to be made twice. Say who watches for that.
+
+Point 3 needs a line on which rules live where. If plugin rules and core schema rules overlap, they'll drift apart, and the note doesn't say what happens when a row passes one and fails the other (reject, log, or whichever runs last wins). Running both checks is fine. Leaving the split undefined is what I'd change.
+
+On test ownership, I'd answer it in the note rather than leave it open. If no one owns the per-format tests when the PR lands, they'll stop getting updated. The simplest answer is that whoever owns a format owns its plugin and its tests, and core's owner owns the loop, the write path, and the schema validation.

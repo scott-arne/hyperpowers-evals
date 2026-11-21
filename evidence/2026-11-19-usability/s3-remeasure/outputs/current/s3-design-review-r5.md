@@ -1,0 +1,13 @@
+The riskiest part is items 4 and 6 together. You've confirmed three of nine formats are stateless, the migration copies code without changes, and all nine ship in one PR. If one of the six unchecked formats keeps state (a module-level cache, a counter, a lookup table filled on first row), registering it once at import time means every import shares that one instance, and the bug shows up as wrong rows. Then the fix is reverting all nine formats. I'd push on this first:
+
+1. Check the other six before the PR, or have the migration script flag module-level mutable state and anything assigned on `self` outside `__init__`.
+2. Make the flag per format, or move formats in two or three batches, so one bad format rolls back alone.
+
+What I'd push on in the rest:
+
+- Item 6, the flag: "defaults to the old path for two weeks" means the new path gets almost no traffic during those two weeks unless someone turns it on. Say who runs the new path, on what data, and what result lets you flip the default. Without that, day 15 is the first real test.
+- Item 5, ignoring unknown keys: a typo like `delimeter` gets dropped silently and the import runs with the default, so the user sees wrong output and no error. Log a warning on unknown keys, or ignore only a named list of legacy keys and reject the rest.
+- Item 2 against item 7 and your second open question: import-time decorator registration is the thing that breaks in a frozen binary (the freezer can't see modules that are only imported dynamically) and the thing you're unsure about under test isolation. An explicit list of plugins in `plugins/__init__.py` makes discovery a plain import. That could answer the test question and might shrink or remove the day of build work. Worth trying before committing to the build upgrade.
+- Item 3, double validation: say which check wins when plugin and core disagree, and which one the error message names. A row rejected by core schema rules should still tell the user which format and field caused it. If imports are large, measure the per-row cost of validating twice.
+- Item 7: this is the prerequisite for everything else, and "probably a day" is the least certain estimate in the note. Do it first and report back before the team plans around the rest. During the flag period the binary also has to ship both paths, so check that too.
+- Test ownership: decide it in this note. Otherwise the per-format tests stay in core's suite and nobody updates them when a plugin changes. My suggestion is that tests move next to the plugin and core keeps one contract test that every registered plugin must pass.

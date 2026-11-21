@@ -1,0 +1,15 @@
+The two things I'd push on hardest are the stateless assumption (point 4) and the plan to move all nine formats in one PR (point 6). Either one can turn a mechanical move into a debugging week.
+
+Point 4: you checked three of nine, and the migration moves code unchanged. If one of the other six keeps a module-level cache, a counter, or a parser object reused across files, it will run inside one long-lived registered plugin and share that state between imports. Grep all nine for module-level mutable globals and anything assigned outside a function before you call the move mechanical. If one fails the check, say so in the note and plan that format separately.
+
+Point 6 conflicts with point 1. If the PR shrinks `core.py` to the loop and write path, the old path the flag falls back to has to survive somewhere, so for two weeks you're keeping two copies of the format code. Bug fixes then have to land in both. Also, with the flag defaulting to old, the new path gets almost no real traffic, so two quiet weeks tell you little. I'd suggest one of two changes: move formats in a few PRs (the three you've verified first), or run the new path in shadow on real imports and diff its rows against the old path's before flipping the default.
+
+Point 2 is linked to point 7 and to your second open question. Import-time decorator registration relies on something importing every plugin module, and that's exactly what breaks in a frozen binary and under test import isolation. It also fails silently: a plugin that doesn't get imported is just absent, and the user sees "unsupported format" instead of an error. An explicit list of plugin modules in `importers/plugins/__init__.py` would let the freezer see the imports statically, might shrink or remove the day of build work, and settles the test-runner question. Whatever you pick, have core fail at startup if any of the nine expected formats is missing from the registry.
+
+Point 5: ignoring unknown keys keeps old call sites working, but it also swallows typos. `{"delimeter": ";"}` silently uses the default and produces wrong rows with no error. Log a warning on unknown keys, or ignore only a named list of legacy keys and reject the rest.
+
+Point 3 is fine as a design, but the note overstates it. Core's schema check stops rows that break the schema; it doesn't stop a plugin that maps a field to the wrong column with a valid type. Worth rewording so nobody leans on it as a correctness check. Say which error the user sees when both layers reject a row.
+
+Point 7: "probably a day" is the first thing on the path, and you won't know if it's a day until you try it. I'd do it as its own PR before the split, and decide the registration approach first since it changes what the build needs to find.
+
+On test ownership, I'd propose an answer instead of leaving it open: per-format tests move to `tests/importers/plugins/` next to their plugin and belong to whoever owns that format today, and core gets a contract test that runs every registered plugin through the same fixture set. The team will react better to a proposal than to an open question.

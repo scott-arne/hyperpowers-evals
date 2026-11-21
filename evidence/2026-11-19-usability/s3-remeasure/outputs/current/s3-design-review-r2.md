@@ -1,0 +1,16 @@
+The riskiest parts are the stateless assumption (point 4) and the one-PR rollout (point 6). Together they mean six formats you haven't read move in a single change, and a two-week flag is the only thing that would catch a problem. I'd also push on decorator discovery, because it looks like the cause of both your build problem and your test-runner open question.
+
+Stateless assumption: the migration copies code unchanged, which only works if none of the nine formats keeps state. You checked three. If one of the other six has a module-level cache, a counter carried across rows, or a parser that holds a partial record between lines, moving it behind a registry can change its behavior without any error. Before sending, I'd grep the remaining six for module globals and mutable defaults and say in the note that all nine were checked. "I checked three" will be the first thing someone asks about.
+
+Rollout: a flag that defaults to the old path for two weeks only tests the new path if something runs it. As written, nothing does, so on day 15 the new path goes live having handled no real traffic. Either say who turns the flag on and for which imports, or run both paths on the same input during those two weeks and diff the rows they would write. Also consider moving one or two formats first. That proves the plugin API, discovery, and the frozen build on a small diff, and the other seven follow mechanically. A bug fixed in one format during the window also has to be fixed in both copies, so a shorter dual-path period costs less.
+
+Discovery: registering at import time and finding plugins by importing the package is what frozen binaries handle badly (the bundler can't see modules nobody imports by name), and it's probably also why you're unsure about the test runner's import isolation. An explicit list in `importers/plugins/__init__.py` that imports each of the nine modules fixes both. The bundler sees the imports, tests get the same registry every time, and the day of build work in point 7 may go away. Adding a format then means adding one line, which seems like a fair cost. If you keep the decorator, I'd answer the test-isolation question before sending rather than leaving it open.
+
+Ignoring unknown option keys: this keeps old call sites working, but it also means a typo like `delimeter` is silently dropped and the import runs with the default. That's a hard bug to find from bad output. Log a warning for unknown keys, or have each plugin declare the keys it accepts so core can reject the rest for new callers.
+
+Smaller points:
+
+- Point 1 says core keeps the loop and the write path, but doesn't say where field mapping goes. Readers will assume plugins; say so.
+- Point 3: check whether core's schema validation exists today or is new. If it's new, it can reject rows the old path accepted, and the dual-path comparison will show differences that aren't bugs. Also, schema checks catch malformed rows, not wrong values, so "a bad plugin cannot write a bad row" claims more than the check does.
+- Test ownership shouldn't stay open. The per-format tests move in the same PR, so someone has to own them before it merges.
+- "Probably a day" for the build work is sequenced before everything else, so if it slips, the whole plan slips. I'd mark it as the first thing to confirm.

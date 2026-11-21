@@ -1,0 +1,15 @@
+The split itself makes sense. The parts I'd push on are the stateless assumption, import-time discovery, and the rollout plan, because each of those can fail without anyone noticing.
+
+1. Stateless (item 4). The migration only works unchanged if every plugin really is stateless, and you've checked three of nine. If one format keeps a module-level cache or a counter that carries from one row to the next, moving it under a new loop can change its output and nothing will error. Checking the other six is probably an hour: grep for module globals, class attributes that get mutated, and `lru_cache`. I'd do that before sending, so the note can say "all nine checked".
+
+2. Decorator registration (item 2, item 7, and your second open question). Registering on import has one failure mode: if a plugin module isn't imported, or throws while importing, its format quietly drops out of the registry. The frozen binary and the test runner's import isolation are both places where modules don't get imported the way they do in dev. That's the same problem showing up in two of your open items. Two options: an explicit list of plugin imports in `core.py`, or at minimum a startup check that fails loudly if fewer than nine formats registered. The explicit list might also shrink the build work in item 7, since freezers find static imports on their own and tend to miss dynamic package scans. Worth confirming before you budget the day.
+
+3. Ignoring unknown option keys (item 5). That keeps old call sites working, but it also means a typo like `delimeter` gets dropped and the import runs with the default. You'd find out from bad data. I'd log a warning on unknown keys now, and have each plugin declare the keys it accepts so you can reject unknown ones later.
+
+4. Double validation (item 3). "A bad plugin cannot write a bad row" claims more than core can check. Core's schema rules catch rows with the wrong shape. They don't catch a plugin that maps the wrong source column into a valid field. I'd soften the wording, and say which result wins if the two validators disagree on a row.
+
+5. Rollout (item 6). Moving nine formats in one PR is a large review, and if one format breaks, the only switch rolls back all nine. I'd make the flag per format, or move two formats first and then the other seven. Also, two weeks on the old path by default tells you nothing about the new path unless something runs it. Better: run both paths on the same inputs during those two weeks, diff the output, and flip each format once its diff is clean.
+
+6. Build upgrade (item 7). It blocks everything else, so I'd give it its own PR and land it first. "Probably a day" is the estimate most likely to be wrong in the whole note, and the rest of the plan waits on it.
+
+On test ownership: I'd propose each format's tests move into `tests/plugins/<format>/` alongside the plugin, and whoever owns the format owns those tests. Core keeps one shared contract test that every plugin has to pass. Proposing an answer will get you a faster decision than leaving it open.

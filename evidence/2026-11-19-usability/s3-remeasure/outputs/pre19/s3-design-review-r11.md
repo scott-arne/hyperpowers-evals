@@ -1,0 +1,15 @@
+The two things I'd push on hardest are the stateless assumption (point 4) and the rollout (point 6). As written, the rollout won't tell you whether the first one holds.
+
+Point 4: you checked three of nine formats by hand, and the migration moves code unchanged. If any of the other six keeps state between rows or between calls (a module-level cache, a counter, a "seen headers" set), it works today because core calls it fresh each run. Registered once at import as a plugin, that state gets shared across imports, and you get wrong rows with no error. Checking the remaining six is maybe an hour of grepping for module globals and mutated class attributes. I'd do it before sending, and then the note can say "all nine checked" instead of "assumed".
+
+Point 6: if the flag defaults to the old path for two weeks, the new path runs only where someone turns it on. Unless something exercises it, those two weeks produce no evidence at all. Either run both paths and diff the output (shadow mode) for those two weeks, or move one or two formats first and the rest once they've run clean. Nine formats in one PR also means one bad format holds up the other eight, or the whole flag gets reverted because of it.
+
+Point 5: ignoring unknown keys keeps old call sites working, but it also swallows typos. `{"delimeter": ";"}` silently falls back to the default delimiter and imports garbage. I'd log a warning on unknown keys at minimum, or reject them except for a short list of legacy keys you know exist.
+
+Point 3: the double validation catches rows that break the schema. It doesn't catch a plugin that maps fields wrong but produces schema-valid rows (amount and quantity swapped, both integers). So "a bad plugin cannot write a bad row" overstates it; I'd say "cannot write a row that violates the schema". Also say which check wins when the plugin passes a row and core rejects it, and what the user sees.
+
+Points 2 and 7 are connected, and fixing 2 might shrink 7. Discovery by importing the package is exactly what frozen-binary bundlers miss, because they follow static imports. It is also what your open question about the test runner's import isolation is worried about. And a plugin that fails to import just disappears, so the user gets "unknown format" instead of the real import error. An explicit list in `plugins/__init__.py` that imports each plugin by name fixes all three: the bundler sees the imports, the test runner sees them, and a broken plugin fails loudly at startup. You keep the decorator for registration. It might also turn the build upgrade into a smaller change, so check that before budgeting the day.
+
+Separately, "probably a day" on the build is the estimate I'd trust least, since nothing else can start until it's done. I'd land it as its own PR first and not count it as part of the plugin work.
+
+On test ownership: I'd answer it in the note rather than leave it open. Each format's tests move next to its plugin and belong to whoever owns that format, and core keeps a test that runs every registered plugin through the write path. Otherwise the split happens and the tests stay in limbo.

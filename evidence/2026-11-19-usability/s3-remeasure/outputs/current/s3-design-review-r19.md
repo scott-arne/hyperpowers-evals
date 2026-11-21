@@ -1,0 +1,11 @@
+The biggest risk is point 4. The migration moves code unchanged on the assumption that plugins are stateless, and you've checked three of nine. If any of the other six keeps a module-level cache, counter, or a connection opened on first use, moving it into a plugin that core imports once will change its behavior with no diff to show for it. I'd check all nine before sending, or at least grep the remaining six for module-level mutable state and globals, and say in the note which ones you checked and how.
+
+Points 2 and 7 and your second open question are the same problem. Decorator registration only works if something imports the module, and both the frozen binary and the test runner's import isolation interfere with that. You could replace discovery with an explicit list of the nine plugins in core. That likely removes the build upgrade you estimated at a day and answers the test-runner question. The cost is one line in core per new format, which still gets rid of the branching you're trying to remove. If you keep decorator discovery, I'd want the build work sized before the team commits to it, since everything else waits on it.
+
+Point 6: two weeks behind a flag tells you nothing unless someone compares the paths. I'd push for running both paths on real imports during that window and diffing the rows written, and for a stated condition for flipping the default. Moving all nine in one PR also means a bug in one format rolls back all nine. A per-format flag, or at least the ability to send one format down the old path, would avoid that.
+
+Point 5: ignoring unknown keys means a misspelled option is silently dropped and the import runs with defaults. At minimum log unknown keys. Better, have each plugin declare the keys it accepts, so core can warn when a call site passes something no plugin reads.
+
+Point 3 is fine as protection, but the note should say what happens when a row fails: is it skipped, or does the batch fail? And which rule wins if plugin and core disagree? It's also worth a line on whether validating every row twice costs anything on the large formats.
+
+On test ownership, I'd move each format's tests next to its plugin and give them to whoever owns that format. Otherwise they stay in core's suite and nobody updates them.

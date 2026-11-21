@@ -1,0 +1,15 @@
+The riskiest part is items 4 and 6 together: the migration moves all nine formats unchanged in one PR, and the stateless assumption behind that has only been checked for three of them. If any of the other six keeps state between rows or between runs (a module-level cache, a counter, a lookup table filled on first use), then moving its code into a plugin unchanged won't preserve its behavior, and the bug lands in the same PR as eight other formats. Before sending, I'd either check the remaining six or at least grep them for module-level mutable globals and say in the note that you did.
+
+What I'd push on, in rough order of risk:
+
+1. Rollout (6). With the flag defaulting to the old path, the new path gets almost no real traffic for two weeks, so the two weeks mostly measure time passing. Say what has to happen before the flag flips: which environment runs the new path, what you compare (row counts, a diff of output on the same input files), and who signs off. Splitting the migration into a few PRs, starting with the three formats you've verified, would also make review realistic. A single diff touching all nine formats will get skimmed.
+
+2. Registration by import (2) and the build work (7). Decorator registration plus package discovery is what makes the frozen binary unable to find plugins, and it's also why you're unsure about the test runner's import isolation. An explicit list in core (`PLUGINS = [csv, xlsx, ...]`) gives up a little convenience, but the freezer can see static imports and tests can import a plugin directly, so it might remove the day of build work entirely. Discovery also fails quietly: if a plugin raises on import, its format just isn't registered and you find out when a user's import fails. If you keep discovery, core should fail loudly when an expected format is missing.
+
+3. Unknown option keys ignored (5). This keeps old call sites working, but it also means a typo like `dry_rn=True` is silently dropped and the import runs for real. Log a warning on unknown keys at minimum, or reject them after a deprecation period.
+
+4. Double validation (3). Say which check wins when the plugin and core disagree, and what happens to the row (skip, abort the batch, log). Also be clear that the core check only catches schema problems: a plugin that maps a field to the wrong column with the right type still writes a bad row. The note currently says a bad plugin "cannot write a bad row", which is stronger than the design supports.
+
+5. The build estimate (7). It blocks everything else, and "probably a day" for frozen-binary packaging work is the estimate I'd trust least. If you keep it, put it first in the plan as its own task so a slip shows up before the migration starts.
+
+6. Test ownership (open question). I'd answer this in the note rather than leave it open, since the split is when the tests move. Default proposal: each plugin's tests live next to it and whoever owns the format owns them, while core keeps a shared test that runs every registered plugin through the write path.
