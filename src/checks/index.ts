@@ -226,11 +226,17 @@ const CLAUDE_ENV_RE = /^\s*#\s*claude-env:\s*(.+?)\s*$/;
  * as narrow as the scenarios that need it. CLAUDE_CODE_FORK_SUBAGENT is here
  * because the field's SDK sessions run without fork mode, while an interactive
  * session (quorum's) runs with it and dispatches every subagent in the
- * background.
+ * background. BRAINSTORM_IDLE_TIMEOUT_MS and BRAINSTORM_OPEN_CMD are read by
+ * hyperpowers' browser companion (skills/brainstorming/scripts/server.cjs), not
+ * by Claude Code; they are allowed so a scenario that reaches the companion can
+ * keep it from opening a browser on the host and bound how long it outlives the
+ * run.
  */
 export const CLAUDE_ENV_ALLOWLIST: ReadonlySet<string> = new Set([
   'CLAUDE_CODE_ENABLE_TODO_TOOLS',
   'CLAUDE_CODE_FORK_SUBAGENT',
+  'BRAINSTORM_IDLE_TIMEOUT_MS',
+  'BRAINSTORM_OPEN_CMD',
 ]);
 
 /**

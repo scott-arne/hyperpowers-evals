@@ -397,11 +397,23 @@ test('parseClaudeEnvDirective reads an allowlisted KEY=VALUE pair', () => {
   });
 });
 
-test('the claude-env allowlist holds exactly the task-tools and fork-mode keys', () => {
+test('the claude-env allowlist holds exactly the task-tools, fork-mode and companion keys', () => {
   expect([...CLAUDE_ENV_ALLOWLIST]).toEqual([
     'CLAUDE_CODE_ENABLE_TODO_TOOLS',
     'CLAUDE_CODE_FORK_SUBAGENT',
+    'BRAINSTORM_IDLE_TIMEOUT_MS',
+    'BRAINSTORM_OPEN_CMD',
   ]);
+});
+
+test('parseClaudeEnvDirective reads the browser companion keys', () => {
+  const checksSh = checksShWith(
+    '# claude-env: BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000\npre() { :; }\n',
+  );
+  expect(parseClaudeEnvDirective(checksSh)).toEqual({
+    BRAINSTORM_OPEN_CMD: 'true',
+    BRAINSTORM_IDLE_TIMEOUT_MS: '3600000',
+  });
 });
 
 test('parseClaudeEnvDirective reads the task-tools and fork-mode keys together', () => {

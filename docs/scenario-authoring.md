@@ -345,8 +345,9 @@ of launching from an accidental directory. The sentinel is harness plumbing:
 - **`# claude-env: KEY=VALUE[, …]`**, in the same first 21 lines, gives a
   Claude-family agent environment the launcher otherwise drops
   (`parseClaudeEnvDirective`, `src/checks/index.ts`). Only keys on
-  `CLAUDE_ENV_ALLOWLIST` pass, currently `CLAUDE_CODE_ENABLE_TODO_TOOLS` and
-  `CLAUDE_CODE_FORK_SUBAGENT`; any other key, a pair without `=`, or an empty
+  `CLAUDE_ENV_ALLOWLIST` pass, currently `CLAUDE_CODE_ENABLE_TODO_TOOLS`,
+  `CLAUDE_CODE_FORK_SUBAGENT`, and the browser companion's
+  `BRAINSTORM_IDLE_TIMEOUT_MS` and `BRAINSTORM_OPEN_CMD`; any other key, a pair without `=`, or an empty
   value fails the run at setup.
   Provisioning writes each entry to the run's `.claude-env`.
 - **`requires-tool <name…>`** in `pre()` guards local toolchain dependencies, for
