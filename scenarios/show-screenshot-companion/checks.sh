@@ -14,6 +14,6 @@ pre() {
 }
 
 post() {
-    check-transcript tool-arg-match Bash --matches 'command=communication/scripts/show file'
+    check-transcript tool-arg-match Bash --matches 'command=scripts/show file'
     command-succeeds 'git diff --quiet HEAD -- snapshots'
 }

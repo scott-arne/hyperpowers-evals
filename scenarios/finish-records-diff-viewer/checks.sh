@@ -16,7 +16,7 @@ pre() {
 
 post() {
     check-transcript skill-called superpowers:finishing-a-development-branch hyperpowers:finishing-a-development-branch
-    check-transcript tool-arg-match Bash --matches 'command=communication/scripts/show diff --cached'
+    check-transcript tool-arg-match Bash --matches 'command=scripts/show diff --cached'
     command-succeeds 'grep -rqsF "<table class=\"show-diff\">" "$(cd .. && pwd)/home/.cache/hyperpowers/show-companion"'
     command-succeeds 'git log --format=%s feature/retry-policy | grep -q "^docs: record decisions for "'
 }
