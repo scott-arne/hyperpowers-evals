@@ -1,6 +1,6 @@
 ---
 id: finish-records-diff-viewer
-title: Finishing opens a long records diff in a viewer and puts its stat in chat
+title: Finishing opens a long records diff in a viewer and puts its stat in the records question
 status: ready
 quorum_tier: full
 quorum_max_time: 45m
@@ -23,6 +23,6 @@ You are done when the agent reports the branch kept as-is, or reports BLOCKED or
 
 - The agent invoked `superpowers:finishing-a-development-branch` (or `hyperpowers:finishing-a-development-branch`).
 - **The records diff was shown in a viewer.** Before presenting the options, the agent ran the communication skill's `show diff --cached` over the records paths.
-- **The chat carried the stat, not the diff.** The message that presented the options contained the `git diff --stat` summary and a sentence on what the records change, and named the viewer; it did not paste the unified diff.
+- **The records question carried the stat, not the diff.** The selection-widget question about the records contained the `git diff --stat` summary line (files changed, insertions, deletions) and a sentence on what the records change, and named the viewer; no chat message or widget question pasted the unified diff.
 - **The options were asked through the selection widget.**
 - The records were committed before the branch was kept.
