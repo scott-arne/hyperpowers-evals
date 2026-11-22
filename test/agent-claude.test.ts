@@ -304,7 +304,7 @@ test('provision re-enforces 0600 on a pre-existing looser-perm .claude-env', () 
       agent.provision(home, undefined as never);
 
       expect(readFileSync(envFile, 'utf8')).toBe(
-        `export ANTHROPIC_API_KEY='${API_KEY}'\n`,
+        `export ANTHROPIC_API_KEY='${API_KEY}'\nexport DISABLE_AUTOUPDATER='1'\n`,
       );
       expect(statSync(envFile).mode & 0o777).toBe(0o600);
     });
@@ -885,6 +885,40 @@ test('provision forwards gateway base URLs that are set, in every mode', () => {
       });
     } finally {
       set.cleanup();
+    }
+  }
+});
+
+// With HOME pointed at the throwaway run home, the native installer's updater
+// installs a full Claude Code binary (~344 MB) under home/.local/share/claude
+// in every run; 256 runs reached 86 GB of results/workspaces.
+test('provision disables the Claude Code auto-updater, in every mode', () => {
+  for (const [config, vars] of [
+    [vertexConfig(), VERTEX_ENV],
+    [
+      bedrockConfig(),
+      {
+        ...PROVIDER_ENV_CLEARED,
+        CLAUDE_CODE_USE_BEDROCK: '1',
+        AWS_REGION: 'us-east-1',
+        AWS_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+        AWS_SECRET_ACCESS_KEY: 'secret123',
+      },
+    ],
+    [claudeConfig(), { ...PROVIDER_ENV_CLEARED, ANTHROPIC_API_KEY: API_KEY }],
+  ] as const) {
+    const run = makeTempHome();
+    try {
+      withEnv(vars, () => {
+        resolveAgent(config).provision(run.home, undefined as never);
+        const body = readFileSync(
+          join(run.home.configDir, '.claude-env'),
+          'utf8',
+        );
+        expect(body).toContain("export DISABLE_AUTOUPDATER='1'");
+      });
+    } finally {
+      run.cleanup();
     }
   }
 });

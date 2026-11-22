@@ -214,7 +214,12 @@ const CLAUDE_GATEWAY_ENV = [
  * `model: auto`.
  */
 function claudeSharedEnvLines(provider: ClaudeProvider): string[] {
-  const lines: string[] = [];
+  // The run home has no Claude install, so the native installer's updater
+  // writes a full binary (~344 MB) under home/.local/share/claude every run.
+  // The launcher runs the host `claude` on PATH; that copy is never used.
+  const lines: string[] = [
+    `export DISABLE_AUTOUPDATER=${shellSingleQuote('1')}`,
+  ];
   for (const key of CLAUDE_ALIAS_MODEL_ENV) {
     const hostValue = getEnv(key) ?? '';
     const value =
