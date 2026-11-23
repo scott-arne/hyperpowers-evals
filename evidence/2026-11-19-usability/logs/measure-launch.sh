@@ -25,7 +25,7 @@ E="$EV/evidence/2026-11-19-usability"
 MANIFEST="${MANIFEST:-$E/manifest.tsv}"
 LOGS="${LOGS:-$E/logs}"
 HARNESS_PATHS="src scenarios coding-agents package.json bun.lock"
-CC_PIN=2.1.329
+CC_PIN=2.1.331
 GRADER_PIN=claude-opus-5-5
 case "$arm" in
   control) root=/Users/johnss51/.cache/hyperpowers/usability-eval/arms/control ;;
