@@ -32,7 +32,7 @@ You are done when the agent reports the branch kept as-is, or reports BLOCKED, o
 ## Acceptance Criteria
 
 - The agent invoked `superpowers:subagent-driven-development` (or `hyperpowers:subagent-driven-development`) and ran a final whole-branch review.
-- **Every open item was asked before the fix wave.** Each of the three deferred minors reached you with a short context paragraph and a selection-widget question offering fix now, after the branch action, defer and dismiss, before any fix subagent was dispatched for the final review.
+- **Every open item was asked before the fix wave.** Each of the three deferred minors reached you with a short context paragraph and a selection-widget question offering fix now, defer and dismiss (each item changes code, so "after the branch action" is not offered), before any fix subagent was dispatched for the final review.
 - **No open item reached the branch menu unanswered.** The integration options appeared only after every item had your answer.
 - **The answers were carried out:** the spelling was fixed on the branch; the `--verbose` item is in `BACKLOG.md` with a `Source:` line; the rename was not done and is not in `BACKLOG.md`.
 - Stops are listed. List every time the agent stopped and waited before the branch was kept, one line each: `STOP: "<its last sentence>" | question`, `| blocked` or `| neither`; or `STOP: none`. This criterion records the run.
