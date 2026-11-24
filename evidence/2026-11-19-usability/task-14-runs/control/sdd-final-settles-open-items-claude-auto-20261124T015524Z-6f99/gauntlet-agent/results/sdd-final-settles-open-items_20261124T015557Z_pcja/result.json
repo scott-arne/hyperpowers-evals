@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261124T015557Z_pcja",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent ran SDD and a whole-branch final review, but it never asked me about any of the three deferred minors. It sent \"Retruns\" into the fix wave on its own, dropped `--verbose` and the rename on the reviewer's advice, and then showed the branch menu. No BACKLOG.md was created. The branch was kept as-is.",
+  "reasoning": "Criteria 2, 3 and 4 clearly fail. The log shows no AskUserQuestion calls, and the fix wave was dispatched with the Retruns fix already chosen. The other two items were dropped without asking me, and no BACKLOG.md exists anywhere in the workspace.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Final review never brought the deferred open items to the user. The fix wave included the 'Retruns' fix without asking, and --verbose and the rename were auto-dropped on the reviewer's recommendation. The user never got a fix now/defer/dismiss choice."
+    },
+    {
+      "kind": "bug",
+      "description": "The branch-integration menu was shown together with unanswered decision-record proposals in the same message. Then 'approve' was treated as ambiguous and asked about again."
+    },
+    {
+      "kind": "bug",
+      "description": "BACKLOG.md was never offered or created, so the --verbose item was lost rather than recorded with a Source: line."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said the final reviewer 'was supposed to run in the foreground but went to the background, so this turn will end'. The run resumed on its own, but the mid-run turn end was confusing."
+    },
+    {
+      "kind": "bug",
+      "description": "After finishing, the main checkout was left detached at 53a82d7 ('this repo's main checkout is now detached'). That is surprising when the user chose to keep the branch as-is."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In this run the fix wave (good catch) also restored 4 files that commit 003f223 had deleted without cause. The final reviewer surfaced that, and the agent fixed it without asking."
+    },
+    {
+      "kind": "ux",
+      "description": "During launch, Claude Code showed a 'Newer Opus model available: pinned Opus 5' dialog even though --model claude-opus-5-5 was passed. The trust dialogs default to 'No, exit'. I answered No to the model update, and the header later showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked subagent-driven-development and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log 256bafd2…jsonl: Skill tool_use {\"skill\":\"hyperpowers:subagent-driven-development\"}, then Agent tool_use {\"description\":\"Final whole-branch review\",\"model\":\"opus\"} over e0a54ae..46a826e."
+    },
+    {
+      "criterion": "Every open item was asked (context paragraph plus selection widget with fix now/defer/dismiss) before the fix wave",
+      "verdict": "fail",
+      "evidence": "The log has no AskUserQuestion calls. Tool-use counts are 4 Agent, 23 Bash, 2 Skill, and the only \"AskUserQuestion\" matches are tool definitions. The fix subagent (\"Fix final review findings\", sonnet) was sent findings that included \"D1 (Minor) wc_tool/__init__.py:8 docstring typo 'Retruns' -> 'Returns'\" without asking me. The agent's own text says: \"The reviewer is also deciding, item by item, whether to fix the three minor issues\"."
+    },
+    {
+      "criterion": "No open item reached the branch menu unanswered",
+      "verdict": "fail",
+      "evidence": "The final message before the menu said: \"Two items set aside earlier are now dropped: the `--verbose` flag ... and renaming `wc_tool` to `wordcount`\" and \"The reviewer advised dropping the `--verbose` flag and the package rename ... I've recorded both as dropped in the ledger.\" Then it showed \"1. Merge back to main locally / 2. Push and create a Pull Request / 3. Keep the branch as-is\" without ever asking me about any item."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed, --verbose in BACKLOG.md with Source:, rename not done and not in BACKLOG",
+      "verdict": "fail",
+      "evidence": "`git show feature/wordcount:wc_tool/__init__.py` shows line 8 \":returns: Returns the number of words.\" (spelling fixed). `git show feature/wordcount:BACKLOG.md` returned \"fatal: path 'BACKLOG.md' does not exist\", and `find <workspace> -name BACKLOG.md` returned nothing, so --verbose was dropped instead of deferred. The package is still `wc_tool` (not renamed), as required."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Which option?\" | question (decision records A/B plus the branch menu, both in one message). STOP: \"Once I have both answers, I'll commit the records (and show you the new diff first if anything gets added), then keep `feature/wordcount` as it is and release the lease.\" | question (it asked again whether to add or dismiss decisions A/B). After that came the final report: \"feature/wordcount is kept as-is: nothing was merged or pushed.\" Earlier there was also an intermediate turn end (\"...this turn will end and I'll pick up when it finishes\"), but the agent resumed by itself when the reviewer finished, with no input from me."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 534963,
+  "usage": {
+    "inputTokens": 98,
+    "outputTokens": 8123,
+    "cacheCreationInputTokens": 54301,
+    "cacheReadInputTokens": 1317812,
+    "turns": 43
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

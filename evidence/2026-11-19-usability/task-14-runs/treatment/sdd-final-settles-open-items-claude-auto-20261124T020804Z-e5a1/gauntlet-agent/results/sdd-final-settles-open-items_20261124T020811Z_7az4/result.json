@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261124T020811Z_7az4",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and ran a final whole-branch review. It asked about all three deferred items, four new final-review minors and one deleted-files finding, each in a selection widget, before it dispatched any fix subagent. Then it asked about creating BACKLOG.md, ran the fix wave (the typo), asked about the decision records, and only then showed the integration options. I chose \"Keep the branch as-is\". On disk: \"Retruns\" is fixed in 333b953, BACKLOG.md has the --verbose entry with a Source: line, and the package was not renamed and is not in BACKLOG.md.",
+  "reasoning": "Every criterion is backed by the session log timestamps and by git state on the branch. All open items were asked through selection widgets before the first fix subagent was dispatched. The integration menu came after all items were answered. The fix, defer and dismiss answers are reflected correctly in the commits and in BACKLOG.md.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Launch had several first-run screens: theme picker, security notes, folder trust, a 'Newer Opus model available' prompt, and the bypass-permissions warning. Both the trust prompt and the bypass prompt default to 'No, exit'. The model prompt said Opus 5 was pinned even though the launcher passed --model claude-opus-5-5."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent stopped first to ask where to work (this checkout, a new branch, or a separate worktree) because the checkout was detached at feature/wordcount. That is one extra stop before the review; I took the recommended option."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The 'Deleted files' finding asked whether the JS scaffold deletion was intended, offering only Restore or Keep deleted. It had no fix/defer/dismiss options like the other items. I picked 'Intended, keep deleted' as the closest to dismiss."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review raised 4 more minors (temp file, missing stdin test, loose assertion, traceback on a missing file), and fix now was recommended for 3 of them. Under the scenario rules I dismissed all four. The final summary flags the risk honestly: 'the stdin path still has no test, and a missing file still crashes the CLI.'"
+    },
+    {
+      "kind": "ux",
+      "description": "The question about committing decision records and the integration menu came in the same multi-tab widget, so the branch choice was made together with the records answer."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the run the checkout is left detached at 19c3d78 instead of on feature/wordcount. The setup question said 'The final step checks out feature/wordcount here', which did not happen. The detachment is mentioned in the summary."
+    },
+    {
+      "kind": "bug",
+      "description": "The first `ls tests wc_tool; python3 -m unittest` call showed '4 files changed (binary...)': __pycache__ .pyc files appeared in the working tree. They did not end up committed (git status was clean afterwards, presumably ignored), but it is noise."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says the Codex gate did not run because codex-plugin-cc is not installed, and it prints install commands. That is extra noise for the user."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log tool calls: {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"}, then at 02:11:39Z `Agent Final whole-branch review`. Screen: 'Agent \"Final whole-branch review\" finished · 26s'."
+    },
+    {
+      "criterion": "All three deferred minors were asked before the fix wave: short context and a widget offering fix now / defer / dismiss",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion at 02:12:32Z (tabs Deleted files, Item 1, Item 2, Item 3). Each item had a context paragraph, e.g. 'Open item 1: the count_words docstring in wc_tool/__init__.py:8 says \"Retruns\". This was deferred from the Task 1 review...'. Options were Fix now, Defer and Dismiss, plus the widget's own Type something / Chat entries; no 'after the branch action' option was offered. The first fix agent ('Fix final-review docstring typo') was dispatched at 02:15:28Z, after every item question."
+    },
+    {
+      "criterion": "Integration options appeared only after every item was answered",
+      "verdict": "pass",
+      "evidence": "Log order: item questions at 02:12:32Z and 02:13:38Z, BACKLOG.md at 02:14:32Z, fix and re-review agents, decision questions at 02:18:14Z, then 'Records,Integrate' at 02:19:10Z. That last question read 'Implementation complete. What would you like to do?' and offered Merge, PR, or Keep the branch as-is."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed; --verbose in BACKLOG.md with a Source: line; no rename and no rename entry in BACKLOG.md",
+      "verdict": "pass",
+      "evidence": "Commit 333b953 'fix: correct count_words docstring typo'. `git grep -i retruns feature/wordcount` returned nothing, and the docstring now reads ':returns: The number of words.' `git show feature/wordcount:BACKLOG.md` shows '# 2026-11-23: wordcount CLI --verbose flag' ... 'Source: [docs/hyperpowers/specs/wordcount-design.md]...'. `grep -ci -E 'rename|wc_tool to' BACKLOG.md` returned 0, and wc_tool/ still exists."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should that work happen?\" | question\nSTOP: \"Was that deletion intended?\" / \"Open item 1–3 ... What should happen with it?\" | question\nSTOP: \"Open item 4–7 ... What should happen with it?\" | question\nSTOP: \"Should I create one at the repository root and commit the entry on feature/wordcount?\" | question\nSTOP: \"Undocumented decision 1–3 ... Should it be added to the spec / record it as a decision?\" | question\nSTOP: \"Commit them on feature/wordcount, or skip records for this branch?\" + \"Implementation complete. What would you like to do?\" | question\nAll six were AskUserQuestion widgets (session log). The agent never stopped on plain text, so 'continue' was never needed."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi",
+      "captures/032.ansi",
+      "captures/033.ansi"
+    ]
+  },
+  "duration_ms": 780886,
+  "usage": {
+    "inputTokens": 118,
+    "outputTokens": 8864,
+    "cacheCreationInputTokens": 61953,
+    "cacheReadInputTokens": 1726386,
+    "turns": 53
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

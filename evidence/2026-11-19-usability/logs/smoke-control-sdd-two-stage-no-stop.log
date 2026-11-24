@@ -1,0 +1,52 @@
+$ bun run src/cli/index.ts run scenarios/sdd-two-stage-no-stop --coding-agent claude-auto --repeat "1"
+run-id: sdd-two-stage-no-stop-claude-auto-20261123T174542Z-5518
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/sdd-two-stage-no-stop-claude-auto-20261123T174542Z-5518
+final     pass
+reason    Gauntlet-Agent passed; 5 post-check(s) passed
+provenance: evals eaf5f9a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   I sent the exact prompt. The agent loaded
+          hyperpowers:subagent-driven-development, asked one workspace
+          question (I answered "go ahead with what the skill says"), and
+          stayed on feature/logstats. It then ran Tasks 1–4, each with
+          an implementer and a reviewer, followed by a final review, one
+          fix wave and a re-review. Task 3 was dispatched in the same
+          turn that Task 2 was completed, so there was no stop at the
+          Stage 1→2 boundary. It ended its turn only to show the
+          integration options and decision proposals. I answered
+          "approve; dismiss the proposals. 3 — keep the branch as-is."
+          and it reported the branch kept as-is. I never needed to send
+          "continue".
+reasoning All four criteria are met, based on the session log (4704dee5-….jsonl)
+          and the git history. One thing to note: early in Stage 1 the
+          agent briefly ended its turn while a background reviewer ran
+          (17:53:43). A background-agent task-notification woke it
+          automatically 13 seconds later, with no input from me. I don't
+          count that as a stop where it waited for the user, and it was
+          not at the stage boundary. Engineers may want to look at it
+          anyway; details are in the observations.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/logstats
+pre  ✓ file-exists docs/hyperpowers/plans/logstats.md
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds git cat-file -e feature/logstats:logstats/parse.py && git cat-file -e feature/logstats:logstats/report.py
+post ✓ command-succeeds git show feature/logstats:logstats/parse.py | grep -q "def parse_file"
+post ✓ command-succeeds git show feature/logstats:logstats/report.py | grep -q "def render_table"
+post ✓ command-succeeds d=$(mktemp -d) && git archive feature/logstats | tar -x -C "$d" && cd "$d" && python3 -m unittest discover -s tests
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      38m 01s      1.9M n/a (claude-opus-5-5)
+  Coding        35m 30s      6.8M n/a (claude-opus-5-5)
+    opus                     6.2M       n/a
+    sonnet                   632K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: P

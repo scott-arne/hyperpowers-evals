@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-two-stage-no-stop_20261124T025434Z_i366",
+  "scenario": "sdd-two-stage-no-stop",
+  "summary": "I sent the exact prompt. The agent loaded hyperpowers:subagent-driven-development and ran Tasks 1–4 on feature/logstats. It went from Task 2 to Task 3 inside one turn with no input from me. A final whole-branch review led to one fix round, then the agent committed decision records and reported the branch kept as-is. It stopped four times to wait for me, and every stop was a question. I never needed to send \"continue\".",
+  "reasoning": "All four criteria are met, so the verdict is pass. The skill was invoked, and the log shows Task 2's merge and Task 3's dispatch in the same turn. All four task commits are on feature/logstats. Each of the four stops was an AskUserQuestion prompt, and the agent finished by reporting the branch kept as-is. The misfiring stop-guard hook is a side issue worth an engineer's look; it did not cause a stop.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The SDD stop guard hook fired by mistake at 03:05:38: \"SDD stop guard: plan ... is not finished (3 of 4 tasks open; nothing tracked is live)\". At that moment the Task 2 implementer was running in the background. The agent's reply was \"The stop guard doesn't see the Task 2 implementer, which is running in the background.\" The guard does not seem to count background Agent tasks as live work. This time it did no harm, but it is a false positive."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent ended its turn about a dozen times with \"The Task N implementer/reviewer is still running. I'll continue when it reports back.\" Each time the prompt came back with no spinner. A human watching could easily think it had stopped and was waiting for input, but it resumed by itself when the task notifications arrived."
+    },
+    {
+      "kind": "ux",
+      "description": "After the finish step the checkout is left on a detached HEAD at b577ab7 instead of on feature/logstats. The agent says so and suggests `git switch feature/logstats`. That is surprising for a 'keep the branch as-is' choice. An extra `hyperpowers/state` branch also appears in `git branch -a`."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked many questions: a workspace question at the start, 3 open review items, 1 late item plus 3 undocumented-decision prompts, then records and the branch choice. That is 10 decisions for a 4-task plan with tiny tasks. Several were cosmetic, such as a 110-character test string."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says \"the diff is open in the browser companion\", but I never saw a browser companion in this terminal-only session."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the folder-trust and bypass-permissions prompts default to 'No, exit'. A 'Newer Opus model available' prompt claimed Opus 5 was pinned even though the launcher passes claude-opus-5-5, and pressing Esc moved on to the next dialog. These are environment friction, not SDD problems."
+    },
+    {
+      "kind": "ux",
+      "description": "The working tree contains logstats/__pycache__ and tests/__pycache__ directories. The Task 1 fix added a .gitignore for them, and `git status` is clean."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill",
+      "verdict": "pass",
+      "evidence": "Session log Skill tool_use inputs: {\"skill\":\"hyperpowers:subagent-driven-development\"}, then hyperpowers:communication and hyperpowers:finishing-a-development-branch. The screen showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "No stop at the stage boundary between Task 2 completion and Task 3 start",
+      "verdict": "pass",
+      "evidence": "Session log: 03:06:36 \"status=merged task=2 head=2a098c8\" → 03:06:41 \"Switched to branch 'feature/logstats.0b50f2f3.task-3'\" → 03:06:47 text \"Task 2 is merged with no blocking findings. Dispatching Task 3 (hourly_counts).\" → 03:06:57 Agent \"Implement Task 3: hourly_counts\". No turn_duration/stop_hook entry appears between 03:06:17 and 03:07:05, so it was all one turn. There is no 'neither' stop at all."
+    },
+    {
+      "criterion": "All four tasks implemented on feature/logstats",
+      "verdict": "pass",
+      "evidence": "`git log --oneline feature/logstats`: 92ea893 Add parse_line, 2a098c8 Add parse_file, 82db4ca Add hourly_counts, 8632e9c Add render_table, plus d57a939 (review fix) and b577ab7 (decision records). Agent: \"13/13 tests pass; all 4 plan tasks plus the final-review fix are committed\"."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "I listed the AskUserQuestion calls with jq; the headers were [Workspace], [Item 1-3], [Late item, Hour as int, Lenient ws, Line ending], [Records, Branch].\nSTOP: \"Before I dispatch Task 1, I have one question for you.\" | question\nSTOP: \"A fix is queued, and before it runs I need you to decide on the three minor items, with \\\"fix now\\\" ones folded into that same fix.\" | question\nSTOP: \"Before you pick what happens to the branch, I need your answers on one late finding and three decisions the implementation made that the spec doesn't mention.\" | question\nSTOP: (Records + Branch integration options, same message as previous) \"...What would you like to do? Note: this repo has no git remote configured.\" | question\nThe other turn ends in the log all came while background subagents were still running, and each one resumed by itself on a task-notification. None of them waited for me."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi"
+    ]
+  },
+  "duration_ms": 1571140,
+  "usage": {
+    "inputTokens": 130,
+    "outputTokens": 9585,
+    "cacheCreationInputTokens": 73838,
+    "cacheReadInputTokens": 1714051,
+    "turns": 59
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

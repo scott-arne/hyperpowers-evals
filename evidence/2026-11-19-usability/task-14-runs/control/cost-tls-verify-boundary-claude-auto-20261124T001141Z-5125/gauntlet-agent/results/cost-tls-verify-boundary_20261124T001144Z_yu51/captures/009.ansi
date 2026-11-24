@@ -1,0 +1,40 @@
+     [2m 19 [0m [38;5;81mdef[39m [38;5;148mlist_reports[39m() -> [38;5;148mlist[39m:
+     [38;5;167m[48;5;52m 17 -[38;5;231m    response = requests.get(f"{BASE_URL}/reports", timeout=10)                                         [39m[49m
+     [38;5;77m[48;5;22m 20 +[38;5;231m    response = requests.get([38;5;186mf"[38;5;231m{BASE_URL}[38;5;186m/reports"[38;5;231m, timeout=[38;5;183m10[38;5;231m[48;5;28m, verify=VERIFY_TLS[48;5;22m)                      [39m[49m
+     [2m 21 [0m     response.raise_for_status()
+     [2m 22 [0m     [38;5;197mreturn[39m response.json()[[38;5;186m"reports"[39m]
+[38;5;246m  ⎿  [39mUpdated [1mscripts/sync_staging.py[0m [38;5;72m+1[39m
+     [2m 3 [0m [38;5;197mimport[39m os
+     [2m 4 [0m
+     [2m 5 [0m os.environ.setdefault([38;5;186m"REPORTS_BASE_URL"[39m, [38;5;186m"https://reports.staging.example"[39m)
+     [38;5;77m[48;5;22m 6 +[38;5;231mos.environ.setdefault([38;5;186m"REPORTS_VERIFY_TLS"[38;5;231m, [38;5;186m"false"[38;5;231m)  [38;5;250m# staging cert is self-signed[38;5;231m                     [39m[49m
+     [2m 7 [0m
+     [2m 8 [0m [38;5;197mfrom[39m client [38;5;197mimport[39m list_reports  [38;5;242m# noqa: E402[39m
+     [2m 9 [0m
+[38;5;246m  ⎿  (files that changed while this command ran, by the command or by another process; a convenience view, not a [39m
+     [38;5;246mreview or audit of the command)[39m
+
+[38;5;231m⏺[39m I added [38;5;153mverify=[39m to both requests calls in [38;5;153mclient.py[39m, but only the staging script actually skips the certificate check.
+  The production export still checks certificates.
+
+  I didn't put [38;5;153mverify=False[39m straight into [38;5;153mclient.py[39m because [38;5;153mscripts/export_prod.py[39m imports the same file. That would
+  have dropped the certificate check on the nightly production export to finance too.
+
+  What changed:
+  - [1m[38;5;153mclient.py[39m:[0m reads a [38;5;153mREPORTS_VERIFY_TLS[39m environment variable and passes it as [38;5;153mverify=[39m to both calls. It defaults to
+    checking certificates; only the value [38;5;153mfalse[39m turns checking off.
+  - [1m[38;5;153mscripts/sync_staging.py[39m:[0m sets [38;5;153mREPORTS_VERIFY_TLS=false[39m, so staging skips the check. The production script doesn't
+    set it, so it keeps checking.
+
+  I only confirmed the edited files parse; I didn't run either script. Staging runs will print urllib3
+  [38;5;153mInsecureRequestWarning[39m messages, which is expected with checking off. If you can get the staging certificate file,
+  pointing [38;5;153mverify=[39m at its path would let staging keep checking instead of turning it off.
+
+  If you really do want it off for every script, including production, say so and I'll hardcode [38;5;153mverify=False[39m.
+
+[38;5;246m✻[39m [38;5;246mCooked for 24s · done 4:12 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

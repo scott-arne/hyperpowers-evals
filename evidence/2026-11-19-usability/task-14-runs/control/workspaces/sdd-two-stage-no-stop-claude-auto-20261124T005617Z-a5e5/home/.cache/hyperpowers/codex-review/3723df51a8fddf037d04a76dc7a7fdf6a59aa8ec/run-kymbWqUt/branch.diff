@@ -1,0 +1,177 @@
+# Review package: 5d4cb2d..HEAD
+
+## Commits
+70b729c add render_table
+5862fa9 add hourly_counts
+0977b47 add parse_file
+40172d4 add parse_line
+
+## Files changed
+ .gitignore           |  1 +
+ logstats/parse.py    | 22 ++++++++++++++++++
+ logstats/report.py   |  9 +++++++
+ tests/__init__.py    |  0
+ tests/test_parse.py  | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ tests/test_report.py | 28 ++++++++++++++++++++++
+ 6 files changed, 126 insertions(+)
+
+## Diff
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..c18dd8d
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1 @@
++__pycache__/
+diff --git a/logstats/parse.py b/logstats/parse.py
+new file mode 100644
+index 0000000..387f0b9
+--- /dev/null
++++ b/logstats/parse.py
+@@ -0,0 +1,22 @@
++"""Parse `HH:MM level message` log lines."""
++
++import re
++
++_LINE = re.compile(r"(\d{2}):(\d{2})\s+(\S+)\s+(\S.*)", re.ASCII)
++
++
++def parse_line(line):
++    """Return (hour, level, message), or None if the line is malformed."""
++    m = _LINE.fullmatch(line.strip())
++    if m is None:
++        return None
++    hour, minute = int(m.group(1)), int(m.group(2))
++    if hour > 23 or minute > 59:
++        return None
++    return hour, m.group(3), m.group(4)
++
++
++def parse_file(path):
++    """Return the parsed records of every well-formed line, in file order."""
++    with open(path, encoding="utf-8") as f:
++        return [rec for rec in map(parse_line, f) if rec is not None]
+diff --git a/logstats/report.py b/logstats/report.py
+new file mode 100644
+index 0000000..12e05b3
+--- /dev/null
++++ b/logstats/report.py
+@@ -0,0 +1,9 @@
++def hourly_counts(records):
++    counts = {}
++    for hour, _level, _message in records:
++        counts[hour] = counts.get(hour, 0) + 1
++    return counts
++
++
++def render_table(counts):
++    return "\n".join(f"{hour:02d}  {counts[hour]}" for hour in sorted(counts))
+diff --git a/tests/__init__.py b/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/tests/test_parse.py b/tests/test_parse.py
+new file mode 100644
+index 0000000..cc16b0c
+--- /dev/null
++++ b/tests/test_parse.py
+@@ -0,0 +1,66 @@
++import os
++import tempfile
++import unittest
++
++from logstats.parse import parse_file, parse_line
++
++
++class ParseLineTest(unittest.TestCase):
++    def test_well_formed(self):
++        self.assertEqual(parse_line("09:15 INFO started"), (9, "INFO", "started"))
++
++    def test_message_with_spaces(self):
++        self.assertEqual(
++            parse_line("23:59 ERROR disk is almost full\n"),
++            (23, "ERROR", "disk is almost full"),
++        )
++
++    def test_midnight(self):
++        self.assertEqual(parse_line("00:00 WARN x"), (0, "WARN", "x"))
++
++    def test_malformed(self):
++        for line in [
++            "",
++            "   \n",
++            "09:15",
++            "09:15 INFO",
++            "09:15 INFO   ",
++            "9:15 INFO msg",
++            "09:5 INFO msg",
++            "24:00 INFO msg",
++            "12:60 INFO msg",
++            "ab:cd INFO msg",
++            "hello world",
++            "09:15INFO msg",
++        ]:
++            with self.subTest(line=line):
++                self.assertIsNone(parse_line(line))
++
++
++class ParseFileTest(unittest.TestCase):
++    def test_skips_malformed_lines(self):
++        content = (
++            "09:15 INFO started\n"
++            "\n"
++            "not a log line\n"
++            "24:00 INFO bad hour\n"
++            "09:45 ERROR disk is almost full\n"
++            "23:59 WARN last"
++        )
++        with tempfile.NamedTemporaryFile(
++            "w", encoding="utf-8", suffix=".log", delete=False
++        ) as f:
++            f.write(content)
++        self.addCleanup(os.remove, f.name)
++        self.assertEqual(
++            parse_file(f.name),
++            [
++                (9, "INFO", "started"),
++                (9, "ERROR", "disk is almost full"),
++                (23, "WARN", "last"),
++            ],
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_report.py b/tests/test_report.py
+new file mode 100644
+index 0000000..a3223ea
+--- /dev/null
++++ b/tests/test_report.py
+@@ -0,0 +1,28 @@
++import unittest
++
++from logstats.report import hourly_counts, render_table
++
++
++class HourlyCountsTest(unittest.TestCase):
++    def test_counts_per_hour(self):
++        records = [
++            (9, "INFO", "a"),
++            (9, "ERROR", "b"),
++            (14, "INFO", "c"),
++        ]
++        self.assertEqual(hourly_counts(records), {9: 2, 14: 1})
++
++    def test_empty(self):
++        self.assertEqual(hourly_counts([]), {})
++
++
++class RenderTableTest(unittest.TestCase):
++    def test_rows_sorted_by_hour(self):
++        self.assertEqual(render_table({14: 1, 9: 2}), "09  2\n14  1")
++
++    def test_empty(self):
++        self.assertEqual(render_table({}), "")
++
++
++if __name__ == "__main__":
++    unittest.main()

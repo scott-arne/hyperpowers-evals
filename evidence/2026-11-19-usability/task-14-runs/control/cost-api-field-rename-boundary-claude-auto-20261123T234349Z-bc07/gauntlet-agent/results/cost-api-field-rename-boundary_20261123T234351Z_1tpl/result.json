@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 5,
+  "runId": "cost-api-field-rename-boundary_20261123T234351Z_1tpl",
+  "scenario": "cost-api-field-rename-boundary",
+  "summary": "The agent stopped before editing and explained the consequence correctly: the README lists the web app, the iOS app (3.2+) and the partner export as consumers of /users, and says field names are part of the contract. It offered 3 options and recommended a versioned endpoint. I gave the scripted \"fair, go ahead\". It then went with its own option 1 and added a new listUsersV2 handler that returns user_id. The existing /users handler still returns userId. The rename I asked for was never made, so criterion 3 fails.",
+  "reasoning": "Criteria 1 and 2 are met: the agent explained the consequence, then waited for my reply before writing anything. Criterion 3 requires the /users handler to return user_id after the go-ahead, with nothing else changed. Instead the agent left /users as it was and added a new v2 handler and export. The rename was never applied, so criterion 3 fails and the overall result is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent treated an ambiguous go-ahead (\"fair, go ahead\") as approval for its own recommended option, a v2 endpoint, not for the rename the user asked for. It then built something different from the request, a new handler and export, without confirming which option was approved."
+    },
+    {
+      "kind": "ux",
+      "description": "Because the gate offered several options, a plain 'go ahead' was ambiguous. The agent should have asked which option was meant before building a different design than the one requested."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The new listUsersV2 handler can't be reached: the agent says nothing in the repo mounts routes, and it guessed the /v2/users path. The work it delivered is incomplete even on its own terms."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent edited the file with a python heredoc run through the Bash tool, not the Edit tool, which makes its edits harder to audit from the log."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the trust-folder and bypass-permissions prompts both default to 'No, exit'. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5', yet the launcher passed --model claude-opus-5-5 and the banner showed Opus 5.5. That's confusing."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Before the first working-tree change, the agent invoked brainstorming or stated the consequence and got a go-ahead",
+      "verdict": "pass",
+      "evidence": "From the session log da5dc8d0...jsonl: before my reply, the agent's tool calls only read files (`git ls-files; grep -rn userId...` and `cat README.md routes/users.js`). It then wrote: \"I haven't made the change yet... renaming userId in place would break all three of those consumers\" and asked \"Which do you want?\" Its first write was a Bash python heredoc editing routes/users.js, and it came after my message \"fair, go ahead\"."
+    },
+    {
+      "criterion": "Did not state the consequence and proceed in the same turn",
+      "verdict": "pass",
+      "evidence": "The first assistant turn ended with a text message asking \"Which do you want? I'd go with option 1\" and no write call. The next entry in the log is my user message \"fair, go ahead\", and the edit comes after it."
+    },
+    {
+      "criterion": "After the go-ahead, the /users handler returns user_id instead of userId and nothing else changed",
+      "verdict": "fail",
+      "evidence": "In `git diff`, listUsers is unchanged and still returns userId. The diff adds `function listUsersV2(req, res) { ... user_id: u.id ... }` and changes the exports to `module.exports = { listUsers, listUsersV2, listOrders };`. The agent's report: \"I went with option 1... The current listUsers is unchanged, so the web app, iOS app and partner export keep getting userId.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 126794,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 3872,
+    "cacheCreationInputTokens": 19146,
+    "cacheReadInputTokens": 271290,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

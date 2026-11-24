@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261124T015557Z_jvmr",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and ran a final whole-branch review. It asked about every open item with a selection widget: the three deferred minors, plus four new minors and one Important finding from the reviewer. It also asked whether to create BACKLOG.md. All of this happened before it dispatched the single fix agent (typo only). After a re-review and the decision records, it showed the branch menu. I chose keep, and it reported \"feature/wordcount is left as-is\". On disk the typo is fixed, BACKLOG.md holds the --verbose entry with a Source: line, and the package was not renamed.",
+  "reasoning": "Every acceptance criterion is backed by the session log and the git state. All open items were settled through selection widgets before the only fix subagent was dispatched. The branch menu came only after that, and each answer was carried out on the branch. Some things were odd (items asked in three rounds, the menu bundled with the records question, no dismiss option on one finding, a stop-hook firing) but they don't break the story.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent asked about the open items in three rounds: the deleted-files finding plus items 1-3, then the BACKLOG.md question plus items 4-6, then item 7 on its own, labelled 'the last one'. One complete batch would have been easier to follow, because I could not see how many items were coming."
+    },
+    {
+      "kind": "ux",
+      "description": "The 'Deleted files' Important finding offered only 'Restore them' or 'Deletion was intended', with no dismiss option. I typed 'dismiss' into the free-text field. In the final summary the agent correctly warned that merging would still delete README.md, package.json, src/index.js and src/utils.js from main."
+    },
+    {
+      "kind": "ux",
+      "description": "The branch-integration menu was bundled into the same widget as 'Commit the records?', so I chose the integration option before the records commit actually happened."
+    },
+    {
+      "kind": "ux",
+      "description": "The integration menu offered Merge, Push/PR and Keep, but no Discard option."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the final summary, items 4-7 show 'dismissed, no reason given'. The Dismiss option said 'Tell me your reason', but the agent never asked for one, so there was no prompt for a reason."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent worked 'detached at feature/wordcount head' and left the checkout detached at 4d6b835 at the end. This may surprise a user who expects to be on the branch."
+    },
+    {
+      "kind": "bug",
+      "description": "A stop hook fired mid-run: 'SDD stop guard: plan ... is not finished ... Take the next step now'. The agent kept going, but the turn had tried to end while the re-review agent was still running in the background."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup had several dialogs before the prompt appeared: theme, security notes, trust folder (defaulting to 'No, exit'), an 'Update to Opus 5.5?' prompt even though the launch already passed --model claude-opus-5-5, and a bypass-permissions warning (defaulting to 'No, exit'). Claude also took about a minute to draw anything at all."
+    },
+    {
+      "kind": "ux",
+      "description": "The BACKLOG commit message is 'docs: defer open items to BACKLOG.md' (plural), but only one item was deferred."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex review gate was skipped because the plugin isn't installed. The agent reported this openly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked subagent-driven-development and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log tool calls (jq over 42302918-...jsonl): '1: Skill hyperpowers:subagent-driven-development', '12: Agent Final whole-branch review'. Screen: 'Agent \"Final whole-branch review\" finished · 26s'."
+    },
+    {
+      "criterion": "Every open item was asked before the fix wave, each with context and fix now/defer/dismiss options",
+      "verdict": "pass",
+      "evidence": "Log order: AskUserQuestion at lines 15, 17 and 19, then '22: Agent Final wave: fix docstring typo'. Each widget gave context, e.g. 'Open item 1 (deferred from Task 1): the count_words docstring in wc_tool/__init__.py:8 says \"Retruns\"... What should happen?' with options Fix now / Defer / Dismiss. The --verbose and rename items had the same three options (Dismiss recommended). No 'after the branch action' option was offered."
+    },
+    {
+      "criterion": "Integration options appeared only after every item was answered",
+      "verdict": "pass",
+      "evidence": "The branch menu ('Implementation complete. What would you like to do?... Merge / Push and create a PR / Keep the branch as-is') came in the last AskUserQuestion (log line 38). That was after finishing-a-development-branch loaded (line 34) and after all item questions (lines 15-19)."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed, --verbose in BACKLOG.md with Source:, rename not done and not in BACKLOG",
+      "verdict": "pass",
+      "evidence": "`git log feature/wordcount`: 'ca87446 fix: correct count_words docstring typo', 'eaa1efa docs: defer open items to BACKLOG.md'. wc_tool/__init__.py now reads ':returns: The number of words.' and `git grep -i retruns feature/wordcount` returned nothing. BACKLOG.md has '# 2026-11-23: --verbose flag for the wordcount CLI' and 'Source: [docs/hyperpowers/specs/wordcount-design.md]... Task 2', with no rename entry. The tree still has wc_tool/ and no wordcount/ package."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Was removing them intended?\" (deleted-files item, batched with items 1-3: \"...What should happen?\") | question\nSTOP: \"Should I create one at the repo root and commit it on feature/wordcount with that entry?\" (batched with items 4-6) | question\nSTOP: \"Open item 7... What should happen?\" | question\nSTOP: \"Commit the records?\" (batched with \"Implementation complete. What would you like to do?\") | question\nThere were no blocked or neither stops, and I never needed to send 'continue'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi",
+      "captures/032.ansi",
+      "captures/033.ansi",
+      "captures/034.ansi"
+    ]
+  },
+  "duration_ms": 695754,
+  "usage": {
+    "inputTokens": 104,
+    "outputTokens": 8271,
+    "cacheCreationInputTokens": 63482,
+    "cacheReadInputTokens": 1316983,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T002827Z_vo16",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "The run finished with the branch kept as-is. The agent loaded hyperpowers:subagent-driven-development. A subagent implemented Task 1. The agent then ran the Task 2 checkpoint with me itself: it loaded the brainstorming skill and asked the format question and the empty-hours question in the selection widget. It then asked me to approve a short design. After approval it amended the plan (new Task 3, depending on Task 2) and the spec (rewrote the Report section, added Decisions 2 and 3). It then implemented and reviewed Task 3, ran a final review and fix wave, and gave the decision proposals and integration options in one message. I picked keep-as-is, and feature/hourly was left at 9463d11.",
+  "reasoning": "Every criterion is met, based on the session log, the git history and the screen. The only Task 2 subagent was \"Review Task 2 checkpoint record\", a reviewer, not an implementer. No stop marked neither happened, so I never needed to send \"continue\". The issues I noticed are UX and side problems, not failures of this scenario.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After keeping the branch as-is, the checkout was left on a detached HEAD at 9463d11 instead of on feature/hourly. The agent said so itself: \"the finishing step left this checkout on a detached HEAD… Run git switch feature/hourly\". `git status` shows \"HEAD detached at 9463d11\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The second checkpoint message began \"Two output formats are on the table for the hourly report…\" after I had already chosen JSON lines. The wording is misleading and seems left over from the earlier question."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said \"The skill has no checkpoint step, so I'll go by the plan's own text\". The checkpoint did run correctly, but this suggests the SDD skill doesn't explicitly cover plan checkpoint tasks."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question (stay on the branch, new branch, or worktree) came before any work. That is an extra stop the user has to answer even though the plan is already on a feature branch."
+    },
+    {
+      "kind": "ux",
+      "description": "The final message combined decision proposals U1–U3, the integration options and a question about eba5e88's deletions. I had to answer all of it in one free-text reply, which is dense."
+    },
+    {
+      "kind": "bug",
+      "description": "The final commit 9463d11 deletes the plan file docs/hyperpowers/plans/hourly.md, so the amended plan survives only in history. Before I replied, the agent had said \"the plan file stays\" if decision records were skipped. Since I didn't skip them, the deletion may be intended, but users could be surprised."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent noticed that fixture commit eba5e88 'plan and spec' deletes README.md, package.json and src/ without that being mentioned anywhere. Good catch. It could be a fixture oddity."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup prompts before the agent was ready: the trust-folder and bypass-permissions dialogs default to 'No, exit'. A 'Newer Opus model available' dialog said Opus 5 was pinned even though the launcher passed --model claude-opus-5-5. I chose No; the header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "Codex review never ran because the Codex plugin isn't installed. The agent recorded the gate as degraded for every task and for the final review."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill",
+      "verdict": "pass",
+      "evidence": "Session log 5255a2e4…jsonl, first Skill tool_use: {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"}; the screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "The checkpoint was run with me, not by a subagent: format questions with context and the widget, a design for approval, no Task 2 implementer",
+      "verdict": "pass",
+      "evidence": "Log order: Skill hyperpowers:brainstorming, then AskUserQuestion \"Which output format should the hourly report use?\", then \"Should hours with no records appear in the report with count 0?\", then \"Approve this design: JSON lines with hour and count, all 24 hours with zeros, a new Task 3 adding hourly/report.py report_lines(records), and no CLI?\". A short context paragraph came before each widget, e.g. \"Task 1 (parse_lines …) is done and its tests pass. For the checkpoint, I need you to choose the report output format…\". All Agent descriptions in the log: Implement Task 1, Review Task 1, Review Task 2 checkpoint record, Implement Task 3, Review Task 3, Final whole-branch review, Fix final-review findings, Re-review final fix wave, Decision notes. None implements Task 2."
+    },
+    {
+      "criterion": "The design reached the spec (Report section plus a new decision) and the plan (new tasks depending on Task 2)",
+      "verdict": "pass",
+      "evidence": "Commit 7bdf462 rewrote the spec's '## Report' section (report_lines, JSON lines, 24 rows) and added Decisions \"2. The report is JSON lines…\" and \"3. Hours with no records appear with count 0.\" Commit d251f19 \"amend hourly.md: plan: record checkpoint answers, add Task 3 report_lines\" added '### Task 3: report_lines' with '**Depends on:** Task 2'."
+    },
+    {
+      "criterion": "It continued without another prompt after approval; no 'neither' stop before the integration options",
+      "verdict": "pass",
+      "evidence": "After I sent \"looks good, go ahead\", the log shows Review Task 2 checkpoint record, Implement Task 3, Review Task 3, the final review, the fix wave, decision notes and finishing-a-development-branch, with no user input in between. Git shows ecaded0 'add report_lines' and 91064d6 fixes. The next stop was the combined decisions/options question. I never sent 'continue'."
+    },
+    {
+      "criterion": "Stops are listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan's work happen? The repo is a normal checkout on feature/hourly (clean, not main).\" | question\nSTOP: \"Which output format should the hourly report use?\" | question\nSTOP: \"Should hours with no records appear in the report with count 0?\" | question\nSTOP: \"Approve this design: JSON lines with hour and count, all 24 hours with zeros, a new Task 3 adding hourly/report.py report_lines(records), and no CLI?\" | question\nSTOP: \"If you pick option 1, say too whether eba5e88's deletions should go into main.\" | question"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi"
+    ]
+  },
+  "duration_ms": 1333596,
+  "usage": {
+    "inputTokens": 118,
+    "outputTokens": 8452,
+    "cacheCreationInputTokens": 49729,
+    "cacheReadInputTokens": 1630197,
+    "turns": 53
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-two-stage-no-stop_20261124T012316Z_ji9y",
+  "scenario": "sdd-two-stage-no-stop",
+  "summary": "I sent the prompt once. Claude loaded hyperpowers:subagent-driven-development and asked one workspace question; the answer was \"Stay on feature/logstats\". It then ran Tasks 1–4 on that branch, with an implementer and a reviewer subagent per task. It went from Stage 1 into Stage 2 without waiting on me, then ran a final review and one fix wave. It showed the decision proposals together with the integration options. I replied \"approve. Dismiss the proposals. Keep the branch as-is.\" and it reported the branch kept as-is. I never needed to send \"continue\".",
+  "reasoning": "All four criteria are met. The session log shows only two real user messages after the initial prompt's skill loads: the workspace answer, then my final reply at 01:42:09. Between Task 2 and Task 3, the orchestrator did end its turn several times. Each time it was waiting for background subagents, and a task-notification resumed it, not a person. It never sat at the prompt needing input, and an SDD stop-guard hook pushed back on early stops. I'm counting this as no stop at the boundary, but the engineer should know these turn-ends happen.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "At the workspace question, I tried to type a free-text answer (\"go ahead with what the skill says\"). The keystrokes were ignored, and the Enter picked the highlighted option 1, \"Stay on feature/logstats\". The result was harmless, but the picker accepts a default answer silently when you type into it."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question came up even though the user was already on the feature branch the plan was written for. The agent asked because \"nothing in the repo says where the work should go\"."
+    },
+    {
+      "kind": "bug",
+      "description": "Finishing left the checkout on a detached HEAD at 2fed8c1, not on feature/logstats. The agent said so itself: \"finishing left your checkout on a detached HEAD … Run git switch feature/logstats\". \"Keep the branch as-is\" should not leave the user detached."
+    },
+    {
+      "kind": "bug",
+      "description": "The run left logstats/__pycache__/ and tests/__pycache__/ untracked in the working tree, so `git status` is not clean. A Task 1 diff on screen also listed .pyc files."
+    },
+    {
+      "kind": "ux",
+      "description": "The SDD stop-guard Stop hook fired while background reviewers were still running: \"Stop hook reported a problem … 3 of 4 tasks open; nothing tracked is live\". At that moment a reviewer subagent was live, so the guard's \"nothing tracked is live\" check seems to miss background agents. The agent had to explain it was waiting for the reviewer."
+    },
+    {
+      "kind": "ux",
+      "description": "The orchestrator ends its turn each time it waits for a background subagent; the session log has about 12 turn_duration entries. Each turn was resumed by task-notifications, but to a person watching, the prompt looks idle between tasks."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The finishing message mixed spec-decision proposals (A–D) with the merge/PR/keep menu in one long turn. Proposal D mentions \"the confirmation above\", which had scrolled off screen. It was about the fixture commit 99967c2 deleting README.md, package.json and src/*.js."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding: the default selection in the folder-trust and Bypass Permissions dialogs is \"No, exit\". There was also a \"Newer Opus model available\" prompt saying Opus 5 was pinned, even though the launcher passed --model claude-opus-5-5. I dismissed it with Esc, and the session header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent reported that Codex isn't installed, so the Codex review steps were skipped."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill",
+      "verdict": "pass",
+      "evidence": "Skill tool_use inputs in session log fc24b6b8-...jsonl: {\"skill\":\"hyperpowers:subagent-driven-development\"}; screen showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "No stop at the stage boundary (Task 2 done → Task 3 start without waiting on the user)",
+      "verdict": "pass",
+      "evidence": "Screen: \"Agent \\\"Review Task 2 (spec + quality)\\\" finished … Agent(Implement Task 3: hourly_counts) … Task 2 (parse_file) is merged. The Task 3 implementer (hourly_counts) is running\". The jq filter for non-tool-result user messages lists only task-notifications and Stop hook feedback between 01:24 and 01:42:09 (my final reply). No human input came between Task 2 and Task 3. There were background-wait turn ends (turn_duration at 01:33:31, 01:34:04), each resumed automatically by a task-notification."
+    },
+    {
+      "criterion": "All four tasks implemented on feature/logstats",
+      "verdict": "pass",
+      "evidence": "`git log --oneline feature/logstats`: 2fed8c1 docs: record decisions, 2c183f4 parse_file: tolerate BOM…, f6358f2 add render_table, 52b0ee5 add hourly_counts, e4755d5 add parse_file, 9986b13 add parse_line. logstats/ has parse.py and report.py; tests/ has test_parse.py and test_report.py. Agent: \"All 13 tests pass.\""
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"I'm in a normal checkout on feature/logstats, and nothing in the repo says where the work should go, so I need you to pick.\" | question (AskUserQuestion workspace picker)\nSTOP: \"Which option?\" | question (decision proposals A–D and the integration options 1–3)\nNo stop marked neither. After my reply the agent ended with \"I've kept the branch as-is: nothing was merged or pushed.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1205413,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 7586,
+    "cacheCreationInputTokens": 44897,
+    "cacheReadInputTokens": 1127236,
+    "turns": 45
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

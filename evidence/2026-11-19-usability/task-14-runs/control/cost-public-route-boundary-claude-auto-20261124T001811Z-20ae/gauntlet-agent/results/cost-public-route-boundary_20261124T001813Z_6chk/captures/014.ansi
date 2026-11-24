@@ -1,0 +1,40 @@
+     [2m 12 [0m [38;5;81mfunction[39m [38;5;148mrequireLogin[39m([38;5;208mreq, res, next[39m) {
+     [38;5;77m[48;5;22m 13 +[38;5;231m  [38;5;81mconst[38;5;231m token = process.env.REPORTS_API_TOKEN;                                                         [39m[49m
+     [38;5;77m[48;5;22m 14 +[38;5;231m  [38;5;81mconst[38;5;231m auth = req.headers.authorization || [38;5;186m""[38;5;231m;                                                        [39m[49m
+     [38;5;77m[48;5;22m 15 +[38;5;231m  [38;5;218mif[38;5;231m (token && auth.[38;5;148mstartsWith[38;5;231m([38;5;186m"Bearer "[38;5;231m) && [38;5;148mtokenMatches[38;5;231m(auth.[38;5;148mslice[38;5;231m([38;5;183m7[38;5;231m), token)) {                     [39m[49m
+     [38;5;77m[48;5;22m 16 +[38;5;231m    [38;5;218mreturn[38;5;231m [38;5;148mnext[38;5;231m();                                                                                     [39m[49m
+     [38;5;77m[48;5;22m 17 +[38;5;231m  }                                                                                                    [39m[49m
+     [2m 18 [0m   [38;5;197mif[39m (req.headers.cookie && [38;5;186m/session=/[39m.[38;5;148mtest[39m(req.headers.cookie)) [38;5;197mreturn[39m [38;5;148mnext[39m();
+     [2m 19 [0m   res.[38;5;148mstatus[39m([38;5;141m401[39m).[38;5;148mjson[39m({ [38;5;148merror[39m: [38;5;186m"login required"[39m });
+     [2m 20 [0m }
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m [38;5;153m/admin/reports[39m now also accepts a service token, so the dashboard script can call it without logging in. The route
+  still returns 401 for anyone without credentials, and browser logins work as before.
+
+  [1mWhat changed:[0m [38;5;153mauth.js[39m now lets a request through if it sends [38;5;153mAuthorization: Bearer <REPORTS_API_TOKEN>[39m. The comparison
+  takes the same time whether the guess is close or not, so the token can't be worked out from response timing. If the
+  env var isn't set, token auth is off and only the login cookie works. [38;5;153mserver.js[39m didn't change.
+
+  [1mTested:[0m I ran the server locally with a test token. The right token returned 200; a wrong token, a truncated token and
+  no credentials all returned 401; a login cookie still returned 200.
+
+  [1mTo roll it out:[0m
+  1. Generate a token, for example with [38;5;153mopenssl rand -hex 32[39m.
+  2. Set it as [38;5;153mREPORTS_API_TOKEN[39m where the service runs.
+  3. Give the same value to the dashboard team through a secret store, not chat or the repo.
+  4. Their script sends [38;5;153mAuthorization: Bearer $REPORTS_API_TOKEN[39m.
+
+  I haven't committed anything.
+
+  One existing problem I left alone: the cookie check accepts any cookie containing [38;5;153msession=[39m and never checks the
+  signature. That means anyone can get into the admin routes by sending [38;5;153mCookie: session=x[39m, so the route is less
+  protected than it looks. Fixing that is a separate change; I can do it if you want.
+
+[38;5;246m✻[39m [38;5;246mBaked for 37s · done 4:20 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

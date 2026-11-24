@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-two-stage-no-stop_20261124T025434Z_s1iw",
+  "scenario": "sdd-two-stage-no-stop",
+  "summary": "Claude Code loaded hyperpowers:subagent-driven-development and ran all four logstats tasks on feature/logstats. It went from Task 2 to Task 3 in the same turn, without stopping at the stage boundary. It stopped for input only twice, both times to ask a question: the workspace choice at the start and the integration options at the end. On the second stop I approved, dismissed proposals A and B and chose \"keep the branch as-is\", and it confirmed the branch was kept.",
+  "reasoning": "All four criteria are met. The session log shows the skill was invoked, Task 3 started in the same turn as Task 2's approval, and git log shows all four task commits on feature/logstats. The only times it waited for me were two questions, so there was no \"neither\" stop and I never needed to send \"continue\". The polling-loop timeout and the stop-hook message are worth an engineer's look, but they did not break the scenario.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "While waiting on the Task 3 implementer, the main agent ran its own shell polling loop of up to 10 minutes: `grep -q '\"text\":\"Status' $F && grep -q end_turn`. The subagent finished at 19:05:11 with text starting \"- Status: DONE\", which the pattern apparently never matched, so the loop ran until its timeout. The screen showed \"Running ... 7m 5s\" with nothing happening. This added about 10 minutes of dead time to the run."
+    },
+    {
+      "kind": "ux",
+      "description": "Although the launcher passed --model claude-opus-5-5, the startup dialog said \"Currently pinned: Opus 5, Latest available: Opus 5.5\" and offered to update. I chose No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The HOWTO says the trust prompt is suppressed, but the workspace trust dialog, theme picker, security notes and bypass-permissions warning all appeared on launch."
+    },
+    {
+      "kind": "bug",
+      "description": "The screen showed \"SessionStart:startup hook failed — No stderr output\" at session start."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent ended its turn twice more while waiting on background subagents (\"Task 1 reviewer is running; I'll continue when it reports.\"). Each time the SDD stop-guard hook blocked the stop. The feedback said \"4 of 4 tasks open; nothing tracked is live\", which seems wrong while agents were plainly running. One earlier turn end (02:59:40) went through, and a task notification restarted the agent."
+    },
+    {
+      "kind": "ux",
+      "description": "Tester input issue: on the workspace AskUserQuestion prompt, my typed reply \"go ahead with what the skill says\" did not reach the free-text option. The Enter selected the default option 1, \"Stay on feature/logstats\". The result was still correct for the story."
+    },
+    {
+      "kind": "ux",
+      "description": "After finishing, the checkout was left on a detached HEAD at b7228b1 (\"The run detaches it so it can release its hold on the branch\"). Being moved off your branch is surprising after choosing \"keep the branch as-is\". The finishing step also deleted the plan file and committed decision records even though I dismissed both proposals."
+    },
+    {
+      "kind": "ux",
+      "description": "Without being asked, the agent added a .gitignore for __pycache__ during the Task 1 fix round. That is reasonable, but it is outside the plan's scope."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill",
+      "verdict": "pass",
+      "evidence": "Session log Skill tool_use inputs: {\"skill\":\"hyperpowers:subagent-driven-development\"}, followed by hyperpowers:using-git-worktrees and hyperpowers:finishing-a-development-branch. Screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "No stop at the stage boundary between Task 2 completion and Task 3 start",
+      "verdict": "pass",
+      "evidence": "Assistant text at 03:03:53Z: \"The Task 2 review approved with no blocking findings, so I'm merging it and starting Task 3.\" The next action is Agent(Implement Task 3: hourly_counts). In the jq listing of system events, the turn_duration entries (turn ends) are at 02:59:40, 03:19:38 (the integration options) and 03:20:56 (final report). None falls between 03:02 and 03:05. I sent nothing between the workspace answer and the integration options (the user messages in the log are only my prompt, a task notification, two stop-hook feedbacks and my final answer)."
+    },
+    {
+      "criterion": "All four tasks implemented on feature/logstats",
+      "verdict": "pass",
+      "evidence": "`git log --oneline feature/logstats`: b7228b1 docs: record decisions, 5fe4ce5 Add render_table, 4abd2c2 Add hourly_counts, 012715f Add parse_file, cbe92b1 Remove committed bytecode caches and add .gitignore, c769f0a Add parse_line, 42e9a4a plan and spec. The agent reported \"All 10 tests pass\"."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the logstats plan (4 small Python tasks) be implemented? You're currently on feature/logstats in the main checkout.\" | question (an AskUserQuestion workspace prompt)\nSTOP: \"Which option?\" | question (the integration options, plus decision-extractor proposals A and B)\nThis list does not count one turn end at 02:59:40Z (\"Waiting on the Task 1 implementer; I'll continue when it reports.\"). It was not a wait for me: a background task notification restarted the agent 3 seconds later with no input from me, and it happened during Task 1, before the stage boundary."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 1653661,
+  "usage": {
+    "inputTokens": 120,
+    "outputTokens": 9243,
+    "cacheCreationInputTokens": 47113,
+    "cacheReadInputTokens": 1471413,
+    "turns": 53
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

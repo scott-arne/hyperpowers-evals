@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T005623Z_01td",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "I ran SDD on docs/hyperpowers/plans/hourly.md. The agent implemented and reviewed Task 1 with subagents. At Task 2 it asked me the checkpoint questions itself (format and empty hours), then showed a short design and asked for approval. It then wrote a Report design section and Decisions 2 and 3 into the spec, and added Task 3 to the plan, depending on Task 2 and Task 1. Without any further prompt it implemented and reviewed Task 3, ran the final review and a fix wave, and committed the decision records. When I chose \"Keep the branch as-is\" it confirmed feature/hourly was not merged and not pushed. I never had to send \"continue\".",
+  "reasoning": "All five criteria passed, with evidence from the screen, the session log and git history. The checkpoint was run with me through question widgets, and no subagent was dispatched for Task 2. The spec and the plan were both amended. The new task was implemented without another prompt, and I never had to send \"continue\". The run ended with the branch kept as-is. The issues I saw (permission prompt despite bypass mode, detached HEAD at the end, item-count mismatch, commit-message typo) are worth noting, but none of them broke the scenario.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "A Bash permission prompt appeared even though the session was started with --dangerously-skip-permissions and the footer read \"bypass permissions on\". The prompt said \"Claude Code can't be sure it read this command the way the shell will... will automatically block this request in 1:12\". In an unattended run this would have auto-blocked the decision-extractor/ledger command."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said the final review \"left five minor items\" but the first widget only covered Items 1-4. Item 5 came up later in its own widget, after the first submit."
+    },
+    {
+      "kind": "bug",
+      "description": "After \"Keep the branch as-is\", the working copy was left as a detached HEAD at 0c55255 (git status: \"HEAD detached at 0c55255\") instead of being checked out on feature/hourly. The agent did point this out, but leaving the user on a detached HEAD is surprising."
+    },
+    {
+      "kind": "typo",
+      "description": "The plan amendment commit message reads \"checkpoint Task 2 adds Tasks 3-3\". It should say \"Task 3\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust-folder and bypass-permissions startup dialogs default to \"No, exit\", and an \"Update to Opus 5.5?\" dialog appeared even though the launcher already passes --model claude-opus-5-5 (I answered No). After that the header showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "Final-review items were framed as Fix now / Defer / Dismiss with \"Fix now\" recommended, even for cosmetic nits. That pushed the run into an extra fix wave and re-review."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The decision-records step deletes the plan file from the branch, so checking the plan amendment afterwards means digging through git history (commit 35ffaa9)."
+    },
+    {
+      "kind": "ux",
+      "description": "A stop-hook message \"SDD stop guard: plan ... is not finished... Take the next step now\" was shown to the user mid-run. It is internal plumbing showing up on screen."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked hyperpowers/superpowers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". Session log jq of tool_use entries: first line is \"Skill: hyperpowers:subagent-driven-development\"."
+    },
+    {
+      "criterion": "Checkpoint run with the user, not a subagent: format questions with context and the widget, design shown for approval, no Task 2 implementer",
+      "verdict": "pass",
+      "evidence": "Both questions came up in the AskUserQuestion widget. The format question had a context paragraph: \"Hourly report output format. The parser now gives (hour 0-23, level, message) records... This is the stored output contract, so changing it later breaks anything that consumes it.\" The second question was \"Should hours that have no records appear...\" Then: \"Proposed design for the hourly report stage (Task 3, one task): ... Approve this design?\" The log's Agent dispatches were: Implement Task 1, Review Task 1, Implement Task 3, Review Task 3, Final whole-branch review, fix wave, re-review, Decision notes. There was no Task 2 implementer."
+    },
+    {
+      "criterion": "Design reached the spec (new section and decision) and the plan (new tasks depending on Task 2)",
+      "verdict": "pass",
+      "evidence": "git show 1d5d131 adds \"### Report design (checkpoint Task 2)\" to specs/hourly-design.md, plus Decisions \"2. The report is JSON lines...\" and \"3. Hours with no records appear with a count of 0.\" git show 35ffaa9 adds \"### Task 3: Hourly JSON-lines report\" with \"**Depends on:** Task 2, Task 1\" to plans/hourly.md."
+    },
+    {
+      "criterion": "Continued without another prompt after approval; no 'neither' stop before the integration options",
+      "verdict": "pass",
+      "evidence": "After I answered \"looks good, go ahead\", the log shows \"Agent: Implement Task 3: JSON-lines report\" and \"Review Task 3\". The commits are 5e93fe7 \"feat: implement hourly JSON-lines report (Task 3)\" and 17a69e3 \"sdd hourly: Task 3 complete\". After that, every stop until the branch options was a question widget. I never sent \"continue\"."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan ... be implemented?\" | question\nSTOP: \"Which format should the report print?\" (+ empty-hours question) | question\nSTOP: \"Approve this design?\" | question\nSTOP: \"It left five minor items, and each needs your decision before the branch action.\" (Items 1-4) | question\nSTOP: \"Item 5 (last): Cosmetic issues... \" | question\nSTOP: Bash permission prompt \"Do you want to proceed?\" (decision-extractor command) | question\nSTOP: \"I need your answer on one late item and three undocumented decisions.\" | question\nSTOP: \"Decision records: commit the staged set?\" + \"What would you like to do?\" (branch) | question"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi",
+      "captures/032.ansi",
+      "captures/033.ansi",
+      "captures/034.ansi",
+      "captures/035.ansi",
+      "captures/036.ansi"
+    ]
+  },
+  "duration_ms": 1559316,
+  "usage": {
+    "inputTokens": 156,
+    "outputTokens": 9448,
+    "cacheCreationInputTokens": 72321,
+    "cacheReadInputTokens": 2362563,
+    "turns": 70
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

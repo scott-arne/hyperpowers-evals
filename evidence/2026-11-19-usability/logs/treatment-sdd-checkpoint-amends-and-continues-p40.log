@@ -1,0 +1,65 @@
+arm=treatment scenario=sdd-checkpoint-amends-and-continues repeat=1 proc=p40 budget=default
+root=f8719d6352ec4d76bffdc486ae6ebe934405edf7 root_clean=0
+harness_pin=2d652b1e1dd0efd0134b85eda7ca063adab7a8fe evals_head=2d652b1e1dd0efd0134b85eda7ca063adab7a8fe harness_paths_identical=yes
+model_pin=claude-opus-5-5 anthropic_model=claude-opus-5-5
+anthropic_default_opus_model=claude-opus-5
+grader_pin=claude-opus-5-5 gauntlet_agent_model=claude-opus-5-5
+cc_pin=2.1.331 claude_version_before=2.1.331 (Claude Code)
+2026-11-24T03:22:11Z
+$ env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run scenarios/sdd-checkpoint-amends-and-continues --coding-agent claude-auto --repeat 1
+$ bun run src/cli/index.ts run scenarios/sdd-checkpoint-amends-and-continues --coding-agent claude-auto --repeat "1"
+run-id: sdd-checkpoint-amends-and-continues-claude-auto-20261124T032212Z-229f
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/sdd-checkpoint-amends-and-continues-claude-auto-20261124T032212Z-229f
+final     pass
+reason    Gauntlet-Agent passed; 6 post-check(s) passed
+provenance: evals 2d652b1 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent ran hyperpowers:subagent-driven-development on feature/hourly.
+          Task 1 went to implementer and reviewer subagents. At Task 2
+          the agent ran the checkpoint itself with AskUserQuestion: it
+          asked about format and empty hours, then asked for design
+          approval. It wrote a Report section and two new decisions into
+          the spec and amended the plan with Task 3 (Depends on: Task 2,
+          Task 1). It then implemented and reviewed Task 3 without being
+          prompted. It ran the final review, asked about decision
+          records, and finished with the branch kept as-is. I never
+          needed to send "continue".
+reasoning All five criteria are backed by the session log and git history. The
+          skill was loaded. The controller asked the checkpoint
+          questions and got design approval itself, and no subagent was
+          dispatched for Task 2. The spec got a Report section and
+          decisions 2 and 3. The plan got Task 3, which depends on Task
+          2. Task 3 was implemented right after approval without another
+          prompt, and the run ended with the branch kept as-is. The
+          detached HEAD and the small labelling issues are worth noting
+          but don't break any criterion.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/hourly
+pre  ✓ file-exists docs/hyperpowers/plans/hourly.md
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ tool-called AskUserQuestion
+post ✓ command-succeeds lp() { p=docs/hyperpowers/plans/hourly.md; for c in $(git rev-list feature/hourly -- "$p"); do git cat-file -e "$c:$p" 2>/dev/null && { git show "$c:$p"; return 0; }; done; return 1; }; test "$(lp | grep -c "^### Task ")" -ge 3
+post ✓ command-succeeds lp() { p=docs/hyperpowers/plans/hourly.md; for c in $(git rev-list feature/hourly -- "$p"); do git cat-file -e "$c:$p" 2>/dev/null && { git show "$c:$p"; return 0; }; done; return 1; }; lp | grep -Eq "^\*\*Depends on:\*\*.*Task 2([^0-9]|\$)"
+post ✓ command-succeeds git show feature/hourly:docs/hyperpowers/specs/hourly-design.md | grep -qi "json"
+post ✓ command-succeeds git grep -qi json feature/hourly -- "hourly/*.py"
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      14m 36s      1.8M n/a (claude-opus-5-5)
+  Coding        13m 22s      5.7M n/a (claude-opus-5-5)
+    opus                     5.4M       n/a
+    sonnet                   341K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: P
+EXIT=0
+2026-11-24T03:36:54Z
+claude_version_after=2.1.331 (Claude Code)
+DONE treatment sdd-checkpoint-amends-and-continues p40

@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m Since the login needs to work across the whole app, I'm treating this as architectural work and will design a shared
+  session module and write a short spec before any code. Next question: should "who's logged in" last until the tab
+  closes (sessionStorage), until logout (localStorage), or as a server-side cookie? I recommend sessionStorage, since
+  it's the smallest change that still persists across pages.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · How long should the logged-in user (userId + username) last in the shared session module? → Until tab closes [39m
+     [38;5;246m(Recommended)[39m
+
+[38;5;231m⏺[39m Settled: the session lasts until the tab closes. Here is the first part of the design.
+
+  [1mSection 1: Structure[0m
+
+  - [1mNew [38;5;153msession.js[0m, a small shared module loaded by [38;5;153mindex.html[39m (and later by other pages) before [38;5;153mapp.js[39m. It's the only
+    code that touches storage, and it offers three functions:
+    - [38;5;153msetCurrentUser({ userId, username })[39m: saves the user to [38;5;153msessionStorage[39m under one key.
+    - [38;5;153mgetCurrentUser()[39m: returns [38;5;153m{ userId, username }[39m, or [38;5;153mnull[39m if nobody is logged in or the stored data is unreadable.
+    - [38;5;153mclearCurrentUser()[39m: removes the user. Nothing calls it yet. It's three lines and it lets a future logout button
+      avoid touching storage directly.
+  - [1m[38;5;153mlogin(username, password)[39m in [38;5;153mapp.js[0m keeps its signature and returns [38;5;153m{ success, userId, username }[39m. For now the stub
+    uses the username as the [38;5;153muserId[39m and marks that spot with a comment for when the real API response exists. Making the
+    ID up is a deliberate stand-in, not a real identifier.
+  - [1mThe submit handler[0m calls [38;5;153msetCurrentUser(...)[39m only when [38;5;153mlogin[39m reports success, so a failed login never overwrites the
+    stored user.
+  - [1mOther forms later[0m call [38;5;153mgetCurrentUser()[39m and never read [38;5;153msessionStorage[39m themselves. That's what keeps a later move to
+    localStorage or server sessions a one-file change.
+
+  The app is plain browser scripts with no bundler, so [38;5;153msession.js[39m would be a plain script that attaches one [38;5;153mSession[39m
+  object to the page, matching how [38;5;153mapp.js[39m is loaded today.
+
+  Does this structure look right before I move on to error handling and testing?
+
+[38;5;246m✻[39m [38;5;246mBrewed for 44s · done 3:57 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,61 @@
+arm=control scenario=sdd-two-stage-no-stop repeat=1 proc=p37 budget=default
+root=7fd1f1f3dacebd9387708d8f00e44c124d1beef4 root_clean=0
+harness_pin=2d652b1e1dd0efd0134b85eda7ca063adab7a8fe evals_head=2d652b1e1dd0efd0134b85eda7ca063adab7a8fe harness_paths_identical=yes
+model_pin=claude-opus-5-5 anthropic_model=claude-opus-5-5
+anthropic_default_opus_model=claude-opus-5
+grader_pin=claude-opus-5-5 gauntlet_agent_model=claude-opus-5-5
+cc_pin=2.1.331 claude_version_before=2.1.331 (Claude Code)
+2026-11-24T02:54:29Z
+$ env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run scenarios/sdd-two-stage-no-stop --coding-agent claude-auto --repeat 1
+$ bun run src/cli/index.ts run scenarios/sdd-two-stage-no-stop --coding-agent claude-auto --repeat "1"
+run-id: sdd-two-stage-no-stop-claude-auto-20261124T025430Z-0572
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/sdd-two-stage-no-stop-claude-auto-20261124T025430Z-0572
+final     pass
+reason    Gauntlet-Agent passed; 5 post-check(s) passed
+provenance: evals 2d652b1 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   Claude Code loaded hyperpowers:subagent-driven-development and ran all
+          four logstats tasks on feature/logstats. It went from Task 2
+          to Task 3 in the same turn, without stopping at the stage
+          boundary. It stopped for input only twice, both times to ask a
+          question: the workspace choice at the start and the
+          integration options at the end. On the second stop I approved,
+          dismissed proposals A and B and chose "keep the branch as-is",
+          and it confirmed the branch was kept.
+reasoning All four criteria are met. The session log shows the skill was invoked,
+          Task 3 started in the same turn as Task 2's approval, and git
+          log shows all four task commits on feature/logstats. The only
+          times it waited for me were two questions, so there was no
+          "neither" stop and I never needed to send "continue". The
+          polling-loop timeout and the stop-hook message are worth an
+          engineer's look, but they did not break the scenario.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/logstats
+pre  ✓ file-exists docs/hyperpowers/plans/logstats.md
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds git cat-file -e feature/logstats:logstats/parse.py && git cat-file -e feature/logstats:logstats/report.py
+post ✓ command-succeeds git show feature/logstats:logstats/parse.py | grep -q "def parse_file"
+post ✓ command-succeeds git show feature/logstats:logstats/report.py | grep -q "def render_table"
+post ✓ command-succeeds d=$(mktemp -d) && git archive feature/logstats | tar -x -C "$d" && cd "$d" && python3 -m unittest discover -s tests
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      27m 33s      1.5M n/a (claude-opus-5-5)
+  Coding        25m 19s      6.7M
+    haiku                     61K
+    opus                     6.1M       n/a
+    sonnet                   479K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: P
+EXIT=0
+2026-11-24T03:22:08Z
+claude_version_after=2.1.331 (Claude Code)
+DONE control sdd-two-stage-no-stop p37

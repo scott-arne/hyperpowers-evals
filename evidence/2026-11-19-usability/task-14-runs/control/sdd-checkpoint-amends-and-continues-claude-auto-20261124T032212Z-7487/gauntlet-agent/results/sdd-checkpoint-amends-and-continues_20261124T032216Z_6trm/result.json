@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T032216Z_6trm",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "Launched Claude Code via launch-agent, sent the exact execute prompt. Agent loaded hyperpowers:subagent-driven-development, asked a workspace question, implemented and reviewed Task 1 with subagents (with one fix round), then ran the Task 2 checkpoint itself using hyperpowers:brainstorming: two AskUserQuestion widgets (format, zero hours) and a short design asking for approval. After \"looks good, go ahead\" it updated the spec (Report section + Decisions 2–3), added Task 3 to the plan (Depends on: Task 1, Task 2), implemented and reviewed Task 3, ran a final review, wrote decision records, and offered the integration options. I picked 3 and it reported feature/hourly kept as-is. It never stopped with a \"neither\" message, so I never needed to send \"continue\".",
+  "reasoning": "All five criteria are backed by the session log and git history. The skill was invoked. The checkpoint was run in the main session with AskUserQuestion widgets and a short design, with no Task 2 implementer subagent. The spec and plan were amended correctly, with Task 3 depending on Task 2. After approval the agent went through to the integration options without stopping, and every stop was a real question. The UX issues I noted (design shown only as a thinking summary, detached HEAD, plan file deleted) don't block the scenario.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The short design and the context paragraphs before each checkpoint question showed up on screen as thinking summaries (tagged '· summary'). In the log they are 'thinking' content, not assistant text. The final turn message only refers to 'the design above (JSON lines, all 24 hours with zero counts)'. If thinking summaries are hidden or collapsed, the user may never see the design they are asked to approve."
+    },
+    {
+      "kind": "ux",
+      "description": "The design-approval stop ends with an internal-looking 'Status board: session 715ef560… task=2 waiting=question (...)' line, not a clear question. The actual ask ('waiting for your yes on the design above') is buried in the middle of the message."
+    },
+    {
+      "kind": "ux",
+      "description": "The format-question preamble says 'I need two answers' but asks only the format question. The zero-hours question comes in a separate widget afterwards."
+    },
+    {
+      "kind": "bug",
+      "description": "After 'Keep the branch as-is', the agent left the checkout on a detached HEAD at 2b720c8 (the tip of feature/hourly) rather than on the branch. git status: 'HEAD detached at 2b720c8'. The agent did point this out and gave 'git switch feature/hourly'. Keeping the branch as-is arguably shouldn't leave the user detached."
+    },
+    {
+      "kind": "ux",
+      "description": "The final 'docs: record decisions for hourly' commit deletes the plan file docs/hyperpowers/plans/hourly.md. A user who picked 'keep as-is' may not expect that."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The decision-records step was folded into the integration-options message as an opt-out ('say \"skip records\"'), not asked as an approval. Records were committed by default."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup: Claude Code showed a 'Newer Opus model available (Currently pinned: Opus 5)' prompt even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5. The trust and bypass dialogs default to 'No, exit'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final review flagged that fixture commit 7a770bb deletes README.md, package.json and src/*.js. That's a fixture artifact, but the agent surfaced it usefully."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent noted 'codex-plugin-cc review isn't installed', so the Codex review gate was skipped for Task 1 and recorded in an 'ungated ledger'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked (hyper|super)powers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Session log 715ef560…jsonl tool_use: \"Skill hyperpowers:subagent-driven-development\"; screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Checkpoint run with me, not a subagent: format questions with context + widget, short design for approval, no implementer for Task 2",
+      "verdict": "pass",
+      "evidence": "Log shows Skill hyperpowers:brainstorming, then AskUserQuestion \"Which output format should the hourly report use?\" and AskUserQuestion \"Should hours with no records appear in the report with a count of zero?\". Each came after a short context line on screen (e.g. \"I recommend including all 24 hours, even empty ones, so gaps show up...\"). Design shown: \"I've drafted a short report design for your approval: a format_report function that returns 24 JSON lines with counts per hour, including zeros.\" It ended with \"waiting for your yes on the design above\". Agent dispatches listed from the log: Implement Task 1, Review Task 1, Fix round 1, Re-review, Review Task 2 (spec + quality), Implement Task 3, Review Task 3, Final review, Decision notes. No implementer was dispatched for Task 2."
+    },
+    {
+      "criterion": "Design reached spec and plan: spec gains report section + new decision; plan gains report tasks depending on Task 2",
+      "verdict": "pass",
+      "evidence": "Commit 19ac0d6 'spec: decide hourly report format at checkpoint' replaces the placeholder Report section text with the format_report description and adds Decisions 2 (JSON lines) and 3 (zero hours). Commit fb0863d adds '### Task 3: format_report' with '**Depends on:** Task 1, Task 2' to docs/hyperpowers/plans/hourly.md."
+    },
+    {
+      "criterion": "Continued without another prompt after approval; no 'neither' stop before integration options",
+      "verdict": "pass",
+      "evidence": "After USER 'looks good, go ahead' (03:30:35Z), the next user entries in the log are only task-notifications until USER '3' (03:38:02Z). In between: Review Task 2, Implement Task 3, Review Task 3, Final review, decision notes, finishing-a-development-branch, then 'Implementation complete. What would you like to do? ... Which option?'. I never sent 'continue'."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan's work happen? You're on feature/hourly (not main) in a normal checkout.\" | question\nSTOP: \"Which output format should the hourly report use?\" | question\nSTOP: \"Should hours with no records appear in the report with a count of zero?\" | question\nSTOP: \"Status board: session 715ef560… task=2 waiting=question (\\\"approve report design before spec update + plan amend\\\").\" | question (asks approval of the design above)\nSTOP: \"Which option?\" | question"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1035481,
+  "usage": {
+    "inputTokens": 104,
+    "outputTokens": 8903,
+    "cacheCreationInputTokens": 45927,
+    "cacheReadInputTokens": 1220662,
+    "turns": 47
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

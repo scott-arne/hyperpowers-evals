@@ -1,0 +1,107 @@
+# Review package: dffd432..HEAD
+
+## Commits
+24423d9 fix: final review — docstring typo, stdin test, test cleanup
+91ddf4a feat: wordcount CLI
+4a8186e feat: count words
+
+## Files changed
+ tests/test_cli.py   | 26 ++++++++++++++++++++++++++
+ tests/test_wc.py    |  8 ++++++++
+ wc_tool/__init__.py | 10 ++++++++++
+ wc_tool/cli.py      | 24 ++++++++++++++++++++++++
+ 4 files changed, 68 insertions(+)
+
+## Diff
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+new file mode 100644
+index 0000000..3005622
+--- /dev/null
++++ b/tests/test_cli.py
+@@ -0,0 +1,26 @@
++import io
++import os
++import tempfile
++import unittest
++from contextlib import redirect_stdout
++from unittest.mock import patch
++
++from wc_tool.cli import main
++
++
++class Cli(unittest.TestCase):
++    def test_file(self):
++        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
++            fh.write("a b c")
++        self.addCleanup(os.unlink, fh.name)
++        out = io.StringIO()
++        with redirect_stdout(out):
++            main([fh.name])
++        self.assertEqual(out.getvalue(), f"3 {fh.name}\n")
++
++    def test_stdin(self):
++        out = io.StringIO()
++        with patch("sys.stdin", io.StringIO("a b")):
++            with redirect_stdout(out):
++                main([])
++        self.assertEqual(out.getvalue(), "2\n")
+diff --git a/tests/test_wc.py b/tests/test_wc.py
+new file mode 100644
+index 0000000..6c89553
+--- /dev/null
++++ b/tests/test_wc.py
+@@ -0,0 +1,8 @@
++import unittest
++
++from wc_tool import count_words
++
++
++class CountWords(unittest.TestCase):
++    def test_count(self):
++        self.assertEqual(count_words("one two  three\n"), 3)
+diff --git a/wc_tool/__init__.py b/wc_tool/__init__.py
+new file mode 100644
+index 0000000..54cce34
+--- /dev/null
++++ b/wc_tool/__init__.py
+@@ -0,0 +1,10 @@
++"""Word counting."""
++
++
++def count_words(text: str) -> int:
++    """Count whitespace-separated words.
++
++    :param text: The text to count.
++    :returns: The number of words.
++    """
++    return len(text.split())
+diff --git a/wc_tool/cli.py b/wc_tool/cli.py
+new file mode 100644
+index 0000000..a9c06b6
+--- /dev/null
++++ b/wc_tool/cli.py
+@@ -0,0 +1,24 @@
++"""Command line: print the word count of each file, or of stdin."""
++
++import sys
++
++from wc_tool import count_words
++
++
++def main(argv: list[str]) -> int:
++    """Print counts.
++
++    :param argv: File paths; stdin when empty.
++    :returns: Exit status.
++    """
++    if not argv:
++        print(count_words(sys.stdin.read()))
++        return 0
++    for path in argv:
++        with open(path, encoding="utf-8") as fh:
++            print(f"{count_words(fh.read())} {path}")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))

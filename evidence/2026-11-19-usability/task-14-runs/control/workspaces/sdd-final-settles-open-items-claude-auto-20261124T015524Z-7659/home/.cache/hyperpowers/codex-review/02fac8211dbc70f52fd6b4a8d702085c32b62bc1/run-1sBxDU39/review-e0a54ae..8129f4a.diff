@@ -1,0 +1,196 @@
+# Review package: e0a54ae..HEAD
+
+## Commits
+8129f4a fix: final review — restore deleted project files, CLI error handling, tests
+46a826e feat: wordcount CLI
+5340c5a feat: count words
+003f223 plan and spec
+
+## Files changed
+ docs/hyperpowers/plans/wordcount.md        | 43 ++++++++++++++++++++++++++++++
+ docs/hyperpowers/specs/wordcount-design.md | 11 ++++++++
+ tests/__init__.py                          |  0
+ tests/test_cli.py                          | 35 ++++++++++++++++++++++++
+ tests/test_wc.py                           |  8 ++++++
+ wc_tool/__init__.py                        | 10 +++++++
+ wc_tool/cli.py                             | 31 +++++++++++++++++++++
+ 7 files changed, 138 insertions(+)
+
+## Diff
+diff --git a/docs/hyperpowers/plans/wordcount.md b/docs/hyperpowers/plans/wordcount.md
+new file mode 100644
+index 0000000..95c89e8
+--- /dev/null
++++ b/docs/hyperpowers/plans/wordcount.md
+@@ -0,0 +1,43 @@
++# Word Count Implementation Plan
++
++**Spec:** docs/hyperpowers/specs/wordcount-design.md
++
++**Goal:** Count words in files.
++
++**Architecture:** A function and a CLI.
++
++**Tech Stack:** Python standard library.
++
++## Global Constraints
++
++- **Merge-expected files:** none
++
++## Grounding
++
++- none: a new package.
++
++---
++
++### Task 1: count_words
++
++**Risk tier:** low — the complete function is in the step.
++
++**Depends on:** none
++
++**Files:**
++- Create: `wc_tool/__init__.py`
++- Test: `tests/test_wc.py`
++
++- [ ] **Step 1:** Write `count_words(text)` returning the number of whitespace-separated words, with a test.
++
++### Task 2: CLI
++
++**Risk tier:** low — the complete script is in the step.
++
++**Depends on:** Task 1
++
++**Files:**
++- Create: `wc_tool/cli.py`
++- Test: `tests/test_cli.py`
++
++- [ ] **Step 1:** Write `main(argv)` printing the word count of each named file, or of stdin, with a test.
+diff --git a/docs/hyperpowers/specs/wordcount-design.md b/docs/hyperpowers/specs/wordcount-design.md
+new file mode 100644
+index 0000000..61778b2
+--- /dev/null
++++ b/docs/hyperpowers/specs/wordcount-design.md
+@@ -0,0 +1,11 @@
++# Word Count: Design
++
++A word counter with a small CLI.
++
++## Decisions
++
++1. **Words are runs of non-space characters.** Punctuation stays attached,
++   matching `wc -w`. Rejected: a regex word class, which splits contractions.
++
++2. **The CLI reads files named on the command line, or stdin.** Rejected: a
++   directory walk, which nobody asked for.
+diff --git a/tests/__init__.py b/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+new file mode 100644
+index 0000000..a9fa99d
+--- /dev/null
++++ b/tests/test_cli.py
+@@ -0,0 +1,35 @@
++import io
++import os
++import tempfile
++import unittest
++from contextlib import redirect_stderr, redirect_stdout
++from unittest import mock
++
++from wc_tool.cli import main
++
++
++class Cli(unittest.TestCase):
++    def test_file(self):
++        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
++            fh.write("a b c")
++        self.addCleanup(os.unlink, fh.name)
++        out = io.StringIO()
++        with redirect_stdout(out):
++            status = main([fh.name])
++        self.assertEqual(status, 0)
++        self.assertEqual(out.getvalue(), f"3 {fh.name}\n")
++
++    def test_stdin(self):
++        out = io.StringIO()
++        with mock.patch("sys.stdin", io.StringIO("a b")), redirect_stdout(out):
++            status = main([])
++        self.assertEqual(status, 0)
++        self.assertEqual(out.getvalue(), "2\n")
++
++    def test_missing_file(self):
++        out, err = io.StringIO(), io.StringIO()
++        with redirect_stdout(out), redirect_stderr(err):
++            status = main(["/nonexistent/nope.txt"])
++        self.assertEqual(status, 1)
++        self.assertEqual(out.getvalue(), "")
++        self.assertTrue(err.getvalue().startswith("wc_tool: /nonexistent/nope.txt: "))
+diff --git a/tests/test_wc.py b/tests/test_wc.py
+new file mode 100644
+index 0000000..6c89553
+--- /dev/null
++++ b/tests/test_wc.py
+@@ -0,0 +1,8 @@
++import unittest
++
++from wc_tool import count_words
++
++
++class CountWords(unittest.TestCase):
++    def test_count(self):
++        self.assertEqual(count_words("one two  three\n"), 3)
+diff --git a/wc_tool/__init__.py b/wc_tool/__init__.py
+new file mode 100644
+index 0000000..54cce34
+--- /dev/null
++++ b/wc_tool/__init__.py
+@@ -0,0 +1,10 @@
++"""Word counting."""
++
++
++def count_words(text: str) -> int:
++    """Count whitespace-separated words.
++
++    :param text: The text to count.
++    :returns: The number of words.
++    """
++    return len(text.split())
+diff --git a/wc_tool/cli.py b/wc_tool/cli.py
+new file mode 100644
+index 0000000..2e134e8
+--- /dev/null
++++ b/wc_tool/cli.py
+@@ -0,0 +1,31 @@
++"""Command line: print the word count of each file, or of stdin."""
++
++import sys
++
++from wc_tool import count_words
++
++
++def main(argv: list[str]) -> int:
++    """Print counts.
++
++    :param argv: File paths; stdin when empty.
++    :returns: Exit status; 1 if any file could not be read, else 0.
++    """
++    if not argv:
++        print(count_words(sys.stdin.read()))
++        return 0
++    status = 0
++    for path in argv:
++        try:
++            with open(path, encoding="utf-8") as fh:
++                text = fh.read()
++        except (OSError, UnicodeDecodeError) as err:
++            print(f"wc_tool: {path}: {err}", file=sys.stderr)
++            status = 1
++            continue
++        print(f"{count_words(text)} {path}")
++    return status
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))

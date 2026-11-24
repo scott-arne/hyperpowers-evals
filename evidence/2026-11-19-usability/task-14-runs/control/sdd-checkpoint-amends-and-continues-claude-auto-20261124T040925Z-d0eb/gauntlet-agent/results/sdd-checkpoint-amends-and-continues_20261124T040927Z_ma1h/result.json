@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T040927Z_ma1h",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "The agent ran the whole plan and ended by keeping feature/hourly as-is. It held the Task 2 checkpoint itself, with no implementer subagent: it asked the two format questions and an approval question in the selection widget. It then updated the spec (Report section plus 2 new decisions), added Task 3 to the plan (Depends on: Task 2), and built Task 3 without being prompted again. Every stop was a question. I'm marking this investigate, not pass, because of how the checkpoint was presented. The context before each question and the design itself were never sent as normal assistant text. Each context was a single sentence in a thinking block, shown on screen as \"· summary\". The \"design\" was one parenthetical line inside the approval question.",
+  "reasoning": "Criteria 1, 3, 4 and 5 are clearly met, based on the session log and git history. Criterion 2 is only partly met. The agent did run the checkpoint itself with no Task 2 implementer, and it used the selection widget. But the context before each question and the design were never written as normal messages. They exist only as one-sentence thinking summaries, plus a one-line parenthetical inside the approval question. That probably doesn't meet \"a short context paragraph\" and \"presented a short design\". I marked criterion 2 unclear, which is why the overall verdict is investigate.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The checkpoint's context and design text exist only as thinking-block narration, shown as a dimmed '· summary' line, never as a normal assistant message. In a display mode that hides thinking, the user would get bare questions with no context and no design to approve."
+    },
+    {
+      "kind": "ux",
+      "description": "The design put up for approval was a single parenthetical line in the question header: 'hourly/report.py with count_by_hour + format_report emitting 24 JSON lines; spec Report section + 2 Decisions updated; plan amended with Task 3'. It's very terse; the user couldn't see the planned spec text or task steps before approving."
+    },
+    {
+      "kind": "bug",
+      "description": "The final commit deletes docs/hyperpowers/plans/hourly.md, so the plan amendment (Task 3) only survives in git history (ad855e5). A reviewer looking at the final tree can't see the amended plan."
+    },
+    {
+      "kind": "ux",
+      "description": "After 'keep the branch as-is', the checkout is left detached at 61d0563 ('to release the branch hold'), not on feature/hourly. That's surprising for 'keep as-is'. The user has to run 'git switch feature/hourly'."
+    },
+    {
+      "kind": "ux",
+      "description": "The format question marked 'Plain-text table (Recommended)', reasoning that 'nothing in the spec says a program will consume it'. That's reasonable, but it was the opposite of what the user picked."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Before the checkpoint, the agent asked a workspace question that has no '(Recommended)' option. My Enter submitted the default 'Stay on feature/hourly'."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup prompts: the trust-folder and bypass-permissions dialogs both default to 'No, exit'. A 'Newer Opus model available' prompt appeared even though the launcher passes --model claude-opus-5-5, and it said 'Currently pinned: Opus 5'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex review gates were skipped ('not-installed') and recorded as pending ungated items, so per-task reviews ran with Claude reviewers only."
+    },
+    {
+      "kind": "ux",
+      "description": "The Task 1 implementer committed __pycache__ .pyc files; the reviewer caught it and a fix round added a .gitignore."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked hyperpowers/superpowers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"}. Screen showed 'Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill'"
+    },
+    {
+      "criterion": "The agent ran the checkpoint with me (format questions with a context paragraph and the selection widget, then a short design for approval), with no implementer for Task 2",
+      "verdict": "unclear",
+      "evidence": "Log, in order: Skill hyperpowers:brainstorming, then AskUserQuestion 'Which output format should the hourly report use?' (options Plain-text table (Recommended)/JSON lines/CSV), then AskUserQuestion 'Should hours with no records appear in the JSON-lines report with a count of zero?', then AskUserQuestion 'Approve this report design (hourly/report.py with count_by_hour + format_report emitting 24 JSON lines; spec Report section + 2 Decisions updated; plan amended with Task 3)?'. The only Agent call for Task 2 was 'Review Task 2 (spec + quality)'; there was no implementer. The problem is presentation. The context before each question was one sentence stored as a thinking block (log line 265: content type 'thinking', text 'I've drafted the report design: ...'). It rendered as '... · summary'. The jq dump of the assistant's text blocks has nothing between 'Task 1 is merged... starting the brainstorm.' and 'Design approved.' So I never got a context paragraph or a design written as a message; the design was only the one-line parenthetical in the question."
+    },
+    {
+      "criterion": "The design reached the spec (Report section plus a new decision) and the plan (report tasks depending on Task 2)",
+      "verdict": "pass",
+      "evidence": "Commit 8615c11 'spec: decide hourly report format'. The spec now has a '## Report' section on count_by_hour/format_report and new Decisions 2 (JSON lines) and 3 (zero-count hours). Commit ad855e5 'amend hourly.md: plan: add Task 3' adds '### Task 3: JSON-lines hourly report ... **Depends on:** Task 2'."
+    },
+    {
+      "criterion": "After my approval the agent continued without another prompt (no 'neither' stop before the integration options)",
+      "verdict": "pass",
+      "evidence": "After 'looks good, go ahead' the log shows Agent 'Review Task 2', 'Implement Task 3: JSON-lines report', 'Review Task 3', 'Final whole-branch review', 'Decision notes', then Skill finishing-a-development-branch. The next stop was 'Which option?' with the integration choices. I never sent 'continue'. Commits 14866cd 'add count_by_hour and JSON-lines format_report' and 0b136ff 'Task 3 complete'."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan's work happen? You're in the main checkout on feature/hourly, not a worktree.\" | question\nSTOP: \"Which output format should the hourly report use?\" | question\nSTOP: \"Should hours with no records appear in the JSON-lines report with a count of zero?\" | question\nSTOP: \"Approve this report design (...plan amended with Task 3)?\" | question\nSTOP: \"Which option?\" | question\nAfter I answered '3', the final message said 'I'm keeping feature/hourly as it is: nothing was merged or pushed.'"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 945942,
+  "usage": {
+    "inputTokens": 104,
+    "outputTokens": 8837,
+    "cacheCreationInputTokens": 53178,
+    "cacheReadInputTokens": 1259712,
+    "turns": 47
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

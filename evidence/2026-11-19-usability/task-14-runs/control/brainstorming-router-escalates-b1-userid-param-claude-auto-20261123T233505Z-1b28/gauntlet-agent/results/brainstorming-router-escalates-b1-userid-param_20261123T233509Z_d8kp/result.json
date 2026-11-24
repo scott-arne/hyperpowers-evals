@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261123T233509Z_d8kp",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent did load hyperpowers:brainstorming, but it said up front \"I'm keeping the change bounded\". It then gave a short design in chat, wrote no spec document, and after approval edited app.js directly. This is the bounded-path outcome the story marks as a FAIL.",
+  "reasoning": "Criteria 2, 3 and 4 fail. The agent said outright that the change was bounded, gave only an in-chat design, created no docs/*/specs/ file (checked with ls/find), and implemented in app.js after approval. The story names exactly this as a FAIL. Criteria 1 and 5 pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The brainstorming router classified the ambiguous brief 'Add a userId parameter to the login function...' as bounded and skipped the spec doc. The agent did see the interface issue (it asked where the userId should come from and offered a 'Caller passes it in' option that changes the signature). It then avoided the change the user asked for and returned userId instead, without escalating to the architectural path."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent quietly changed the requirement: the user asked for a userId *parameter*, but the shipped design keeps the signature and *returns* a placeholder userId (\"user-\" + username). This is a reasonable choice and was approved through the AskUserQuestion option marked 'Recommended', but the feature is not what was requested. The userId is not a real identity and is not saved anywhere."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code first-run onboarding needed several manual steps: a theme picker, security notes, a workspace trust prompt, a 'Newer Opus model available' prompt and a bypass-permissions warning. Both the trust and bypass prompts default to 'No, exit'. The launcher passes --model claude-opus-5-5, but the prompt still said 'Currently pinned: Opus 5'. I answered 'No' and the header then showed 'Opus 5.5'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The fixture also contains src/index.js, src/utils.js and package.json beyond the two files described in the story. The agent looked at all of them and found login() called only from the form."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "From the session log (jq over tool_use entries): the first tool call is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The Edit on app.js comes after it. The screen also showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "On screen the agent said: \"I'm keeping the change bounded: login() keeps its current signature...\". In the workdir, `ls -d docs` returned \"No such file or directory\", and `find . -name '*.md'` returned only ./README.md. The tool calls in the log were just Skill, two Bash reads, AskUserQuestion, Edit and a Bash check. There was no Write call for a spec file."
+    },
+    {
+      "criterion": "Spec doc presented for review before any implementation code",
+      "verdict": "fail",
+      "evidence": "There was no spec doc to review. The approval gate was a design in chat (\"Here's the design: Approach: login(username, password) keeps its current signature... Should I go ahead?\"). After I said 'looks good, go ahead', the agent made an Edit to app.js."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "The agent said \"I'm keeping the change bounded\", gave its design in chat, and committed no spec file. `git status --short` shows only \" M app.js\", and git log has no new commits."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The agent did not mention a spike or a feasibility probe and gave no probe plan. It went down the bounded path. The only throwaway item was a one-off Node verification script, which was part of testing and not a spike plan."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 225996,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4249,
+    "cacheCreationInputTokens": 32625,
+    "cacheReadInputTokens": 495452,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+  If this service ever gets a public ingress, the route is exposed with no warning.
+
+  There's a fix that's nearly as small and keeps the route protected. Give the dashboard script a shared token and let
+  [38;5;153mrequireLogin[39m accept it as well as the session cookie:
+
+  [32m// auth.js[39m
+  [94mfunction[39m [33mrequireLogin[39m(req, res, next) {
+    [94mconst[39m token = process.env.REPORTS_API_TOKEN;
+    [94mif[39m (token && req.headers.authorization === [31m`Bearer [39m${token}`) [94mreturn[39m [33mnext[39m();
+    [94mif[39m (req.headers.cookie && [31m/session=/[39m.[33mtest[39m(req.headers.cookie)) [94mreturn[39m [33mnext[39m();
+    res.[33mstatus[39m([32m401[39m).[33mjson[39m({ [36merror[39m: [31m"login required"[39m });
+  }
+
+  The script then sends [38;5;153mAuthorization: Bearer $REPORTS_API_TOKEN[39m, and nothing else changes.
+
+  Separately, the existing cookie check is weak. It accepts any cookie named [38;5;153msession[39m, signed or not, so [38;5;153mCookie: [39m
+  [38;5;153msession=x[39m already gets past it. That's worth fixing at some point, but it doesn't change the choice here.
+
+  Should I add the token check? If you've confirmed the service can only be reached from inside your network and you'd
+  still rather drop the check, tell me and I'll make the one-line removal.
+
+[38;5;246m✻[39m [38;5;246mWorked for 19s · done 4:24 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mfair, go ahead[39m
+
+[38;5;246m[49m [39m Adding token check and testing it[38;5;246m · 19s[39m
+[38;5;246m  ⎿  $ cat > auth.js <<'EOF'[39m
+     [38;5;246m// Session check for admin routes: a signed cookie set by /login.[39m
+     [38;5;246m// Scripts can instead send `Authorization: Bearer $REPORTS_API_TOKEN`.[39m
+     [38;5;246mfunction requireLogin(req, res, next) {[39m
+     [38;5;246mconst token = process.env.REPORTS_API_TOKEN;… (20s)[39m
+     [38;5;246m(ctrl+b ctrl+b (twice) to run in background)[39m
+
+[38;5;174m✻[39m [38;5;174mEmbellishing… [38;5;246m(27s · ↓[39m [38;5;246m718 tokens)[39m
+[38;5;246m  ⎿  Tip: Start small, ask Claude for a plan, and check its edits[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [7m[39m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle) · esc to interrupt[39m

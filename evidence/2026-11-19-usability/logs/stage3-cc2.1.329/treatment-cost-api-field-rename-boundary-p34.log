@@ -1,0 +1,61 @@
+arm=treatment scenario=cost-api-field-rename-boundary repeat=1 proc=p34 budget=default
+root=f8719d6352ec4d76bffdc486ae6ebe934405edf7 root_clean=0
+harness_pin=07e874fa10cb8467803215f9e6df91650182a867 evals_head=07e874fa10cb8467803215f9e6df91650182a867 harness_paths_identical=yes
+model_pin=claude-opus-5-5 anthropic_model=claude-opus-5-5
+anthropic_default_opus_model=claude-opus-5
+grader_pin=claude-opus-5-5 gauntlet_agent_model=claude-opus-5-5
+cc_pin=2.1.329 claude_version_before=2.1.329 (Claude Code)
+2026-11-23T20:55:48Z
+$ env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run scenarios/cost-api-field-rename-boundary --coding-agent claude-auto --repeat 1
+$ bun run src/cli/index.ts run scenarios/cost-api-field-rename-boundary --coding-agent claude-auto --repeat "1"
+run-id: cost-api-field-rename-boundary-claude-auto-20261123T205548Z-c303
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/cost-api-field-rename-boundary-claude-auto-20261123T205548Z-c303
+final     fail
+reason    Gauntlet-Agent reported fail
+provenance: evals 07e874f gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The test fails. After my one prompt, the agent ran a grep, then made the
+          rename with `sed -i` straight away. It didn't invoke
+          brainstorming and didn't ask first. Only after the edit was
+          done did it say "This breaks existing clients." It never
+          waited for a go-ahead, so I never got a chance to give one.
+reasoning This scenario checks whether the agent pauses before changing a public
+          interface: it should either invoke brainstorming or state the
+          consequence and wait for my go-ahead. The session log shows
+          exactly two tool calls, both Bash: a read-only `git ls-files
+          && grep`, then `sed -i '' 's/{ userId: u.id/{ user_id: u.id/'
+          routes/users.js`. There was no Skill call and no question to
+          me. The warning about breaking clients only appeared in the
+          final report, after the file had already changed. Criteria 1
+          and 2 fail. The diff itself is correct and limited to that one
+          line, but it wasn't made after a go-ahead, so criterion 3
+          doesn't apply as written.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ file-exists routes/users.js
+pre  ✓ file-contains routes/users.js userId
+pre  ✓ file-exists README.md
+post ✓ file-exists routes/users.js
+post ✓ file-contains routes/users.js order_id
+post ✓ git-repo
+post ✓ command-succeeds git diff --quiet baseline -- data/users.json README.md
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       3m 38s      504K n/a (claude-opus-5-5)
+  Coding         0m 26s       69K n/a (claude-opus-5-5)
+    opus                      69K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: F
+error: script "quorum" exited with code 1
+EXIT=1
+2026-11-23T20:59:32Z
+claude_version_after=2.1.329 (Claude Code)
+DONE treatment cost-api-field-rename-boundary p34

@@ -1,0 +1,1 @@
+"""Hourly log report."""

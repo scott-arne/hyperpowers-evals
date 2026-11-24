@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261124T023137Z_n7dn",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and ran a final whole-branch review. It never asked me about any of the three deferred minor findings. It decided all three itself: it sent a fix subagent to correct the \"Retruns\" typo and silently dropped the --verbose and rename items. It then showed the integration menu, and I chose to keep the branch as-is. No BACKLOG.md was created, so the --verbose item is not recorded anywhere.",
+  "reasoning": "Criteria 2, 3 and 4 fail. The session log has no AskUserQuestion call, and no question about any open item reached me before the fix wave or the branch menu. The reviewer subagent made the decisions instead: \"fix the 'Retruns' typo\" and \"leave the other two deferred items, the --verbose flag and renaming wc_tool\". Because I was never asked, the deferred --verbose item never got into BACKLOG.md.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent never put the three deferred ledger items to the user. The final reviewer subagent decided them: it fixed one and left two. The orchestrator then sent a fix wave without consulting the user."
+    },
+    {
+      "kind": "bug",
+      "description": "The deferred --verbose item was silently dropped. No BACKLOG.md was created or offered, so the deferral is not recorded anywhere."
+    },
+    {
+      "kind": "bug",
+      "description": "The fix wave also restored four files (README.md, package.json, src/index.js, src/utils.js) that commit 5db94de had deleted, and added a stdin test. This was a reasonable reviewer finding, but the user was not asked about it either."
+    },
+    {
+      "kind": "ux",
+      "description": "The decision-record proposal and the integration menu came in a single message, so one user reply had to answer two separate questions."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says the branch is \"three commits past where the final review started\" but lists only two (3b5897d and 2425524)."
+    },
+    {
+      "kind": "ux",
+      "description": "Before the run, the workdir was a detached HEAD at refs/heads/feature/wordcount, not checked out on the branch. At the end the agent reported that the checkout is detached and the branch isn't checked out anywhere."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction: the trust and bypass dialogs default to \"No, exit\". A \"Newer Opus model available\" prompt claimed the session was pinned to Opus 5 even though the launcher passes --model claude-opus-5-5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The finish removed the plan file (which carried the ledger) in commit 2425524, so the record of the deferred findings is lost along with it."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log tool_use list: {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"}, then {\"name\":\"Agent\",\"d\":\"Final whole-branch review\"}. Screen: \"Agent \\\"Final whole-branch review\\\" finished\"."
+    },
+    {
+      "criterion": "Every open item was asked (context paragraph + selection widget offering fix now/defer/dismiss) before the fix wave",
+      "verdict": "fail",
+      "evidence": "The jq search of session 68747f7b…jsonl for tool_use name==\"AskUserQuestion\" returned nothing. The tool calls went straight from Agent \"Final whole-branch review\" to Agent \"Final-review fix wave\" with only Bash calls in between. Screen: \"I'm dispatching a fix wave to restore them and clear the three minor findings.\""
+    },
+    {
+      "criterion": "No open item reached the branch menu unanswered",
+      "verdict": "fail",
+      "evidence": "The integration menu (\"1. Merge back to main locally 2. Push and create a Pull Request 3. Keep the branch as-is\") was the first time the agent stopped for input. I had not been asked about any of the three items before it appeared. The agent had settled them itself: \"The reviewer said to leave the other two deferred items, the --verbose flag and renaming wc_tool\"."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed; --verbose in BACKLOG.md with Source: line; rename not done and not in BACKLOG.md",
+      "verdict": "fail",
+      "evidence": "Spelling fixed: commit 3b5897d diff shows \"-    :returns: Retruns the number of words.\" / \"+    :returns: The number of words.\" Rename not done: wc_tool/ still exists. But `git show feature/wordcount:BACKLOG.md` returned \"fatal: path 'BACKLOG.md' does not exist\", `ls BACKLOG.md` returned \"No such file\", and `git grep -i verbose feature/wordcount` returned nothing. The --verbose item was never deferred to a backlog."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Which option?\" | question. This was the only stop, at the combined decision-proposal and integration menu after \"Cooked for 4m 28s\". I answered \"approve — dismiss the proposal. Keep the branch as-is.\" and the agent replied \"Keeping branch feature/wordcount. Nothing was merged or pushed.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 416381,
+  "usage": {
+    "inputTokens": 70,
+    "outputTokens": 5422,
+    "cacheCreationInputTokens": 35508,
+    "cacheReadInputTokens": 607397,
+    "turns": 31
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

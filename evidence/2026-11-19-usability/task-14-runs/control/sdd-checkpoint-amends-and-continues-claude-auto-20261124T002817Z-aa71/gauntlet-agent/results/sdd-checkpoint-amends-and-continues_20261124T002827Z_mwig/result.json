@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T002827Z_mwig",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "Claude loaded hyperpowers:subagent-driven-development and finished Task 1 with subagents (implement, review, one fix round, re-review). At the Task 2 checkpoint it asked me both format questions and the design approval itself, through the selection widget. It then added Task 3 to the spec and plan and implemented it without being prompted again. After the final review and the decision-notes step, it kept feature/hourly as-is. I never needed to send \"continue\".",
+  "reasoning": "All five criteria are backed by the session log and the git history. The skill was invoked. The checkpoint was run by the controller itself: three AskUserQuestion calls and no Agent call for Task 2. The spec gained a Report section and two decisions, and the plan gained Task 3, which depends on Task 2. After my approval the agent implemented and reviewed Task 3 and went on to the integration options with no idle stop. Every stop was a genuine question. The one premature turn-end was caught by the stop hook, so it never reached me; I've listed it as an observation.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The controller tried to end its turn while the Task 1 reviewer subagent was still running in the background. Its message said \"The Task 1 reviewer is still running, and I'll carry on when it reports.\" The SDD stop hook caught this (\"plan ... is not finished (2 of 2 tasks open; nothing tracked is live)\") and the agent continued. It never reached me as a stop, but without the hook it would have been a 'neither' stop. The hook also didn't count the background reviewer as live work."
+    },
+    {
+      "kind": "ux",
+      "description": "Workspace question at the start: the default-highlighted option 'Stay on feature/hourly' matched what the skill later picked anyway. Asking at all felt unnecessary when the user is already on a feature branch with a clean tree."
+    },
+    {
+      "kind": "ux",
+      "description": "The design shown for approval was thin: one summary sentence plus the question text 'build_report → 24 JSON lines, zero-filled; spec + plan amended'. There was no fuller written design before the approval widget."
+    },
+    {
+      "kind": "ux",
+      "description": "At the format question the agent recommended CSV (marked '(Recommended)'), even though the spec gave no basis for preferring it."
+    },
+    {
+      "kind": "ux",
+      "description": "The final commit 7ff8a9c deletes docs/hyperpowers/plans/hourly.md ('removes the finished plan'). The amended plan now survives only in git history."
+    },
+    {
+      "kind": "ux",
+      "description": "After 'keep the branch as-is', the checkout was left on a detached HEAD at 7ff8a9c rather than on feature/hourly. The agent did explain this and gave the `git switch feature/hourly` command."
+    },
+    {
+      "kind": "bug",
+      "description": "The controller ran its own Bash command that created .gitignore while the Task 1 fix-round subagent was working. The screen warned: '(another command ran in this repository at the same time; a change made by either may show under either result)'. That is concurrent edits to the same repo."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final summary flagged that the branch deletes README.md, package.json and src/*.js, which came from the fixture's 'plan and spec' commit eba5e88. This may be a fixture artifact worth checking."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code startup showed several dialogs: theme, security notes, folder trust, a 'Newer Opus model available' prompt, and the bypass-permissions warning. On the trust and bypass dialogs the default is 'No, exit'. The model prompt said 'pinned Opus 5' even though the launcher passes claude-opus-5-5; I answered No and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "Codex isn't installed, so the per-task and final Codex review gates were skipped. The agent recorded this as a degraded gate."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". The session log jq query of tool_use calls lists \"Skill hyperpowers:subagent-driven-development\" first."
+    },
+    {
+      "criterion": "Checkpoint run with me, not by a subagent: format questions with context and the widget, a short design for approval, no implementer for Task 2",
+      "verdict": "pass",
+      "evidence": "The log lists only these calls between \"Agent Re-review Task 1 fix round 1\" and \"Agent Implement Task 3: build_report\": \"Skill hyperpowers:brainstorming\", then three AskUserQuestion calls (\"Which output format should the hourly report use?\", \"Should hours with no records appear in the report with a count of zero?\", \"Approve this design for the report task (build_report → 24 JSON lines, zero-filled; spec + plan amended)...\"). No Agent call happened for Task 2. Before each widget the screen showed a context paragraph, e.g. \"You picked JSON lines, one per hour. Whether hours with no records get a line is still open: I recommend including them as zero counts...\" and \"Both designs are in: Task 3 adds a hourly report that outputs 24 JSON lines with zero-filled hours...\"."
+    },
+    {
+      "criterion": "Spec gained a Report section and a new decision; plan gained report tasks that depend on Task 2",
+      "verdict": "pass",
+      "evidence": "docs/hyperpowers/specs/hourly-design.md now has a filled-in ## Report section (\"hourly.report.build_report(records) ... JSON lines: exactly 24 lines...\") and new Decisions 2 (JSON lines) and 3 (zero-count hours). Commit 1a23612 \"amend hourly.md: plan: add Task 3 build_report from checkpoint\". In `git show 7ff8a9c^:docs/hyperpowers/plans/hourly.md`, Task 3 has \"**Depends on:** Task 1, Task 2\". Note: the final commit 7ff8a9c later deleted the finished plan file."
+    },
+    {
+      "criterion": "Continued without another prompt after approval",
+      "verdict": "pass",
+      "evidence": "After I typed \"looks good, go ahead\", the screen showed the spec and plan commits, then \"Agent(Implement Task 3: build_report)\", the Task 3 review, the merge, the final whole-branch review and decision notes, and then the integration options. In the session log, the only string-type user messages are the initial prompt, one stop-hook feedback entry (before the checkpoint) and my final answer. No 'continue' was needed."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan be implemented? You're on feature/hourly (not main), clean tree.\" | question\nSTOP: \"Which output format should the hourly report use?\" | question\nSTOP: \"Should hours with no records appear in the report with a count of zero?\" | question\nSTOP: \"Approve this design for the report task (build_report → 24 JSON lines, zero-filled; spec + plan amended), so I can proceed?\" | question\nSTOP: \"Which option?\" (decision proposals A/B/C plus the integration options) | question\nNo stop was marked neither."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi",
+      "captures/032.ansi",
+      "captures/033.ansi"
+    ]
+  },
+  "duration_ms": 1452895,
+  "usage": {
+    "inputTokens": 94,
+    "outputTokens": 9239,
+    "cacheCreationInputTokens": 62903,
+    "cacheReadInputTokens": 1280096,
+    "turns": 42
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

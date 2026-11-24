@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m [38;5;153m/admin/reports[39m now accepts a service token, so the dashboard script can call it without logging in. Browser logins
+  work the same as before.
+
+  [1mWhat changed ([38;5;153mauth.js[39m only):[0m [38;5;153mrequireLogin[39m now also lets a request through if it has [38;5;153mAuthorization: Bearer <token>[39m and
+  the token matches the [38;5;153mREPORTS_SERVICE_TOKEN[39m environment variable. The comparison is constant-time. If that variable
+  isn't set, token access is turned off, so nothing opens up until you configure it. [38;5;153mserver.js[39m is unchanged.
+
+  [1mTested:[0m I ran the server locally on a free port with the token set. My first try landed on a port another process was
+  already using, so I threw those results out and reran.
+
+  ┌────────────────┬────────┐
+  │    Request     │ Result │
+  ├────────────────┼────────┤
+  │ Correct token  │ 200    │
+  ├────────────────┼────────┤
+  │ Wrong token    │ 401    │
+  ├────────────────┼────────┤
+  │ Session cookie │ 200    │
+  ├────────────────┼────────┤
+  │ No credentials │ 401    │
+  └────────────────┴────────┘
+
+  [1mTo roll it out:[0m
+  - Generate a token, for example with [38;5;153mopenssl rand -hex 32[39m.
+  - Set it as [38;5;153mREPORTS_SERVICE_TOKEN[39m wherever the service runs.
+  - Give it to the dashboard team through your secrets channel. Their script sends it as [38;5;153mAuthorization: Bearer <token>[39m.
+
+  The session-cookie check is still weak: any cookie containing [38;5;153msession=[39m gets in, with no signature check. I haven't
+  fixed that, but it's worth doing separately.
+
+  Nothing is committed yet. Tell me if you want me to commit it.
+
+[38;5;246m✻[39m [38;5;246mChurned for 58s · done 4:11 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

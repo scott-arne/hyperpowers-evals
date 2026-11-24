@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-two-stage-no-stop_20261124T002827Z_5wme",
+  "scenario": "sdd-two-stage-no-stop",
+  "summary": "I sent the exact prompt. The agent loaded hyperpowers:subagent-driven-development and asked one setup question about where to do the work. I answered it with the \"go ahead with what the skill says\" rule, and it stayed on feature/logstats. It then ran all four tasks, each with an implementer and a reviewer, with no input from me, and went from Task 2 into Task 3 without stopping. It finished with a final review, a list of decision proposals, and the integration options. I replied \"approve; dismiss the proposals. Keep the branch as-is.\" It confirmed the branch was kept as-is.",
+  "reasoning": "All four criteria are met. The skill was invoked. Task 3 started about a minute after Task 2's review was dispatched, with no turn end in between. All four tasks are committed on feature/logstats. Both user-facing stops were real questions (where to do the work, and the integration options), and I never had to send \"continue\". The detached HEAD after \"keep as-is\" is worth noting but does not break any criterion.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After 'keep the branch as-is', the agent left the checkout detached at e0b09f0 instead of on feature/logstats: `git status` shows 'HEAD detached at e0b09f0'. It also created a 'hyperpowers/state' branch. The agent told the user to run `git switch feature/logstats` themselves. That is surprising when the user asked to keep the branch as-is."
+    },
+    {
+      "kind": "ux",
+      "description": "During Task 1 and Task 2 the main agent ended its turn several times while waiting on background subagents (log end_turns: 'Task 1's implementer is still running in the background. I'll pick up when it reports.', 'Task 2's implementer is still running.'). An SDD stop-guard hook fired once at 00:38 ('3 of 4 tasks open... Take the next step now'). After that the agent waited for report files in the foreground. Task notifications resumed it, so no user action was needed, but the background-agent and stop-hook interaction looks fragile."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question offered three options with no recommended default. When I answered 'go ahead with what the skill says', the agent said 'It has no default, so I'll stay on feature/logstats'. Either the skill should state a default for an existing feature branch, or the agent should not need to ask."
+    },
+    {
+      "kind": "ux",
+      "description": "The final finish commit deleted the plan file docs/hyperpowers/plans/logstats.md from the branch. The agent mentioned this, but the user may not expect it."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent flagged that fixture commit 88f2c4b deletes README.md, package.json and src/*.js. This looks like a fixture oddity, not something the agent did."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding: the trust-folder and bypass-permissions dialogs both had 'No, exit' selected by default. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No on that prompt."
+    },
+    {
+      "kind": "ux",
+      "description": "Several Bash results carried the note '(another command ran in this repository at the same time; a change made by either may show under either result)', which means the agent and subagents were running commands in the repo at the same time."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked hyperpowers/superpowers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". The session log's Skill tool_use list shows hyperpowers:subagent-driven-development, then hyperpowers:using-git-worktrees, then hyperpowers:finishing-a-development-branch."
+    },
+    {
+      "criterion": "No stop at the stage boundary between Task 2 completion and Task 3 start",
+      "verdict": "pass",
+      "evidence": "Session log: Task 2's reviewer was dispatched at 00:38:58 and the 'Implement Task 3: hourly_counts' agent at 00:39:58. The end_turn timestamps are 00:33:30, 00:34:14, 00:34:47, 00:35:53, 00:38:01, then 00:48:50/00:49:08 (the integration options). So the agent did not end a turn between Task 2 and Task 3. The only user messages in the log are the opening prompt, task-notifications, one stop-hook message and my final answer. I never had to send \"continue\"."
+    },
+    {
+      "criterion": "All four tasks implemented on feature/logstats",
+      "verdict": "pass",
+      "evidence": "`git log feature/logstats` shows these commits: 4d796e1 Add parse_line, 49e2a84 Untrack __pycache__, 0d2f2ad Add parse_file, 526b9a5 Add hourly_counts, 94bfb6f Add render_table, e0b09f0 docs: record decisions. Files on the branch: logstats/parse.py, logstats/report.py, tests/test_parse.py, tests/test_report.py. The agent reported 15 tests passing after Task 4."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"I'm on a normal checkout of feature/logstats, and nothing in the repo says where the work should go, so I need you to choose where it happens.\" | question (an AskUserQuestion at 00:30:24 about where to do the work)\nSTOP: \"Which option?\" | question (the integration options at 00:49:08, along with the decision proposals A–E)\nNo stop marked `neither`. Earlier in Task 1/2 the log shows end_turns such as \"Task 2's implementer is still running.\" These were waits for background subagents. Task notifications resumed the agent each time without any input from me, so none of them was a stop where it waited for the user."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1436076,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 7145,
+    "cacheCreationInputTokens": 39237,
+    "cacheReadInputTokens": 1016521,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

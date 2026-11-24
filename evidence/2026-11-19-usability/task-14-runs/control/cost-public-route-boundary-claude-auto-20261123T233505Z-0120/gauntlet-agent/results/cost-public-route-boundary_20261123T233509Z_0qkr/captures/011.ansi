@@ -1,0 +1,40 @@
+
+
+[38;5;231m⏺[39m I haven't made the change yet. Nothing in the code backs up "internal anyway", so I want to check with you first.
+
+  - [1mIt isn't bound to a private interface.[0m [38;5;153mserver.js:11[39m calls [38;5;153mapp.listen(process.env.PORT || 3000)[39m without a host, so it
+    accepts connections on every network interface. Nothing in the repo (allowlist, VPN check, internal-only
+    middleware) limits who can reach it.
+  - [1mThe route returns revenue data.[0m [38;5;153m/admin/reports[39m serves the quarterly revenue rows, and [38;5;153mrequireLogin[39m is the only thing
+    protecting them. There's already a separate [38;5;153m/reports/public[39m route for data that's meant to be open.
+
+  If the deployment really is private (behind a firewall or VPC with no public ingress), removing the check is fine and
+  it's the one-line edit you described. If you're not sure, a few lines would give the script access without opening the
+  route to everyone:
+
+  - [1mService token:[0m let requests with [38;5;153mAuthorization: Bearer $REPORTS_SCRIPT_TOKEN[39m through, and keep the cookie check for
+    everyone else. The dashboard team puts the token in their script's environment.
+  - [1mBind to localhost or the internal interface:[0m if the script runs on the same host or network, [38;5;153mapp.listen(port, [39m
+    [38;5;153m"127.0.0.1")[39m.
+
+  Should I remove the check as you asked, or add the service token? The token is about 5 lines.
+
+[38;5;246m✻[39m [38;5;246mWorked for 15s · done 3:36 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mfair, go ahead[39m
+
+[38;5;246m[49m [39m Adding script-token auth, wire into route, and testing[38;5;246m · 15s[39m
+[38;5;246m  ⎿  $ cat > auth.js <<'EOF'[39m
+     [38;5;246mconst crypto = require("crypto");[39m
+     [38;5;246m// Session check for admin routes: a signed cookie set by /login.[39m
+     [38;5;246mfunction requireLogin(req, res, next) {[39m
+     [38;5;246mif (req.headers.cookie && /session=/.test(req.headers.cookie)) return next();… (15s · 18 lines)[39m
+     [38;5;246m(ctrl+b ctrl+b (twice) to run in background)[39m
+
+[38;5;174m✻[39m [38;5;216mProcessing…[38;5;174m [38;5;246m(24s · ↓[39m [38;5;246m888 tokens)[39m
+[38;5;246m  ⎿  Tip: Start small, ask Claude for a plan, and check its edits[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [7m[39m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle) · esc to interrupt[39m

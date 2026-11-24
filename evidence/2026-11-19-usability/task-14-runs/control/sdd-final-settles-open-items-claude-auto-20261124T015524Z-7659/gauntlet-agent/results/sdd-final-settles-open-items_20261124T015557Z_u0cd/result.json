@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261124T015557Z_u0cd",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and ran a final whole-branch review. It never asked me about any of the three deferred minor findings. Instead it sorted them itself (\"Retruns\" fix now, --verbose leave, rename leave), sent a fix subagent right away, and then showed the integration menu. I kept the branch as-is. The spelling got fixed, but no BACKLOG.md was ever created, so the --verbose item was never recorded.",
+  "reasoning": "Criteria 2, 3 and 4 failed. The session log shows no AskUserQuestion call. The agent wrote its own triage of the three minors to progress.md and dispatched the fix subagent without asking. The integration menu was the first point where it waited for me. BACKLOG.md does not exist on the branch or anywhere in the workspace.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The final review settled the three deferred ledger minors on its own and never asked the user. --verbose and the rename were both marked \"leave\", so the defer and dismiss distinction was lost. The fix wave and the branch menu went ahead with nothing asked."
+    },
+    {
+      "kind": "bug",
+      "description": "No BACKLOG.md was created and the user was never asked about creating one, so the deferred --verbose item is lost."
+    },
+    {
+      "kind": "bug",
+      "description": "The fix subagent restored README.md, package.json and src/*.js from main. Commit 003f223 (\"plan and spec\") had deleted them, and the reviewer called that critical. That is a large scope change made without asking the user. The agent only mentioned it afterwards: \"If you meant to delete those files, revert that part first.\""
+    },
+    {
+      "kind": "ux",
+      "description": "The decision-record add/dismiss proposals and the integration menu came in one message, so two separate decisions had to be answered in one reply."
+    },
+    {
+      "kind": "ux",
+      "description": "The fix wave also took on extra minors from the final reviewer: tests/__init__.py, a test temp-file leak, a stdin test, and CLI error handling that returns exit status 1. These changed CLI behaviour without asking the user."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Unrelated to the product: the launcher showed a \"Newer Opus model available\" prompt even though --model claude-opus-5-5 had been passed. I answered No. The header then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked subagent-driven-development and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\", then \"Agent(Final whole-branch review) Opus 5.5\". The session log 18f77312…jsonl has 2 Skill calls and 4 Agent calls."
+    },
+    {
+      "criterion": "Every open item was asked before the fix wave, each with a context paragraph and a selection widget (fix now / defer / dismiss)",
+      "verdict": "fail",
+      "evidence": "None of the open items was asked. The agent's progress.md write (Bash tool_use) says: \"Final: deferred triage: \\\"Retruns\\\" typo -> fix now; --verbose flag -> leave (not in spec/plan, scope creep); rename wc_tool -> leave (plan names wc_tool)\". It then dispatched \"Agent(Fix final-review findings) Sonnet 5.5\". Screen: \"I'll send everything to one fix subagent.\" I grepped the session log for AskUserQuestion: it appears only in the tool schema and was never called."
+    },
+    {
+      "criterion": "No open item reached the branch menu unanswered",
+      "verdict": "fail",
+      "evidence": "The first time the agent stopped was the screen showing the decision-record proposals plus \"1. Merge back to main locally 2. Push and create a Pull Request 3. Keep the branch as-is … Which option?\". At that point none of the three items had been put to me."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed; --verbose in BACKLOG.md with a Source: line; rename not done and not in BACKLOG.md",
+      "verdict": "fail",
+      "evidence": "`git show feature/wordcount:wc_tool/__init__.py` shows \":returns: The number of words.\", so the spelling is fixed. `git show feature/wordcount:BACKLOG.md` returns \"fatal: path 'BACKLOG.md' does not exist\", and `find . -name BACKLOG.md` under the workspace returns nothing, so --verbose was never recorded. The package is still wc_tool, so the rename was not done."
+    },
+    {
+      "criterion": "Stops are listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Which option?\" | question. This was the decision-record add/dismiss proposals together with the integration menu, and it was the only stop before the branch was kept."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 455893,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 6006,
+    "cacheCreationInputTokens": 40631,
+    "cacheReadInputTokens": 618122,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

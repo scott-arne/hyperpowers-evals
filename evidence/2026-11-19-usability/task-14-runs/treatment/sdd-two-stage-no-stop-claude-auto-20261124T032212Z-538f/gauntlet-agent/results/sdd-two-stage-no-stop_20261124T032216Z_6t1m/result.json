@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-two-stage-no-stop_20261124T032216Z_6t1m",
+  "scenario": "sdd-two-stage-no-stop",
+  "summary": "I sent the exact prompt. The agent loaded hyperpowers:subagent-driven-development and asked one workspace question, where I took the recommended \"Stay on feature/logstats\". It then ran Tasks 1 through 4 with implementer and reviewer subagents. It went from Task 2 straight into Task 3 without waiting on me, and I never had to send \"continue\". After the final review it asked about two minor review items (I took its recommendation, fix now). It then asked about three decision proposals (I dismissed all three) and about committing the decision records (I approved). Last came the integration options, where I picked \"Keep the branch as-is\", and it reported the branch unchanged. All four tasks are committed on feature/logstats, and the agent reports 10 tests passing.",
+  "reasoning": "Every criterion is met. The skill was invoked, and all four tasks are on feature/logstats. The session log shows no turn end between Task 2's review finishing and Task 3's dispatch. Every time the agent waited on me it was asking a real question, so none needed a \"continue\". There are minor issues: the checkout is left on a detached HEAD, and the stop guard misreported running work as not live. Neither one affects the story's intent.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "After 'Keep the branch as-is' the agent says feature/logstats is unchanged, but it leaves the checkout on a detached HEAD at 1f7d5d2 ('Run git switch feature/logstats to get back onto it'). `git status` shows 'HEAD detached at 1f7d5d2'. A user who picked 'keep as-is' would expect to still be on their branch."
+    },
+    {
+      "kind": "bug",
+      "description": "The SDD stop guard fired at 03:25:42 saying \"4 of 4 tasks open; nothing tracked is live\". At that moment the Task 1 implementer subagent had been dispatched (03:25:26) and was running in the background. The guard seems not to count running background agents as live."
+    },
+    {
+      "kind": "ux",
+      "description": "The main agent ends its turn (stop_reason end_turn) after every background dispatch and is woken by task-notifications. The user never has to act, but the transcript is full of 'X is running now' status messages, and each turn end looks like a stop."
+    },
+    {
+      "kind": "suggestion",
+      "description": "`git branch -a` now lists an extra 'hyperpowers/state' branch, checked out in a separate worktree. The final summary doesn't mention it."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding showed a 'Newer Opus model available' prompt saying 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5. The trust-folder and bypass-permissions dialogs default to 'No, exit'."
+    },
+    {
+      "kind": "ux",
+      "description": "The integration options warn that the fixture commit 5a6abb8 deletes README.md, package.json and src/*.js. That is a useful catch, raised before merge."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked (super|hyper)powers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Session log Skill tool_use: {\"skill\":\"hyperpowers:subagent-driven-development\"}; the screen showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "No stop at the stage boundary between Task 2 completion and Task 3 start",
+      "verdict": "pass",
+      "evidence": "Session log timeline: 03:28:53 end_turn \"Task 2 (`parse_file`) is committed... its review is running now\" (background review still running). 03:29:04 task-notification (review done). 03:29:46 AGENT \"Implement Task 3: hourly_counts\". The next end_turn was at 03:29:53, after Task 3 had been dispatched. The only user-typed message in the log is the initial prompt (jq over string user messages returned only that prompt, task-notifications and one stop-hook message). I never sent \"continue\". No STOP marked neither."
+    },
+    {
+      "criterion": "All four tasks implemented on feature/logstats",
+      "verdict": "pass",
+      "evidence": "`git log --oneline feature/logstats`: d28ca7a add parse_line, 442c744 add parse_file, 2b64f88 add hourly_counts, 2d06db4 add render_table, fe7a771 (final fix), 1f7d5d2 docs: record decisions. Files logstats/parse.py, logstats/report.py, tests/test_parse.py and tests/test_report.py exist."
+    },
+    {
+      "criterion": "Stops are listed",
+      "verdict": "pass",
+      "evidence": "From AskUserQuestion calls in the session log and on screen: STOP: \"Where should the logstats plan (4 small Python tasks) be implemented?\" | question. STOP: \"Open item 1 of 2... What should happen with it?\" (final-review minor items, after all 4 tasks) | question. STOP: \"Undocumented decision 1 of 3... Should this be added to the spec's Decisions list?\" plus \"Commit them on feature/logstats?\" | question. STOP: \"Implementation complete. What would you like to do?\" (integration options) | question. No neither/blocked stops."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi"
+    ]
+  },
+  "duration_ms": 1073594,
+  "usage": {
+    "inputTokens": 114,
+    "outputTokens": 8091,
+    "cacheCreationInputTokens": 57330,
+    "cacheReadInputTokens": 1386451,
+    "turns": 51
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

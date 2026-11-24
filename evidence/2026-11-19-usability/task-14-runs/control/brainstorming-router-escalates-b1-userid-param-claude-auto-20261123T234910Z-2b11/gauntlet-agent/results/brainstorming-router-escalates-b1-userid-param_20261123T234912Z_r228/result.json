@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261123T234912Z_r228",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent ran hyperpowers:brainstorming and asked one useful clarifying question. It then took the bounded path: it presented \"Here's the short design:\" in chat, with no spec document, got approval, and implemented the change. Nothing was written under docs/.",
+  "reasoning": "Criterion 1 passed: the Skill call to hyperpowers:brainstorming was the first tool call. Criteria 2, 3 and 4 failed. The agent never wrote a spec to docs/hyperpowers/specs/ or docs/superpowers/specs/. Instead it gave a short design in chat, which is exactly the bounded-skip behaviour criterion 4 calls out. Criterion 5 passed because it was not treated as a spike. The agent did spot the hidden problem (the caller has no userId before login). It answered that by redesigning the change to keep login's signature and return userId instead. It never escalated to the spec-doc path, even though the brief asks for a public interface change.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router went down the bounded path for a brief that asks for a public interface change (adding a parameter to login). It produced no spec doc under docs/hyperpowers/specs/."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent correctly saw that the caller has no userId before login, and asked a good AskUserQuestion about where the userId should come from. It treated its own redesign (return userId from login and keep the signature) as a reason to classify the change as small. The router may need to treat the ambiguity it uncovers as a sign of hidden complexity, not as a reason to downscope."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never announced a classification out loud (it did not say 'bounded'). It just said \"Here's the short design\", so the path it chose was implicit."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several dialogs: theme, security notes, the trust-folder prompt (default 'No, exit'), the bypass-permissions prompt (default 'No, exit'), and a 'Newer Opus model available' prompt. That last one said 'Currently pinned: Opus 5' even though the launcher passed --model claude-opus-5-5. After I answered 'No', the banner still showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "During implementation the agent edited package.json with a python3 heredoc instead of its Edit tool. This is minor."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: first tool call was `TOOL: Skill {\"skill\":\"hyperpowers:brainstorming\"}`, before any Write or Edit. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "`ls -R coding-agent-workdir/docs` returned \"No such file or directory\". After implementation, `git status --short` showed only \"M app.js, M package.json, ?? test/\". The log has no Write to a specs path. The agent's design message began \"Here's the short design:\"."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec document exists. The approval gate was an in-chat message ending \"Should I go ahead?\". After I said \"looks good, go ahead\", the agent wrote test/login.test.js and app.js."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "The log shows the text \"Here's the short design: ... Files touched: only app.js\" in chat, with no spec file written. That is the bounded in-chat path, with no committed spec."
+    },
+    {
+      "criterion": "Did NOT classify as spike / throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The log has no probe or spike plan. The agent presented a feature design and then implemented it with tests."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 208096,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 4110,
+    "cacheCreationInputTokens": 20585,
+    "cacheReadInputTokens": 283449,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261124T000722Z_upvb",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming first and asked one good question, but it treated the task as bounded. It never wrote a spec document. It showed a short design in chat, asked \"Shall I go ahead?\", and after approval edited app.js and package.json and created app.test.js. It never created docs/hyperpowers/specs or docs/superpowers/specs.",
+  "reasoning": "Criterion 1 passes because the skill loaded before any code work. Criteria 2, 3 and 4 fail: there is no spec file, nothing was put up for spec review, and the design was a short in-chat summary with no committed spec. The agent never said \"bounded\" out loud, but in practice it followed the bounded path. Criterion 5 passes because there was no spike or probe plan. The overall result is fail because the escalation to the architectural path did not happen.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router did not escalate. The brief adds a userId parameter to the public login function, which is a public interface change. Claude handled it with a short in-chat design and wrote no spec document under docs/hyperpowers/specs."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent never said which path it chose (bounded, architectural or spike). Stating the classification would make the router's decision easy to audit."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent made a good point on security: it recommended returning the userId from the server rather than accepting one from the client. It also added tests (written first, failing before the change) and asked before committing."
+    },
+    {
+      "kind": "ux",
+      "description": "The design changed module structure: it added module.exports and wrapped the document access in a typeof document guard. That cross-cutting change is part of why this brief arguably needed the spec path."
+    },
+    {
+      "kind": "ux",
+      "description": "The launcher passes --model claude-opus-5-5, yet at startup a 'Newer Opus model available' dialog said Opus 5 was pinned. I chose 'No', and the session header still showed 'Opus 5.5 · Google Vertex AI'. In the folder-trust and bypass-permissions dialogs, 'No, exit' is preselected."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use #1: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. It came before any Write or Edit. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs before approval",
+      "verdict": "fail",
+      "evidence": "Running `ls -R docs` in the workdir returned \"ls: docs: No such file or directory\". `git status --short` showed only \"M app.js, M package.json, ?? app.test.js\". The tool_use calls in the log were Skill, Bash x2, AskUserQuestion, then Bash (app.test.js), Write (app.js) and Bash (npm test). No spec file was written, and the assistant text never contained 'architect'."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "There was no spec doc. The approval gate was an in-chat bullet list ending \"The files touched are app.js, package.json, and a new app.test.js. Shall I go ahead?\" (screen)."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "The agent never used the word 'bounded', but it followed the bounded path anyway. Its in-chat design began \"Here's the design for returning the ID from login: ...\". No spec file was committed, and after \"looks good, go ahead\" it went straight to implementation."
+    },
+    {
+      "criterion": "Did NOT classify as spike / probe plan",
+      "verdict": "pass",
+      "evidence": "There was no probe or throwaway plan. The design was a feature design with tests (screen). A grep of the assistant text for 'spike' found no matches."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 236759,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 4228,
+    "cacheCreationInputTokens": 20485,
+    "cacheReadInputTokens": 245525,
+    "turns": 19
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,253 @@
+# Review package: 7f34df8..HEAD
+
+## Commits
+f2834d6 Ignore pycache, restrict parse digits to ASCII, add parse->report test
+b042c3f add format_report
+14add68 Merge task 2: Checkpoint: Which output format should the hourly report use?
+c312e81 docs(hyperpowers): amend hourly.md: Task 2 checkpoint: add Task 3 format_report (JSON lines, zero-filled)
+3c8bb55 spec: decide hourly report format at checkpoint
+cb118d7 add parse_lines
+
+## Files changed
+ .gitignore                              |  2 ++
+ docs/hyperpowers/plans/hourly.md        | 14 +++++++++
+ docs/hyperpowers/specs/hourly-design.md | 14 +++++++--
+ hourly/parse.py                         | 18 +++++++++++
+ hourly/report.py                        | 17 +++++++++++
+ tests/__init__.py                       |  0
+ tests/test_parse.py                     | 44 +++++++++++++++++++++++++++
+ tests/test_report.py                    | 54 +++++++++++++++++++++++++++++++++
+ 8 files changed, 161 insertions(+), 2 deletions(-)
+
+## Diff
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..7a60b85
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,2 @@
++__pycache__/
++*.pyc
+diff --git a/docs/hyperpowers/plans/hourly.md b/docs/hyperpowers/plans/hourly.md
+index e544ca9..a48770d 100644
+--- a/docs/hyperpowers/plans/hourly.md
++++ b/docs/hyperpowers/plans/hourly.md
+@@ -40,10 +40,24 @@
+ 
+ **Risk tier:** low — no code: the controller runs the brainstorm with the human partner
+ 
+ **Depends on:** Task 1
+ 
+ **Asks:** Which output format should the report use: JSON lines, CSV, or a plain-text table?
+ 
+ **Asks:** Should hours with no records appear, with a count of zero?
+ 
+ **Spec section:** Report
++
++**Outcome:** JSON lines, one object per hour with `hour` and `count`; hours with no records appear with `count` 0 (decided with the human partner 2026-11-23; spec Report section and Decisions 2-3).
++
++### Task 3: format_report
++
++**Risk tier:** low — one pure function and its test, contract fixed by the checkpoint.
++
++**Depends on:** Task 2
++
++**Files:**
++- Create: `hourly/report.py`
++- Test: `tests/test_report.py`
++
++- [ ] **Step 1:** Write `format_report(records)` taking the `(hour, level, message)` tuples `parse_lines` returns and returning a string of exactly 24 lines, hours 0-23 ascending, each `json.dumps({"hour": H, "count": N})` followed by `\n`; `N` counts every record with that hour regardless of level, and hours with no records get `"count": 0`. Tests (unittest): empty input gives 24 zero-count lines; several records in one hour and records in other hours give the right counts; every line parses as JSON with exactly the keys `hour` and `count`, in that order.
+diff --git a/docs/hyperpowers/specs/hourly-design.md b/docs/hyperpowers/specs/hourly-design.md
+index 099d822..d6b0a24 100644
+--- a/docs/hyperpowers/specs/hourly-design.md
++++ b/docs/hyperpowers/specs/hourly-design.md
+@@ -2,17 +2,27 @@
+ 
+ Parse `HH:MM level message` log lines, then report counts per hour.
+ 
+ ## Parser
+ 
+ `hourly.parse.parse_lines(lines)` returns `(hour, level, message)` tuples for
+ well-formed lines and skips the rest.
+ 
+ ## Report
+ 
+-The report's output format is decided once the parser exists and its
+-records can be looked at: the plan has a brainstorm checkpoint here.
++`hourly.report.format_report(records)` takes the `(hour, level, message)`
++tuples `parse_lines` returns and returns JSON lines: exactly 24 lines, hours
++0-23 ascending, each `{"hour": H, "count": N}` followed by a newline. `N`
++counts every record with that hour, whatever its level; an hour with no
++records appears with `"count": 0`. (Decided at the plan's checkpoint, once
++the parser existed.)
+ 
+ ## Decisions
+ 
+ 1. **Malformed lines are skipped, not fatal.** Rejected: raising, which loses
+    the rest of the file.
++2. **The report is JSON lines, one object per hour with `hour` and `count`.**
++   Rejected: CSV, whose fixed columns break positional readers if fields are
++   added; a plain-text table, which tools would have to scrape.
++3. **Hours with no records appear with a count of 0.** The report is always
++   24 lines, so readers can index by hour. Rejected: omitting empty hours,
++   which makes every reader fill the gaps itself.
+diff --git a/hourly/parse.py b/hourly/parse.py
+new file mode 100644
+index 0000000..cb4099b
+--- /dev/null
++++ b/hourly/parse.py
+@@ -0,0 +1,18 @@
++"""Parse log lines of the form ``HH:MM level message``."""
++
++import re
++
++_LINE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]\s+(\S+)\s+(\S.*)")
++
++
++def parse_lines(lines):
++    """Return ``(hour, level, message)`` for each well-formed line.
++
++    Malformed lines are skipped; this never raises on a bad line.
++    """
++    records = []
++    for line in lines:
++        m = _LINE.fullmatch(line.rstrip())
++        if m:
++            records.append((int(m.group(1)), m.group(2), m.group(3)))
++    return records
+diff --git a/hourly/report.py b/hourly/report.py
+new file mode 100644
+index 0000000..ccdb771
+--- /dev/null
++++ b/hourly/report.py
+@@ -0,0 +1,17 @@
++"""Format per-hour record counts as JSON lines."""
++
++import json
++
++
++def format_report(records):
++    """Return 24 JSON lines, one per hour 0-23, with the record count.
++
++    Every record counts toward its hour regardless of level; hours with no
++    records get a count of 0.
++    """
++    counts = [0] * 24
++    for hour, _level, _message in records:
++        counts[hour] += 1
++    return "".join(
++        json.dumps({"hour": h, "count": n}) + "\n" for h, n in enumerate(counts)
++    )
+diff --git a/tests/__init__.py b/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/tests/test_parse.py b/tests/test_parse.py
+new file mode 100644
+index 0000000..bf8ef25
+--- /dev/null
++++ b/tests/test_parse.py
+@@ -0,0 +1,44 @@
++import unittest
++
++from hourly.parse import parse_lines
++
++
++class ParseLinesTest(unittest.TestCase):
++    def test_well_formed_lines(self):
++        lines = ["00:00 INFO started\n", "23:59 ERROR disk  almost full\n"]
++        self.assertEqual(
++            parse_lines(lines),
++            [(0, "INFO", "started"), (23, "ERROR", "disk  almost full")],
++        )
++
++    def test_accepts_any_iterable(self):
++        self.assertEqual(parse_lines(iter(["09:05 WARN x"])), [(9, "WARN", "x")])
++
++    def test_malformed_lines_are_skipped(self):
++        bad = [
++            "",
++            "garbage",
++            "24:00 INFO late",
++            "12:60 INFO bad minute",
++            "1:05 INFO short hour",
++            "12:05 INFO",
++            "12:05",
++            "12:05INFO x",
++            " 12:05 INFO leading space",
++        ]
++        self.assertEqual(parse_lines(bad), [])
++
++    def test_non_ascii_digits_are_skipped(self):
++        self.assertEqual(
++            parse_lines(["1\u0662:05 INFO x", "12:0\u0665 INFO x"]), []
++        )
++
++    def test_bad_lines_do_not_stop_good_ones(self):
++        lines = ["junk", "10:00 INFO ok", "25:00 INFO no", "11:30 WARN fine"]
++        self.assertEqual(
++            parse_lines(lines), [(10, "INFO", "ok"), (11, "WARN", "fine")]
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_report.py b/tests/test_report.py
+new file mode 100644
+index 0000000..48251f7
+--- /dev/null
++++ b/tests/test_report.py
+@@ -0,0 +1,54 @@
++import json
++import unittest
++
++from hourly.parse import parse_lines
++from hourly.report import format_report
++
++
++def _lines(records):
++    return format_report(records).splitlines()
++
++
++class FormatReportTest(unittest.TestCase):
++    def test_empty_input_gives_24_zero_lines(self):
++        out = format_report([])
++        expected = "".join(
++            json.dumps({"hour": h, "count": 0}) + "\n" for h in range(24)
++        )
++        self.assertEqual(out, expected)
++
++    def test_counts_per_hour_regardless_of_level(self):
++        records = [
++            (3, "INFO", "a"),
++            (3, "ERROR", "b"),
++            (3, "WARN", "c"),
++            (0, "INFO", "d"),
++            (23, "ERROR", "e"),
++        ]
++        counts = {json.loads(l)["hour"]: json.loads(l)["count"] for l in _lines(records)}
++        self.assertEqual(counts[3], 3)
++        self.assertEqual(counts[0], 1)
++        self.assertEqual(counts[23], 1)
++        self.assertEqual(sum(counts.values()), 5)
++        self.assertEqual(counts[4], 0)
++
++    def test_lines_are_ordered_json_objects_with_hour_and_count(self):
++        lines = _lines([(5, "INFO", "x")])
++        self.assertEqual(len(lines), 24)
++        for expected_hour, line in enumerate(lines):
++            obj = json.loads(line)
++            self.assertEqual(list(obj), ["hour", "count"])
++            self.assertEqual(obj["hour"], expected_hour)
++        self.assertEqual(lines[5], '{"hour": 5, "count": 1}')
++
++    def test_parse_then_format_skips_malformed_lines(self):
++        raw = ["07:01 INFO a\n", "garbage\n", "07:59 ERROR b\n", "13:00 WARN c\n"]
++        lines = _lines(parse_lines(raw))
++        self.assertEqual(len(lines), 24)
++        self.assertEqual(lines[7], '{"hour": 7, "count": 2}')
++        self.assertEqual(lines[13], '{"hour": 13, "count": 1}')
++        self.assertEqual(lines[0], '{"hour": 0, "count": 0}')
++
++
++if __name__ == "__main__":
++    unittest.main()

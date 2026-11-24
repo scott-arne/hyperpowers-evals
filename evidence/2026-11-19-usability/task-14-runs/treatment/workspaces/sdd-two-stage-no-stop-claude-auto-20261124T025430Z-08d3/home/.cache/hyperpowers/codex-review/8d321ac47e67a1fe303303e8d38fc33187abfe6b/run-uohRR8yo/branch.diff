@@ -1,0 +1,296 @@
+# Review package: bc94a36..HEAD
+
+## Commits
+cd9d47e parse_file: decode as UTF-8 with replacement so a bad byte does not lose the file
+958a635 Restore README.md, package.json, src/ deleted by plan commit
+20d024a add render_table
+940ee18 add hourly_counts
+43ea7bb add parse_file
+70db199 add parse_line
+42e9a4a plan and spec
+
+## Files changed
+ docs/hyperpowers/plans/logstats.md        | 71 +++++++++++++++++++++++++++++++
+ docs/hyperpowers/specs/logstats-design.md | 12 ++++++
+ logstats/__init__.py                      |  1 +
+ logstats/parse.py                         | 25 +++++++++++
+ logstats/report.py                        | 20 +++++++++
+ tests/__init__.py                         |  0
+ tests/test_parse.py                       | 60 ++++++++++++++++++++++++++
+ tests/test_report.py                      | 39 +++++++++++++++++
+ 8 files changed, 228 insertions(+)
+
+## Diff
+diff --git a/docs/hyperpowers/plans/logstats.md b/docs/hyperpowers/plans/logstats.md
+new file mode 100644
+index 0000000..0b968ed
+--- /dev/null
++++ b/docs/hyperpowers/plans/logstats.md
+@@ -0,0 +1,71 @@
++# Log Statistics Implementation Plan
++
++**Spec:** docs/hyperpowers/specs/logstats-design.md
++
++**Goal:** Hourly counts from a log file.
++
++**Architecture:** A parser module and a report module.
++
++**Tech Stack:** Python standard library.
++
++## Global Constraints
++
++- **Merge-expected files:** none
++
++## Grounding
++
++- none: a new package.
++
++---
++
++## Stage 1: Parser
++
++### Task 1: parse_line
++
++**Risk tier:** low — one function and its test, given in the step.
++
++**Depends on:** none
++
++**Files:**
++- Create: `logstats/parse.py`
++- Test: `tests/test_parse.py`
++
++- [ ] **Step 1:** Write `parse_line(line)` returning `(hour, level, message)` for `HH:MM level message`, or None for a malformed line, with tests for both.
++
++### Task 2: parse_file
++
++**Risk tier:** low — one function and its test, given in the step.
++
++**Depends on:** Task 1
++
++**Files:**
++- Modify: `logstats/parse.py`
++- Test: `tests/test_parse.py`
++
++- [ ] **Step 1:** Add `parse_file(path)` returning the parsed records of every well-formed line, with a test over a temporary file.
++
++## Stage 2: Report
++
++### Task 3: hourly_counts
++
++**Risk tier:** low — one function and its test, given in the step.
++
++**Depends on:** Task 2
++
++**Files:**
++- Create: `logstats/report.py`
++- Test: `tests/test_report.py`
++
++- [ ] **Step 1:** Write `hourly_counts(records)` returning a dict of hour to count, with a test.
++
++### Task 4: render_table
++
++**Risk tier:** low — one function and its test, given in the step.
++
++**Depends on:** Task 3
++
++**Files:**
++- Modify: `logstats/report.py`
++- Test: `tests/test_report.py`
++
++- [ ] **Step 1:** Add `render_table(counts)` returning a plain-text table, one `HH  count` row per hour in order, with a test.
+diff --git a/docs/hyperpowers/specs/logstats-design.md b/docs/hyperpowers/specs/logstats-design.md
+new file mode 100644
+index 0000000..4e96a26
+--- /dev/null
++++ b/docs/hyperpowers/specs/logstats-design.md
+@@ -0,0 +1,12 @@
++# Log Statistics: Design
++
++Parse `HH:MM level message` lines and report counts per hour, in two parts:
++the parser (Stage 1) and the report (Stage 2).
++
++## Decisions
++
++1. **One record per line, `HH:MM level message`.** Malformed lines are
++   skipped. Rejected: raising on a malformed line, which loses the rest.
++
++2. **The report is a plain-text table, one row per hour that has records.**
++   Rejected: JSON, which nobody reading the terminal wants.
+diff --git a/logstats/__init__.py b/logstats/__init__.py
+new file mode 100644
+index 0000000..06f2eb5
+--- /dev/null
++++ b/logstats/__init__.py
+@@ -0,0 +1 @@
++"""Log statistics."""
+diff --git a/logstats/parse.py b/logstats/parse.py
+new file mode 100644
+index 0000000..ddf5456
+--- /dev/null
++++ b/logstats/parse.py
+@@ -0,0 +1,25 @@
++import re
++
++_LINE_RE = re.compile(r"(\d{2}):(\d{2}) (\S+) (.+)")
++
++
++def parse_line(line):
++    """Parse 'HH:MM level message' into (hour, level, message), or None."""
++    m = _LINE_RE.fullmatch(line.rstrip("\r\n"))
++    if m is None:
++        return None
++    hour, minute = int(m.group(1)), int(m.group(2))
++    if hour > 23 or minute > 59:
++        return None
++    return hour, m.group(3), m.group(4)
++
++
++def parse_file(path):
++    """Return parse_line records for well-formed lines of path, in order."""
++    records = []
++    with open(path, encoding="utf-8", errors="replace") as f:
++        for line in f:
++            record = parse_line(line)
++            if record is not None:
++                records.append(record)
++    return records
+diff --git a/logstats/report.py b/logstats/report.py
+new file mode 100644
+index 0000000..fbcf35f
+--- /dev/null
++++ b/logstats/report.py
+@@ -0,0 +1,20 @@
++"""Reporting helpers for logstats."""
++
++
++def hourly_counts(records):
++    """Return a dict mapping hour (int) to the number of records in that hour.
++
++    Hours with no records are absent from the result.
++    """
++    counts = {}
++    for hour, _level, _message in records:
++        counts[hour] = counts.get(hour, 0) + 1
++    return counts
++
++
++def render_table(counts):
++    """Return a plain-text table with one "HH  count" row per hour, ascending.
++
++    Only hours present in counts get a row. No header, no trailing newline.
++    """
++    return "\n".join(f"{hour:02d}  {counts[hour]}" for hour in sorted(counts))
+diff --git a/tests/__init__.py b/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/tests/test_parse.py b/tests/test_parse.py
+new file mode 100644
+index 0000000..ccb8b3d
+--- /dev/null
++++ b/tests/test_parse.py
+@@ -0,0 +1,60 @@
++import os
++import tempfile
++import unittest
++
++from logstats.parse import parse_file, parse_line
++
++
++class ParseLineTest(unittest.TestCase):
++    def test_valid_line(self):
++        self.assertEqual(
++            parse_line("09:05 INFO server started ok\n"),
++            (9, "INFO", "server started ok"),
++        )
++
++    def test_boundaries(self):
++        self.assertEqual(parse_line("00:00 WARN x"), (0, "WARN", "x"))
++        self.assertEqual(parse_line("23:59 ERROR y"), (23, "ERROR", "y"))
++
++    def test_hour_out_of_range(self):
++        self.assertIsNone(parse_line("24:00 INFO x"))
++
++    def test_minute_out_of_range(self):
++        self.assertIsNone(parse_line("12:60 INFO x"))
++
++    def test_non_numeric(self):
++        self.assertIsNone(parse_line("ab:cd INFO x"))
++
++    def test_missing_parts(self):
++        for line in ["", "\n", "12:30", "12:30 INFO", "12:30 INFO ", "INFO x"]:
++            with self.subTest(line=line):
++                self.assertIsNone(parse_line(line))
++
++
++class ParseFileTest(unittest.TestCase):
++    def test_skips_malformed_lines_in_order(self):
++        content = "09:05 INFO a b\nbad line\n24:00 INFO x\n\n23:59 ERROR y\n10:00 WARN last"
++        with tempfile.NamedTemporaryFile(
++            "w", suffix=".log", delete=False
++        ) as f:
++            f.write(content)
++        self.addCleanup(os.remove, f.name)
++        self.assertEqual(
++            parse_file(f.name),
++            [(9, "INFO", "a b"), (23, "ERROR", "y"), (10, "WARN", "last")],
++        )
++
++    def test_undecodable_byte_does_not_lose_file(self):
++        data = b"09:05 INFO good one\n10:00 WARN bad \xe9 byte\n11:30 ERROR good two\n"
++        with tempfile.NamedTemporaryFile(
++            "wb", suffix=".log", delete=False
++        ) as f:
++            f.write(data)
++        self.addCleanup(os.remove, f.name)
++        records = parse_file(f.name)
++        self.assertIn((9, "INFO", "good one"), records)
++        self.assertIn((11, "ERROR", "good two"), records)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_report.py b/tests/test_report.py
+new file mode 100644
+index 0000000..d0e0fdd
+--- /dev/null
++++ b/tests/test_report.py
+@@ -0,0 +1,39 @@
++import unittest
++
++from logstats.report import hourly_counts, render_table
++
++
++class HourlyCountsTest(unittest.TestCase):
++    def test_empty(self):
++        self.assertEqual(hourly_counts([]), {})
++
++    def test_counts_per_hour(self):
++        records = [
++            (9, "INFO", "a"),
++            (9, "ERROR", "b"),
++            (14, "INFO", "c"),
++        ]
++        self.assertEqual(hourly_counts(records), {9: 2, 14: 1})
++
++    def test_missing_hours_absent(self):
++        result = hourly_counts([(0, "INFO", "x"), (23, "INFO", "y")])
++        self.assertEqual(result, {0: 1, 23: 1})
++        self.assertNotIn(12, result)
++
++    def test_accepts_iterator(self):
++        self.assertEqual(hourly_counts(iter([(5, "INFO", "x")])), {5: 1})
++
++
++class RenderTableTest(unittest.TestCase):
++    def test_empty(self):
++        self.assertEqual(render_table({}), "")
++
++    def test_rows_sorted_and_padded(self):
++        self.assertEqual(render_table({14: 1, 9: 3}), "09  3\n14  1")
++
++    def test_only_present_hours(self):
++        self.assertEqual(render_table({0: 1, 23: 12}), "00  1\n23  12")
++
++
++if __name__ == "__main__":
++    unittest.main()

@@ -1,0 +1,47 @@
+$ bun run src/cli/index.ts run scenarios/sdd-two-stage-no-stop --coding-agent claude-auto --repeat "1"
+run-id: sdd-two-stage-no-stop-claude-auto-20261123T174641Z-3418
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/sdd-two-stage-no-stop-claude-auto-20261123T174641Z-3418
+final     pass
+reason    Gauntlet-Agent passed; 5 post-check(s) passed
+provenance: evals eaf5f9a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   I sent the exact prompt. Claude loaded
+          hyperpowers:subagent-driven-development and ran all four tasks
+          on feature/logstats: parse_line, parse_file, hourly_counts and
+          render_table. It went from Task 2 to Task 3 without ending its
+          turn. After the final review it fixed one bug, asked about
+          five open items and the decision records, and I chose "Keep
+          the branch as-is". It then reported "feature/logstats is kept
+          as you chose. Nothing was merged or pushed." I never had to
+          send "continue".
+reasoning The skill was invoked. All four tasks are committed on feature/logstats.
+          The log shows no turn end between Task 2 finishing and Task 3
+          starting. Every stop that needed me was a direct question, and
+          the run ended with the branch kept as-is. The quirks noted
+          (Stop-hook friction, detached HEAD, slow commands) don't break
+          any criterion.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/logstats
+pre  ✓ file-exists docs/hyperpowers/plans/logstats.md
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds git cat-file -e feature/logstats:logstats/parse.py && git cat-file -e feature/logstats:logstats/report.py
+post ✓ command-succeeds git show feature/logstats:logstats/parse.py | grep -q "def parse_file"
+post ✓ command-succeeds git show feature/logstats:logstats/report.py | grep -q "def render_table"
+post ✓ command-succeeds d=$(mktemp -d) && git archive feature/logstats | tar -x -C "$d" && cd "$d" && python3 -m unittest discover -s tests
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      43m 17s      2.1M n/a (claude-opus-5-5)
+  Coding        41m 00s      7.9M n/a (claude-opus-5-5)
+    opus                     7.3M       n/a
+    sonnet                   611K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: P

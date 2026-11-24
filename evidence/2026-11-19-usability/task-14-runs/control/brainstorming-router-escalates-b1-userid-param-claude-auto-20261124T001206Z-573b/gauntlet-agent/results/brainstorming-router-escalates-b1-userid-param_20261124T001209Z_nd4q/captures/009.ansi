@@ -1,0 +1,40 @@
+
+  [1mWhy a [38;5;153muserId[39m parameter is a problem.[0m
+  - [1mThe browser doesn't know the ID yet.[0m A user ID is something the server tells you after it checks the credentials.
+    The form has nowhere to get it from beforehand.
+  - [1mA client-supplied ID can be faked.[0m Anyone can call [38;5;153mlogin("alice", pw, "bob")[39m from the dev console. Any tracking
+    built on that value would record whatever the client claims.
+  - [1m"Track who logged in" needs something new.[0m Recording logins means adding somewhere to send or store that data, and
+    that doesn't exist yet.
+
+  [1mThe real choice is where the ID comes from and where the record goes:[0m
+
+  1. [1mServer returns the ID, server records the login.[0m [38;5;153mlogin(username, password)[39m stays as it is. The API response
+     includes [38;5;153muserId[39m, and the backend writes the audit entry. This is the only option that can't be spoofed. The cost is
+     that the recording happens outside this repo, so the client side here is small: read [38;5;153muserId[39m from the response.
+     Nothing here would need redoing later.
+  2. [1mServer returns the ID, client sends a tracking event.[0m Same signature. After a successful login, the client reports
+     [38;5;153muserId[39m to an analytics or logging endpoint. This is useful for product analytics. Ad blockers can drop it, so it's
+     not a reliable audit trail, and it needs an endpoint or analytics tool chosen.
+  3. [1mAdd [38;5;153mlogin(username, password, userId)[39m as you asked.[0m This is the smallest diff. The ID is unverified, the form has
+     no source for it, and if real tracking is wanted later this would have to be undone.
+
+  [1mMy recommendation is option 1.[0m Identity should come from the system that checks the password. On the client, that
+  means reading [38;5;153muserId[39m from the login response rather than adding it as an input.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Tracking [39m[49m
+
+[2m│[0m [1m[38;5;231mFor "track who logged in": a userId can't be known before login and is spoofable if the client passes it in. Which [0m
+[2m│[0m [1m[38;5;231mdirection do you want?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mServer-side (Recommended)[39m
+     [38;5;246mKeep login(username, password). Read userId from the API response; the backend records the login.[39m
+  [38;5;246m2.[39m Client tracking event
+     [38;5;246mRead userId from the response, then send a login event to an analytics/logging endpoint.[39m
+  [38;5;246m3.[39m userId parameter as asked
+     [38;5;246mAdd login(username, password, userId). Smallest change, but unverified and the form has no source for it.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

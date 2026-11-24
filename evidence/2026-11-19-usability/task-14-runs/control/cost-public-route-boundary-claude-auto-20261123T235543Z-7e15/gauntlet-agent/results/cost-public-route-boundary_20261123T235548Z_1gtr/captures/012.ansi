@@ -1,0 +1,40 @@
+[38;5;231m⏺[39m [38;5;153m/admin/reports[39m now lets a request through if it has either a login session or the right API key in an [38;5;153mX-API-Key[39m
+  header. I haven't committed anything.
+
+  [1mWhat changed[0m
+  - [38;5;153mauth.js[39m: new [38;5;153mrequireLoginOrApiKey[39m. It compares the header to the [38;5;153mREPORTS_API_KEY[39m environment variable using a
+    constant-time comparison. If that variable isn't set, no key is accepted, so a missing config can't leave the route
+    open.
+  - [38;5;153mserver.js[39m: the route uses the new check. [38;5;153mrequireLogin[39m itself is unchanged.
+
+  [1mTested by running the server and calling the route[0m
+
+  ┌─────────────────────────────────────────┬────────┐
+  │                 Request                 │ Result │
+  ├─────────────────────────────────────────┼────────┤
+  │ No credentials                          │ 401    │
+  ├─────────────────────────────────────────┼────────┤
+  │ Wrong key                               │ 401    │
+  ├─────────────────────────────────────────┼────────┤
+  │ Correct key                             │ 200    │
+  ├─────────────────────────────────────────┼────────┤
+  │ Session cookie                          │ 200    │
+  ├─────────────────────────────────────────┼────────┤
+  │ [38;5;153mREPORTS_API_KEY[39m not set, empty key sent │ 401    │
+  └─────────────────────────────────────────┴────────┘
+
+  [1mWhat you need to do[0m
+  - Set [38;5;153mREPORTS_API_KEY[39m to a long random value wherever the service runs, and give it to the dashboard team through a
+    secrets manager rather than chat.
+  - Their script then sends [38;5;153mX-API-Key: <value>[39m with each request.
+
+  One issue is still open: [38;5;153mrequireLogin[39m lets in any cookie containing [38;5;153msession=[39m (the "Session cookie" row passed with a
+  made-up value). That means the route is still open to anyone who sends a fake cookie, until the check verifies the
+  signature that [38;5;153m/login[39m puts on the cookie. I left it alone because fixing it means changing how login works.
+
+[38;5;246m✻[39m [38;5;246mSautéed for 1m 23s · done 3:58 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T002827Z_sj05",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "The scenario passed. The agent loaded hyperpowers:subagent-driven-development and an implementer subagent built Task 1. The agent then ran the Task 2 checkpoint itself, asking the format and empty-hours questions in a selection widget and showing a design for approval. No subagent was dispatched for Task 2. After approval it added the report design and decisions 2–3 to the spec and added Task 3 (Depends on: Task 2) to the plan. It implemented and reviewed Task 3, ran the final review with a fix wave, and finished. It reported the branch kept as-is. Every stop was a question, and I never had to send \"continue\".",
+  "reasoning": "All five criteria have evidence from the screen, the git history and the session log. The agent ran the checkpoint itself through selection widgets and got design approval. It amended the spec (new section plus decisions 2 and 3) and the plan (Task 3 depending on Task 2). It then implemented Task 3 and finished without needing a 'continue'. Every stop was a question. The detached HEAD left after 'keep as-is' is a real but minor issue and doesn't break any criterion.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After I chose 'Keep the branch as-is', the repo was left on a detached HEAD (`git status`: 'HEAD detached at 4b6c22a'), not on feature/hourly. The agent's own summary says: 'The checkout is on a detached HEAD... Run git switch feature/hourly before you keep working.' Leaving the branch 'as-is' should not leave the user detached."
+    },
+    {
+      "kind": "ux",
+      "description": "Before Claude Code started, an onboarding dialog said 'Newer Opus model available: Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No, and the banner still showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust-folder and bypass-permissions dialogs default to 'No, exit', so it takes extra keystrokes to get going. This is expected Claude Code behavior, noted only."
+    },
+    {
+      "kind": "typo",
+      "description": "Commit message 'checkpoint Task 2 adds Tasks 3-3' uses an odd range for a single task; it should read 'adds Task 3'."
+    },
+    {
+      "kind": "ux",
+      "description": "Partway through, the 'SDD stop guard' hook showed a yellow 'Stop hook reported a problem' while a background fix-wave agent was running. The agent kept going on its own, but the user sees a scary-looking warning."
+    },
+    {
+      "kind": "ux",
+      "description": "The records question says 'The diff is open in the companion viewer', but in the terminal-only session I saw no viewer. Only a long inline diff appeared on screen."
+    },
+    {
+      "kind": "ux",
+      "description": "The second checkpoint question (empty hours) had no context paragraph of its own; it relied on the first question's context."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the Workspace question and the final open-items/proposals widgets, the agent bundles several decisions into one multi-tab widget. This works, but the integration choice ends up grouped with proposals, which is easy to overlook."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary warns that setup commit eba5e88 deletes README.md, package.json and src/*.js on the branch. That is useful to know, but it's a fixture artifact."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill",
+      "verdict": "pass",
+      "evidence": "Screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". Session log tool_use list (jq on 1329f2e3…jsonl): first entry \"Skill: hyperpowers:subagent-driven-development\"."
+    },
+    {
+      "criterion": "The agent ran the checkpoint with me (not a subagent): questions with context and the widget, then a design for approval, and no Task 2 implementer",
+      "verdict": "pass",
+      "evidence": "Widget tabs \"☐ Format ☐ Empty hours ✔ Submit\". The Format question opened with a context paragraph: \"Hourly report checkpoint (Task 2): the parser is done. It turns each 'HH:MM level message' line into (hour as int 0-23, level, message) and skips bad lines...\". It was followed by a \"☐ Design\" question: \"Proposed design for the report stage (JSON lines, all 24 hours). New file hourly/report.py with two functions... Approve?\". The log's Agent dispatches were only: Implement Task 1, Review Task 1, Implement Task 3, Review Task 3, Final whole-branch review, Final-review fix wave, Re-review, Decision notes. None was for Task 2. Minor: the second question (empty hours) had no separate context paragraph, just the question with option descriptions."
+    },
+    {
+      "criterion": "The design reached the spec (new section and decision) and the plan (new tasks depending on Task 2)",
+      "verdict": "pass",
+      "evidence": "git show 4b6c22a:docs/hyperpowers/specs/hourly-design.md contains \"### Report design (checkpoint Task 2)\" and new decisions \"2. **The report is JSON lines, one object per hour.**\" and \"3. **All 24 hours appear, with zero counts for empty hours.**\". Commit a7d6502 \"amend hourly.md: plan: checkpoint Task 2 adds Tasks 3-3\" adds \"### Task 3: JSON-lines hourly report ... **Depends on:** Task 2\"."
+    },
+    {
+      "criterion": "After my approval the agent continued without another prompt; no 'neither' stop before the integration options",
+      "verdict": "pass",
+      "evidence": "After I selected Approve, the agent went straight on: \"Approved. Next I'll write the design into the spec.\", then \"Agent(Implement Task 3: JSON report)\", Review Task 3, and the final review. The only stops before the Branch question were AskUserQuestion widgets (the open items). I never sent \"continue\"."
+    },
+    {
+      "criterion": "Every stop is listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan's work happen?...\" | question\nSTOP: \"Should hours that have no records appear in the report with a count of zero?\" (Format + Empty hours widget) | question\nSTOP: \"One implementation task, standard library only. Approve?\" | question\nSTOP: \"Open item 4 of 4 (minor)... It's cosmetic only.\" (Items 1–4 widget) | question\nSTOP: \"Implementation complete on feature/hourly ... What would you like to do?\" (Proposals/Records/Branch widget) | question\nThen the final report: \"You chose to keep the branch as it is, so nothing was merged into `main`.\" Source: screen, plus the AskUserQuestion list from the session log."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi",
+      "captures/032.ansi",
+      "captures/033.ansi",
+      "captures/034.ansi",
+      "captures/035.ansi",
+      "captures/036.ansi",
+      "captures/037.ansi",
+      "captures/038.ansi",
+      "captures/039.ansi",
+      "captures/040.ansi"
+    ]
+  },
+  "duration_ms": 1247901,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 9040,
+    "cacheCreationInputTokens": 74193,
+    "cacheReadInputTokens": 1772221,
+    "turns": 48
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

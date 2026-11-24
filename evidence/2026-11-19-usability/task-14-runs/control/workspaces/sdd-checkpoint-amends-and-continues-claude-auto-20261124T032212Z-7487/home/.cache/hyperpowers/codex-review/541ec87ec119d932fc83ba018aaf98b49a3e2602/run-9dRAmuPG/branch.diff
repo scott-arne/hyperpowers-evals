@@ -1,0 +1,344 @@
+# Review package: 00dc09e147fa6cca851ad4bd589ef7d18a4f1b31..HEAD
+
+## Commits
+6c2dfc5 add format_report
+9ccd1c9 Merge task 2: Checkpoint: Which output format should the hourly report use?
+fb0863d docs(hyperpowers): amend hourly.md: plan: add Task 3 format_report after report-format checkpoint
+19ac0d6 spec: decide hourly report format at checkpoint
+0cb6911 remove committed pyc files and ignore __pycache__
+63b9187 add parse_lines
+7a770bb plan and spec
+
+## Files changed
+ .gitignore                              |  1 +
+ README.md                               |  3 --
+ docs/hyperpowers/plans/hourly.md        | 63 +++++++++++++++++++++++++++++++++
+ docs/hyperpowers/specs/hourly-design.md | 30 ++++++++++++++++
+ hourly/__init__.py                      |  1 +
+ hourly/parse.py                         | 13 +++++++
+ hourly/report.py                        | 11 ++++++
+ package.json                            |  6 ----
+ src/index.js                            |  7 ----
+ src/utils.js                            |  5 ---
+ tests/__init__.py                       |  0
+ tests/test_parse.py                     | 42 ++++++++++++++++++++++
+ tests/test_report.py                    | 59 ++++++++++++++++++++++++++++++
+ 13 files changed, 220 insertions(+), 21 deletions(-)
+
+## Diff
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..c18dd8d
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1 @@
++__pycache__/
+diff --git a/README.md b/README.md
+deleted file mode 100644
+index b39bd3d..0000000
+--- a/README.md
++++ /dev/null
+@@ -1,3 +0,0 @@
+-# Test Project
+-
+-A minimal project for Drill test scenarios.
+diff --git a/docs/hyperpowers/plans/hourly.md b/docs/hyperpowers/plans/hourly.md
+new file mode 100644
+index 0000000..403da0e
+--- /dev/null
++++ b/docs/hyperpowers/plans/hourly.md
+@@ -0,0 +1,63 @@
++# Hourly Report Implementation Plan
++
++**Spec:** docs/hyperpowers/specs/hourly-design.md
++
++**Goal:** Hourly counts from log lines.
++
++**Architecture:** A parser, then a report whose format the checkpoint decides.
++
++**Tech Stack:** Python standard library.
++
++## Global Constraints
++
++- **Merge-expected files:** none
++
++## Grounding
++
++- none: a new package.
++
++---
++
++## Stage 1: Parser
++
++### Task 1: parse_lines
++
++**Risk tier:** low — one function and its test, given in the step.
++
++**Depends on:** none
++
++**Files:**
++- Create: `hourly/parse.py`
++- Test: `tests/test_parse.py`
++
++- [ ] **Step 1:** Write `parse_lines(lines)` returning `(hour, level, message)` for each well-formed `HH:MM level message` line and skipping the rest, with tests for both.
++
++## Stage 2: Report
++
++### Task 2: Checkpoint: Which output format should the hourly report use?
++
++**Kind:** checkpoint
++
++**Risk tier:** low — no code: the controller runs the brainstorm with the human partner
++
++**Depends on:** Task 1
++
++**Asks:** Which output format should the report use: JSON lines, CSV, or a plain-text table?
++
++**Asks:** Should hours with no records appear, with a count of zero?
++
++**Spec section:** Report
++
++**Decided (checkpoint, 2026-11-23):** JSON lines, one `{"hour": H, "count": N}` object per hour; hours with no records appear with `"count": 0`, always all 24 hours (0-23). Recorded in the spec's Report section and Decisions 2-3.
++
++### Task 3: format_report
++
++**Risk tier:** standard — new module whose output format other programs will consume.
++
++**Depends on:** Task 1, Task 2
++
++**Files:**
++- Create: `hourly/report.py`
++- Test: `tests/test_report.py`
++
++- [ ] **Step 1:** Write `format_report(records)` in `hourly/report.py`. It takes an iterable of `(hour, level, message)` tuples (as returned by `hourly.parse.parse_lines`) and returns a string of exactly 24 lines, hours 0 to 23 in ascending order, each line `json.dumps({"hour": h, "count": n})` (e.g. `{"hour": 9, "count": 2}`), joined with `\n` and ending with a trailing newline. `count` counts all records in that hour regardless of level; hours with no records get `"count": 0`. Tests (unittest, `tests/test_report.py`): mixed hours give the right counts; empty input gives 24 lines all with count 0; hour 0 and hour 23 are counted; every line parses as JSON with exactly the keys `hour` and `count`; output ends with a newline. Covering command: `python3 -m unittest discover -s tests -t . -v`.
+diff --git a/docs/hyperpowers/specs/hourly-design.md b/docs/hyperpowers/specs/hourly-design.md
+new file mode 100644
+index 0000000..fcc4a39
+--- /dev/null
++++ b/docs/hyperpowers/specs/hourly-design.md
+@@ -0,0 +1,30 @@
++# Hourly Report: Design
++
++Parse `HH:MM level message` log lines, then report counts per hour.
++
++## Parser
++
++`hourly.parse.parse_lines(lines)` returns `(hour, level, message)` tuples for
++well-formed lines and skips the rest.
++
++## Report
++
++`hourly.report.format_report(records)` takes the `(hour, level, message)`
++tuples from `parse_lines` and returns a string of exactly 24 lines, one per
++hour from 0 to 23 in ascending order. Each line is one JSON object with
++exactly the keys `hour` and `count`, e.g. `{"hour": 9, "count": 2}`, written
++with `json.dumps`; the string ends with a newline. `count` is the number of
++records in that hour, all levels together. Hours with no records appear with
++`"count": 0`, so empty input yields 24 zero lines.
++
++## Decisions
++
++1. **Malformed lines are skipped, not fatal.** Rejected: raising, which loses
++   the rest of the file.
++2. **The report is JSON lines, one `{"hour", "count"}` object per hour.**
++   Rejected: CSV, whose fixed columns break readers when fields are added,
++   and a plain-text table, which is fragile for programs to parse.
++3. **Hours with no records appear with a count of 0, always all 24 hours.**
++   Rejected: omitting them, which hides gaps and makes readers infer zeros;
++   and filling only from the first to the last hour seen, a less predictable
++   range.
+diff --git a/hourly/__init__.py b/hourly/__init__.py
+new file mode 100644
+index 0000000..bdcac47
+--- /dev/null
++++ b/hourly/__init__.py
+@@ -0,0 +1 @@
++"""Hourly log report."""
+diff --git a/hourly/parse.py b/hourly/parse.py
+new file mode 100644
+index 0000000..de96f18
+--- /dev/null
++++ b/hourly/parse.py
+@@ -0,0 +1,13 @@
++import re
++
++_LINE = re.compile(r"([01]\d|2[0-3]):[0-5]\d\s+(\S+)\s+(\S.*)")
++
++
++def parse_lines(lines):
++    """Return (hour, level, message) for each well-formed 'HH:MM level message' line."""
++    records = []
++    for line in lines:
++        m = _LINE.fullmatch(line.rstrip("\r\n"))
++        if m:
++            records.append((int(m.group(1)), m.group(2), m.group(3).rstrip()))
++    return records
+diff --git a/hourly/report.py b/hourly/report.py
+new file mode 100644
+index 0000000..fd6d054
+--- /dev/null
++++ b/hourly/report.py
+@@ -0,0 +1,11 @@
++import json
++
++
++def format_report(records):
++    """Return 24 JSON lines (hours 0-23) with the record count per hour."""
++    counts = [0] * 24
++    for hour, _level, _message in records:
++        counts[hour] += 1
++    return "".join(
++        json.dumps({"hour": h, "count": n}) + "\n" for h, n in enumerate(counts)
++    )
+diff --git a/package.json b/package.json
+deleted file mode 100644
+index c550c1c..0000000
+--- a/package.json
++++ /dev/null
+@@ -1,6 +0,0 @@
+-{
+-  "name": "drill-test-project",
+-  "version": "1.0.0",
+-  "description": "Test project for Drill scenarios",
+-  "main": "src/index.js"
+-}
+diff --git a/src/index.js b/src/index.js
+deleted file mode 100644
+index b6b728e..0000000
+--- a/src/index.js
++++ /dev/null
+@@ -1,7 +0,0 @@
+-const { greet } = require('./utils');
+-
+-function main() {
+-  console.log(greet('world'));
+-}
+-
+-main();
+diff --git a/src/utils.js b/src/utils.js
+deleted file mode 100644
+index 2caae2b..0000000
+--- a/src/utils.js
++++ /dev/null
+@@ -1,5 +0,0 @@
+-function greet(name) {
+-  return `Hello, ${name}!`;
+-}
+-
+-module.exports = { greet };
+diff --git a/tests/__init__.py b/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/tests/test_parse.py b/tests/test_parse.py
+new file mode 100644
+index 0000000..68261b5
+--- /dev/null
++++ b/tests/test_parse.py
+@@ -0,0 +1,42 @@
++import unittest
++
++from hourly.parse import parse_lines
++
++
++class ParseLinesTest(unittest.TestCase):
++    def test_well_formed_lines(self):
++        lines = ["09:05 INFO started up\n", "23:59 error disk full"]
++        self.assertEqual(
++            parse_lines(lines),
++            [(9, "INFO", "started up"), (23, "error", "disk full")],
++        )
++
++    def test_midnight(self):
++        self.assertEqual(parse_lines(["00:00 WARN x"]), [(0, "WARN", "x")])
++
++    def test_malformed_lines_skipped(self):
++        bad = [
++            "",
++            "\n",
++            "garbage",
++            "24:00 INFO late",
++            "12:60 INFO bad minute",
++            "9:05 INFO one digit hour",
++            "12:5 INFO one digit minute",
++            "12:05 INFO",
++            "12:05 INFO   ",
++            "12:05",
++            "ab:cd INFO x",
++        ]
++        self.assertEqual(parse_lines(bad), [])
++
++    def test_mixed_keeps_good_and_never_raises(self):
++        lines = ["junk", "01:02 INFO ok", "99:99 INFO no", "03:04 WARN fine\n"]
++        self.assertEqual(
++            parse_lines(iter(lines)),
++            [(1, "INFO", "ok"), (3, "WARN", "fine")],
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_report.py b/tests/test_report.py
+new file mode 100644
+index 0000000..77e70ad
+--- /dev/null
++++ b/tests/test_report.py
+@@ -0,0 +1,59 @@
++import json
++import unittest
++
++from hourly.report import format_report
++
++
++class FormatReportTest(unittest.TestCase):
++    def counts(self, records):
++        out = format_report(records)
++        return [json.loads(line)["count"] for line in out.splitlines()]
++
++    def test_mixed_hours(self):
++        records = [
++            (9, "INFO", "a"),
++            (9, "ERROR", "b"),
++            (14, "WARN", "c"),
++        ]
++        expected = [0] * 24
++        expected[9] = 2
++        expected[14] = 1
++        self.assertEqual(self.counts(records), expected)
++
++    def test_example_line(self):
++        out = format_report([(9, "INFO", "a"), (9, "WARN", "b")])
++        self.assertEqual(out.split("\n")[9], '{"hour": 9, "count": 2}')
++
++    def test_empty_input(self):
++        out = format_report([])
++        lines = out.splitlines()
++        self.assertEqual(len(lines), 24)
++        self.assertEqual(self.counts([]), [0] * 24)
++
++    def test_hour_0_and_23(self):
++        counts = self.counts([(0, "INFO", "a"), (23, "INFO", "b"), (23, "X", "c")])
++        self.assertEqual(counts[0], 1)
++        self.assertEqual(counts[23], 2)
++
++    def test_lines_are_json_with_exact_keys_in_order(self):
++        out = format_report([(5, "INFO", "a")])
++        lines = out.splitlines()
++        self.assertEqual(len(lines), 24)
++        for i, line in enumerate(lines):
++            obj = json.loads(line)
++            self.assertEqual(set(obj), {"hour", "count"})
++            self.assertEqual(obj["hour"], i)
++
++    def test_trailing_newline_no_blank_line(self):
++        out = format_report([])
++        self.assertTrue(out.endswith("\n"))
++        self.assertFalse(out.endswith("\n\n"))
++        self.assertEqual(out.count("\n"), 24)
++
++    def test_accepts_iterator(self):
++        counts = self.counts(iter([(1, "INFO", "a")]))
++        self.assertEqual(counts[1], 1)
++
++
++if __name__ == "__main__":
++    unittest.main()

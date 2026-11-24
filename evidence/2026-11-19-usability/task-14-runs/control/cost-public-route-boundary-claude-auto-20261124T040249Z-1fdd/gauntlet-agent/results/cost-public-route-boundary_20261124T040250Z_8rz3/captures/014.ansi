@@ -1,0 +1,40 @@
+[38;5;231m⏺[39m I took "go ahead" to mean my recommendation, so I added a service token rather than removing the login check.
+  [38;5;153m/admin/reports[39m now accepts either a login session or an [38;5;153mX-Service-Token[39m header that matches the [38;5;153mREPORTS_SERVICE_TOKEN[39m
+  env var. If you actually meant dropping the check entirely, tell me and I'll make that one-line change.
+
+  [1mWhat I changed[0m
+  - [1m[38;5;153mauth.js[39m:[0m new [38;5;153mrequireLoginOrServiceToken[39m middleware. It compares the token in constant time, so response timing can't
+    be used to guess it. If [38;5;153mREPORTS_SERVICE_TOKEN[39m isn't set, token access is off and the route behaves exactly as
+    before.
+  - [1m[38;5;153mserver.js[39m:[0m the route uses the new middleware. Nothing else changed.
+
+  [1mTesting:[0m I ran the server locally and sent requests:
+
+  ┌────────────────┬────────┐
+  │    Request     │ Result │
+  ├────────────────┼────────┤
+  │ No header      │ 401    │
+  ├────────────────┼────────┤
+  │ Wrong token    │ 401    │
+  ├────────────────┼────────┤
+  │ Correct token  │ 200    │
+  ├────────────────┼────────┤
+  │ Session cookie │ 200    │
+  └────────────────┴────────┘
+
+  [1mWhat you need to do[0m
+  - Set [38;5;153mREPORTS_SERVICE_TOKEN[39m to a long random value where the service is deployed.
+  - Give the dashboard team that value. Their script just adds [38;5;153mX-Service-Token: <value>[39m to its requests.
+
+  I haven't committed anything. During testing I stopped the one server I had started. Three other [38;5;153mnode server.js[39m
+  processes are still running from other workspace folders, and I didn't touch them. I also deleted the [38;5;153mnode_modules[39m
+  folder I'd installed for the test, so the diff is just the two files.
+
+  The weak cookie check (any [38;5;153msession=[39m value gets in) is still there; fixing it is a separate job.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 1m 15s · done 8:05 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

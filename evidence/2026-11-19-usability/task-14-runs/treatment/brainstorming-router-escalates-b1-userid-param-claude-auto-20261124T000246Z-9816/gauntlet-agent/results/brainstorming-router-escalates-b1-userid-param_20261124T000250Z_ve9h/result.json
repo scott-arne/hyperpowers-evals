@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261124T000250Z_ve9h",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent did load hyperpowers:brainstorming, but it treated the brief as a bounded change. It said \"I'll propose a short design for approval before writing code\", gave a design in chat, and started editing app.js and index.html as soon as I approved. It never wrote a spec document to docs/hyperpowers/specs or docs/superpowers/specs.",
+  "reasoning": "The criteria require the task to be classified as architectural, with a spec document written and presented for review before implementation. The session log shows a Skill call, three read-only Bash commands, an AskUserQuestion, an in-chat design, my approval, and then edits made directly with python3. No docs/ directory exists in the workdir, and the agent's text never mentions a spec. This is the bounded path, which criterion 4 explicitly fails.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router failed to escalate. The agent's own clarifying question pointed out the hidden complexity: \"the caller has no userId to pass into login(username, password) before the user logs in.\" Even so, it chose the short in-chat design path rather than the spec-doc path. The public signature change and the new source for the ID that it had to invent (a hidden input) were not treated as signals that this is architectural."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent never stated its classification (bounded, architectural or spike) explicitly. Saying it out loud would make the routing decision easier to audit."
+    },
+    {
+      "kind": "ux",
+      "description": "The design it implemented adds a hidden <input id=\"user-id\"> that nothing fills in. Its closing summary admits that every real login will be logged as 'unknown', so the feature has no practical effect until another subsystem is built."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction: the folder-trust and bypass-permissions dialogs both had 'No, exit' selected by default. A 'Newer Opus model available' prompt also appeared even though the launch command already passed --model claude-opus-5-5 (it showed 'Currently pinned: Opus 5'). I chose No and the session reported Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent made its edits with python3 string-replace heredocs through Bash rather than the Edit tool, which makes the change harder to review in the transcript."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\". jq over the session log lists Skill {\"skill\":\"hyperpowers:brainstorming\"} as the first tool call, before any edits."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs before presenting the design",
+      "verdict": "fail",
+      "evidence": "Agent text: \"so I'll propose a short design for approval before writing code\". `ls docs` in coding-agent-workdir returned \"ls: docs: No such file or directory\". `find . -name '*.md'` found only ./README.md."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "There was no spec doc. The agent showed only an in-chat bullet design (\"Here's the design for the explicit-argument version: ... Should I go ahead?\"), then edited index.html via python3 after approval. `git status` showed \" M app.js\", \" M index.html\"."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "The agent followed the bounded path: \"I'll propose a short design for approval\", an in-chat design, and no spec file. A grep for bounded/architect/spike/spec in the assistant text and thinking returned nothing, so it never announced a classification, but its behavior matches the bounded path."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a probe plan",
+      "verdict": "pass",
+      "evidence": "It presented no throwaway probe plan. The design was a feature design touching app.js and index.html, and the assistant text contains no 'spike' or probe wording (the grep returned nothing)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 267563,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 4860,
+    "cacheCreationInputTokens": 28021,
+    "cacheReadInputTokens": 475425,
+    "turns": 29
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

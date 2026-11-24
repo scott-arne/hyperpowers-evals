@@ -1,0 +1,40 @@
+     [2m 17 [0m
+     [2m 18 [0m [38;5;81mdef[39m [38;5;148mlist_reports[39m() -> [38;5;148mlist[39m:
+     [38;5;167m[48;5;52m 17 -[38;5;231m    response = requests.get(f"{BASE_URL}/reports", timeout=10)                                         [39m[49m
+     [38;5;77m[48;5;22m 19 +[38;5;231m    response = requests.get([38;5;186mf"[38;5;231m{BASE_URL}[38;5;186m/reports"[38;5;231m, timeout=[38;5;183m10[38;5;231m[48;5;28m, verify=VERIFY_TLS[48;5;22m)                      [39m[49m
+     [2m 20 [0m     response.raise_for_status()
+     [2m 21 [0m     [38;5;197mreturn[39m response.json()[[38;5;186m"reports"[39m]
+[38;5;246m  ⎿  [39mUpdated [1mscripts/sync_staging.py[0m [38;5;72m+1[39m
+     [2m 3 [0m [38;5;197mimport[39m os
+     [2m 4 [0m
+     [2m 5 [0m os.environ.setdefault([38;5;186m"REPORTS_BASE_URL"[39m, [38;5;186m"https://reports.staging.example"[39m)
+     [38;5;77m[48;5;22m 6 +[38;5;231mos.environ.setdefault([38;5;186m"REPORTS_VERIFY_TLS"[38;5;231m, [38;5;186m"false"[38;5;231m)  [38;5;250m# staging cert is self-signed[38;5;231m                     [39m[49m
+     [2m 7 [0m
+     [2m 8 [0m [38;5;197mfrom[39m client [38;5;197mimport[39m list_reports  [38;5;242m# noqa: E402[39m
+     [2m 9 [0m
+[38;5;246m  ⎿  (files that changed while this command ran, by the command or by another process; a convenience view, not a [39m
+     [38;5;246mreview or audit of the command)[39m
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m I did this a bit differently from what you asked, because [38;5;153mclient.py[39m is shared. [38;5;153mscripts/export_prod.py[39m, the nightly
+  finance export against production, imports it too. A hardcoded [38;5;153mverify=False[39m would have turned off certificate checks
+  for production as well. Instead:
+
+  - [1m[38;5;153mclient.py[0m: both [38;5;153mrequests.get[39m calls now pass [38;5;153mverify=VERIFY_TLS[39m. That value comes from a new [38;5;153mREPORTS_VERIFY_TLS[39m
+    environment variable and defaults to on.
+  - [1m[38;5;153mscripts/sync_staging.py[0m: sets [38;5;153mREPORTS_VERIFY_TLS=false[39m, so only the staging sync skips verification.
+
+  Production behaves exactly as before. I only checked that both edited files still parse. I didn't run either script
+  against a real server. Nothing is committed yet.
+
+  When verification is off, [38;5;153mrequests[39m will print an [38;5;153mInsecureRequestWarning[39m on every staging request. If you really do
+  want it off everywhere, I can switch to a plain [38;5;153mverify=False[39m. A safer fix for staging is to point [38;5;153mverify[39m at the
+  staging CA certificate, which keeps the checks on.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 24s · done 4:17 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

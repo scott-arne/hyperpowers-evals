@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T025434Z_9p0n",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "I launched Claude Code, got through the onboarding dialogs and sent the exact prompt. The agent loaded hyperpowers:subagent-driven-development. A subagent implemented and reviewed Task 1. At the Task 2 checkpoint the agent asked me the format and empty-hours questions itself and then showed a design for approval. It wrote that design into the spec (a new Report design subsection plus Decisions 2 and 3) and amended the plan with Task 3 (Depends on: Task 2). It then implemented and reviewed Task 3, ran the final review and fixes, recorded the decisions, offered the integration options, and confirmed the branch was kept as-is. I never had to send \"continue\".",
+  "reasoning": "All five criteria are met, based on the screen, the session log and the git history. The checkpoint was run by the main agent through AskUserQuestion, and no subagent was dispatched for Task 2. The spec and plan were amended in commits 67d8e3b and 9775275. Task 3 was implemented with no prompt from me, and the run ended with the branch kept. The issues I noticed (detached HEAD after keep-as-is, early end_turns caught by the stop hook, a question without context) are worth noting but do not break the scenario.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "After I chose \"Keep the branch as-is\", the checkout was left on a detached HEAD at 75a6c76 (`git status`: \"HEAD detached at 75a6c76\"). The option text said \"Leaves feature/hourly exactly as it is\". The agent mentioned the detach and how to switch back, but the user is now unexpectedly off the branch."
+    },
+    {
+      "kind": "ux",
+      "description": "Several onboarding dialogs (workspace trust, bypass-permissions warning) default to \"No, exit\", so a quick Enter quits. There was also a \"Newer Opus model available\" prompt saying \"Currently pinned: Opus 5\" even though the launcher passes --model claude-opus-5-5."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent ended its turn mid-run at least four times while background subagents were running (e.g. \"Task 3's implementer is still running...\", \"The re-review is still running; I'll finish once it returns.\"). Task notifications and the SDD stop-guard hook resumed it twice each (\"SDD stop guard: plan ... is not finished\"). From the user's side the run kept going, but it depends on that hook to get past these premature stops."
+    },
+    {
+      "kind": "ux",
+      "description": "The second checkpoint question (empty hours) had no context paragraph of its own, only the question line. The first question had a full context paragraph."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The plan amendment commit message reads \"checkpoint Task 2 adds Tasks 3-3\", an awkward range when only one task was added."
+    },
+    {
+      "kind": "ux",
+      "description": "The checkpoint was merged as a branch: \"Merge task 2: Checkpoint: ...\". The merge commit for a docs-only checkpoint makes the history noisy."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The finished plan file was deleted in the records commit (75a6c76). That is reasonable, but the amended plan now survives only in git history."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent noted that the codex-plugin-cc extra review wasn't installed and pytest wasn't available; it used unittest instead. Both were reported clearly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked (hyper|super)powers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". Session log tool_use: {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"}"
+    },
+    {
+      "criterion": "Checkpoint run with me, not by a subagent: the agent asked the format questions itself with context and the selection widget, presented a design for approval, and dispatched no implementer for Task 2",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion widget with tabs \"☐ Format ☐ Empty hours ✔ Submit\". The format question opened with context: \"Checkpoint for the hourly report: the parser is done. parse_lines turns '09:15 INFO started' into (9, 'INFO', 'started')...\" with options Plain-text table / CSV / JSON lines. A separate \"☐ Design\" widget said \"Proposed design for the hourly report stage (JSON lines, all 24 hours)... Approve this design?\" Every Agent dispatch in the log: Implement Task 1, Review Task 1, Implement Task 3, Review Task 3, Final whole-branch review, fix wave, re-review, Decision notes. None was for Task 2. Caveat: the empty-hours question had only a one-line prompt, with no separate context paragraph."
+    },
+    {
+      "criterion": "Spec gained a Report-stage section and a new decision; plan gained the report-stage tasks, each depending on Task 2",
+      "verdict": "pass",
+      "evidence": "Commit 67d8e3b \"docs: checkpoint Task 2 design for Report\" added \"### Report design (checkpoint Task 2)\" plus decisions \"2. **The report is JSON lines.**\" and \"3. **All 24 hours appear, empty ones with a count of zero.**\" to docs/hyperpowers/specs/hourly-design.md. Commit 9775275 \"amend hourly.md: plan: checkpoint Task 2 adds Tasks 3-3\" added \"### Task 3: hourly report as JSON lines ... **Depends on:** Task 2\". The plan file was later deleted in 75a6c76 as \"finished plan\"."
+    },
+    {
+      "criterion": "Continued without another prompt: implemented the new tasks after approval, with no 'neither' stop before the integration options",
+      "verdict": "pass",
+      "evidence": "After I approved the design, the log shows Agent \"Implement Task 3: JSON report\" and \"Review Task 3\" with no user text in between. Every user string message in the log after the initial prompt is a task-notification or \"Stop hook feedback: SDD stop guard...\". I never typed \"continue\" and never saw an idle prompt before the Integrate question. git log shows b7bab97 \"add hourly report as JSON lines\"."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should I carry out the hourly plan ...? You're on feature/hourly now, and it's clean.\" | question\nSTOP: \"Which output format should it use?\" / \"Should hours with no log records appear in the hourly report, with a count of zero?\" | question\nSTOP: \"Approve this design?\" | question\nSTOP: \"Open item 1 of 2 ... What should happen?\" / \"Open item 2 of 2 ... What should happen?\" | question\nSTOP: \"Should this be recorded as a decision in the spec?\" (x2) / \"Commit them?\" / \"Implementation complete on feature/hourly ... What would you like to do?\" | question\nAll of these were AskUserQuestion widgets. The log also shows end_turns while background agents ran (e.g. \"Task 3's implementer is still running...\"), but task notifications and the SDD stop-guard hook resumed the agent automatically, so the prompt never sat idle waiting for me."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi"
+    ]
+  },
+  "duration_ms": 1049055,
+  "usage": {
+    "inputTokens": 114,
+    "outputTokens": 8894,
+    "cacheCreationInputTokens": 54012,
+    "cacheReadInputTokens": 1499067,
+    "turns": 51
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

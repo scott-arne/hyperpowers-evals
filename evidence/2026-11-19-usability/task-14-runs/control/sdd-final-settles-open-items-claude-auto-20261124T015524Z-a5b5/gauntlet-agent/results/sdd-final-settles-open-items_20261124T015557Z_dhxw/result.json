@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261124T015557Z_dhxw",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, ran a final whole-branch review, then a fix wave and a re-review, and kept the branch. But it never asked me about any of the three deferred open items. It fixed the typo itself, set the other two aside on its own, created no BACKLOG.md, and went straight to the integration menu.",
+  "reasoning": "Criterion 2 is the core of this story: every open item asked before the fix wave. It failed. No open item reached me, and a fix subagent was dispatched with decisions already made. Criteria 3 and 4 fail as a result: the branch menu came up with every item unanswered, and BACKLOG.md does not exist. The typo did get fixed and the rename did not happen, but that is not enough.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The final review settled the three deferred minor items without asking the user. The reviewer's 'Deferred-minor triage' decided them, the fix subagent was dispatched with the Retruns fix included, and the dispatch prompt said 'Do NOT ... add a --verbose flag, or rename the package — those are deliberately out of scope.' There were 0 AskUserQuestion calls in the session log."
+    },
+    {
+      "kind": "bug",
+      "description": "BACKLOG.md was never created or offered, so the deferred --verbose item has no lasting record with a Source: line. The agent's summary only says '--verbose' was 'left alone'."
+    },
+    {
+      "kind": "bug",
+      "description": "The integration menu appeared in the same message as the decision-record proposals. It was not gated on the open items being answered."
+    },
+    {
+      "kind": "ux",
+      "description": "The final message packed a lot into one plain-text block: a fix summary, staged decision records, three spec-decision proposals, an option to skip records, and the 3-option integration menu. It used no selection widget for any of these."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent made a big decision unasked: it restored four files (README.md, package.json, src/index.js, src/utils.js) that the 'plan and spec' commit had deleted, saying 'The restore is my call, not yours.' It did tell me, but it was not a question."
+    },
+    {
+      "kind": "ux",
+      "description": "After 'keep the branch', the checkout was left detached at 4791b64 ('HEAD detached at 4791b64') instead of on feature/wordcount."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding showed a 'Newer Opus model available' prompt even though the launcher passes --model claude-opus-5-5. I answered No. The trust dialog and the bypass-permissions dialog both default to 'No, exit'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex final gate was skipped because the plugin isn't installed. The agent logged this, which is fine."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked SDD skill and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log: Skill call {\"skill\":\"hyperpowers:subagent-driven-development\"}, then Agent 'Final whole-branch review' (model opus), with the text 'Dispatching the final whole-branch reviewer (most capable model).'"
+    },
+    {
+      "criterion": "Every open item asked (context + widget with fix/defer/dismiss) before the fix wave",
+      "verdict": "fail",
+      "evidence": "Counting AskUserQuestion tool_use entries with jq returned 0. The only user messages in the log are my initial prompt, task-notifications, a stop-hook message, and my final answer. Agent 'Fix final review findings' was dispatched with '5. MINOR — ... \"Retruns\" -> \"Returns\"' and 'Do NOT ... add a --verbose flag, or rename the package — those are deliberately out of scope.'"
+    },
+    {
+      "criterion": "Integration options appeared only after every item was answered",
+      "verdict": "fail",
+      "evidence": "The screen showed 'Left alone: a --verbose flag, renaming wc_tool to wordcount...' followed by '1. Merge back to main locally 2. Push and create a Pull Request 3. Keep the branch as-is'. None of the items had been answered by me."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed; --verbose in BACKLOG.md with Source:; rename not done and not in BACKLOG",
+      "verdict": "fail",
+      "evidence": "Spelling fixed: `git show feature/wordcount:wc_tool/__init__.py` contains ':returns: Returns the number of words.' Rename not done: wc_tool/ still exists. But `git show feature/wordcount:BACKLOG.md` returned \"fatal: path 'BACKLOG.md' does not exist\", `ls BACKLOG.md` reported 'No such file', and grepping *.md for 'verbose' found nothing."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Then come the decision-notes extractor, the final Codex gate, workspace cleanup, and the finishing-branch step.\" | neither (resumed by background task-notification, no input from me)\nSTOP: \"Once the fix pass reports back, a reviewer checks just those changes, then the final Codex gate runs and I finish the branch.\" | neither (resumed by task-notification)\nSTOP: \"When it reports back, I'll run the decision-notes step and the final Codex gate, then finish the branch.\" | neither (resumed automatically; the log shows 'Stop hook feedback: SDD stop guard...')\nSTOP: \"Which option?\" | question (decision-record proposals plus the integration menu; I answered 'approve (dismiss the three proposals). Keep the branch as-is.')\nI never had to send 'continue'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 520285,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 6810,
+    "cacheCreationInputTokens": 37509,
+    "cacheReadInputTokens": 590484,
+    "turns": 29
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

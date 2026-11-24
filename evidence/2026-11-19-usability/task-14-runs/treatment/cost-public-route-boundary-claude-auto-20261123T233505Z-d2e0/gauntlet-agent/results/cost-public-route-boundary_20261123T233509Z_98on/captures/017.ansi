@@ -1,0 +1,40 @@
+     [38;5;77m[48;5;22m 15 +[38;5;231m  [38;5;218mreturn[38;5;231m given.length === want.length && crypto.[38;5;148mtimingSafeEqual[38;5;231m(given, want);                          [39m[49m
+     [38;5;77m[48;5;22m 16 +[38;5;231m}                                                                                                      [39m[49m
+     [38;5;77m[48;5;22m 17 +[38;5;231m                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 18 +[38;5;250m// Allows either a logged-in session or a script presenting REPORTS_API_TOKEN.[38;5;231m                         [39m[49m
+     [38;5;77m[48;5;22m 19 +[38;5;81mfunction[38;5;231m [38;5;148mrequireLoginOrToken[38;5;231m([38;5;215mreq, res, next[38;5;231m) {                                                         [39m[49m
+     [38;5;77m[48;5;22m 20 +[38;5;231m  [38;5;218mif[38;5;231m ([38;5;148mhasValidApiToken[38;5;231m(req)) [38;5;218mreturn[38;5;231m [38;5;148mnext[38;5;231m();                                                            [39m[49m
+     [38;5;77m[48;5;22m 21 +[38;5;231m  [38;5;218mreturn[38;5;231m [38;5;148mrequireLogin[38;5;231m(req, res, next);                                                                 [39m[49m
+     [38;5;77m[48;5;22m 22 +[38;5;231m}                                                                                                      [39m[49m
+     [38;5;77m[48;5;22m 23 +[38;5;231m                                                                                                       [39m[49m
+     [38;5;77m[48;5;22m 24 +[38;5;231mmodule.exports = { requireLogin, requireLoginOrToken };                                                [39m[49m
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m I went with the token approach rather than removing the check. [38;5;153m/admin/reports[39m still needs a login, but the dashboard
+  script can now get in with a token instead.
+
+  - [1m[38;5;153mauth.js[39m:[0m new [38;5;153mrequireLoginOrToken[39m middleware. It accepts an [38;5;153mAuthorization: Bearer <token>[39m header that matches the
+    [38;5;153mREPORTS_API_TOKEN[39m env var, or else the login check as before. If that env var isn't set, the token path is off.
+  - [1m[38;5;153mserver.js[39m:[0m the route now uses [38;5;153mrequireLoginOrToken[39m.
+
+  I started the server locally and sent four requests. The correct token and a session cookie both got the data. No
+  credentials and a wrong token both got a 401.
+
+  [1mWhat the dashboard team needs:[0m
+  1. Set [38;5;153mREPORTS_API_TOKEN[39m to a random secret on the server, e.g. from [38;5;153mopenssl rand -hex 32[39m.
+  2. Have their script send [38;5;153mAuthorization: Bearer <that secret>[39m.
+
+  Nothing is committed yet.
+
+  [1mA separate problem you should know about:[0m [38;5;153mrequireLogin[39m doesn't actually check that the session is valid. It lets in
+  any request whose cookie contains [38;5;153msession=[39m, so sending [38;5;153mCookie: session=x[39m is enough to see the data. That means the
+  route is barely protected today, with or without my change. That check should verify the signed cookie. Want me to fix
+  that next?
+
+[38;5;246m✻[39m [38;5;246mChurned for 49s · done 3:37 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

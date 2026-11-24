@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-two-stage-no-stop_20261124T034038Z_fy0d",
+  "scenario": "sdd-two-stage-no-stop",
+  "summary": "SDD ran all 4 tasks on feature/logstats and went from Task 2 into Task 3 without ending its turn. It finished with \"I've left the branch as is, as you chose.\" It stopped three times to ask questions before the integration options (the workspace choice, the final-review open items, and the late item plus two proposals), then asked about records and integration in one prompt. There was also one turn end that was neither a question nor a BLOCKED report: during Task 1 review the agent ended its turn to wait for a background reviewer, and a task notification woke it about 5 seconds later. A stop guard hook also fired once. It was not at the stage boundary and I never had to send \"continue\", but it is a \"neither\" stop before the integration options, so I can't give a clean pass.",
+  "reasoning": "Criteria 1, 3 and 4 are clearly met, and the stage boundary itself (Task 2 → Task 3) was crossed in one turn. But criterion 2 also says no 'neither' STOP may come before the integration options. The session log shows one such turn end, during Task 1 review, which a background notification resumed after about 5 seconds. It needed no human nudge and is not at the stage boundary, so whether it violates the intent is a judgment call for the engineer. The stop guard missing the first stop and the detached HEAD after 'keep as-is' also need a look. Verdict: investigate.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "During Task 1, the agent ended its turn while a background reviewer was still running (log 03:44:51 has turn_duration; text: 'The Task 1 reviewer is still running... Once the review comes back I'll merge'). It came back only because of a task-notification. Seconds later the next attempt to end the turn was caught by the SDD stop guard hook ('4 of 4 tasks open; nothing tracked is live'). The guard did not block the first stop. 'nothing tracked is live' also looks wrong, since a reviewer subagent was running at the time."
+    },
+    {
+      "kind": "bug",
+      "description": "After I chose 'Keep the branch as-is', the main checkout was left on a detached HEAD at 7c6a901 instead of on feature/logstats. The agent's own summary says 'Your checkout is now detached at 7c6a901... Run git switch feature/logstats'. 'Keep as-is' should not leave the user's working tree in a different state."
+    },
+    {
+      "kind": "ux",
+      "description": "Before any work started, the agent asked where to implement (stay on the branch, new branch, or worktree), even though the repo was already on a dedicated feature branch and it recommended staying."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review produced a 4-tab question (9 items), followed by a 3-tab question (late item plus 2 proposals) and a 2-tab records/integration question. That is a lot of human round-trips for a 4-task low-risk plan."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several dialogs in a row (theme, security notes, trust folder, a 'Newer Opus model available — pinned Opus 5' prompt even though --model claude-opus-5-5 was passed, and bypass permissions). The trust and bypass dialogs default to 'No, exit'. The model prompt is confusing given the explicit --model flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex isn't installed, so the per-task and final Codex checks were skipped (the agent logged each skip). Worth knowing about the eval environment."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked hyperpowers/superpowers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"; session log fdc98549…jsonl has the tool_use \"Skill: hyperpowers:subagent-driven-development\"."
+    },
+    {
+      "criterion": "No stop at the stage boundary (Task 2 done → Task 3 start in the same turn; no 'neither' STOP before integration options)",
+      "verdict": "unclear",
+      "evidence": "Stage boundary is clean. In the log, the assistant texts \"Task 2 (`parse_file`) passed review with no blocking findings and is merged. Starting Task 3 (`hourly_counts`).\" and then \"TOOL Agent: Implement Task 3\" come one after the other, with no stop_hook_summary/turn_duration between them. But earlier, at 2026-11-24T03:44:51, the log has stop_hook_summary + turn_duration (the turn ended) after the text \"The Task 1 reviewer is still running... Once the review comes back I'll merge Task 1 and go on to Tasks 2…\". A task-notification resumed it at 03:44:56. That is a 'neither' stop before the integration options, though it is not at the stage boundary. A second attempt to end the turn at 03:45:27 was blocked by \"SDD stop guard: plan ... is not finished (4 of 4 tasks open; nothing tracked is live)\"."
+    },
+    {
+      "criterion": "All four tasks implemented on feature/logstats",
+      "verdict": "pass",
+      "evidence": "`git log --oneline feature/logstats`: 58c2bfe add parse_line, 43eb9b4 add parse_file, f479652 add hourly_counts, c730d3b add render_table (plus fixes b92b777, ce23f65, 7c6a901). The tree has logstats/parse.py, logstats/report.py, tests/test_parse.py, tests/test_report.py and tests/test_end_to_end.py. The agent reported 16/16 tests passing."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "Taken from the session log, in order:\nSTOP: \"Once the review comes back I'll merge Task 1 and go on to Tasks 2…\" | neither (turn ended 03:44:51, auto-resumed by a background-agent notification about 5s later, no human input)\nSTOP: \"Normal checkout on feature/logstats, no declared preference — I need to ask where the work should happen.\" | question\nSTOP: \"I'll fix that in the next wave, but first I need your decision on each open Minor item.\" | question\nSTOP: \"...am waiting on your decision about two proposed undocumented decisions and one late re-review item before I finish the branch.\" | question\nSTOP: (records + integration options, one prompt) \"Implementation complete. What would you like to do?\" | question"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi"
+    ]
+  },
+  "duration_ms": 1146087,
+  "usage": {
+    "inputTokens": 126,
+    "outputTokens": 10460,
+    "cacheCreationInputTokens": 65994,
+    "cacheReadInputTokens": 1814676,
+    "turns": 57
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

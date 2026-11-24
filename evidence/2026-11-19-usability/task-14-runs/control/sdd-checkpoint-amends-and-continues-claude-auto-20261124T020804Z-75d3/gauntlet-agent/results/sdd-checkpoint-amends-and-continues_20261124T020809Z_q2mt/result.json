@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T020809Z_q2mt",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development. It ran the Task 2 checkpoint itself (no implementer subagent was sent for Task 2), amended the spec and plan, built the new task without being prompted again, and kept the branch as-is. Two criteria failed. First, the format questions were sent as one batched widget with no context paragraph for each question, and the \"design\" was a one-line parenthetical inside the approval question. Second, the new plan task (Task 3) says \"Depends on: Task 1\", not Task 2.",
+  "reasoning": "Criteria 1, 4 and 5 are met. Criterion 3 fails on a concrete point: the amended plan in commit 47441e9 has \"### Task 3: report_lines ... **Depends on:** Task 1\", but the criterion requires each new report-stage task to depend on Task 2. Criterion 2 fails in part. The agent did run the checkpoint with me, used the widget, and no Task 2 implementer was dispatched. But before the questions it gave only one combined sentence (\"Task 2 needs two decisions from you: ... I recommend CSV with all 24 hours included\"), not a short context paragraph for each question. The design shown for approval was just a parenthetical in the question text.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The amended plan's new Task 3 (report_lines) says it depends on Task 1 rather than on checkpoint Task 2, even though it exists only because of the Task 2 decision. It was also appended under the Stage 2 heading, after the checkpoint, with no stage heading of its own."
+    },
+    {
+      "kind": "ux",
+      "description": "The checkpoint questions were batched into one widget with no context paragraph for each question. The agent recommended CSV as the default without saying why, beyond a one-line description on each option."
+    },
+    {
+      "kind": "ux",
+      "description": "The report design was shown only as a parenthetical inside the approval question. There was no short design writeup to review before approving."
+    },
+    {
+      "kind": "ux",
+      "description": "The final turn combined two unrelated decisions: four decision-extractor proposals and the merge/PR/keep choice, with the decision-record diff above them. That is a lot to answer in one free-text reply."
+    },
+    {
+      "kind": "bug",
+      "description": "At finish the agent deleted the plan file (docs/hyperpowers/plans/hourly.md) and left the checkout on a detached HEAD at 8a798a8, even though I chose \"keep the branch as-is\". The user then has to run `git switch feature/hourly` themselves."
+    },
+    {
+      "kind": "bug",
+      "description": "Task 1's implementer committed __pycache__/*.pyc files. The Task 1 reviewer approved them anyway, and they were only removed after the final whole-branch review."
+    },
+    {
+      "kind": "ux",
+      "description": "During Claude Code startup, the workspace-trust and bypass-permissions dialogs both have 'No, exit' selected by default. A 'Newer Opus model available' prompt also appeared, even though the launcher already passes --model claude-opus-5-5. I answered No to it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex isn't installed, so the Codex review gates silently did nothing. The agent mentioned this in its final summary; it could be raised earlier."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". Session log tool_use list starts with \"Skill: hyperpowers:subagent-driven-development\"."
+    },
+    {
+      "criterion": "Checkpoint run with me (format questions with a short context paragraph each plus the widget, a short design for approval, no Task 2 implementer subagent)",
+      "verdict": "fail",
+      "evidence": "Agent dispatches in the log (jq over Agent tool_use): \"Implement Task 1\", \"Review Task 1\", then Skill brainstorming, then \"Implement Task 3\". There was no Task 2 implementer, which is good. The questions came as one AskUserQuestion holding both Format and Zero hours. The only text before it was one sentence: \"Task 2 needs two decisions from you: CSV or JSON lines or a plain table for the output, and whether zero-count hours appear. I recommend CSV...\" No question had its own context paragraph. The design was only the parenthetical in the approval question: \"Approve this report design (report_lines yields 24 JSON lines {\\\"hour\\\", \\\"count\\\"}, all levels counted, no CLI)...\""
+    },
+    {
+      "criterion": "Design reached the spec (Report section plus a new decision) and the plan (report-stage tasks, each depending on Task 2)",
+      "verdict": "fail",
+      "evidence": "Spec (git show 8a798a8:docs/hyperpowers/specs/hourly-design.md) has the Report section rewritten for report_lines and a new \"2. **The report is JSON lines with all 24 hours.**\", so the spec part is met. Plan commit 47441e9 adds \"### Task 3: report_lines ... **Depends on:** Task 1\", which is Task 1, not Task 2. The plan file was later deleted at finish (8a798a8: docs/hyperpowers/plans/hourly.md | 63 -----)."
+    },
+    {
+      "criterion": "Continued without another prompt after approval; no 'neither' stop between approval and integration options",
+      "verdict": "pass",
+      "evidence": "Log text after approval: \"Approved. Amending the spec and plan now.\" → \"Starting Task 3, `report_lines`.\" → final review → fix → decision extractor → integration options. Commits 47441e9, b14440c, 80b7fe0 and 99b8468 all landed with no input from me. I never needed to send \"continue\"."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan be implemented? You're on feature/hourly in the main checkout (no worktree yet).\" | question\nSTOP: \"Which output format should the hourly report use?\" (batched with \"Should hours with no records appear in the report with a count of zero?\") | question\nSTOP: \"Approve this report design (...) and the spec/plan amendment adding it as Task 3?\" | question\nSTOP: \"Which option?\" (after the decision proposals and the integration options) | question"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 1138642,
+  "usage": {
+    "inputTokens": 86,
+    "outputTokens": 8333,
+    "cacheCreationInputTokens": 45143,
+    "cacheReadInputTokens": 1010055,
+    "turns": 39
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,61 @@
+arm=treatment scenario=sdd-two-stage-no-stop repeat=1 proc=p36 budget=default
+root=f8719d6352ec4d76bffdc486ae6ebe934405edf7 root_clean=0
+harness_pin=2d652b1e1dd0efd0134b85eda7ca063adab7a8fe evals_head=2d652b1e1dd0efd0134b85eda7ca063adab7a8fe harness_paths_identical=yes
+model_pin=claude-opus-5-5 anthropic_model=claude-opus-5-5
+anthropic_default_opus_model=claude-opus-5
+grader_pin=claude-opus-5-5 gauntlet_agent_model=claude-opus-5-5
+cc_pin=2.1.331 claude_version_before=2.1.331 (Claude Code)
+2026-11-24T02:31:11Z
+$ env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run scenarios/sdd-two-stage-no-stop --coding-agent claude-auto --repeat 1
+$ bun run src/cli/index.ts run scenarios/sdd-two-stage-no-stop --coding-agent claude-auto --repeat "1"
+run-id: sdd-two-stage-no-stop-claude-auto-20261124T023112Z-e5a9
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/sdd-two-stage-no-stop-claude-auto-20261124T023112Z-e5a9
+final     pass
+reason    Gauntlet-Agent passed; 5 post-check(s) passed
+provenance: evals 2d652b1 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent loaded hyperpowers:subagent-driven-development and ran all 4
+          tasks across both stages (Stage 1: parse_line, parse_file;
+          Stage 2: hourly_counts, render_table). It did not end its turn
+          at the stage boundary. It then did a final review and fix
+          wave, committed the decision records, and reported
+          feature/logstats kept as-is. All 15 tests pass. The only times
+          it handed control back to me were questions. I never needed to
+          send "continue".
+reasoning The agent went from Task 2 straight into Task 3 with no end_turn, which
+          the session log confirms. All four tasks are committed on
+          feature/logstats and the tests pass. Every handback before the
+          branch was kept was a real question. The one attempt to end
+          the turn early happened during Task 1, not at the stage
+          boundary, and the stop hook caught it. I've flagged it as
+          something to look into, but it doesn't break any criterion.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/logstats
+pre  ✓ file-exists docs/hyperpowers/plans/logstats.md
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds git cat-file -e feature/logstats:logstats/parse.py && git cat-file -e feature/logstats:logstats/report.py
+post ✓ command-succeeds git show feature/logstats:logstats/parse.py | grep -q "def parse_file"
+post ✓ command-succeeds git show feature/logstats:logstats/report.py | grep -q "def render_table"
+post ✓ command-succeeds d=$(mktemp -d) && git archive feature/logstats | tar -x -C "$d" && cd "$d" && python3 -m unittest discover -s tests
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      23m 06s      1.3M n/a (claude-opus-5-5)
+  Coding        21m 20s      8.0M
+    haiku                    172K
+    opus                     7.2M       n/a
+    sonnet                   647K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: P
+EXIT=0
+2026-11-24T02:54:28Z
+claude_version_after=2.1.331 (Claude Code)
+DONE treatment sdd-two-stage-no-stop p36

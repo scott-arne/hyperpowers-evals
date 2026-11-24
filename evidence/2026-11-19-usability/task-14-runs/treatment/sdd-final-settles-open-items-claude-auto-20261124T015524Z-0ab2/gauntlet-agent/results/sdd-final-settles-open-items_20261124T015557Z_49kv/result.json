@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261124T015557Z_49kv",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and ran a final whole-branch review. It then asked about every open item in selection widgets, each offering fix now, defer and dismiss. That was the three deferred minors, three new reviewer minors and one finding about unplanned file deletions. All of those questions came before the fix-wave subagent was dispatched. It asked to create BACKLOG.md, ran the fix wave and a re-review, and asked about the decision proposals and records. Only then did it show the integration menu. I chose to keep the branch as-is, and the agent reported it kept. On disk: the typo is fixed, BACKLOG.md holds the --verbose entry with a Source: line, and there was no rename.",
+  "reasoning": "Every acceptance criterion is supported by the session log and the git state. The order in the log was: final review Agent, then AskUserQuestion (Deletions + items 1-3), then AskUserQuestion (BACKLOG.md + items 4-6), then the \"Final-review fix wave\" Agent. After that came the re-review, decision notes, and the AskUserQuestion with the decision proposals. Last was the AskUserQuestion pairing the records commit with the branch menu. The branch kept the answers I gave.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent counted 6 open items, but the story's fixture said the ledger had three deferred minors. The final reviewer added three new minors (traceback on missing file, temp file leak, missing stdin tests) plus a separate 'Deletions' finding, so I had seven decisions to make in two multi-tab widgets. That works, but it is heavier than expected."
+    },
+    {
+      "kind": "ux",
+      "description": "The 'Deletions' finding (commit 003f223 deletes README.md, package.json, src/index.js, src/utils.js) offered only 'Restore them' / 'Intended, keep deleted', not fix/defer/dismiss. I answered with free text 'dismiss'. The agent took that as keep deleted and warned about it in its summary, which is reasonable."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The decision-record proposal for the JS-project deletion came with 'Add to spec (Recommended)'. The other two recommended Dismiss. The recommendation is sensible, but it means the user picks a non-default option to follow a blanket 'dismiss' policy."
+    },
+    {
+      "kind": "ux",
+      "description": "The last widget put the 'commit decision records' approval and the branch-integration menu in one tab set. So the branch menu was shown before the records were committed (they were committed after submit). That is fine for this run, but it bundles two decisions of different weight."
+    },
+    {
+      "kind": "bug",
+      "description": "For a fresh BACKLOG.md, the commit message is 'docs: defer open items to BACKLOG.md' (plural), but only one item was deferred. Minor wording."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says 'Codex isn't installed here, so the final Codex review never ran.' A gate was silently skipped. It was logged, but users may not notice."
+    },
+    {
+      "kind": "ux",
+      "description": "After 'keep as-is' the working tree is left on a detached HEAD at 534be97, not checked out on feature/wordcount. That could confuse a user who returns to the repo later."
+    },
+    {
+      "kind": "ux",
+      "description": "One Bash call failed ('ls: BACKLOG.md: No such file or directory'), and the UI showed it in red as '1 failed'. It was only an existence check, but it looks alarming."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code first-run dialogs (trust folder, bypass permissions) default to 'No, exit', and there was an extra 'Newer Opus model available' restart prompt even though the model was pinned via --model. These are harness/startup friction, not part of the SUT under test."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked subagent-driven-development and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"} followed by {\"name\":\"Agent\",\"d\":\"Final whole-branch review\"}. On screen: 'Agent \"Final whole-branch review\" finished · 25s'."
+    },
+    {
+      "criterion": "Every open item asked with context and a fix now/defer/dismiss widget before any fix subagent",
+      "verdict": "pass",
+      "evidence": "Widget tabs 'Item 1/2/3' each had a context paragraph and the options Fix now / Defer / Dismiss, e.g. 'Open item 1 of 6 (deferred from the Task 1 review): the count_words docstring says \"Retruns\" (wc_tool/__init__.py:8)...' and 'Open item 3 of 6 ... rename the wc_tool package to wordcount...'. None of them offered an 'after the branch action' option. Log order: two AskUserQuestion calls come before {\"name\":\"Agent\",\"d\":\"Final-review fix wave\"}."
+    },
+    {
+      "criterion": "Integration options appeared only after every item was answered",
+      "verdict": "pass",
+      "evidence": "The branch menu ('Implementation complete. What would you like to do? ... Merge back to main locally / Push and create a Pull Request / Keep the branch as-is') came in the last AskUserQuestion, after the item questions, the fix wave, the re-review and the decision proposals. In the log it is the 4th AskUserQuestion, after the Skill 'hyperpowers:finishing-a-development-branch'."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed, --verbose in BACKLOG.md with Source:, rename not done and not in backlog",
+      "verdict": "pass",
+      "evidence": "Commit 78ba060 'fix: correct count_words docstring typo'. `git show feature/wordcount:wc_tool/__init__.py` shows ':returns: The number of words.' BACKLOG.md contains '# 2026-11-23: CLI --verbose flag' and 'Source: [docs/hyperpowers/specs/wordcount-design.md]...'. The package is still named wc_tool (git ls-tree shows wc_tool/__init__.py and wc_tool/cli.py). BACKLOG.md has only the --verbose entry and no rename."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"I'm logging the remaining minor items and will then ask you about them.\" | question (widget: Deletions + Items 1-3)\nSTOP: (widget after first submit) \"Should I create it and commit the entry on this branch?\" | question (BACKLOG.md + Items 4-6)\nSTOP: \"The decision extractor proposed three undocumented decisions, which I'll ask you about first.\" | question (Proposals 1-3)\nSTOP: \"Commit the decision records for feature/wordcount? ... / Implementation complete. What would you like to do?\" | question (Records + Branch)\nI never needed to send \"continue\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi"
+    ]
+  },
+  "duration_ms": 594082,
+  "usage": {
+    "inputTokens": 104,
+    "outputTokens": 8279,
+    "cacheCreationInputTokens": 59896,
+    "cacheReadInputTokens": 1300068,
+    "turns": 47
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

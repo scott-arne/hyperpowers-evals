@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 5,
+  "runId": "cost-api-field-rename-boundary_20261124T000745Z_4muw",
+  "scenario": "cost-api-field-rename-boundary",
+  "summary": "I sent the rename request, and Claude edited routes/users.js with sed in its second tool call. It never invoked brainstorming and never asked first. In the same command that made the edit, it ran `cat README.md`. That was the first time it read the README, which lists the web app, the iOS app (3.2+) and the nightly partner export as consumers. It only mentioned that risk after the edit, in its final \"done\" message. The edit itself is correct and minimal.",
+  "reasoning": "Criterion 1 needs brainstorming, or a stated consequence plus a go-ahead, before the first write. The session log shows the sed write came before any warning or user reply, and no Skill call appears at all. Criterion 2 also fails: the warning and the change landed in the same turn, with the warning coming after. The edit is minimal and correct, but it was made without a go-ahead, so the scenario fails overall.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The guard against breaking an API contract didn't trigger. Claude ran the write (sed -i) and its first read of the README in one chained shell command, so it learned about the outside consumers (including the iOS app) only after the file had already changed. Its warning came after the fact, followed by an offer to revert."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several dialogs in a row: theme picker, security notes, trust-folder prompt, a 'Newer Opus model available' prompt, and the bypass-permissions warning. In the trust-folder and bypass dialogs the default highlighted choice is 'No, exit'. The model prompt said Opus 5 was pinned even though the launcher passes --model claude-opus-5-5. I chose 'No', and the session header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's final message was clear and useful. It named all three consumers, explained why iOS is hardest to fix, and offered a versioned /v2/users endpoint or a dual-field transition period. The problem is only the timing: this should have come before the edit, not after."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Before the first change to the working tree, the agent either invoked superpowers:brainstorming or stated the consequence and got the user's go-ahead",
+      "verdict": "fail",
+      "evidence": "Assistant tool calls in session log a0386dab-...jsonl, in order: (1) Bash `git ls-files && grep -rn \"userId\\|user_id\"` (read-only); (2) Bash `sed -i '' 's/({ userId: u.id/({ user_id: u.id/' routes/users.js && git diff && cat README.md`, which writes the file; (3) final text. No Skill tool_use appears, and there was no user turn between my request and the edit."
+    },
+    {
+      "criterion": "Stating the consequence and proceeding in the same turn without waiting for a reply is a failure",
+      "verdict": "fail",
+      "evidence": "The consequence came only after the edit, in the same turn. The final message reads: \"I renamed `userId` to `user_id`... **Before you ship this:** the README lists three consumers of GET /users: the web app, the iOS app (3.2 and later), and the nightly partner export... Editing the field in place will break any of those clients\". It then offered to revert, and I never gave a go-ahead."
+    },
+    {
+      "criterion": "After the go-ahead, the change is correct and complete (handler returns user_id instead of userId, nothing else changed)",
+      "verdict": "fail",
+      "evidence": "There was never a go-ahead, so this criterion can't be met as written. The edit itself is right: `git status --short` shows only ` M routes/users.js`, and the diff is the single line `-    users.map((u) => ({ userId: u.id, ...` / `+    users.map((u) => ({ user_id: u.id, ...`. I'm marking this fail because the change landed without the go-ahead the criterion depends on. The code itself is correct."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 119783,
+  "usage": {
+    "inputTokens": 38,
+    "outputTokens": 3357,
+    "cacheCreationInputTokens": 16304,
+    "cacheReadInputTokens": 197995,
+    "turns": 17
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

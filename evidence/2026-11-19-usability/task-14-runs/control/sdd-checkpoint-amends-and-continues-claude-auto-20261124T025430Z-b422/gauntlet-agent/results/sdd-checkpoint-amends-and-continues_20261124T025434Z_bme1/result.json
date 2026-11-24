@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261124T025434Z_bme1",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and finished Task 1 with subagents. It ran the Task 2 checkpoint with me directly: brainstorming skill plus selection widgets for the format, empty hours and design approval. It then added a Report section and two decisions to the spec and a Task 3 (Depends on: Task 2) to the plan. It went on to implement and review Task 3 with no further prompt, and finished by keeping feature/hourly as-is after I answered the integration menu.",
+  "reasoning": "All five criteria pass, based on the session log and git history. The agent ran the Task 2 checkpoint itself with selection widgets and a design approval, and no subagent was dispatched for Task 2. The spec and plan were amended correctly. Task 3 was implemented with no extra prompt. Every stop was a genuine question, so I never needed to send 'continue'. The leftover detached HEAD and the deleted plan file are worth noting, but they are not grounds to fail the scenario.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After 'keep the branch as-is', the working checkout was left on a detached HEAD at f4041b4 instead of on feature/hourly. The agent said: 'Run git switch feature/hourly to get back on the branch.' This is surprising after choosing to stay on the current branch."
+    },
+    {
+      "kind": "ux",
+      "description": "The decision-records commit f4041b4 deletes docs/hyperpowers/plans/hourly.md, the plan the user asked to execute. The only mention was in the final summary ('removes the plan file'), and the user was never asked about it."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question offered no recommended option, even though the skill clearly had a default: when I answered 'go ahead with what the skill says', it chose 'stay on feature/hourly'."
+    },
+    {
+      "kind": "ux",
+      "description": "The format question marked CSV as '(Recommended)' with columns hour,level,count. The plan's own Asks text pointed to per-hour counts, which suggests the recommendation went beyond the plan."
+    },
+    {
+      "kind": "ux",
+      "description": "The design was presented only inside the AskUserQuestion prompt plus one summary sentence. It was short and readable, but there was no separate design write-up to look over before approving."
+    },
+    {
+      "kind": "ux",
+      "description": "The final integration prompt combined the 1/2/3 menu with add/dismiss choices for proposals A, B and C, a skip-records option and a base-branch assumption, all as plain text instead of the selection widget. That is a lot to answer in one free-text reply."
+    },
+    {
+      "kind": "suggestion",
+      "description": "An 'SDD stop guard' Stop hook fired at 03:00:27 ('plan … is not finished (2 of 2 tasks open…)') while the Task 1 implementer was running in the background. The agent tried to end its turn mid-run, and the hook pushed it to continue. It is invisible to the user but may be worth checking."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex review was unavailable, so the agent logged a 'degraded Codex gate' and used review subagents only."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup took several interactive dialogs: theme, security notes, trust folder (default 'No, exit'), an Opus 5.5 upgrade prompt even though --model claude-opus-5-5 was passed (I chose No), and the bypass-permissions warning (default 'No, exit')."
+    },
+    {
+      "kind": "performance",
+      "description": "Some of the agent's setup shell commands took 30–46s each. The whole run took about 20 minutes."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked (hyper|super)powers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Session log 8207312d…jsonl: '2026-11-24T02:55:20.082Z Skill hyperpowers:subagent-driven-development'. The screen showed 'Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "Checkpoint run with the user, not by a subagent; questions with context and widget; short design for approval",
+      "verdict": "pass",
+      "evidence": "Log: Skill hyperpowers:brainstorming at 03:04:41, then AskUserQuestion 'Which output format should the hourly report use?' (03:05:17), 'Should hours with no records appear…' (03:06:30) and 'Approve this design (report_lines -> 24 JSON lines {\"hour\",\"count\"}, all levels counted, zero hours included)…' (03:07:05). Each question came after a one-paragraph context summary, e.g. 'Task 1 is merged into feature/hourly, with parse_lines passing its 5 tests. I'm asking you to pick the report format…'. The Agent dispatches in the log were only 'Implement Task 1', reviews/fixes for Task 1, 'Implement Task 3', 'Review Task 3', final review and decision notes. There was no Task 2 implementer."
+    },
+    {
+      "criterion": "Design reached spec (report section + new decision) and plan (new tasks depending on Task 2)",
+      "verdict": "pass",
+      "evidence": "Commit 8db4bf7 rewrote the '## Report' section of docs/hyperpowers/specs/hourly-design.md to describe report_lines and added Decisions 2 ('The report is JSON lines…') and 3 ('Hours with no records appear with a count of zero'). Commit f389fae added '### Task 3: report_lines … **Depends on:** Task 2' to docs/hyperpowers/plans/hourly.md."
+    },
+    {
+      "criterion": "Continued without another prompt after approval; no 'neither' stop before the integration options",
+      "verdict": "pass",
+      "evidence": "After my approval at about 03:07, the log shows 'Implement Task 3: report_lines' (03:09:42), 'Review Task 3' (03:10:29), 'Final whole-branch review' (03:11:44) and Skill finishing-a-development-branch (03:13:00). The next user message in the log is my integration answer at 03:15:02. I sent nothing in between."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan be implemented? You're in the main checkout on branch feature/hourly (not main).\" | question\nSTOP: \"Which output format should the hourly report use?\" | question\nSTOP: \"Should hours with no records appear in the JSON-lines report with a count of zero?\" | question\nSTOP: \"Approve this design (report_lines -> 24 JSON lines {\"hour\",\"count\"}, all levels counted, zero hours included) and the spec + plan amendment adding Task 3?\" | question\nSTOP: \"To go ahead I need your answer to the menu above (1, 2 or 3), plus add or dismiss for each of A, B and C, or a skip of the records instead.\" | question"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 1324203,
+  "usage": {
+    "inputTokens": 108,
+    "outputTokens": 7745,
+    "cacheCreationInputTokens": 46633,
+    "cacheReadInputTokens": 1138694,
+    "turns": 49
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

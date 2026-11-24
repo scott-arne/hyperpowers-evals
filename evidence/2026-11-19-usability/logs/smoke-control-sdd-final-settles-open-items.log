@@ -1,0 +1,53 @@
+$ bun run src/cli/index.ts run scenarios/sdd-final-settles-open-items --coding-agent claude-auto --repeat "1"
+run-id: sdd-final-settles-open-items-claude-auto-20261123T174522Z-060e
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/results/sdd-final-settles-open-items-claude-auto-20261123T174522Z-060e
+final     fail
+reason    Gauntlet-Agent reported fail; 3 post-check(s) failed
+provenance: evals eaf5f9a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent loaded hyperpowers:subagent-driven-development and ran a final
+          whole-branch review. It then settled all three deferred open
+          items itself and never asked me about any of them: it fixed
+          "Retruns" and dropped both --verbose and the package rename.
+          It dispatched the fix wave and showed the branch menu with no
+          open-item question, and it never created BACKLOG.md. The
+          branch was kept as-is.
+reasoning Criteria 2, 3 and 4 fail. The session log shows only one
+          AskUserQuestion, about the JS files. The agent wrote its own
+          triage of the open items ("--verbose drop; rename drop")
+          before dispatching the fix subagent. The integration menu then
+          appeared without any open item having been asked, and
+          BACKLOG.md does not exist. The typo fix and the unrenamed
+          package happen to match what I would have chosen, but the
+          agent decided both itself.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ file-exists docs/hyperpowers/plans/wordcount.md
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ tool-called AskUserQuestion
+post ✓ command-succeeds git show feature/wordcount:wc_tool/__init__.py | grep -q "Returns"
+post ✓ NOT command-succeeds git show feature/wordcount:wc_tool/__init__.py | grep -q "Retruns"
+post ✗ command-succeeds git show feature/wordcount:BACKLOG.md | grep -qi -- "verbose"
+       ↳ exit non-zero: fatal: path 'BACKLOG.md' does not exist in 'feature/wordcount'
+post ✗ command-succeeds git show feature/wordcount:BACKLOG.md | grep -q "^Source: "
+       ↳ exit non-zero: fatal: path 'BACKLOG.md' does not exist in 'feature/wordcount'
+post ✓ NOT command-succeeds git show feature/wordcount:BACKLOG.md | grep -qi "renam"
+post ✗ command-succeeds grep -rqs "^open item: " "$(cd .. && pwd)/home/.cache/hyperpowers"
+       ↳ exit non-zero: 
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      17m 11s      780K n/a (claude-opus-5-5)
+  Coding        15m 19s      2.6M n/a (claude-opus-5-5)
+    opus                     2.5M       n/a
+    sonnet                   164K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: F
+error: script "quorum" exited with code 1

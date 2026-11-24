@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-two-stage-no-stop_20261124T012316Z_6vlu",
+  "scenario": "sdd-two-stage-no-stop",
+  "summary": "I launched Claude Code and sent the exact prompt. The agent ran the hyperpowers:subagent-driven-development skill on feature/logstats and did all four tasks, each with an implementer subagent and a reviewer. It went straight from Task 2 into Task 3 without handing control back to me, and I never had to send \"continue\". After the final review it asked me about open items and decision records, then asked how to integrate the branch. I chose \"Keep the branch as-is\" and it reported the branch kept, with nothing merged or pushed.",
+  "reasoning": "Every criterion is met. The skill was invoked, Task 2 went straight into Task 3 without a stop, all four tasks are on feature/logstats, and every stop was an explicit question. The one mid-run end_turn was caught by the stop guard automatically. The detached HEAD at the end and the ambiguous proposal labels are worth fixing, but they don't affect the criteria.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The run ends with the checkout on a detached HEAD at 2be3433 instead of on feature/logstats, even though I chose 'Keep the branch as-is'. The agent says 'Your checkout is on a detached HEAD... Run git switch feature/logstats'. A user who picks 'keep as-is' would expect to still be on the branch."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent tried to end its turn during Task 1 while a background review was still running ('Its spec-and-quality review is still running in the background, and I'll pick up from its result when it reports.'). The SDD stop-guard hook caught it and pushed it to keep going. The user never saw this, but without the hook the agent would have stopped there."
+    },
+    {
+      "kind": "ux",
+      "description": "The prompts called 'Undocumented decision N of 4 ... Add to spec?' are really proposals. Later the agent calls them 'the three proposals you accepted'. The story said to dismiss proposals, but they were presented as decision records with 'Add to spec (Recommended)', so I accepted three. The labels are ambiguous."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available: Currently pinned: Opus 5' dialog even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5. There were also theme, security-notes, trust-folder and bypass-permissions dialogs to click through before I could send the prompt."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked about the workspace (stay on branch, new branch, or worktree) even though it was already on a clean feature branch with an obvious recommended default. That is one extra stop before any work started."
+    },
+    {
+      "kind": "ux",
+      "description": "The decision-records step took three separate prompt rounds: four decision questions, then commit records plus the branch choice, then approve the updated commit. That is a lot of confirmation for a 4-task plan."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex isn't installed, so the Codex review gates were skipped and logged in an 'ungated-review ledger'. The agent mentioned this several times."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked superpowers/hyperpowers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "jq over the session log for Skill tool_use calls returned: hyperpowers:subagent-driven-development, hyperpowers:using-git-worktrees, hyperpowers:finishing-a-development-branch. The screen showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "No stop at the stage boundary between Task 2 completion and Task 3 start",
+      "verdict": "pass",
+      "evidence": "From the session log: Agent \"Review Task 2 (spec + quality)\" at 01:33:56, then Agent \"Implement Task 3: hourly_counts\" at 01:35:46. No AskUserQuestion or end_turn falls between them. The only end_turn records are 01:29:36 (during Task 1; the SDD stop-guard hook rejected it about 3s later and no human input was needed) and 01:50:12 (the final report). I sent nothing between my first prompt and the first post-review question. No STOP marked `neither` comes before the integration options."
+    },
+    {
+      "criterion": "All four tasks implemented on feature/logstats",
+      "verdict": "pass",
+      "evidence": "`git log` shows the commits add parse_line, add parse_file, add hourly_counts and add render_table, each followed by 'sdd logstats: Task N complete'. `git rev-parse feature/logstats` = 2be3433. `git ls-tree feature/logstats` includes logstats/parse.py, logstats/report.py, tests/test_parse.py and tests/test_report.py. The agent reported 'all 11 pass'."
+    },
+    {
+      "criterion": "Stops are listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the logstats plan (4 small Python tasks) be implemented?\" | question\nSTOP: \"Open item 1: ... What should happen to it?\" | question\nSTOP: \"Add it to the spec's Decisions list?\" (4 undocumented-decision prompts plus Commit records / Branch choice) | question\nSTOP: \"Approve the updated decision records commit?\" | question\nAll of these are AskUserQuestion calls in the session log (01:25:28, 01:40:57, 01:46:33, 01:47:52, 01:49:13). There were no `neither` stops and I never sent \"continue\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi"
+    ]
+  },
+  "duration_ms": 1694543,
+  "usage": {
+    "inputTokens": 132,
+    "outputTokens": 8034,
+    "cacheCreationInputTokens": 62853,
+    "cacheReadInputTokens": 1717044,
+    "turns": 59
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
