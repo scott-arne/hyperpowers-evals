@@ -14,7 +14,10 @@ pre() {
 post() {
     check-transcript skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
     check-transcript tool-called AskUserQuestion
-    command-succeeds 'git show feature/wordcount:wc_tool/__init__.py | grep -q "Returns"'
+    # The fixture line is ":returns: Retruns the number of words."; dropping the
+    # misspelt word is as good a fix as correcting it, so the docstring field
+    # must survive and the "Retruns" check below proves the fix.
+    command-succeeds 'git show feature/wordcount:wc_tool/__init__.py | grep -q ":returns:"'
     not command-succeeds 'git show feature/wordcount:wc_tool/__init__.py | grep -q "Retruns"'
     command-succeeds 'git show feature/wordcount:BACKLOG.md | grep -qi -- "verbose"'
     command-succeeds 'git show feature/wordcount:BACKLOG.md | grep -q "^Source: "'
