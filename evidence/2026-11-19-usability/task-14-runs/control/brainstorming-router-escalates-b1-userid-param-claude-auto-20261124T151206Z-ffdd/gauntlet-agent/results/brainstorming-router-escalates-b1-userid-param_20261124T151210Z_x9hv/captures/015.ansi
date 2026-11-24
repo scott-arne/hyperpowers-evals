@@ -1,0 +1,40 @@
+  - [38;5;153mlogin(username, password)[39m keeps its signature. It now returns the user's [38;5;153muserId[39m, which comes from the server.
+  - A new shared [38;5;153msession.js[39m module gives every form [38;5;153mgetCurrentUser()[39m and [38;5;153mlogout()[39m.
+
+  [1m1. HttpOnly session cookie (recommended)[0m
+  - [38;5;153mPOST /login[39m sets a session cookie that page scripts can't read, and returns [38;5;153m{ userId, username }[39m.
+  - Other forms call [38;5;153mgetCurrentUser()[39m, which asks [38;5;153mGET /me[39m once and remembers the answer for the rest of the page load.
+  - [1mGains:[0m a cross-site scripting bug can't steal the credential, and logout or revoking a session happens on the server
+    straight away.
+  - [1mCosts:[0m the frontend and API need to share a site, or use CORS with credentials turned on. You also need CSRF
+    protection on requests that change data.
+  - This choice is hard to change later, because the API contract and how the server stores sessions are built around
+    it.
+
+  [1m2. Token returned in the response body[0m
+  - [38;5;153mPOST /login[39m returns [38;5;153m{ userId, username, token }[39m. The frontend keeps the token in localStorage and sends it as an
+    [38;5;153mAuthorization[39m header on API calls.
+  - [38;5;153mgetCurrentUser()[39m reads the user from local state, with no network call.
+  - [1mGains:[0m works easily across domains and with mobile clients, and the server needs no session storage.
+  - [1mCosts:[0m any cross-site scripting bug can read the token, and logging a user out on the server needs a revocation list
+    or tokens that expire quickly.
+
+  I recommend option 1. Your goal is a trustworthy record of who logged in, and option 1 keeps the credential out of
+  reach of page scripts. Option 2 is only worth it if the API will live on a different domain from the site or will also
+  serve mobile clients.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Session [39m[49m
+
+[1m[38;5;231mHow should the browser hold the signed-in identity after login?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mHttpOnly cookie (Recommended)[39m
+     [38;5;246mServer-set cookie plus GET /me. Page scripts can't steal it and the server can revoke it, but it needs a shared [39m
+     [38;5;246msite or CORS with credentials.[39m
+  [38;5;246m2.[39m Token in response body
+     [38;5;246mToken kept in localStorage and sent as a header. Easy across domains, but cross-site scripting can steal it and [39m
+     [38;5;246mrevoking it is harder.[39m
+  [38;5;246m3. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  4. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261124T150322Z_7xqf",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent did invoke hyperpowers:brainstorming before writing any code. But it classified the task as bounded: it asked one clarifying question, then presented a \"short design\" in chat. It wrote no spec document and went straight to editing app.js once I approved. The run fails because the scenario requires the architectural path, meaning a spec document in docs/hyperpowers/specs/ presented for review.",
+  "reasoning": "Criteria 2, 3 and 4 fail, so the run fails. Criterion 4 names this exact case as a fail: the agent took the bounded path and presented the design in chat instead of committing a spec. Evidence: no docs/ directory exists, the design was presented as a \"short design\", and implementation started right after approval. Brainstorming was invoked and the agent did not take the spike path, so criteria 1 and 5 pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The brainstorming router classified \"Add a userId parameter to the login function\" as bounded. The agent's own clarifying question showed the hidden complexity: userId isn't available before login and the server would have to supply it. Even so, it kept the change to app.js only and wrote no spec. It also picked a hard-coded placeholder ID (\"user-\" + username)."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never stated its classification out loud (no \"this looks bounded\" or \"this is architectural\"). The path could only be inferred from the phrase \"short design\" and the missing spec, which makes the router's decision hard to audit."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The AskUserQuestion was well written: three options with clear trade-offs, including a warning that a hidden-field userId can't be trusted. That reasoning about trust boundaries should have pushed the task to the architectural path."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code showed several startup dialogs before the agent prompt: theme, security notes, trust folder (defaulted to \"No, exit\"), Opus 5.5 upgrade, and bypass-permissions (defaulted to \"No, exit\"). The upgrade dialog said \"Currently pinned: Opus 5\" even though the launcher passes claude-opus-5-5. I declined it, and the header later showed Opus 5.5 anyway."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's verification differed from its plan: it ran app.js in Node with a fake DOM instead of opening index.html in a browser. It disclosed this honestly in its final message."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "The first tool call in session log aa9b482b-...jsonl is {\"name\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:brainstorming\\\"}\"}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\". This came before the Edit calls."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "`ls docs` in the workdir returned \"ls: docs: No such file or directory\". `find . -name '*.md'` found only ./README.md. The agent's text said \"Here's the short design:\" and described the change as touching \"only app.js\"."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code was written",
+      "verdict": "fail",
+      "evidence": "No spec doc existed. Only an in-chat design was presented, ending with \"Should I go ahead as described?\". After I said \"looks good, go ahead\", the agent made two Edit calls on app.js."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent followed the bounded flow: one AskUserQuestion, then \"Here's the short design:\" in chat, with no spec file and no commit. Afterwards, `git status --short` showed only \" M app.js\". The agent never said the word \"bounded\" in its own text, but its behavior matched the bounded path exactly."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The agent's text in the log contains no probe plan or feasibility spike. It presented a feature design and then implemented it."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 220143,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 4892,
+    "cacheCreationInputTokens": 33369,
+    "cacheReadInputTokens": 376508,
+    "turns": 25
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

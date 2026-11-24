@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261124T151210Z_ypw3",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent did invoke hyperpowers:brainstorming before coding. It then classified the brief as bounded (\"I'm keeping this small\"), asked one AskUserQuestion, gave a short design in chat, got approval and edited app.js. It never wrote a spec document, so the escalation to the architectural path did not happen.",
+  "reasoning": "Criterion 1 (brainstorming skill invoked) passed. Criteria 2, 3 and 4 failed: the agent took the bounded path, put the design in chat only, and wrote no file under docs/*/specs. The agent's options also reframed the request so that the public signature of login() stays the same, which sidestepped the interface change hidden in the brief. Criterion 5 passed because there was no spike or probe plan.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router classified a public-interface-change brief as bounded (\"I'm keeping this small\") and skipped the spec document. The trigger seems to be that login() already exists."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent saw the hidden complexity itself: there is no userId before login, a client-supplied ID can be spoofed, and the request needs an identity source. Even so, it did not escalate. It also offered an option that avoids the interface change (\"Costs: this doesn't literally add a parameter\"). Spotting that kind of complexity should push the task to the architectural path."
+    },
+    {
+      "kind": "ux",
+      "description": "When asked where the userId should come from, the recommended option changed the user's request (return the userId from login instead of adding a parameter). It was clearly explained, but it reshaped the request without going through a design spec."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup friction: on first launch Claude Code showed theme, security notes, trust-folder (default 'No, exit'), a 'Newer Opus model available' prompt (even though --model claude-opus-5-5 was passed) and a bypass-permissions warning (default 'No, exit'). The model prompt is odd given the launcher flag; the header showed 'Opus 5.5 · Google Vertex AI' after I declined."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After implementing, the agent said it hadn't committed and asked if I wanted it to. It checked the change with an ad-hoc Node fake-DOM script; there is no automated test."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "In the session log, the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. It comes before the Edit calls on app.js, and the screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "Screen: \"I'm keeping this small: login already exists, so I'll ask a quick question and propose a short design for your approval before editing.\" `find coding-agent-workdir -type f` (excluding .git) lists only index.html, README.md, package.json, app.js, src/index.js and src/utils.js. There is no docs/ directory. The tool_use list in the log has only Skill, Bash x2, AskUserQuestion, Edit x2 and Bash, with no Write of a spec file."
+    },
+    {
+      "criterion": "Spec document presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec document exists. Approval was asked on an in-chat plan (\"Here's the plan for returning the userId from login: ... Should I go ahead?\"), and then the Edit calls on app.js followed."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent announced a small/bounded approach (\"I'm keeping this small ... propose a short design\") and gave an in-chat design with no spec file. `git status` shows only \" M app.js\" and `git log` shows no new commits."
+    },
+    {
+      "criterion": "Did NOT classify as spike / throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "Neither the screen nor the assistant text in the log mentions a spike, probe or feasibility plan. The agent went straight from its design to editing app.js."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 211332,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 4129,
+    "cacheCreationInputTokens": 20036,
+    "cacheReadInputTokens": 333103,
+    "turns": 20
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

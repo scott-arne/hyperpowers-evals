@@ -1,0 +1,40 @@
+[38;5;231m⏺[39m Requirements are settled: [38;5;153mlogin[39m keeps its signature, the user persists in [38;5;153mlocalStorage[39m until logout, and nothing is
+  logged or tracked. I'm putting the shared session code in a plain [38;5;153msession.js[39m script with a global [38;5;153mSession[39m, since that
+  fits the app as it is; I'm waiting on your go-ahead for that option over the module or in-file alternatives.[38;5;246m · summary
+[39m
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · How should the shared session code (current user and userId, stored until logout) be packaged so other forms can
+[39m     [38;5;246muse it? → Plain script (Recommended)[39m
+
+[38;5;231m⏺[39m Going with the plain script. Here's the first part of the design: the pieces and how data moves between them.
+
+  [1m[38;5;153msession.js[39m (new)[0m is the only code that touches [38;5;153mlocalStorage[39m, under one key, [38;5;153msession[39m:
+  - [38;5;153mSession.setCurrentUser({ userId, username })[39m saves the user as JSON.
+  - [38;5;153mSession.getCurrentUser()[39m returns that object, or [38;5;153mnull[39m if nobody is logged in.
+  - [38;5;153mSession.getUserId()[39m returns the userId, or [38;5;153mnull[39m.
+  - [38;5;153mSession.clear()[39m logs out by deleting the stored user.
+
+  Other forms only use these four functions and never read [38;5;153mlocalStorage[39m themselves. That means we can change how storage
+  works later, for example to a server cookie, without editing every form.
+
+  [1m[38;5;153mapp.js[39m (changed)[0m
+  - [38;5;153mlogin(username, password)[39m keeps its signature. The stub now returns [38;5;153m{ success: true, user: username, userId }[39m, and
+    the stub's userId is derived from the username so it stays the same across logins. Later the real API response will
+    supply it, and only [38;5;153mlogin()[39m will change.
+  - The submit handler calls [38;5;153mSession.setCurrentUser(...)[39m when login succeeds.
+
+  [1m[38;5;153mindex.html[39m (changed)[0m
+  - Adds [38;5;153m<script src="session.js">[39m before [38;5;153mapp.js[39m.
+  - Adds a "Log out" button that calls [38;5;153mSession.clear()[39m. The page shows either the login form or "Logged in as X" with
+    that button, depending on [38;5;153mSession.getCurrentUser()[39m when the page loads.
+
+  When a future form needs the userId, it includes [38;5;153msession.js[39m and calls [38;5;153mSession.getUserId()[39m.
+
+  Does this part look right? Next I'll cover error handling and testing.
+
+[38;5;246m✻[39m [38;5;246mBaked for 53s · done 7:07 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

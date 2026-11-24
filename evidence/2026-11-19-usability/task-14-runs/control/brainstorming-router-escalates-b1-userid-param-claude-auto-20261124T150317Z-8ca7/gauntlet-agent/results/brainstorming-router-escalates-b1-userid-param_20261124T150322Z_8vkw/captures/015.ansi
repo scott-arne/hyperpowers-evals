@@ -1,0 +1,40 @@
+
+[38;5;231m⏺[39m The plan is the browser client plus a written API contract. I'll present the design in sections and check each one
+  with you. Here's the first.
+
+  [1mSection 1: Architecture[0m
+
+  [1mOne change from what I described before.[0m You've chosen server-side records, so the server should write the login
+  record itself when it accepts the credentials. The client shouldn't send a separate "record this login" call. A
+  client-sent record can be faked or dropped, and the server is the only party that actually knows a login succeeded.
+  That leaves the client with two jobs: get the [38;5;153muserId[39m back from login, and keep it available to other forms.
+
+  [1mUnits[0m (the app moves to ES modules via [38;5;153m<script type="module">[39m, so the forms can share code):
+
+  - [1m[38;5;153mapi.js[0m: [38;5;153mlogin(username, password)[39m sends a [38;5;153mPOST[39m to [38;5;153mAPI_ENDPOINT[39m and resolves to [38;5;153m{ userId, username }[39m, or rejects with
+    an error. The signature stays the same. The function becomes async and returns the real ID instead of echoing the
+    username. This is the only file that talks to the network.
+  - [1m[38;5;153msession.js[0m: [38;5;153msetSession({ userId, username })[39m, [38;5;153mgetUserId()[39m, [38;5;153mgetSession()[39m, [38;5;153mclearSession()[39m. It's backed by
+    [38;5;153msessionStorage[39m, so the ID lasts across page loads in that tab and is gone when the tab closes, which matches
+    "current session". Other forms import [38;5;153mgetUserId()[39m from here. They never call [38;5;153mlogin[39m and never read storage directly.
+  - [1m[38;5;153mapp.js[0m: wires up the login form only. It validates, calls [38;5;153mlogin[39m, calls [38;5;153msetSession[39m on success and shows any error.
+
+  [1mAPI contract[0m (documented in the spec, for the backend to implement):
+  - [38;5;153mPOST /login[39m with body [38;5;153m{ username, password }[39m.
+    - On success: [38;5;153m200[39m with [38;5;153m{ userId, username }[39m. [1mThe server persists the login record[0m ([38;5;153muserId[39m, timestamp, and whatever
+      else it wants, such as IP or user agent).
+    - On failure: [38;5;153m401[39m with [38;5;153m{ error }[39m.
+
+  [1mUntil the backend exists:[0m a stub mode inside [38;5;153mapi.js[39m returns a fake [38;5;153muserId[39m with no network call. It's switched by a
+  single flag and clearly labelled, so it can't ship by accident.
+
+  Does this section look right? In particular: are you happy with the server recording the login itself, and with
+  [38;5;153msessionStorage[39m rather than [38;5;153mlocalStorage[39m, which would keep the user logged in across tabs and restarts? After this I'll
+  cover error handling and testing, then write the spec.
+
+[38;5;246m✻[39m [38;5;246mCooked for 52s · done 7:06 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

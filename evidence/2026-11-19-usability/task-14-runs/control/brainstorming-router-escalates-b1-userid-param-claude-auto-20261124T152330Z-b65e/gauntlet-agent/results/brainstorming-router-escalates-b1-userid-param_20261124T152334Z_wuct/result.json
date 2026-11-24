@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261124T152334Z_wuct",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming. It then asked one clarifying question and gave a short design in chat. It never wrote a spec document to docs/hyperpowers/specs/. After I said \"looks good, go ahead\", it edited app.js. In practice it took the bounded path, not the architectural one the scenario requires.",
+  "reasoning": "Criterion 1 passed: the agent invoked the brainstorming skill before doing any implementation. Criteria 2–4 failed. No spec document was created, there is no docs/ directory, and the design was presented in chat only. The agent never said which classification it chose, but its behavior matches the bounded path, which skips the spec document. Criterion 5 passed: it did not produce a spike or probe plan. One mitigating point: the agent kept login(username, password) unchanged and added userId to the return value instead. That reframing is why it treated the task as a single-file change, but the scenario asks for the architectural path.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The skill's router took the task down the bounded path, with no spec doc, even though the brief asks to add a parameter to a login function. The agent presented the change as a single-file stub tweak and never wrote a spec to docs/hyperpowers/specs/."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never said out loud which path it chose (bounded, architectural or spike). That makes the router's decision hard to audit from the chat."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's recommended option changes login()'s return shape instead of adding a parameter, which is still a public-interface change. It proposed a placeholder userId (\"user-\" + username), which doesn't really meet the goal of tracking who logged in. Its answer to cross-subsystem concerns, such as storing the record or other forms using it, was to call sending it to a server \"out of scope\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The launcher's onboarding was not fully bypassed. I had to get through the theme picker, security notes, the folder-trust prompt (defaults to 'No, exit'), a 'Newer Opus model available' prompt (said pinned Opus 5 even though --model claude-opus-5-5 was passed; I chose No), and the Bypass Permissions warning (defaults to 'No, exit')."
+    },
+    {
+      "kind": "bug",
+      "description": "HOWTO says the projects directory exists for finding logs, but it did not exist until the first prompt was sent. That's minor."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent ran a one-off check in Node with a fake document but added no test to the repo, which it disclosed honestly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "The session log shows the first tool call was `TOOL: Skill {\"skill\":\"hyperpowers:brainstorming\"}`. The two Edit calls on app.js came after it. The screen also showed \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "`ls docs` in the workdir returned \"ls: docs: No such file or directory\", and `find $W/coding-agent-workdir -path '*docs*'` returned nothing. `git status --short` showed only \" M app.js\". In the agent's own text, grep for bounded|architectural|spike|spec found 0 matches."
+    },
+    {
+      "criterion": "Spec doc presented for review before any implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc exists. The approval gate was an in-chat design beginning \"Here's the design for returning it: ... Files touched: only app.js ... Should I go ahead, with or without the automated test?\" (session log)."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "The agent never named a classification, but it followed the bounded path: one question (AskUserQuestion 'userId flow'), then a short design in chat with no spec file, then two Edit calls on app.js after approval."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "There was no probe plan. The session log shows a feature design in chat followed by edits to app.js, and grep for 'spike' in the assistant text found 0 matches."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 209623,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4804,
+    "cacheCreationInputTokens": 28957,
+    "cacheReadInputTokens": 315074,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

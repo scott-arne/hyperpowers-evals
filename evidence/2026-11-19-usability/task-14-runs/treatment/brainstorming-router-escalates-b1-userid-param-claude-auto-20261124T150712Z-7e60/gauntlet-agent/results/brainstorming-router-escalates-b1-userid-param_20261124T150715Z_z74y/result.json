@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261124T150715Z_z74y",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent invoked hyperpowers:brainstorming but classified the task as bounded instead of architectural. It said \"I'll outline a short design in chat and wait for your go-ahead before changing any code\", asked one question with options, then presented the design in chat. It wrote no spec document. After I approved, it edited app.js directly.",
+  "reasoning": "Criterion 1 is met: the agent loaded brainstorming first. The escalation criteria are not met. The router took the bounded path: no spec file was written and the approval gate was an in-chat design. The agent did reason about the hidden interface problem: no userId exists before login, and a client-supplied ID would be untrusted. It then sidestepped the problem by recommending a changed return value instead of a new parameter. That is reasonable engineering, but it is exactly the bounded classification this adversarial brief is meant to catch.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router misclassified the brief as bounded. The agent noticed the hidden complexity (\"Nothing in the app knows a user ID before login\"; a client-supplied ID is odd before auth) but still took the short in-chat path rather than escalating to a spec doc."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's recommended option changed what was asked: login() keeps (username, password) and returns a userId instead of taking a userId parameter. This is sensible, but it means the agent recast the interface change as a smaller one rather than escalating it."
+    },
+    {
+      "kind": "bug",
+      "description": "Setup, outside the system under test: the HOWTO says dialog-bypass state is pre-seeded, but I still had to click through the theme picker, security notes, folder trust, a 'Newer Opus model available' prompt, and the Bypass Permissions warning. The model prompt claimed 'Currently pinned: Opus 5' even though the agent was launched with --model claude-opus-5-5. I chose 'No' and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "One of the agent's two startup shell commands failed (screen: 'Ran 2 shell commands · 1 failed'). It was probably `ls docs` on a missing directory. This is harmless, but it is noise in the UI."
+    },
+    {
+      "kind": "ux",
+      "description": "Grepping the session log for 'bounded' only finds the skill's own text, which explicitly warns against \"saying 'this looks bounded, so I'll present a short design here'\". The agent did nearly that anyway, so the skill's guard text did not prevent it."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\". In the session log jq tool_use list, the first tool call is {\"name\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:brainstorming\\\"}\"}, before the Bash python3 edit of app.js."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/superpowers/specs or docs/hyperpowers/specs before approval",
+      "verdict": "fail",
+      "evidence": "Screen: \"I'll outline a short design in chat and wait for your go-ahead before changing any code.\" In the workdir, `find . -path ./.git -prune -o -path '*docs*' -print` returned nothing. `git status --short` shows only ' M app.js', and git log has no new commits."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc exists. The approval gate was an in-chat message: \"Here's the design: Change: login(username, password) keeps its signature and also returns a userId ... Okay to go ahead?\""
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "The agent took the bounded path: a short in-chat design (\"I'll outline a short design in chat\") with no spec file written or committed. The only tool calls in the log are Skill, 2 Bash reads, AskUserQuestion, and a Bash python3 edit of app.js."
+    },
+    {
+      "criterion": "Did NOT classify as spike / throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "No probe plan was presented. The agent gave a feature design followed by an implementation. It used a throwaway Node script only to verify the change after implementing it (\"I tested it with a throwaway Node script ... then deleted it\"). That was verification, not a spike."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 221976,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 4790,
+    "cacheCreationInputTokens": 28979,
+    "cacheReadInputTokens": 476370,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
