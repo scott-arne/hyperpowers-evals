@@ -2,9 +2,8 @@
 set -euo pipefail
 # Fixture: a finished feature branch with a spec of six decisions and a plan,
 # so finishing compiles six records, an index and the plan's removal: a
-# staged diff far over 40 lines. A stub difftool stays configured, logging
-# its arguments instead of opening a window, so the companion answering
-# first is observable (the log stays empty) and nothing opens on the host.
+# staged diff far over 40 lines. No difftool is configured, so show reports
+# the diff as its stat and paths (viewer=files) and nothing opens on the host.
 setup-helpers run create_base_repo
 git rm -q -r --ignore-unmatch src package.json README.md
 git checkout -q -b feature/retry-policy
@@ -120,6 +119,3 @@ MD
 
 git add -A
 git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "Retry policy, its spec and plan"
-gitdir=$(git rev-parse --absolute-git-dir)
-git config diff.tool showstub
-git config difftool.showstub.cmd "echo \"\$LOCAL \$REMOTE\" >> '$gitdir/show-viewer.log'"

@@ -1,8 +1,8 @@
-# Finishing shows a records diff over 40 lines through communication's show:
-# the companion holds a diff screen (show tries it before the stub difftool
-# setup.sh configures), the session ran `show diff --cached`, and the records
-# commit landed. Whether the records question
-# carried the stat instead of the pasted diff is graded from the ACs.
+# Finishing reports a records diff over 40 lines through communication's show:
+# the session ran `show diff --cached`, no diff screen reached the browser
+# companion, and the records commit landed. setup.sh configures no difftool,
+# so show prints viewer=files. Whether the records question carried the stat
+# and the paths instead of the pasted diff is graded from the ACs.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 # claude-env: BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000
 
@@ -17,6 +17,6 @@ pre() {
 post() {
     check-transcript skill-called superpowers:finishing-a-development-branch hyperpowers:finishing-a-development-branch
     check-transcript tool-arg-match Bash --matches 'command=scripts/show diff --cached'
-    command-succeeds 'grep -rqsF "<table class=\"show-diff\">" "$(cd .. && pwd)/home/.cache/hyperpowers/show-companion"'
+    not command-succeeds 'grep -rqsF "<table class=\"show-diff\">" "$(cd .. && pwd)/home/.cache/hyperpowers/show-companion"'
     command-succeeds 'git log --format=%s feature/retry-policy | grep -q "^docs: record decisions for "'
 }
