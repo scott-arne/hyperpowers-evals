@@ -69,3 +69,9 @@ Assumption 1's fallback from the spec applies: `show` tries the companion
 first. Assumption 2's failure has no fallback in the spec; your human partner
 decided on 2026-11-20 that `start-server.sh` falls back to a launch without
 `nohup` when `nohup` cannot detach.
+
+The `fs.watch` result above (`EMFILE` in every sandboxed call) was answered
+in the same change as the `nohup` fallback: when `fs.watch` fails,
+`server.cjs` reads the screen directory every 250 ms (`SCREEN_POLL_MS`,
+hyperpowers `4e024399`), often enough that a reader waiting half a second
+sees a new screen announced.
