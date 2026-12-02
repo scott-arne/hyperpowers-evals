@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# test-archive-runs.sh: archive-runs.sh accepts each null-Gauntlet run shape
+# tally.py names (stopped, pre-check, exception) and rejects each without a
+# file its shape requires. Runs against a fake results tree through the
+# script's EVALS_DIR and LOGS overrides, with strip-runs stubbed out.
+set -u
+E="$(cd "$(dirname "$0")" && pwd)"
+T=$(mktemp -d) || exit 2
+trap 'rm -rf "$T"' EXIT
+FAILURES=0
+pass() { echo "  [PASS] $1"; }
+fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
+
+mkdir -p "$T/ev/scripts"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$T/ev/scripts/strip-runs"
+chmod +x "$T/ev/scripts/strip-runs"
+
+# run_case <name> <verdict json> <setup command>: builds one run named <name>
+# with that verdict, runs <setup command> in its record directory, archives
+# it into a fresh task directory, and sets RC.
+run_case() {
+  local id=$1 verdict=$2 setup=$3
+  rm -rf "$T/ev/results" "$T/logs" "$T/task"
+  mkdir -p "$T/ev/results/$id" "$T/ev/results/workspaces/$id" "$T/logs"
+  printf '%s\n' "$verdict" > "$T/ev/results/$id/verdict.json"
+  ( cd "$T/ev/results/$id" && eval "$setup" )
+  printf 'run-id: %s\n' "$id" > "$T/logs/control-s-$id.log"
+  printf 'control\ts\t1\t%s\tdefault\n' "$id" > "$T/manifest.tsv"
+  EVALS_DIR="$T/ev" LOGS="$T/logs" bash "$E/archive-runs.sh" control "$T/task" "$T/manifest.tsv" > "$T/out" 2>&1
+  RC=$?
+}
+transcript() { mkdir -p "../workspaces/$1/home/.claude/projects/p" && printf '{}\n' > "../workspaces/$1/home/.claude/projects/p/s.jsonl"; }
+
+STOPPED='{"gauntlet": null, "checks": [], "error": {"stage": "stopped", "message": "run interrupted by SIGINT"}}'
+PRE_FAIL='{"gauntlet": null, "checks": [{"check": "file-exists", "args": ["x"], "negated": false, "passed": false, "detail": null, "phase": "pre"}], "error": null}'
+PRE_CRASH='{"gauntlet": null, "checks": [], "error": {"stage": "checks", "message": "pre-checks crashed (exit 2)"}}'
+EXC='{"gauntlet": null, "checks": [], "error": {"stage": "unknown", "message": "boom"}}'
+
+run_case stopped-bare "$STOPPED" ':'
+[ "$RC" -eq 0 ] && pass "a stopped run with only its verdict is accepted" || fail "stopped, verdict only (rc=$RC: $(cat "$T/out"))"
+run_case stopped-full "$STOPPED" ': > phase.json; transcript stopped-full'
+[ "$RC" -eq 0 ] && pass "a stopped run with a phase and a transcript is accepted" || fail "stopped, full (rc=$RC: $(cat "$T/out"))"
+
+run_case pre-fail "$PRE_FAIL" ': > phase.json; : > provenance.json'
+[ "$RC" -eq 0 ] && pass "a run that failed a pre-check is accepted" || fail "pre-check failed (rc=$RC: $(cat "$T/out"))"
+run_case pre-crash "$PRE_CRASH" ': > phase.json; : > provenance.json'
+[ "$RC" -eq 0 ] && pass "a run whose pre-checks crashed is accepted" || fail "pre-check crash (rc=$RC: $(cat "$T/out"))"
+run_case pre-noprov "$PRE_FAIL" ': > phase.json'
+[ "$RC" -eq 1 ] && pass "a pre-check run without provenance.json is rejected" || fail "pre-check without provenance (rc=$RC)"
+run_case pre-transcript "$PRE_FAIL" ': > phase.json; : > provenance.json; transcript pre-transcript'
+[ "$RC" -eq 1 ] && pass "a pre-check run with a transcript is rejected" || fail "pre-check with transcript (rc=$RC)"
+run_case pre-gauntlet "$PRE_FAIL" ': > phase.json; : > provenance.json; mkdir gauntlet-agent'
+[ "$RC" -eq 1 ] && pass "a pre-check run with a gauntlet-agent directory is rejected" || fail "pre-check with gauntlet-agent (rc=$RC)"
+
+run_case exc-bare "$EXC" ':'
+[ "$RC" -eq 0 ] && pass "an exception run with only its verdict is accepted" || fail "exception, verdict only (rc=$RC: $(cat "$T/out"))"
+run_case exc-git "$EXC" 'mkdir -p ../workspaces/exc-git/x/.git'
+[ "$RC" -eq 1 ] && pass "an exception run with a .git entry left is rejected" || fail "exception with .git (rc=$RC)"
+
+# Each shape without what it requires. verdict.json is the one file all
+# three need; the script refuses a run without it before archiving anything.
+run_case stopped-noverdict "$STOPPED" 'rm verdict.json'
+[ "$RC" -eq 1 ] && pass "a stopped run without verdict.json is rejected" || fail "stopped without verdict (rc=$RC)"
+run_case exc-noverdict "$EXC" 'rm verdict.json'
+[ "$RC" -eq 1 ] && pass "an exception run without verdict.json is rejected" || fail "exception without verdict (rc=$RC)"
+run_case pre-noverdict "$PRE_FAIL" ': > phase.json; : > provenance.json; rm verdict.json'
+[ "$RC" -eq 1 ] && pass "a pre-check run without verdict.json is rejected" || fail "pre-check without verdict (rc=$RC)"
+run_case pre-nophase "$PRE_FAIL" ': > provenance.json'
+[ "$RC" -eq 1 ] && pass "a pre-check run without phase.json is rejected" || fail "pre-check without phase (rc=$RC)"
+run_case stopped-git "$STOPPED" 'mkdir -p ../workspaces/stopped-git/x/.git'
+[ "$RC" -eq 1 ] && pass "a stopped run with a .git entry left is rejected" || fail "stopped with .git (rc=$RC)"
+run_case pre-git "$PRE_FAIL" ': > phase.json; : > provenance.json; mkdir -p ../workspaces/pre-git/x/.git'
+[ "$RC" -eq 1 ] && pass "a pre-check run with a .git entry left is rejected" || fail "pre-check with .git (rc=$RC)"
+
+run_case unknown '{"gauntlet": "x"}' ':'
+[ "$RC" -eq 1 ] && pass "a verdict of no known shape is still rejected" || fail "unknown shape (rc=$RC)"
+
+echo
+[ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

@@ -19,7 +19,10 @@
 # run (non-null gauntlet.run_id) has exactly one result.json and a transcript,
 # a transport void (null run_id) has a run.jsonl, no result.json and a
 # transcript, a setup void (null gauntlet) has phase.json and provenance.json,
-# no gauntlet-agent directory and no transcript.
+# no gauntlet-agent directory and no transcript; a pre-check run (null gauntlet,
+# a failed pre-phase check or error.stage checks) has the same as a setup void;
+# a stopped run (error.stage stopped) and a runner exception (any other
+# error.stage) need only their verdict.json.
 # Adapted from ../2026-11-11-compaction-reread-notice/archive-runs.sh; the arms differ.
 set -euo pipefail
 arm="$1"; task_dir="$2"
@@ -100,13 +103,18 @@ archive() {
 # workspace) from failing the pipeline under pipefail.
 count() { { find "$@" 2>/dev/null || true; } | wc -l | tr -d ' '; }
 
-# shape <verdict.json>: prints setup, transport or completed by the verdict
-# fields ../README.md step 4 names, and fails for anything else.
+# shape <verdict.json>: prints setup, stopped, pre-check, exception, transport or completed by the verdict fields ../README.md step 4 names, and fails for anything else.
 shape() {
   node -e '
     let v; try { v = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch { process.exit(1); }
     const g = v && v.gauntlet;
-    if (g === null && v.error && v.error.stage === "setup") console.log("setup");
+    const stage = v && v.error && typeof v.error.stage === "string" ? v.error.stage : null;
+    const failedPre = v && v.error === null && Array.isArray(v.checks)
+      && v.checks.some((c) => c && c.phase === "pre" && c.passed === false);
+    if (g === null && stage === "setup") console.log("setup");
+    else if (g === null && stage === "stopped") console.log("stopped");
+    else if (g === null && (stage === "checks" || failedPre)) console.log("pre-check");
+    else if (g === null && stage !== null) console.log("exception");
     else if (g && typeof g === "object" && g.run_id === null && "status" in g) console.log("transport");
     else if (g && typeof g === "object" && typeof g.run_id === "string" && g.run_id) console.log("completed");
     else process.exit(1);
@@ -117,11 +125,19 @@ check() {
   local id=$1 n t kind
   n=$(count "$out/$id" "$out/workspaces/$id" -name .git)
   [ "$n" = 0 ] || { echo "check $id: $n .git entries left" >&2; return 1; }
-  kind=$(shape "$out/$id/verdict.json") || { echo "check $id: verdict.json is unparseable or not a setup void, a transport void or a completed run" >&2; return 1; }
+  kind=$(shape "$out/$id/verdict.json") || { echo "check $id: verdict.json is unparseable or of no known run shape" >&2; return 1; }
   t=$(count "$out/workspaces/$id/home/.claude/projects" -name '*.jsonl' -type f)
   case "$kind" in
     setup)
       { [ -f "$out/$id/phase.json" ] && [ -f "$out/$id/provenance.json" ] && [ ! -e "$out/$id/gauntlet-agent" ] && [ "$t" = 0 ]; } || { echo "check $id: a setup void needs phase.json and provenance.json, no gauntlet-agent directory and no transcript" >&2; return 1; } ;;
+    pre-check)
+      { [ -f "$out/$id/phase.json" ] && [ -f "$out/$id/provenance.json" ] && [ ! -e "$out/$id/gauntlet-agent" ] && [ "$t" = 0 ]; } || { echo "check $id: a pre-check run needs phase.json and provenance.json, no gauntlet-agent directory and no transcript" >&2; return 1; } ;;
+    stopped | exception)
+      # The SIGINT handler can write a stopped verdict before the first
+      # phase, and the first writePhase() runs inside the call whose catch
+      # writes an exception verdict, so neither is sure to have more than
+      # its verdict; a transcript or Gauntlet files are kept when present.
+      ;;
     transport)
       [ "$(count "$out/$id/gauntlet-agent" -name run.jsonl -type f)" -ge 1 ] || { echo "check $id: a transport void without its run.jsonl" >&2; return 1; }
       [ "$(count "$out/$id/gauntlet-agent" -name result.json -type f)" = 0 ] || { echo "check $id: a transport void has a result.json" >&2; return 1; }

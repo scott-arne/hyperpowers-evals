@@ -56,6 +56,13 @@ In order:
    `gauntlet-agent/` directory and no transcript; the two setup voids in
    `evidence/2026-10-19-sdd-turn-liveness/task-9-runs/smoke/{control,treatment}`
    (`…141804Z-e3ae`, `…141804Z-35b5`) are the shape.
+   quorum writes three more null-Gauntlet records. A run that failed or
+   crashed in its pre-checks (`gauntlet` null, and `error` null with a failed
+   pre-phase check record or `error.stage` `checks`) has what a setup void
+   has. A stopped run (`error.stage` `stopped`) and a runner exception (any
+   other `error.stage`) need only their `verdict.json`: either can be
+   written before the first `phase.json`, and a transcript or Gauntlet files
+   are kept when the run left them.
 
 Commit ids cited in the evidence before 2026-09-16 may predate a history rewrite of the then-unpushed range (session key files removed); `history-rewrite-2026-09-16.tsv` maps old ids to new.
 
