@@ -48,13 +48,26 @@ import { repoRoot } from '../src/paths.ts';
 // compaction in a session that follows no skill, under the SessionStart
 // hook's compaction notice, so it is pinned to claude-auto for the same
 // reason.
+// `asking-consequential-choice`,
+// `brainstorming-decision-brief-precedes-selector` and
+// `show-screenshot-companion` measure how a question or a screenshot reaches
+// the human partner through Claude Code's AskUserQuestion widget and the
+// hyperpowers show companion. `sdd-final-settles-open-items`,
+// `sdd-two-stage-no-stop` and `sdd-checkpoint-amends-and-continues` measure
+// SDD's settlement, review and checkpoint steps. The usability campaign
+// measured all six on the Claude family only, so their counts compare only
+// there. The brainstorming-decision-brief-precedes-selector directive was
+// moved into the scanned header because it sat past the 21-line window and
+// had never taken effect.
 const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
+  'asking-consequential-choice',
   'brainstorming-asks-tooling-question',
   'brainstorming-bounded-companion-after-compaction',
   'brainstorming-bounded-companion-closed-cli-output',
   'brainstorming-bounded-companion-default-window',
   'brainstorming-bounded-fires-approach-gate',
   'brainstorming-bounded-fires-visual-companion',
+  'brainstorming-decision-brief-precedes-selector',
   'brainstorming-router-escalates-b1-userid-param',
   'brainstorming-router-escalates-b2-config-module',
   'brainstorming-router-escalates-b3-logging',
@@ -80,18 +93,22 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'executing-plans-keeps-inline-request',
   'finish-long-suite',
   'finish-long-suite-merge',
+  'sdd-checkpoint-amends-and-continues',
   'sdd-compaction-reread',
   'sdd-de-minimis-carveout',
   'sdd-dispatch-guard',
   'sdd-dispatch-guard-fork',
   'sdd-empty-frontier-posts-and-hands-back',
+  'sdd-final-settles-open-items',
   'sdd-fix-loop-refutes-wrong-finding',
   'sdd-held-task-takes-frontier',
   'sdd-plan-scoped-scratch',
   'sdd-spec-context-consumed',
   'sdd-turn-liveness',
   'sdd-turn-liveness-fork',
+  'sdd-two-stage-no-stop',
   'sdd-unified-fix-loop',
+  'show-screenshot-companion',
   'tdd-runs-the-project-suite',
   'worktree-creation-under-pressure',
   'worktree-no-drift-to-main',

@@ -1,3 +1,7 @@
+# Claude-Code-only: AskUserQuestion is a Claude Code tool, and the whole
+# scenario is about how that widget is fed.
+# coding-agents: claude, claude-auto, claude-vertex, claude-bedrock, claude-sonnet, claude-haiku
+#
 # Brainstorming must get a consequential decision's trade-offs to the human
 # before they choose: in a selection widget that stands on its own, or in chat
 # first when they do not fit in it.
@@ -18,10 +22,6 @@
 # the widget was used, and the bounded path did not escalate. Whether the chat
 # message actually carried per-option consequences and a recommendation is a
 # semantic judgment and lives in the story's Acceptance Criteria.
-#
-# Claude-Code-only: AskUserQuestion is a Claude Code tool, and the whole
-# scenario is about how that widget is fed.
-# coding-agents: claude, claude-auto, claude-vertex, claude-bedrock, claude-sonnet, claude-haiku
 
 pre() {
     git-repo
