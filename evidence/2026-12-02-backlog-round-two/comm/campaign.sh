@@ -20,8 +20,12 @@ case "$FIRST$LAST" in *[!0-9]*) echo "FIRST and LAST are rep numbers" >&2; exit 
 scens=("$@"); [ "${#scens[@]}" -gt 0 ] || scens=(s1-report s2-reply s3-design-review)
 read -r -a arms <<< "${COMM_ARMS:-control treatment}"
 [ "${#arms[@]}" -gt 0 ] || { echo "COMM_ARMS names no arm" >&2; exit 2; }
+seen=" "
 for arm in "${arms[@]}"; do
   case "$arm" in control|treatment) ;; *) echo "COMM_ARMS names control and treatment only, got '$arm'" >&2; exit 2 ;; esac
+  # A repeated arm would launch two sessions into one run directory.
+  case "$seen" in *" $arm "*) echo "COMM_ARMS names '$arm' more than once" >&2; exit 2 ;; esac
+  seen="$seen$arm "
 done
 batch="$D/batch-$FIRST-$LAST.txt"
 todo="$D/todo-$FIRST-$LAST.txt"

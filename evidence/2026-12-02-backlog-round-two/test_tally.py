@@ -569,6 +569,14 @@ class CommRuns(unittest.TestCase):
         self.assertIn("COMM_ARMS", out.stderr)
         self.assertEqual(self.calls(), [])
 
+    def test_a_repeated_comm_arm_is_refused(self) -> None:
+        # A repeated arm would launch two sessions into one run directory.
+        self.env["COMM_ARMS"] = "treatment treatment"
+        out = self.sh("campaign.sh", "1", "1", "s1-report")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("COMM_ARMS", out.stderr)
+        self.assertEqual(self.calls(), [])
+
 
 class BarsFile(unittest.TestCase):
     def setUp(self) -> None:
