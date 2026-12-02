@@ -14,8 +14,9 @@ skipped. ``replacements.tsv`` (arm, scenario, original proc, replacement proc,
 reason) names the run that stands in for a void or a first indeterminate; the
 chain is followed to its last entry. The reason is ``grader-void``,
 ``setup-void`` or ``indeterminate`` and must match the original run's record
-(a launch that left no record takes either void reason); each replacement
-proc stands in for one origin only. A null-Gauntlet record is a setup void
+(a launch that left no record takes ``grader-void``: nothing shows that no
+agent started, so it cannot skip the cap); each replacement proc stands in
+for one origin only. A null-Gauntlet record is a setup void
 only when its ``error.stage`` is ``setup``; quorum's other null-Gauntlet
 records (a pre-check failure or crash, a stopped run, a runner exception)
 left no Gauntlet reading and are grader voids. A fourth
@@ -178,6 +179,7 @@ def load_replacements(path: Path) -> tuple[Ledger, set[tuple[str, str]], int]:
         origin, a self-reference or a replacement named by two origins.
     """
     repl: Ledger = {}
+    origins: set[tuple[str, str, str]] = set()
     targets: set[tuple[str, str, str]] = set()
     caps: dict[tuple[str, str], int] = {}
     refused = 0
@@ -187,8 +189,12 @@ def load_replacements(path: Path) -> tuple[Ledger, set[tuple[str, str]], int]:
         if len(row) != 5 or not all(row) or row[4] not in REASONS or not re.fullmatch(r"r\d+", row[3]):
             sys.exit(f"malformed replacement row: {chr(9).join(row)}")
         arm, scen, orig, new, reason = row
-        if (arm, scen, orig) in repl or orig == new:
+        # Checked against every row read, refused ones included: a refused
+        # row stays out of the ledger, and a later row from the same origin
+        # must not take its place.
+        if (arm, scen, orig) in origins or orig == new:
             sys.exit(f"replacement row repeats or points at its own origin: {chr(9).join(row)}")
+        origins.add((arm, scen, orig))
         if (arm, scen, new) in targets:
             # resolve() would count that one run once per origin.
             sys.exit(f"replacement {new} is named by more than one origin: {chr(9).join(row)}")
@@ -217,7 +223,7 @@ def check_reasons(repl: Ledger, bar: dict[str, list[str]]) -> None:
         if scen not in bar:
             continue
         got = proc_reading(arm, scen, orig, bar[scen][2])
-        if got == reason or (got == "void" and reason in VOIDS):
+        if got == reason or (got == "void" and reason == "grader-void"):
             continue
         sys.exit(f"replacement reason does not match the run's record ({got}): "
                  f"{chr(9).join((arm, scen, orig, new, reason))}")

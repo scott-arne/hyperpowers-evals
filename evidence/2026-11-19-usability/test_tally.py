@@ -212,7 +212,7 @@ class Readings(unittest.TestCase):
         out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tindeterminate"])
         self.assertIn("treatment 0/1", out.stdout)
 
-    def test_a_fourth_grader_void_replacement_is_refused(self) -> None:
+    def test_a_passing_run_filed_as_a_grader_void_stops_the_tally(self) -> None:
         rows = [f"treatment\ts\tp{i}\tr{i}\tgrader-void" for i in range(1, 5)]
         self.c.run("treatment", "s", "p1")
         out = self.c.tally(["s\tnew\tfinal\t-"], rows)
@@ -294,6 +294,18 @@ class SpentCap(unittest.TestCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
 
+    def test_a_row_repeating_a_refused_rows_origin_is_refused(self) -> None:
+        # The refused fourth row never enters the ledger, so without its own
+        # record of origins a later row from r3 would pass the repeat check.
+        self.last()
+        self.c.run("treatment", "s", "r4", final="pass", manifest=False)
+        self.c.run("treatment", "s", "r5", final="pass", manifest=False)
+        rows = self.CHAIN + ["treatment\ts\tr3\tr4\tgrader-void", "treatment\ts\tr3\tr5\tindeterminate"]
+        out = self.c.tally(self.BARS, rows)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("replacement row repeats or points at its own origin", out.stderr)
+        self.assertIn("treatment\ts\tr3\tr5\tindeterminate", out.stderr)
+
     def test_a_setup_void_after_the_cap_is_not_marked_spent(self) -> None:
         # Setup voids are relaunched without using the cap, so a chain that
         # ends in one still has a replacement open to it.
@@ -336,12 +348,16 @@ class Reasons(unittest.TestCase):
     def test_a_pass_entered_as_a_void_is_refused(self) -> None:
         self.refused("done", "pass", "grader-void")
 
-    def test_a_launch_with_no_record_takes_either_void_reason(self) -> None:
+    def test_a_launch_with_no_record_takes_the_grader_void_reason(self) -> None:
         self.c.run("treatment", "s", "p1", kind="no-log")
         self.c.run("treatment", "s", "r1", final="pass", manifest=False)
-        out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tsetup-void"])
+        out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tgrader-void"])
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("treatment 1/1", out.stdout)
+
+    def test_a_launch_with_no_record_entered_as_a_setup_void_is_refused(self) -> None:
+        # Nothing shows that no agent started, so it cannot skip the cap.
+        self.refused("no-log", None, "setup-void")
 
 
 class NullGauntlet(unittest.TestCase):
