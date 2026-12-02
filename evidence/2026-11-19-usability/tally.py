@@ -350,7 +350,7 @@ def main(argv: list[str]) -> int:
     if voids:
         for arm, scen, _rep, proc, _budget in rows:
             got, last = resolve(arm, scen, proc, bar[scen][2], repl)
-            if got == "grader-void" and (arm, scen) in spent:
+            if got in ("grader-void", "void") and (arm, scen) in spent:
                 print(f"{arm}\t{scen}\t{last}\tvoid (cap spent)")
             elif got in VOIDS:
                 print(f"{arm}\t{scen}\t{last}\tvoid")
@@ -371,7 +371,7 @@ def main(argv: list[str]) -> int:
             if what == "indeterminate":
                 print(f"{arm} {scen} {last}: indeterminate with no re-run listed", file=sys.stderr)
             else:
-                cap = " (grader-void cap spent)" if got == "grader-void" and (arm, scen) in spent else ""
+                cap = " (grader-void cap spent)" if got in ("grader-void", "void") and (arm, scen) in spent else ""
                 print(f"{arm} {scen} {last}: void with no replacement listed{cap}", file=sys.stderr)
             continue
         cell = counts.setdefault((scen, arm), [0, 0])

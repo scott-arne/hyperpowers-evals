@@ -282,6 +282,15 @@ class SpentCap(unittest.TestCase):
         out = self.c.tally(self.BARS, self.CHAIN, voids=True)
         self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
 
+    def test_a_launch_with_no_record_at_a_spent_cap_reads_cap_spent(self) -> None:
+        # With no record the launch can only be filed as a grader void, so it
+        # counts against the same cap as one with a grader-void reading.
+        self.last("no-log")
+        out = self.c.tally(self.BARS, self.CHAIN, voids=True)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
+        out = self.c.tally(self.BARS, self.CHAIN)
+        self.assertIn("treatment s r3: void with no replacement listed (grader-void cap spent)", out.stderr)
+
     def test_a_fourth_grader_void_row_is_refused_without_stopping_the_tally(self) -> None:
         self.last()
         self.c.run("treatment", "s", "r4", final="pass", manifest=False)
