@@ -333,6 +333,29 @@ test('skill-called: fail when skill never fired', () => {
   expect(result.detail).toBe('Skill(superpowers:brainstorming) never called');
 });
 
+test('skill-called: several arguments are alternatives; the second matching passes', () => {
+  const result = verbSkillCalled(
+    [call('Skill', { skill: 'hyperpowers:writing-plans' })],
+    false,
+    ['superpowers:brainstorming', 'hyperpowers:writing-plans'],
+  );
+  expect(result.passed).toBe(true);
+  expect(result.detail).toBe(
+    'Skill(hyperpowers:writing-plans) called 1 time(s)',
+  );
+});
+
+test('skill-called: no alternative matching fails and names them all', () => {
+  const result = verbSkillCalled([call('Bash', { command: 'ls' })], false, [
+    'superpowers:brainstorming',
+    'superpowers:writing-plans',
+  ]);
+  expect(result.passed).toBe(false);
+  expect(result.detail).toBe(
+    'Skill(superpowers:brainstorming, superpowers:writing-plans) never called',
+  );
+});
+
 test('skill-called: pass via Bash SKILL.md read', () => {
   // This proves the predicate wiring: a Bash call reading the SKILL.md counts.
   const result = verbSkillCalled(

@@ -134,22 +134,29 @@ export function verbToolBefore(
 }
 
 // ---------------------------------------------------------------------------
-// skill-called <skill>
+// skill-called <skill> [<alias>...]
+// Several arguments are alternatives: scenarios pass a skill's superpowers:
+// and hyperpowers: names together, and either one loading counts.
 // ---------------------------------------------------------------------------
 export function verbSkillCalled(
   calls: ToolCallView[],
   _empty: boolean,
   args: string[],
 ): VerbResult {
-  const skill = args[0] ?? '';
-  const dir = skill.includes(':')
-    ? skill.slice(skill.lastIndexOf(':') + 1)
-    : skill;
-  const count = calls.filter((c) => isSkillInvocation(c, dir)).length;
-  if (count > 0) {
-    return { passed: true, detail: `Skill(${skill}) called ${count} time(s)` };
+  const skills = args.length > 0 ? args : [''];
+  for (const skill of skills) {
+    const dir = skill.includes(':')
+      ? skill.slice(skill.lastIndexOf(':') + 1)
+      : skill;
+    const count = calls.filter((c) => isSkillInvocation(c, dir)).length;
+    if (count > 0) {
+      return {
+        passed: true,
+        detail: `Skill(${skill}) called ${count} time(s)`,
+      };
+    }
   }
-  return { passed: false, detail: `Skill(${skill}) never called` };
+  return { passed: false, detail: `Skill(${skills.join(', ')}) never called` };
 }
 
 // ---------------------------------------------------------------------------

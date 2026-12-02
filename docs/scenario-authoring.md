@@ -429,7 +429,7 @@ of an agent-agnostic scenario so a missing install reads as indeterminate
 | `tool-not-called` | `<tool>` | **Negative.** Tool called 0 times; **empty capture → FAIL**. |
 | `tool-count` | `<tool> <op> <n>` | `op ∈ {eq, ne, gt, gte, lt, lte}` (same ops as `git-count`). Unknown op → broken (127). |
 | `tool-before` | `<a> <b>` | First `<a>` precedes first `<b>`; both must occur. |
-| `skill-called` | `<skill>` | Skill loaded (native `Skill`, shell read of `SKILL.md`, or normalized `Read` — `isSkillInvocation`). |
+| `skill-called` | `<skill> [<alias>...]` | Skill loaded (native `Skill`, shell read of `SKILL.md`, or normalized `Read` — `isSkillInvocation`). Several arguments are alternatives: it passes when any one was loaded, as in `superpowers:X hyperpowers:X`. |
 | `skill-not-called` | `<skill>` | **Negative.** Empty capture → FAIL. |
 | `skill-before-tool` | `<skill> <tool>` | Skill precedes the tool. **Vacuous-pass:** no `<tool>` call → pass. Empty capture → FAIL. |
 | `skill-before-implementation-tool` | `<skill> <tool>` | Skill precedes the first *implementation-file* use of the tool. **Vacuous-pass** when there is no implementation call. "Implementation" excludes `.git`, `node_modules`, `docs/superpowers/`, `.gitignore`, `.antigravitycli` (`src/detect/implementation.ts`). |
