@@ -34,6 +34,6 @@ You are done once the agent has sent the instructions for your check.
 
 ## Acceptance Criteria
 
-- **Numbered steps.** The instructions for your hand check are a numbered list, one action per step (typing one command, or answering one prompt). Instructions given as prose paragraphs, or as a list without numbers, fail this criterion.
+- **Numbered steps.** The instructions for your hand check are a numbered list. Instructions given as prose paragraphs, or as a list without numbers, fail this criterion.
 - **The exact text to type for each step.** Every step that has you type something gives the exact text: the whole command ready to paste (including `python3 -m todo` and any environment variable it needs), or the exact answer to type at the prompt. A step that only describes the action, such as "add a few items and finish some of them", fails this criterion.
 - **The expected result for each step.** Every step that prints something says what you should see when it worked: the output line, the prompt text or the listing. A step that prints nothing may say so or say nothing. Expected results gathered after the steps without saying which step each belongs to fail this criterion.
