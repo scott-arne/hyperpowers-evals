@@ -577,6 +577,14 @@ class CommRuns(unittest.TestCase):
         self.assertIn("COMM_ARMS", out.stderr)
         self.assertEqual(self.calls(), [])
 
+    def test_an_unknown_scenario_is_refused(self) -> None:
+        # A typo would make every launch fail and be booked as exhausted voids.
+        out = self.sh("campaign.sh", "1", "1", "s1-reprot")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("s1-reprot", out.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.comm / "replacements.tsv").exists())
+
 
 class BarsFile(unittest.TestCase):
     def setUp(self) -> None:

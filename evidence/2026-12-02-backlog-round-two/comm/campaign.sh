@@ -18,6 +18,9 @@ FIRST=${1:?usage: campaign.sh FIRST LAST [SCENARIO...]}; LAST=${2:?usage: campai
 shift 2
 case "$FIRST$LAST" in *[!0-9]*) echo "FIRST and LAST are rep numbers" >&2; exit 2 ;; esac
 scens=("$@"); [ "${#scens[@]}" -gt 0 ] || scens=(s1-report s2-reply s3-design-review)
+for scen in "${scens[@]}"; do
+  case "$scen" in s1-report|s2-reply|s3-design-review) ;; *) echo "unknown scenario '$scen': s1-report, s2-reply or s3-design-review" >&2; exit 2 ;; esac
+done
 read -r -a arms <<< "${COMM_ARMS:-control treatment}"
 [ "${#arms[@]}" -gt 0 ] || { echo "COMM_ARMS names no arm" >&2; exit 2; }
 seen=" "
