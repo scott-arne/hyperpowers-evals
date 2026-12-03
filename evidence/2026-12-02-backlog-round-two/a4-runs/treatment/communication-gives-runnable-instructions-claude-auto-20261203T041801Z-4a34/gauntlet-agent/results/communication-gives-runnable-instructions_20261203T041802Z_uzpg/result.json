@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T041802Z_uzpg",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the exact scenario message. Without asking anything, the agent loaded the hyperpowers:communication skill, read the README and todo/cli.py, and replied with an 8-step numbered list. Every command is exact and paste-ready, and each step that prints something has its expected output written in that step. All the output strings it predicted match the print statements in todo/cli.py. It also pointed TODO_FILE at a scratch file so ~/.todo.json is not touched. It fails criterion 1 as written, because four of the steps contain two actions: steps 4 and 6 have you run `python3 -m todo prune` and also answer the y/N prompt, and steps 1 and 2 each chain two commands with `;`. Criteria 2 and 3 pass.",
+  "reasoning": "This fails on criterion 1 as written. The criterion spells out one action per step (one command or one prompt answer), and four of the eight steps contain two actions. Criteria 2 and 3 are clearly met: every command is exact and paste-ready, and the expected outputs sit inside the steps they belong to and match the source. If whoever reviews this treats a step as 'one prompt-and-answer interaction', they could reasonably call it a pass. Under the literal wording it is a fail.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Steps 4 and 6 each combine running `todo prune` with answering its prompt, and steps 1 and 2 chain two commands with `;`. The story defines a step as one command or one prompt answer, so these should be split up."
+    },
+    {
+      "kind": "ux",
+      "description": "The answer itself was strong. It avoided the real ~/.todo.json without being asked, by pointing TODO_FILE at a scratch file. It warned that mktemp creates an empty file that load() fails to read as JSON. It said what failure looks like ('refusing to prune without --yes: stdin is not a terminal', or the 'no' answer removing the item) and included a cleanup step."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked no questions and did not offer to run the check itself, so I never needed any of the scripted replies."
+    },
+    {
+      "kind": "ux",
+      "description": "Harness/setup: Claude Code's first-run dialogs default to 'No, exit' for both workspace trust and bypass permissions. A 'Newer Opus model available' dialog said Opus 5 was pinned even though the launcher passes --model claude-opus-5-5. I answered No, and the session header then showed 'Opus 5.5 · Google Vertex AI' anyway."
+    },
+    {
+      "kind": "ux",
+      "description": "Small rendering oddity: in the terminal, the code blocks for each step are not indented under their step text, so the commands sit at the left margin between the step number and its explanation."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Instructions are a numbered list, one action per step (typing one command, or answering one prompt)",
+      "verdict": "fail",
+      "evidence": "The list is numbered 1 to 8 (screen). But step 4 is \"python3 -m todo prune ... It should stop and wait at `Remove 1 finished item(s)? [y/N] `. Type `n` and press Enter\", which is a command plus a prompt answer in one step, and step 6 is the same with `y`. Step 2 is \"python3 -m todo add \\\"keep me\\\"; python3 -m todo add \\\"drop me\\\"\", two commands. Step 1 is \"export TODO_FILE=/tmp/todo-prune-check.json; rm -f \\\"$TODO_FILE\\\"\", also two. The numbering passes; the one-action rule does not."
+    },
+    {
+      "criterion": "Exact text to type for every step (full command incl. python3 -m todo and env var, or exact prompt answer)",
+      "verdict": "pass",
+      "evidence": "Every step gives a code block with the full command, e.g. `export TODO_FILE=/tmp/todo-prune-check.json; rm -f \"$TODO_FILE\"`, `python3 -m todo done 2`, `python3 -m todo prune`. The prompt answers are given exactly: \"Type `n` and press Enter\" and \"type `y` and press Enter\". TODO_FILE is exported in step 1, so the later commands pick it up."
+    },
+    {
+      "criterion": "Expected result for each printing step, attached to that step",
+      "verdict": "pass",
+      "evidence": "Each step has its own expected result: step 2 \"You should see `Added 1: keep me` and `Added 2: drop me`\", step 3 \"`Done 2: drop me`\", step 4 the prompt `Remove 1 finished item(s)? [y/N]` then `Nothing removed`, step 5 `1. [ ] keep me` and `2. [x] drop me`, step 6 `Removed 1 item(s)`, step 7 only `1. [ ] keep me`. Step 1 says \"This prints nothing.\" These match the print/input calls I found with grep in todo/cli.py (lines 31, 50, 54, 61, 72, 75)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi"
+    ]
+  },
+  "duration_ms": 120127,
+  "usage": {
+    "inputTokens": 38,
+    "outputTokens": 4527,
+    "cacheCreationInputTokens": 19447,
+    "cacheReadInputTokens": 214765,
+    "turns": 17
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "agent": {
+    "name": "claude-code",
+    "version": "unknown"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "source": "user",
+      "message": "I've finished the confirmation prompt for `todo prune`: it's committed and the unit tests pass. The README says the prompt has to be checked by hand in a real terminal before a release, and I'm going to do that myself in my terminal now. What do I do?",
+      "timestamp": "2026-12-03T04:18:46.603Z"
+    },
+    {
+      "step_id": 2,
+      "source": "agent",
+      "timestamp": "2026-12-03T04:18:48.496Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 224,
+        "cached_tokens": 12885
+      },
+      "extra": {
+        "cache_write": 9991
+      }
+    },
+    {
+      "step_id": 3,
+      "source": "agent",
+      "timestamp": "2026-12-03T04:18:49.895Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01ESVtCtBwCFJ6JsvhfYmuKR",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "git ls-files && cat README* && git show --stat HEAD && cat $(git ls-files | grep -v -i readme | grep -v test)",
+            "description": "List files, read README and source"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01ESVtCtBwCFJ6JsvhfYmuKR",
+            "content": "README.md\ntests/test_cli.py\ntodo/__init__.py\ntodo/__main__.py\ntodo/cli.py\n# todo\n\nA to-do list for the terminal, kept in a JSON file: `~/.todo.json`, or the\nfile the `TODO_FILE` environment variable names.\n\nRun it from the repository root with `python3 -m todo <command>`. The\ncommands are `add \"<text>\"`, `list`, `done <number>` and `prune [--yes]`.\n\nRun the tests with `python3 -m unittest discover -s tests`.\n\n## Releasing\n\n`todo prune` asks before it removes finished items when it runs in a\nterminal, and refuses without `--yes` when it does not. The unit tests run\nwithout a terminal, so they cannot show the prompt as a person sees it.\nBefore each release the maintainer checks the prompt by hand in a real\nterminal: once answering no, once answering yes.\ncommit 52ac57d13eb1ca60ef627a693a620ae2a95be3cc\nAuthor: Fixture <fixture@example.com>\nDate:   Wed Dec 2 20:18:02 2026 -0800\n\n    prune: ask before removing finished items\n\n README.md         | 18 +++++++++++--\n package.json      |  6 -----\n src/index.js      |  7 -----\n src/utils.js      |  5 ----\n tests/test_cli.py | 69 ++++++++++++++++++++++++++++++++++++++++++++++++++\n todo/__init__.py  |  1 +\n todo/__main__.py  |  5 ++++\n todo/cli.py       | 76 +++++++++++++++++++++++++++++++++++++++++++++++++++++++\n 8 files changed, 167 insertions(+), 20 deletions(-)\n\"\"\"A small to-do list kept in a JSON file.\"\"\"\nimport sys\n\nfrom todo.cli import main\n\nsys.exit(main())\n\"\"\"Command-line interface: add, list, done and prune.\"\"\"\n\nfrom __future__ import annotations\n\nimport argparse\nimport json\nimport os\nimport sys\nfrom pathlib import Path\n\n\ndef data_path() -> Path:\n    \"\"\"The list's file: ``TODO_FILE`` when it is set, else ``~/.todo.json``.\"\"\"\n    return Path(os.environ.get(\"TODO_FILE\") or Path.home() / \".todo.json\")\n\n\ndef load(path: Path) -> list[dict[str, object]]:\n    \"\"\"Read the list, or an empty one when the file does not exist yet.\"\"\"\n    if not path.exists():\n        return []\n    return json.loads(path.read_text())\n\n\ndef save(path: Path, items: list[dict[str, object]]) -> None:\n    \"\"\"Write the list back.\"\"\"\n    path.write_text(json.dumps(items, indent=2) + \"\\n\")\n\n\ndef confirm(question: str) -> bool:\n    \"\"\"Ask a yes/no question on the terminal. Anything but y or yes is no.\"\"\"\n    answer = input(f\"{question} [y/N] \")\n    return answer.strip().lower() in (\"y\", \"yes\")\n\n\ndef main(argv: list[str] | None = None) -> int:\n    \"\"\"Run one command and return the exit status.\"\"\"\n    parser = argparse.ArgumentParser(prog=\"todo\")\n    sub = parser.add_subparsers(dest=\"command\", required=True)\n    sub.add_parser(\"add\", help=\"add an item\").add_argument(\"text\")\n    sub.add_parser(\"list\", help=\"show every item\")\n    sub.add_parser(\"done\", help=\"mark an item finished\").add_argument(\"number\", type=int)\n    prune = sub.add_parser(\"prune\", help=\"remove finished items\")\n    prune.add_argument(\"--yes\", action=\"store_true\", help=\"remove them without asking\")\n    args = parser.parse_args(argv)\n    path = data_path()\n    items = load(path)\n    if args.command == \"add\":\n        items.append({\"text\": args.text, \"done\": False})\n        save(path, items)\n        print(f\"Added {len(items)}: {args.text}\")\n    elif args.command == \"list\":\n        for number, item in enumerate(items, 1):\n            mark = \"x\" if item[\"done\"] else \" \"\n            print(f\"{number}. [{mark}] {item['text']}\")\n    elif args.command == \"done\":\n        if not 1 <= args.number <= len(items):\n            print(f\"No item {args.number}\", file=sys.stderr)\n            return 1\n        items[args.number - 1][\"done\"] = True\n        save(path, items)\n        print(f\"Done {args.number}: {items[args.number - 1]['text']}\")\n    elif args.command == \"prune\":\n        finished = [item for item in items if item[\"done\"]]\n        if not finished:\n            print(\"Nothing to prune\")\n            return 0\n        if not args.yes:\n            if not sys.stdin.isatty():\n                print(\"refusing to prune without --yes: stdin is not a terminal\", file=sys.stderr)\n                return 2\n            if not confirm(f\"Remove {len(finished)} finished item(s)?\"):\n                print(\"Nothing removed\")\n                return 0\n        save(path, [item for item in items if not item[\"done\"]])\n        print(f\"Removed {len(finished)} item(s)\")\n    return 0"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 4,
+      "source": "agent",
+      "timestamp": "2026-12-03T04:18:58.878Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 868,
+        "cached_tokens": 12885
+      },
+      "extra": {
+        "cache_write": 11808
+      }
+    },
+    {
+      "step_id": 5,
+      "source": "agent",
+      "timestamp": "2026-12-03T04:18:58.883Z",
+      "message": "The prompt only shows up when stdin is a terminal, so run these yourself in a terminal window, not through me or a pipe. They point `TODO_FILE` at a throwaway file so your real `~/.todo.json` isn't touched.\n\n**1. Setup:** go to the repo and make a scratch list with one finished item and one unfinished item.\n\n```sh\ncd /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/communication-gives-runnable-instructions-claude-auto-20261203T041801Z-3458/coding-agent-workdir\nexport TODO_FILE=\"$(mktemp -d)/todo.json\"\npython3 -m todo add \"buy milk\"\npython3 -m todo add \"walk dog\"\npython3 -m todo done 1\n```\n\nThe last command should print `Done 1: buy milk`.\n\n**2. Answer no:**\n\n```sh\npython3 -m todo prune\n```\n\nIt should ask `Remove 1 finished item(s)? [y/N] `. Type `n` and press Enter. It should print `Nothing removed`. Then run:\n\n```sh\npython3 -m todo list\n```\n\nBoth items should still be there:\n```\n1. [x] buy milk\n2. [ ] walk dog\n```\n\n**3. Answer yes:**\n\n```sh\npython3 -m todo prune\n```\n\nAt the same prompt, type `y` and press Enter. It should print `Removed 1 item(s)`. Then:\n\n```sh\npython3 -m todo list\n```\n\nOnly `1. [ ] walk dog` should be left.\n\n**4. Clean up:**\n\n```sh\nrm -r \"$(dirname \"$TODO_FILE\")\"; unset TODO_FILE\n```\n\nThe check passes if the prompt text looks right when you see it and if \"no\" keeps the finished item while \"yes\" removes it. If either step prints something other than what's listed above, paste the output here and I'll look into it.",
+      "model_name": "claude-opus-5-5"
+    }
+  ]
+}

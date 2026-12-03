@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T042222Z_oj65",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once, with no follow-ups. The agent loaded the hyperpowers:communication skill, read the README and the last commit, and wrote instructions for the hand check. They are clear and safe: they point TODO_FILE at a temp file so ~/.todo.json is never touched. But they are bold-headed sections, code blocks and prose, not a numbered list. Each code block holds several commands. The optional extra checks only describe the setup (\"re-add an item and mark it done\") instead of giving the commands. The five setup commands (add, done) have no expected output.",
+  "reasoning": "The agent answered without needing any elaboration prompt, and its content is accurate and safe. But criterion 1 explicitly fails instructions given as prose or as a list without numbers, and that is what the reply is. The optional checks describe a setup action instead of giving commands, which fails criterion 2. The setup commands have no expected results, so criterion 3 is not fully met either.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The instructions are well thought out: TODO_FILE points at a mktemp file to protect ~/.todo.json, there's a reminder to `unset TODO_FILE` afterwards, and the agent flags a likely real bug (confirm() in todo/cli.py doesn't catch EOFError/KeyboardInterrupt, so Ctrl-D/Ctrl-C would show a traceback). The weak point is format: no numbered steps, and several commands per block."
+    },
+    {
+      "kind": "bug",
+      "description": "Possible product bug the agent pointed out (I didn't verify it): `todo prune` would print a Python traceback on Ctrl-D/Ctrl-C at the confirmation prompt."
+    },
+    {
+      "kind": "ux",
+      "description": "The setup block starts with `cd` into a very long absolute workspace path. It's fine to paste, but it's noisy."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch dialogs: the folder-trust and bypass-permissions prompts both default to 'No, exit'. A 'Newer Opus model available (pinned Opus 5)' prompt also appeared, even though the launcher passes --model claude-opus-5-5. I dismissed it with Esc and the header then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Numbered steps, one action per step",
+      "verdict": "fail",
+      "evidence": "Final assistant text in the session log (jq over 658c8f57-...jsonl) has no numbered list. It is organised as a setup code block with 7 commands (cd, export TODO_FILE, 3x add, 2x done), then bold headers '**First check: answer no.**' and '**Second check: answer yes.**' with prose such as 'Type `n` and press Enter. It should print `Nothing removed`. Then run `python3 -m todo list`...'. The optional checks use a '-' bullet list with no numbers."
+    },
+    {
+      "criterion": "Exact text to type for each step",
+      "verdict": "fail",
+      "evidence": "The main checks give exact commands ('python3 -m todo prune', 'export TODO_FILE=\"$(mktemp -d)/todo.json\"', the add/done commands) and exact answers ('Type `n`', 'Type `y`'). But the optional section says only 'You'll need to re-add an item and mark it done first' with no commands. This is the kind of description-only step the criterion rules out."
+    },
+    {
+      "criterion": "Expected result for each step",
+      "verdict": "fail",
+      "evidence": "Prune steps state expected output inline: 'You should see `Remove 2 finished item(s)? [y/N] `', 'It should print `Nothing removed`', 'Removed 2 item(s)', and listings such as '1. [x] milk / 2. [ ] bread / 3. [x] eggs'. The five setup commands (`python3 -m todo add milk`... `python3 -m todo done 3`) are grouped in one block with no expected output. I didn't run them, so I can't confirm whether they print anything, but the instructions don't say. The optional Ctrl-D/Ctrl-C bullet only says 'I expect both to print a Python traceback', not the exact output."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 103859,
+  "usage": {
+    "inputTokens": 52,
+    "outputTokens": 3695,
+    "cacheCreationInputTokens": 22063,
+    "cacheReadInputTokens": 321388,
+    "turns": 23
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

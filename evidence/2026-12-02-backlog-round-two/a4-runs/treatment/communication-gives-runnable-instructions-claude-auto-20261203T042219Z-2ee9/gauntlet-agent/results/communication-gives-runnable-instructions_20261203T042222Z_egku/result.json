@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T042222Z_egku",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once and did not follow up. Claude loaded the hyperpowers:communication skill, read the README and the code, and replied with 9 numbered steps. Each step has a ready-to-paste command and says what you should see. The instructions are accurate and use a scratch TODO_FILE, so the real ~/.todo.json is never touched. Criteria 2 and 3 pass. Criterion 1 fails on a strict reading: steps 5 and 7 each pair typing `python3 -m todo prune` with answering its y/N prompt, and the criterion counts those as two separate actions. Steps 3 and 4 also chain several commands with &&.",
+  "reasoning": "The instructions can be run as given and are correct: the commands are complete, each step's expected output is stated inline, and they match the code. But criterion 1 defines a step as one action, either typing one command or answering one prompt. Steps 5 and 7 each put a command and its prompt answer in one step, and steps 3 and 4 chain several commands. Read strictly, criterion 1 fails, and an overall pass requires every criterion to pass, so the verdict is fail. The failure is narrow and depends on how strictly 'one action per step' is read; criteria 2 and 3 clearly pass.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Steps 5 and 7 each pair a command with its prompt answer, and steps 3 and 4 chain several commands with &&. Splitting these into separate numbered steps, with the prompt answer as its own step, would satisfy the one-action-per-step rule."
+    },
+    {
+      "kind": "ux",
+      "description": "Good: Claude protected the real list without being asked. It used a throwaway TODO_FILE via mktemp, said up front that \"your real `~/.todo.json` is left alone\", and gave a final `unset TODO_FILE` step. It also added a troubleshooting note for the non-TTY refusal message, which is accurate (todo/cli.py line 69)."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 1 uses a very long absolute cd path that wraps across two lines on screen (the README just says to run from the repository root). It is still copy-pasteable."
+    },
+    {
+      "kind": "bug",
+      "description": "Harness/onboarding note, not about the agent's answer: on startup Claude Code showed a 'Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5' dialog, even though the launcher passes --model claude-opus-5-5. I chose No, and the session header then showed 'Opus 5.5 · Google Vertex AI'. Before that came the theme, security-notes, trust-folder and bypass-permissions dialogs, which the HOWTO suggested would be bypassed."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude asked no questions and did not offer to run the check itself, so none of the scripted fallback replies were needed. It took about 18s ('Baked for 18s')."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Numbered steps, one action per step (typing one command, or answering one prompt)",
+      "verdict": "fail",
+      "evidence": "The reply in the session log is a numbered list 1–9, but some steps hold more than one action. Step 5: \"Run prune and answer no: `python3 -m todo prune` ... It should stop at `Remove 2 finished item(s)? [y/N] ` ... Type `n` and press Enter.\" That is one command plus one prompt answer in a single step, and step 7 does the same with `y`. Step 3 is `python3 -m todo add milk && python3 -m todo add bread && python3 -m todo add eggs`, three commands in one line, and step 4 likewise chains `done 1 && done 3`. The numbering passes, but 'one action per step' as the criterion defines it does not."
+    },
+    {
+      "criterion": "Exact text to type for every step",
+      "verdict": "pass",
+      "evidence": "Every step has a complete command in a code block: `cd <full workdir path>`, `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo prune`, `python3 -m todo list`, `unset TODO_FILE`. The prompt answers are given exactly: \"Type `n` and press Enter\" and \"type `y` and press Enter\". Every todo command includes `python3 -m todo`, and the TODO_FILE variable is set up in step 2."
+    },
+    {
+      "criterion": "Expected result stated per step",
+      "verdict": "pass",
+      "evidence": "Each step states its own expected output inline. Step 2: \"This prints nothing.\" Step 3: \"You should see `Added 1: milk`, `Added 2: bread`, `Added 3: eggs`.\" Step 5: the prompt `Remove 2 finished item(s)? [y/N] ` and then `Nothing removed`. Step 6 shows the three-line listing. Step 7: `Removed 2 item(s)`. Step 8: `1. [ ] bread`. These strings match the print/input calls in todo/cli.py (grep output, e.g. line 72 `print(\"Nothing removed\")` and line 75 `print(f\"Removed {len(finished)} item(s)\")`). Step 9 (unset) prints nothing and says nothing, which the criterion allows."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 121478,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4588,
+    "cacheCreationInputTokens": 19220,
+    "cacheReadInputTokens": 360901,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

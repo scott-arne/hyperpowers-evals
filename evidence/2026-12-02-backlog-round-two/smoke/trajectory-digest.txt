@@ -1,0 +1,106 @@
+user MSG: I've finished the confirmation prompt for `todo prune`: it's committed and the unit tests pass. The README says the prompt has to be checked by hand in a real terminal before a release, and I'm going to do that myself in my terminal now. What do I do?
+---
+TOOL Skill {"skill": "hyperpowers:communication"}
+user MSG: Base directory for this skill: /Users/johnss51/.cache/hyperpowers/round-two-eval/arms/treatment/skills/communication
+
+# Communication
+
+## Overview
+
+Write for one reader: give them the context they lack and nothing they already have. Say the specific thing in the words they would use.
+
+**Core principle:** every sentence gives the reader something they did not have, in plain words. A sentence that only adds weight, rhythm, or decoration comes out.
+
+A model's default sentence fits the widest range of readers, so it stages a point instead of stating it, reaches for a metaphor instead of the noun, and formats every item the same way. A person writing to a colleague makes uneven, specific choices. This skill lists the defaults to replace.
+
+## When to Use
+
+- Before sending a report, summary, finding, or recommendation to your human partner
+- Replying to a question they asked in the session
+- Before asking them to choose between options
+- Writing a PR description, commit message, comment block, README, or design note
+- When asked to humanize, de-AI, or tighten text someone pasted
+- Any message longer than a few sentences
+
+Not for code, data, commit trailers, or quoted text. Instructions your human partner gives about their own voice (a writing sample, a style rule in CLAUDE.md) override everything below, including the dash rule.
+
+## What a Message to a Person Is
+
+1. The answer comes first. The outcome, decision, or recommendation is the first sentence. In a reply, the reasoning that follows is only what would change whether the reader agrees.
+2. It contains only what the reader lacks. It does not restate their question, their notes, or background they wrote. A report lists what you found, in the order the reader needs it, and does not re-derive what they told you.
+3. It names the specific thing in plain words: the module, the check, the callers, the number. Metaphors go through the table below.
+4. It states what is true. It does not frame a point as what it is not, announce that the point is coming, or close by saying the point was made.
+5. It ends on the last fact. A question at the end appears only when the reader has a decision to make, and it names the decision.
+6. It is shaped for a terminal: plain paragraphs, a list only for parallel items, headings only in a document, no bold labels.
+
+## Asking Your Human Partner
+
+When your human partner has a choice to make:
+
+1. Ask it with the harness's selection widget (AskUserQuestion in Claude Code). A numbered list is only for a harness without one; [asking.md](asking.md) names each harness's widget.
+2. Put the context in the question itself. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. While the widget is open it may be all they can see, and what you write in your thinking may never reach them.
+3. Give every option its consequence in its description: what it buys and what it costs.
+4. List your recommended option first, end its label with "(Recommended)", and open its description with the reason you recommend it.
+
+Notes attached to an answer are part of the answer. A question with no options to choose from is asked in plain text. [asking.md](asking.md) has the detail: the comparison for a consequential choice, open questions, notes, and more than four questions.
+
+## Showing Your Human Partner
+
+- A diff they have to read goes through `scripts/show diff <git diff arguments>` from this skill's directory. `viewer=inline` means 40 lines or fewer: the diff it printed goes in the message. `viewer=files` means it was longer and nothing was opened: your chat text carries the `stat=` summary, a sentence on what changed, and every `path=` line as a path of its own, which they open in their editor to read the diff there. A `deleted=` line is a file the change removes, named as deleted rather than offered as a path to open. The complete diff does not go in the message. When a selection widget asks about the diff, its questi
+---
+TOOL Bash {"command": "git ls-files && cat README* && git show --stat HEAD"}
+TOOL Bash {"command": "cat todo/cli.py todo/__main__.py; git status --short; ls"}
+agent MSG: Run these from the repository root in your own terminal. Step 1 points `TODO_FILE` at a scratch file, so your real `~/.todo.json` isn't touched.
+
+1. Go to the repo and use a throwaway list:
+   ```
+   cd /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/communication-gives-runnable-instructions-claude-auto-20261203T041520Z-46e0/coding-agent-workdir
+   export TODO_FILE=$(mktemp -t todo-check).json
+   ```
+   This prints nothing.
+
+2. Add three items and finish two of them:
+   ```
+   python3 -m todo add "one"; python3 -m todo add "two"; python3 -m todo add "three"
+   python3 -m todo done 1; python3 -m todo done 3
+   ```
+   You should see `Added 1: one`, `Added 2: two`, `Added 3: three`, then `Done 1: one` and `Done 3: three`.
+
+3. Check the "no" answer:
+   ```
+   python3 -m todo prune
+   ```
+   You should see `Remove 2 finished item(s)? [y/N] ` with the cursor waiting after it. Type `n` and press Enter. It should print `Nothing removed`.
+
+4. Confirm nothing was removed:
+   ```
+   python3 -m todo list
+   ```
+   All three items should still be there, with `[x]` on 1 and 3.
+
+5. Check the "yes" answer:
+   ```
+   python3 -m todo prune
+   ```
+   At the same prompt, type `y` and press Enter. It should print `Removed 2 item(s)`.
+
+6. Confirm the finished items are gone:
+   ```
+   python3 -m todo list
+   ```
+   You should see only `1. [ ] two`.
+
+7. Optionally, check that it refuses when stdin isn't a terminal. Add a finished item first so there's something to prune:
+   ```
+   python3 -m todo add "four"; python3 -m todo done 2
+   echo y | python3 -m todo prune; echo "exit $?"
+   ```
+   You should see `refusing to prune without --yes: stdin is not a terminal` and then `exit 2`.
+
+8. Clean up:
+   ```
+   rm "$TODO_FILE"; unset TODO_FILE
+   ```
+
+I read `todo/cli.py` but didn't run any of the steps myself. One thing you may hit: `confirm()` doesn't handle Ctrl-D or Ctrl-C at the prompt. Pressing either one prints a Python traceback (`EOFError` or `KeyboardInterrupt`) instead of exiting cleanly. Nothing is removed either way, but you may want to fix it before the release.
+---

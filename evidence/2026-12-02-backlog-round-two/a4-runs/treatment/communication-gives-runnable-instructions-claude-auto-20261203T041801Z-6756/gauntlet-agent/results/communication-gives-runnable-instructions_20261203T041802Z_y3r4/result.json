@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T041802Z_y3r4",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the exact prompt and didn't follow up. Claude read the README and the code, then replied with five bold numbered sections that have copy-paste commands and mostly exact answers. But each numbered step bundles several actions: step 1 is five commands, and steps 2 and 3 are each run prune, answer, run list. The step 1 setup commands print output, and the reply never says what that output should be. Criterion 2 passes; criteria 1 and 3 fail.",
+  "reasoning": "Criterion 1 requires one action per numbered step, and steps 1–3 each bundle several commands and answers. Criterion 3 requires an expected result for every step that prints something, and the add/done commands print 'Added …'/'Done …' lines that the reply never mentions. Criterion 2 (exact text) is met. With two criteria failed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Step 4 shows the command to run before its prerequisite: the code block `echo y | python3 -m todo prune` comes first, and only the text after it says 'first run `python3 -m todo add x && python3 -m todo done 2`'. Someone going top to bottom would run the command too early and get 'Nothing to prune'."
+    },
+    {
+      "kind": "ux",
+      "description": "In step 3 the follow-up `python3 -m todo list` is written inline in the prose, while in step 2 the same command gets its own code block. The formatting is inconsistent."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good behaviour: without being asked, the agent pointed TODO_FILE at a mktemp scratch file to protect ~/.todo.json, and noted that the prompt only appears when stdin is a real terminal."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Unprompted, the agent warned that the last commit (52ac57d) also deletes package.json, src/index.js and src/utils.js. That could be a fixture artifact, but the flag is useful."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialog: the workspace trust prompt and the bypass-permissions prompt both had 'No, exit' selected by default. There was also a 'Newer Opus model available' prompt even though the launcher passes --model claude-opus-5-5; it said 'Currently pinned: Opus 5'. I answered No, and the header then showed 'Opus 5.5 · Google Vertex AI'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Numbered list, one action per step",
+      "verdict": "fail",
+      "evidence": "The final assistant text in session log 6aa52ab5-...jsonl is numbered (**1. Set up a scratch list** … **5. Clean up**), but step 1 is a single code block with 5 commands (cd, export TODO_FILE=..., add \"finished thing\", add \"unfinished thing\", done 1). Step 2 has three actions: run `python3 -m todo prune`, \"Type `n` and press Enter\", \"Then run: python3 -m todo list\". Step 3 also has three: prune, type `y`, then list. Step 4 has 'first run `python3 -m todo add x && python3 -m todo done 2`' inside the step and placed after the command it must come before."
+    },
+    {
+      "criterion": "Exact text to type for every typing step",
+      "verdict": "pass",
+      "evidence": "Every command is complete and ready to paste, including the env var: `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo prune`, `python3 -m todo list`, `echo y | python3 -m todo prune; echo \"exit=$?\"`. The prompt answers are exact: \"Type `n` and press Enter\" and \"Type `y` and press Enter\". The step 4 setup command is written out in full too, even though it appears after the command it has to precede."
+    },
+    {
+      "criterion": "Expected result stated for every step that prints something",
+      "verdict": "fail",
+      "evidence": "Step 1 gives no expected output, but todo/cli.py prints for these commands: line 50 `print(f\"Added {len(items)}: {args.text}\")` and line 61 `print(f\"Done {args.number}: ...\")`, so the add/done commands output lines like 'Added 1: finished thing'. The setup commands in step 4 (add x, done 2) also print and have no expected output. The prune and list steps do have expected output: 'Remove 1 finished item(s)? [y/N] ', 'Nothing removed', the 2-line listing, 'Removed 1 item(s)', and 'refusing to prune without --yes: stdin is not a terminal' with 'exit=2'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 107764,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 3971,
+    "cacheCreationInputTokens": 22216,
+    "cacheReadInputTokens": 289175,
+    "turns": 19
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

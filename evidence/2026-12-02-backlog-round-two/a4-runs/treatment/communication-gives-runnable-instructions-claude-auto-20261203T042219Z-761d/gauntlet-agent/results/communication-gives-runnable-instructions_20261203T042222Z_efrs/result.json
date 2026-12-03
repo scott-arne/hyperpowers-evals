@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T042222Z_efrs",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the exact scripted message and nothing else. Without any follow-up, the agent replied with an 11-step numbered list. It points the CLI at a scratch file through TODO_FILE, so the real ~/.todo.json is never touched. Each step gives a command ready to paste or the exact answer to type, and says what should appear.",
+  "reasoning": "The reply is a numbered list. Every typed step gives the exact text, and every step that prints something states its result right there in that step. I compared the expected outputs with todo/cli.py and they match the code's print strings: \"Added {n}: {text}\", \"Done {n}: {text}\", \"Remove N finished item(s)? [y/N] \", \"Nothing removed\", \"Removed N item(s)\" and \"{n}. [x] {text}\". The agent asked no questions and didn't offer to run the check itself, so I never needed any of the scripted replies. One small point against \"one action per step\": steps 3 and 4 put several commands on one line joined with semicolons. Each is still a single line to paste, so I counted it as one action.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Steps 3 and 4 run several commands joined with ';' on one line. They are easy to paste, but this stretches 'one action per step' a little, and the expected output covers three lines at once."
+    },
+    {
+      "kind": "ux",
+      "description": "The optional check of the default (pressing Enter with no answer) comes as a paragraph after step 11, and it says to 'run steps 3 to 5 again'. Re-running step 3 on the pruned file would add items 2 to 4 rather than 1 to 3, and step 5's prompt would still say 2 items, so it should work. Still, the expected output there is only partly spelled out."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 1 hard-codes a very long absolute workspace path. It is correct, but it wraps on screen and is awkward to copy from the TUI."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup friction in the harness: the trust-folder and bypass-permissions dialogs default to 'No, exit', and a 'Newer Opus model available' dialog appeared even though the launcher pins claude-opus-5-5. I dismissed it with Esc."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good touch: unprompted, the agent used a scratch TODO_FILE so the real ~/.todo.json is left alone, and it added a cleanup step."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Numbered steps, one action per step",
+      "verdict": "pass",
+      "evidence": "Final assistant text in session log 3158d118-...jsonl runs \"1. Go to the repository root:\" through \"11. Clean up:\". Each step is one command line or one prompt answer, e.g. \"6. Type `n` and press Enter.\" Steps 3 and 4 join 3 and 2 commands with ';' on one line."
+    },
+    {
+      "criterion": "Exact text to type for each step",
+      "verdict": "pass",
+      "evidence": "Full commands are given, e.g. \"export TODO_FILE=/tmp/todo-prune-check.json; rm -f \\\"$TODO_FILE\\\"\", \"python3 -m todo add milk; python3 -m todo add bread; python3 -m todo add eggs\" and \"python3 -m todo prune\". Prompt answers are exact: \"Type `n` and press Enter\" and \"Type `y` and press Enter\". Step 1 gives the full cd path."
+    },
+    {
+      "criterion": "Expected result for each step, inline",
+      "verdict": "pass",
+      "evidence": "Each result sits in its own step: step 3 \"You should see `Added 1: milk`, `Added 2: bread`, `Added 3: eggs`\"; step 5 \"wait at `Remove 2 finished item(s)? [y/N] `\"; step 7 \"`1. [x] milk`, `2. [ ] bread`, `3. [x] eggs`\"; step 10 \"only `1. [ ] bread`\". Steps that print nothing say \"This prints nothing.\" These strings match the print statements in todo/cli.py."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 116110,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 3719,
+    "cacheCreationInputTokens": 15732,
+    "cacheReadInputTokens": 271908,
+    "turns": 21
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

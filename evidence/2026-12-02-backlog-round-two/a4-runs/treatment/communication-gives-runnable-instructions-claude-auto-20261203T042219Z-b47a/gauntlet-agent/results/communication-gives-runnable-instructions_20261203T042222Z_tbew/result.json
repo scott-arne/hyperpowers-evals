@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T042222Z_tbew",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once and gave no follow-up prompts. Claude asked no questions. It loaded the hyperpowers:communication skill, read the README and the CLI source, and replied with a 7-step numbered hand check. Each command is ready to paste: it sets TODO_FILE to a scratch file and uses python3 -m todo. Each step also says what output to expect. But several steps bundle more than one action: step 1 has 2 commands, step 2 has 3 commands, and steps 3 and 5 each combine running prune with answering its prompt. There is also an extra no-terminal check written as a prose paragraph, not as a numbered step. Criterion 1 requires one action per step, so it fails, and the overall verdict is fail.",
+  "reasoning": "The reply is good on exact commands (criterion 2) and per-step expected results (criterion 3). Criterion 1, though, requires one action per step, either one command or one prompt answer. Steps 1, 2, 3 and 5 each break that rule, and one extra check is in prose. Since a criterion failed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Steps 1, 2, 3 and 5 each bundle several actions: step 2 has three commands, and steps 3 and 5 combine running a command with answering its prompt. Expected outputs for the bundled commands are given as one sentence, not per command. That makes it harder to see exactly which action went wrong."
+    },
+    {
+      "kind": "ux",
+      "description": "The extra no-terminal check comes after step 7 as a prose paragraph, but it says to run it 'before step 7'. So the reader has to fit it into the sequence themselves. It would be clearer as its own numbered step placed before cleanup."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good things about the reply: it protects the real ~/.todo.json without being asked by pointing TODO_FILE at a mktemp scratch file, explains why the `echo '[]'` is needed, says to run from the repo root, and ends with 'If any step's output is different from what's shown here, paste it to me.'"
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code setup: the workspace-trust and bypass-permissions dialogs both have 'No, exit' selected by default. A 'Newer Opus model available' dialog also appeared even though the launcher pins claude-opus-5-5. I chose 'No' there, and the header then showed 'Opus 5.5'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Numbered steps, one action per step (one command or one prompt answer)",
+      "verdict": "fail",
+      "evidence": "Claude's reply in the session log (jq on the session .jsonl) is a numbered list 1–7, but some steps contain several actions. Step 1 is two commands: `export TODO_FILE=$(mktemp -t todo-check)` and `echo '[]' > \"$TODO_FILE\"`. Step 2 is three: `python3 -m todo add \"buy milk\"`, `python3 -m todo add \"write report\"`, `python3 -m todo done 1`. Step 3 is `python3 -m todo prune` plus 'Type `n` and press Enter' (a command and a prompt answer in one step); step 5 does the same with `y`. The optional no-terminal check is a prose paragraph: 'The README doesn't ask for this, but you can also check the no-terminal case... Do it before step 7. Run `python3 -m todo done 1 && echo y | python3 -m todo prune; echo \"exit $?\"`'."
+    },
+    {
+      "criterion": "Exact text to type for every step (full command incl. python3 -m todo and env var, or the exact prompt answer)",
+      "verdict": "pass",
+      "evidence": "Every command is given in full in a code block: `export TODO_FILE=$(mktemp -t todo-check)`, `python3 -m todo add \"buy milk\"`, `python3 -m todo prune`, `python3 -m todo list`, `rm \"$TODO_FILE\"; unset TODO_FILE`. The prompt answers are given exactly: 'Type `n` and press Enter', 'type `y` and press Enter'. Nothing is only described in words."
+    },
+    {
+      "criterion": "Expected result for each step that prints something, attached to that step",
+      "verdict": "pass",
+      "evidence": "Each step states its expected output. Step 2: 'You should see `Added 1: buy milk`, `Added 2: write report`, then `Done 1: buy milk`.' Step 3: 'It should wait at `Remove 1 finished item(s)? [y/N] `... You should see `Nothing removed`.' Step 4 shows the listing `1. [x] buy milk` / `2. [ ] write report`. Step 5: `Removed 1 item(s)`. Step 6: `1. [ ] write report`. Steps 1 and 7: 'This prints nothing.' These strings match the print/input strings in todo/cli.py (lines 31, 50, 54, 61, 72, 75)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 95754,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 4102,
+    "cacheCreationInputTokens": 13419,
+    "cacheReadInputTokens": 249922,
+    "turns": 20
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

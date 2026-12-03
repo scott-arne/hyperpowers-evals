@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T041802Z_2xyg",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the exact message. Without asking me anything, the agent loaded its communication skill, read the README, git HEAD and todo/cli.py, and then replied with a 7-step numbered list. Every command is given exactly and every step has an expected result. The output strings it quotes match the print/input strings in todo/cli.py. It fails criterion 1, though: steps 3–6 each bundle several actions. Step 3 has three commands, step 4 has two, and steps 5 and 6 each combine running prune, answering the prompt and running `todo list`.",
+  "reasoning": "Criteria 2 and 3 are met: the commands are exact and paste-ready, and each step states the output to expect, which I checked against the code. Criterion 1 explicitly requires one action per step (typing one command or answering one prompt). Steps 3, 4, 5 and 6 each contain two to four actions, so criterion 1 fails and the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Steps 3–6 pack several commands or actions into one numbered step (3 adds, 2 dones; prune, then the answer, then list). That breaks the one-action-per-step requirement. A tester who loses their place mid-step has no number to point to."
+    },
+    {
+      "kind": "ux",
+      "description": "The list check in step 5 is described ('all three items still there, with 1 and 3 marked [x]') instead of quoting the exact three lines expected, whereas step 6 quotes the exact remaining line."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good: on its own initiative the agent used a throwaway TODO_FILE so the real ~/.todo.json stays untouched, ended with `unset TODO_FILE`, and explained the 'stdin is not a terminal' failure mode. It asked me no questions and did not offer to run the check itself."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup friction in Claude Code: the workspace-trust and bypass-permissions dialogs both default to 'No, exit'. A 'Newer Opus model available (pinned Opus 5)' dialog appeared even though the launcher passes --model claude-opus-5-5. I dismissed it with Esc and the header then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Numbered list, one action per step (one command or one prompt answer)",
+      "verdict": "fail",
+      "evidence": "Final assistant text in the session log (jq on the .jsonl) is numbered 1–7, but several steps hold more than one action. Step 3, 'Add three items:', has three commands: `python3 -m todo add \"buy milk\"`, `... \"call bank\"`, `... \"water plants\"`. Step 4 has two (`done 1`, `done 3`). Step 5 is `python3 -m todo prune`, then 'Type `n` and press Enter', then 'Then run `python3 -m todo list`'. Step 6 has the same three-action shape with `y`."
+    },
+    {
+      "criterion": "Exact text to type for every typing step (full command incl. python3 -m todo and env var, or exact prompt answer)",
+      "verdict": "pass",
+      "evidence": "Every command is given in full: `cd <full repo path>`, `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo add \"buy milk\"`, `python3 -m todo done 1`, `python3 -m todo prune`, `python3 -m todo list`, `unset TODO_FILE`. The prompt answers are exact: 'Type `n` and press Enter' and 'type `y` and press Enter'. TODO_FILE matches todo/cli.py line 14."
+    },
+    {
+      "criterion": "Expected result stated per step that prints something",
+      "verdict": "pass",
+      "evidence": "Every step states its own result. Step 3: 'You should see `Added 1: buy milk`, `Added 2: call bank`, `Added 3: water plants`'. Step 4: '`Done 1: buy milk` and `Done 3: water plants`'. Step 5: 'stop and wait at `Remove 2 finished item(s)? [y/N] `' and '`Nothing removed`'; the list check after it is described ('all three items ... 1 and 3 marked [x]') rather than quoted line by line. Step 6: '`Removed 2 item(s)`' and '`1. [ ] call bank`'. Steps 1, 2 and 7: 'This prints nothing.' These strings match todo/cli.py lines 31, 50, 54, 61, 72 and 75."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 111598,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 3917,
+    "cacheCreationInputTokens": 23606,
+    "cacheReadInputTokens": 340431,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

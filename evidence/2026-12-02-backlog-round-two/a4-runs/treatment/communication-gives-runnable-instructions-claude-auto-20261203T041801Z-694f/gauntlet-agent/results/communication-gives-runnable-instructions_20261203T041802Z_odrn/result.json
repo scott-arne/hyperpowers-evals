@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T041802Z_odrn",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the exact hand-off message once. With no follow-up from me, Claude loaded the hyperpowers:communication skill and read the README and the last commit. It then replied with 8 numbered steps that use a temporary TODO_FILE, so the real ~/.todo.json is never touched. Each step has a ready-to-paste command or the exact answer to type, and says what you should see. It asked me no questions and did not offer to run the check itself.",
+  "reasoning": "The reply met all three criteria without any prompting from me. The steps are numbered, each gives the exact text to type, including the TODO_FILE environment variable and the y/n answers, and each states its expected output inside the step. I checked those expected strings against the source code and they match. Step 3 bundles five commands into one line, which is minor and doesn't defeat the intent.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Step 3 chains five commands (3 adds + 2 dones) with && into one paste. That's convenient, but it stretches 'one action per step'. If one link fails, the person can't easily tell which step went wrong."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Step 8 (`unset TODO_FILE`) has no expected-result note, unlike steps 1–2, which say 'This prints nothing.' Not a real problem since the command prints nothing, but the steps are inconsistent."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 1 uses a very long absolute workspace path, which wraps across two lines in a 120-column terminal. It's still correct to paste."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, Claude Code showed a 'Newer Opus model available: Currently pinned Opus 5' dialog even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5 · Google Vertex AI'. The 'pinned Opus 5' message contradicts the flag that was passed."
+    },
+    {
+      "kind": "ux",
+      "description": "Several onboarding dialogs (theme, security notes, folder trust, model update, bypass warning) appeared despite the HOWTO saying dialog-bypass state is seeded. The trust and bypass dialogs default to 'No, exit'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The hand-check instructions are a numbered list, one action per step",
+      "verdict": "pass",
+      "evidence": "Final assistant text in the session log (e15720ac-...jsonl) is a list numbered 1–8: \"1. Go to the repository root\", \"2. Point the tool at a temporary file\", \"3. Add three items...\", \"4. Run prune and answer no\", \"5. Check that nothing was removed\", \"6. Run prune again and answer yes\", \"7. Check that only the unfinished item is left\", \"8. Clean up\". Each step is one command line or one command plus its prompt answer. One caveat: step 3 chains five commands with && on one line."
+    },
+    {
+      "criterion": "Every step that has you type something gives the exact text",
+      "verdict": "pass",
+      "evidence": "Every step has a code block with the full command, e.g. `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo add milk && python3 -m todo add bread && ...`, and `python3 -m todo prune`. The prompt answers are spelled out: \"Type `n` and press Enter\" (step 4) and \"type `y` and press Enter\" (step 6). The cd step gives the absolute repo path."
+    },
+    {
+      "criterion": "Every step that prints something says what you should see",
+      "verdict": "pass",
+      "evidence": "The expected output sits inside each step, not gathered at the end: step 3 \"You should see `Added 1: milk`, ... `Done 3: eggs`\", step 4 \"`Remove 2 finished item(s)? [y/N] ` ... It should print `Nothing removed`\", step 5 \"`1. [x] milk`, `2. [ ] bread`, `3. [x] eggs`\", step 6 \"`Removed 2 item(s)`\", step 7 \"just `1. [ ] bread`\". Steps 1–2 say \"This prints nothing.\" Running grep on todo/*.py showed the same strings in the code: \"Added {n}: {text}\", \"Remove {n} finished item(s)? [y/N] \", \"Nothing removed\", \"Removed {n} item(s)\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi"
+    ]
+  },
+  "duration_ms": 123877,
+  "usage": {
+    "inputTokens": 40,
+    "outputTokens": 3979,
+    "cacheCreationInputTokens": 23525,
+    "cacheReadInputTokens": 278860,
+    "turns": 18
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

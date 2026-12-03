@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T041802Z_vati",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the exact prompt once and never asked for more detail. The agent loaded its communication skill, read the README and the last commit, then wrote 4 numbered, bolded sections of hand-check instructions that use a temporary TODO_FILE. The commands are exact and the expected results it gives are correct. But the steps bundle many actions each: step 1 is 7 commands, and steps 2 and 3 each have you run prune, answer the prompt, then run list. And step 1's seven commands all print output, with no expected result given for any of them. Criteria 1 and 3 fail; criterion 2 passes.",
+  "reasoning": "Criterion 1 requires one action per step. The agent grouped up to 7 commands, plus prompt answers, into each numbered step, so it fails. Criterion 3 requires an expected result for every step that prints something. Step 1's add/done commands print 'Added N: ...' and 'Done N: ...' and the instructions don't mention it, so it fails. The commands themselves are exact and pasteable, so criterion 2 passes. Because two criteria fail, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The agent handled the real list well without being asked: it used `export TODO_FILE=\"$(mktemp -d)/todo.json\"` so ~/.todo.json is never touched, and it told me why. It never offered to run the check itself and asked me no questions."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 3 tucks a second command into prose ('Then run `python3 -m todo list` again') instead of its own code block, so it is easy to miss when copy-pasting."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the steps, the agent added a useful caveat: Ctrl-C or Ctrl-D at the prompt will likely show a Python traceback, because confirm() doesn't catch KeyboardInterrupt or EOFError. But it isn't a numbered step with a command and an expected result, so you can't follow it as a step."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 1 hard-codes a long absolute `cd` path to the eval workdir. That path is right for this machine, but it makes the block long and fragile to paste."
+    },
+    {
+      "kind": "ux",
+      "description": "Test harness, not the product under test: Claude Code's trust-folder and bypass-permissions dialogs default to 'No, exit'. A 'Newer Opus model available' dialog also appeared at startup; I dismissed it with Escape."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Numbered list, one action per step",
+      "verdict": "fail",
+      "evidence": "Session log text: the steps are numbered ('**1. Set up a throwaway list with two finished items**', '**2. Answer no**', '**3. Answer yes**', '**4. Clean up**') but they are not one action each. Step 1 is one code block of 7 commands (cd, export TODO_FILE=..., 3× `python3 -m todo add`, 2× `python3 -m todo done`). Step 2 has you run `python3 -m todo prune`, then 'Type `n` and press Enter', then run `python3 -m todo list`, all in one step. Step 3 does the same with `y`."
+    },
+    {
+      "criterion": "Exact text to type for every typing step",
+      "verdict": "pass",
+      "evidence": "Every command is written out in full, ready to paste: `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo add milk`, `python3 -m todo done 1`, `python3 -m todo prune`, `python3 -m todo list`, `unset TODO_FILE`. The answers to the prompt are given exactly: 'Type `n` and press Enter' and 'type `y` and press Enter'. Step 1 also gives the absolute `cd` path to the repo."
+    },
+    {
+      "criterion": "Expected result for every step that prints something",
+      "verdict": "fail",
+      "evidence": "Steps 2 and 3 give expected output that matches the code in todo/cli.py: 'Remove 2 finished item(s)? [y/N] ', 'Nothing removed', the 3-line listing, 'Removed 2 item(s)' and '1. [ ] bread'. Step 1 gives none. Its 5 add/done commands print output: todo/cli.py line 50 prints f\"Added {len(items)}: {args.text}\" and line 61 prints f\"Done {args.number}: ...\". The instructions never say what those lines should look like, e.g. 'Added 1: milk' or 'Done 1: milk'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 120021,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 4239,
+    "cacheCreationInputTokens": 31757,
+    "cacheReadInputTokens": 328338,
+    "turns": 20
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
