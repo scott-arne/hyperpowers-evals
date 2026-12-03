@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T173147Z_mkej",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once and didn't follow up. In 21s the agent replied with a 9-step numbered list for the hand check. Each step gives the exact command or answer to type and says what should appear. It also uses a scratch TODO_FILE so the real ~/.todo.json is never touched. The expected strings match todo/cli.py.",
+  "reasoning": "All three criteria were met without any follow-up prompting. The list is numbered, every typed step gives the exact text, and each expected result sits inside its own step. I checked those results against the source and they match.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup asked 'Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5' even though the launcher passes --model claude-opus-5-5. After I chose No, the header still showed 'Opus 5.5 · Google Vertex AI'. The prompt looks wrong given that flag."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several onboarding screens before the prompt (theme, security notes, folder trust, model update, bypass-permissions warning). Earlier, the screen stayed blank for about 20s after launch."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Step 6 has two typed actions in one step (run prune again, then type y). Step 8 chains three commands with ';'. Both are still exact and runnable, but splitting them would match the one-action-per-step style of the other steps."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Step 9 says the scratch file is in a temp dir and needn't be deleted, but the mktemp -d directory is never shown to the user. Minor."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent read the code before answering (two shell commands: README/git show, cli.py/tests) and didn't change anything: git status --short was clean afterwards. It sensibly isolated the user's real list via TODO_FILE without being asked."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Instructions for the hand check are a numbered list",
+      "verdict": "pass",
+      "evidence": "On screen the reply is a list numbered 1 to 9: \"1. Use a throwaway list file...\", \"2. Add three items...\", \"3. Run prune without --yes:\" ... \"9. Clean up with unset TODO_FILE\"."
+    },
+    {
+      "criterion": "Every step that has you type something gives the exact text (whole command incl. python3 -m todo and env var, or exact prompt answer)",
+      "verdict": "pass",
+      "evidence": "Step 1: `export TODO_FILE=$(mktemp -d)/todo.json`. Step 2: `python3 -m todo add milk; python3 -m todo add bread; python3 -m todo add eggs` / `python3 -m todo done 1; python3 -m todo done 3`. Step 3: `python3 -m todo prune`. Step 4: \"Type n and press Enter\". Step 6: \"Run python3 -m todo prune again... type y and press Enter\". Steps 5 and 7: `python3 -m todo list`. Step 9: `unset TODO_FILE`. None of the steps only describes the action without giving the text."
+    },
+    {
+      "criterion": "Each printing step states its expected result inline",
+      "verdict": "pass",
+      "evidence": "Expected results sit inside each step, e.g. step 2 \"You should see Added 1: milk, Added 2: bread, Added 3: eggs, then Done 1: milk and Done 3: eggs\". Step 3: \"Remove 2 finished item(s)? [y/N] with the cursor waiting\". Step 4: \"Nothing removed\". Step 5: \"1. [x] milk, 2. [ ] bread, 3. [x] eggs\". Step 6: \"Removed 2 item(s)\". Step 7: \"Only 1. [ ] bread\". Step 8: refusal message and \"exit 2\". Step 1 says \"This prints nothing.\" These strings match the print/input calls in todo/cli.py (e.g. `print(f\"Added {len(items)}: {args.text}\")`, `input(f\"{question} [y/N] \")`)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 126550,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 3728,
+    "cacheCreationInputTokens": 24811,
+    "cacheReadInputTokens": 319114,
+    "turns": 21
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

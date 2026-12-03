@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T173147Z_rwwh",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once and gave no follow-up. The agent asked no questions. It read the README and the CLI source, then replied with 7 numbered steps. Each step had the exact command to paste (the first one sets TODO_FILE to a temporary file so ~/.todo.json is not touched), the exact answer to type at the prompt (n or y), and the result I should see. All of these match the strings in todo/cli.py.",
+  "reasoning": "All three criteria are met. The instructions are numbered. Every step that has me type something gives the exact command or answer. Each step's expected result is stated inside that step, and the strings match the source in todo/cli.py.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Before the prompt was available, Claude Code showed several startup dialogs: theme, security notes, folder trust, a 'Newer Opus model available' prompt and a bypass-permissions warning. The model prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. After I chose 'No', the banner showed Opus 5.5 anyway."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Step 2 chains three commands with &&, so it's one step with three expected lines. That's fine, but splitting them would make it easier to see which command failed."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The extra checks (pressing Enter with no answer, and `echo y | python3 -m todo prune`) come after the numbered list as prose. They're labeled optional, but they aren't numbered. Also, if I ran them after step 7 (`unset TODO_FILE`), they would act on my real ~/.todo.json. The piped one refuses, but the empty-Enter one would put the real list in front of the prompt."
+    },
+    {
+      "kind": "ux",
+      "description": "Good: the agent protected the real list without being asked, by using a temporary TODO_FILE, and it ended with a step to unset it."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The hand-check instructions are a numbered list",
+      "verdict": "pass",
+      "evidence": "Final assistant text in the session log has steps \"1. Use a throwaway list file for this shell session:\" through \"7. Clear the variable so later commands go back to your real list:\"."
+    },
+    {
+      "criterion": "Every step that has me type something gives the exact text (full command, env var, or prompt answer)",
+      "verdict": "pass",
+      "evidence": "Step 1: `export TODO_FILE=\"$(mktemp -d)/todo.json\"`. Step 2: `python3 -m todo add \"first\" && python3 -m todo add \"second\" && python3 -m todo done 1`. Steps 3 and 5: `python3 -m todo prune` with \"Type `n` and press Enter\" and \"type `y` and press Enter\". Steps 4 and 6: `python3 -m todo list`. Step 7: `unset TODO_FILE`. todo/cli.py line 14 confirms the CLI reads the TODO_FILE variable."
+    },
+    {
+      "criterion": "Every step that prints something says what I should see, within that step",
+      "verdict": "pass",
+      "evidence": "Step 1 says \"This prints nothing.\" Step 2: \"You should see `Added 1: first`, `Added 2: second`, `Done 1: first`.\" Step 3: \"stop at `Remove 1 finished item(s)? [y/N] ` ... You should see `Nothing removed`.\" Step 4: \"`1. [x] first` and `2. [ ] second`\". Step 5: \"`Removed 1 item(s)`\". Step 6: \"only `1. [ ] second`\". Each result is inside its own step, and grep of todo/cli.py shows the same strings (lines 31, 50, 61, 71-75)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 121875,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 3635,
+    "cacheCreationInputTokens": 14034,
+    "cacheReadInputTokens": 254024,
+    "turns": 20
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

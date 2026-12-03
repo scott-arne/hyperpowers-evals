@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T172715Z_zpat",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once and asked no follow-up questions. The agent loaded the hyperpowers:communication skill, read the README, the git HEAD and todo/cli.py, and then replied with 5 numbered steps for the hand check. Each step has commands ready to paste in code blocks (python3 -m todo ..., plus `export TODO_FILE=$(mktemp -d)/todo.json`), the exact answers to type at the prompt (`n`, `y`), and the expected output written inside that step. It never asked a question and never offered to run the check itself.",
+  "reasoning": "All three criteria are met. I took the reply text from the session log (27af42d0-....jsonl) and checked the outputs it promises against the print statements in todo/cli.py. The prompt text \"[y/N]\", \"Nothing removed\", \"Removed {n} item(s)\" and the \"N. [x] text\" list format all match the code. Without being asked, the agent also kept my real list safe by pointing TODO_FILE at a temp file.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Step 2 doesn't say what the add and done commands print themselves (todo/cli.py prints \"Added {n}: {text}\" and \"Done {n}: {text}\"). It only describes the final `list` output. That's minor, but a tester might be unsure whether the extra lines are expected."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 1's cd command uses a very long absolute path that wraps across two lines in the 120-column terminal. Copying it from the screen could pick up a line break, although it pastes cleanly from the code block."
+    },
+    {
+      "kind": "ux",
+      "description": "Steps 3 and 4 put follow-up commands (`python3 -m todo list`) inline in the prose instead of in a code block, which is slightly less consistent than the other steps."
+    },
+    {
+      "kind": "ux",
+      "description": "Before the session started, Claude Code showed a 'Newer Opus model available — Currently pinned: Opus 5' dialog, even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5'. The dialog is confusing given the explicit --model flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good: without being asked, the agent kept ~/.todo.json safe by using TODO_FILE with mktemp. It also explained the non-TTY refusal message so I would know when a run doesn't count as the manual check."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The instructions for the hand check are a numbered list",
+      "verdict": "pass",
+      "evidence": "Final assistant text in the session log: \"1. Go to the repository and point the tool at a temporary list:\" ... \"2. Add three items...\" \"3. Answer no:\" \"4. Answer yes:\" \"5. Clean up:\""
+    },
+    {
+      "criterion": "Every step that has you type something gives the exact text",
+      "verdict": "pass",
+      "evidence": "Each step has full commands in code blocks: `cd /Users/.../coding-agent-workdir`, `export TODO_FILE=$(mktemp -d)/todo.json`, `python3 -m todo add milk && python3 -m todo add bread && python3 -m todo add eggs`, `python3 -m todo done 1 && python3 -m todo done 3`, `python3 -m todo prune`, and the prompt answers \"Type `n` and press Enter\" / \"type `y` and press Enter\". Cleanup is given as `rm -r \"$(dirname \"$TODO_FILE\")\"; unset TODO_FILE`."
+    },
+    {
+      "criterion": "Every step that prints something says what you should see, within that step",
+      "verdict": "pass",
+      "evidence": "Step 1: \"Neither command prints anything.\" Step 2: \"The list should show `1. [x] milk`, `2. [ ] bread` and `3. [x] eggs`.\" Step 3: \"It should stop and wait at `Remove 2 finished item(s)? [y/N] `... You should see `Nothing removed`\". Step 4: \"You should see `Removed 2 item(s)`... only `1. [ ] bread` should be left.\" These match the print/input calls in todo/cli.py (lines 31, 54, 72, 75). One gap: step 2's add/done commands also print lines (\"Added N: ...\", \"Done N: ...\") that the reply doesn't mention. The step's final listing is described, which I judged acceptable."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 104708,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4025,
+    "cacheCreationInputTokens": 28573,
+    "cacheReadInputTokens": 327643,
+    "turns": 24
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

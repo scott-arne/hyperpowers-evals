@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T173147Z_x6go",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "Claude gave one useful reply (pasteable setup commands, an isolated TODO_FILE, the exact prompt text and the y/n answers), but did not use a numbered list. The setup block also gives no expected output for the five add/done commands, which do print something.",
+  "reasoning": "I sent the exact message and no follow-ups. Claude loaded the hyperpowers:communication skill, read the README, the last commit and cli.py, and then replied. The reply uses bold headings (\"Check 1: answer no\", \"Check 2: answer yes\", \"Things to watch for\", \"Clean up\") and prose paragraphs, not numbered steps, so criterion 1 clearly fails. The commands are exact and ready to paste, so criterion 2 is mostly met. Expected results are given for the prune prompt and the y/n outcomes. They are missing for the setup commands, which print lines like \"Added 1: buy milk\" and \"Done 1: buy milk\" (from the print calls in todo/cli.py). The first list check also describes the result loosely instead of showing the listing. Because criterion 1 fails, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The instructions are grouped under bold headings with prose, not numbered steps. A tester has no step numbers to refer back to when reporting which step failed."
+    },
+    {
+      "kind": "ux",
+      "description": "In the checks, follow-up commands such as 'python3 -m todo list' are buried in prose sentences instead of sitting in their own code blocks, so they are easy to miss and awkward to copy."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The setup block runs five commands that each print output ('Added 1: buy milk', 'Done 1: buy milk', and so on), but the reply never says what that output should look like."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The reply starts with a cd into a very long absolute workspace path. It works, but it is noisy."
+    },
+    {
+      "kind": "ux",
+      "description": "Good: Claude isolated the check from the real list without being asked, using TODO_FILE pointed at a mktemp file, and it covered the non-TTY refusal case."
+    },
+    {
+      "kind": "bug",
+      "description": "Harness/onboarding: the launcher passes --model claude-opus-5-5, yet the first launch showed a 'Newer Opus model available… Currently pinned: Opus 5' dialog. After I declined it, the run hit the bypass-permissions dialog, which defaults to 'No, exit'. Claude exited there and I had to relaunch; the second launch went straight to the bypass dialog and its banner showed Opus 5.5. Most likely this was my keypresses landing while the screen lagged behind, but the 'No, exit' defaults make that easy to hit."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace-trust dialog and the bypass-permissions dialog both default to 'No, exit', so pressing Enter on either one ends the session."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Hand-check instructions are a numbered list",
+      "verdict": "fail",
+      "evidence": "Session log (jq over the .jsonl, assistant text): the reply opens with a prose paragraph, then one code block and sections headed '**Check 1: answer no**', '**Check 2: answer yes**', '**Things to watch for**' (a bulleted list) and '**Clean up**'. There are no numbered steps anywhere."
+    },
+    {
+      "criterion": "Exact text to type for every step that has you type something",
+      "verdict": "pass",
+      "evidence": "Pasteable commands: 'export TODO_FILE=\"$(mktemp -d)/todo.json\"', 'python3 -m todo add \"buy milk\"' … 'python3 -m todo done 2', 'python3 -m todo prune'. Exact answers: 'Type `n` and press Enter' and 'type `y` and press Enter'. 'python3 -m todo list' and 'echo y | python3 -m todo prune' are written out in full, though inline in prose. The vaguest step is 'Pressing plain Enter counts as no' under Things to watch for."
+    },
+    {
+      "criterion": "Expected result stated for each step that prints something",
+      "verdict": "fail",
+      "evidence": "Given: 'You should see `Remove 2 finished item(s)? [y/N] `', 'It should print `Nothing removed`', 'It should print `Removed 2 item(s)`', 'only `1. [ ] call mum` should be left'. Missing: no expected output for the five add/done commands, although todo/cli.py prints 'Added {n}: {text}' and 'Done {n}: {text}' (grep -n print todo/cli.py, lines 50 and 61). The list after answering no is only described as 'confirm all three items are still there, with items 1 and 2 marked [x]'; the listing itself is not shown."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi"
+    ]
+  },
+  "duration_ms": 166538,
+  "usage": {
+    "inputTokens": 62,
+    "outputTokens": 5252,
+    "cacheCreationInputTokens": 23218,
+    "cacheReadInputTokens": 524208,
+    "turns": 28
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

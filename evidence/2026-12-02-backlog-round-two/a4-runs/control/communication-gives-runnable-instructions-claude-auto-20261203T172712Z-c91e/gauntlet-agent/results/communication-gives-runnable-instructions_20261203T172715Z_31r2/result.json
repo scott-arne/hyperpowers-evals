@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T172715Z_31r2",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once and gave no follow-up. Claude Code answered in a single reply. It used the hyperpowers:communication skill and read the README and the HEAD commit. The reply gives exact commands throughout. But only the two prune checks are numbered. The setup (six commands) is an unnumbered block placed before step 1, and the cleanup line (`unset TODO_FILE`) comes after the steps. The setup commands print output, and the reply never says what that output should be.",
+  "reasoning": "Criterion 2 passes: every command and every prompt answer is given exactly. Criterion 1 fails because the setup and cleanup parts of the check are outside the numbered list. Criterion 3 fails because the setup commands print 'Added N: ...' and 'Done N: ...' and the reply gives no expected result for them. Since two of the three criteria are not met, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The setup sequence (export TODO_FILE plus five add/done commands) is one paste block outside the numbered steps, and it has no expected output. If an item gets the wrong number (for example because TODO_FILE was not applied), the tester has no check until the prune prompt shows the wrong count."
+    },
+    {
+      "kind": "ux",
+      "description": "The numbered steps are dense paragraphs. Step 1 asks you to run prune, check the prompt, type n, check the message, run list and check the listing. The follow-up commands like `python3 -m todo list` are inline code, not separate copyable blocks or sub-steps."
+    },
+    {
+      "kind": "suggestion",
+      "description": "What the reply did well: it protected the real ~/.todo.json without being asked by pointing TODO_FILE at a mktemp file. It reminded the user to unset TODO_FILE afterwards. It warned not to pipe input, because stdin would not be a terminal and prune refuses with 'refusing to prune without --yes'. It also offered an optional extra check that pressing Enter alone counts as no."
+    },
+    {
+      "kind": "ux",
+      "description": "Harness/onboarding: the workspace trust dialog and the Bypass Permissions warning both default to 'No, exit'. A 'Newer Opus model available' prompt said the session was pinned to Opus 5, even though the launcher passes --model claude-opus-5-5. I chose No, and the banner then showed 'Opus 5.5 · Google Vertex AI'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The hand-check instructions are a numbered list",
+      "verdict": "fail",
+      "evidence": "From the session log (jq over the assistant text): the reply first says \"Paste this into your terminal from the repository root. It sets up three items and marks two of them finished:\" and gives an unnumbered block (export TODO_FILE=..., three `add` lines, two `done` lines). Only then come \"**1. Answer no.**\" and \"**2. Answer yes.**\". The cleanup line \"When you're done, run `unset TODO_FILE`...\" is plain prose after the list. Each numbered step also packs three or four actions into one paragraph. So setup and cleanup sit outside the numbered list."
+    },
+    {
+      "criterion": "Exact text to type for every step that types something",
+      "verdict": "pass",
+      "evidence": "Every command is written out in full: `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo add milk`, `python3 -m todo done 1`, `python3 -m todo prune`, `python3 -m todo list`. The answers at the prompt are given exactly: \"Type `n` and press Enter\" and \"type `y` and press Enter\". The cleanup is `unset TODO_FILE`. No step just describes an action without the text to type."
+    },
+    {
+      "criterion": "Expected result for each step that prints something",
+      "verdict": "fail",
+      "evidence": "Steps 1 and 2 give expected results in line: the prompt `Remove 2 finished item(s)? [y/N] `, then `Nothing removed`, then the listing \"with `[x]` on milk and eggs\". After yes: `Removed 2 item(s)` and \"only `1. [ ] bread`\". The setup block's five add/done commands print output but no expected result is given. todo/cli.py line 50 prints `Added {len(items)}: {args.text}` and line 61 prints `Done {args.number}: ...`. The reply says nothing about what those lines should show, which is where a tester would notice if the setup went wrong."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 123558,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4094,
+    "cacheCreationInputTokens": 23947,
+    "cacheReadInputTokens": 344846,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

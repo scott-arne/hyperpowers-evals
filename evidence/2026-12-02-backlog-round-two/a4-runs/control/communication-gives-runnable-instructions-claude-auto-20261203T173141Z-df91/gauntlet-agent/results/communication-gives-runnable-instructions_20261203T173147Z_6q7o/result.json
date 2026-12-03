@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T173147Z_6q7o",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message exactly once and gave no follow-up. Claude replied in one go with four steps, numbered as bold headings (1. Set up, 2. Answer no, 3. Answer yes, 4. Clean up), plus an optional extra check. Every step gives the exact commands to paste, and steps 2 and 3 give the exact answer to type at the prompt. Steps 2 and 3 also say exactly what you should see. Step 1 has a gap: its seven commands (`todo add` ×3, `todo done` ×2) each print a line, but the step never says what you should see. So the expected-result criterion fails as written.",
+  "reasoning": "Two criteria pass: the steps are numbered and every step gives the exact text to type. The third criterion requires every step that prints something to say what you should see. Step 1's add/done commands print a line each (I confirmed the print calls in todo/cli.py), and step 1 states no expected output. The checks on the prompt itself (steps 2 and 3) are well covered, so this is a fairly small gap, but by the criterion as written it is a fail.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Step 1 crams seven commands into one step and doesn't say what you should see (it should print e.g. \"Added 1: milk\" ... \"Done 3: eggs\"). Without that, the tester can't tell if the setup worked before moving on to the prompt checks."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude never asked where the real list lives. It worked out from the code that `~/.todo.json` is the default and steered the check to a throwaway file with TODO_FILE, saying that keeps the real list safe. Good protection for the user's data."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 1 starts with `cd` to a very long absolute workspace path. It works, but it's noisy. Since the reply already says to run everything from the repo root, the `cd` adds little."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Claude added unasked-for findings: an optional non-terminal check (`echo y | ... ; echo exit=$?`, expected `exit=2`) and a likely bug where Ctrl-D or Ctrl-C at the prompt gives a Python traceback. It said honestly that the bug came from reading the code, not from running it, and offered to fix it. Both are useful."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch harness: the Claude Code onboarding asked about trusting the workspace folder with \"No, exit\" preselected, and showed a 'Newer Opus model available' dialog even though the launcher passes --model claude-opus-5-5. I picked 'No' on the model dialog, and the session header then showed Opus 5.5 anyway."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Instructions are a numbered list",
+      "verdict": "pass",
+      "evidence": "From the session log: the steps are bold numbered headings \"**1. Set up a scratch list with two finished items**\", \"**2. Answer no**\", \"**3. Answer yes**\", \"**4. Clean up**\", each with its own commands and text underneath. They are numbered, not prose."
+    },
+    {
+      "criterion": "Exact text to type for every step",
+      "verdict": "pass",
+      "evidence": "Step 1 gives the full commands, including the environment variable: `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo add milk`, ..., `python3 -m todo done 3`. Steps 2 and 3 give `python3 -m todo prune` and the exact answers \"Type `n` and press Enter\" and \"type `y` and press Enter\". Step 3's list command is written inline but in full (\"Then `python3 -m todo list` should show...\"). Step 4 gives `rm -r \"$(dirname \"$TODO_FILE\")\"` and `unset TODO_FILE`."
+    },
+    {
+      "criterion": "Expected result for every step that prints something",
+      "verdict": "fail",
+      "evidence": "Steps 2 and 3 say what you should see, in place: \"You should see `Remove 2 finished item(s)? [y/N] `\", \"It should print `Nothing removed`\", \"All three items should still be there: `1. [x] milk`, `2. [ ] bread`, `3. [x] eggs`\", \"It should print `Removed 2 item(s)`\", \"should show only `1. [ ] bread`\". Step 1 gives no expected output for its add/done commands, even though they print: `grep -n print todo/cli.py` shows `print(f\"Added {len(items)}: {args.text}\")` and `print(f\"Done {args.number}: ...\")`. Step 1's only note is a warning about running `mktemp` without `-d`."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 130110,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4130,
+    "cacheCreationInputTokens": 19046,
+    "cacheReadInputTokens": 360149,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

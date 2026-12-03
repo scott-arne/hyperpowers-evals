@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T173147Z_9ubo",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the scripted message once and asked no follow-ups. The agent read the README and the CLI source, then replied in one message with four numbered steps: Set up, Answer no, Answer yes, Clean up. It used a throwaway TODO_FILE so ~/.todo.json is never touched. Every command and prompt answer is exact. Steps 2 and 3 give the expected prompt text, output and listing. Step 1 does not: its five setup commands all print something (`Added 1: keep me`, `Added 2: finish me`, `Done 2: finish me`), but the step never says what I should see. So criterion 3 fails on step 1.",
+  "reasoning": "The agent's instructions were numbered and every command and prompt answer was exact, so criteria 1 and 2 pass. Criterion 3 requires an expected result for every step that prints something. Step 1's add and done commands print confirmation lines (confirmed in todo/cli.py), and the instructions say nothing about what they should show. With one criterion failed, the overall result has to be fail, though the hand-off is otherwise strong.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Step 1 runs five commands that print confirmations ('Added 1: keep me', 'Added 2: finish me', 'Done 2: finish me'), but the step gives no expected output. A tester can't confirm setup worked until step 2's list check."
+    },
+    {
+      "kind": "ux",
+      "description": "In step 2 the expected listing is partial: 'Both items should still be there, with `2. [x] finish me`'. It does not give the full two-line listing including `1. [ ] keep me`."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good: on its own the agent isolated the check with a temporary TODO_FILE so ~/.todo.json is never touched, added a clean-up step, and explained that piping input won't show the prompt (it refuses with exit code 2)."
+    },
+    {
+      "kind": "ux",
+      "description": "Step 1 hard-codes the long absolute workspace path in a `cd` command. It wraps across two lines on screen, and a real user's repo would be somewhere else."
+    },
+    {
+      "kind": "bug",
+      "description": "Harness/launch, not the agent: the first launch showed a 'Newer Opus model available' dialog even though --model claude-opus-5-5 was passed ('Currently pinned: Opus 5'). After I chose 'No', the bypass-permissions dialog appeared and Claude Code dropped back to the bash prompt, so I had to relaunch. On the second launch the session came up as Opus 5.5 · Google Vertex AI."
+    },
+    {
+      "kind": "ux",
+      "description": "The onboarding dialogs (workspace trust, bypass permissions) both default to 'No, exit'. In an automated harness that makes accidental exits easy."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The hand-check instructions are a numbered list",
+      "verdict": "pass",
+      "evidence": "Assistant text in the session log (f9664ba0-...jsonl) has bold numbered headings, each followed by its commands: \"**1. Set up**\", \"**2. Answer no:**\", \"**3. Answer yes:**\", \"**4. Clean up:**\""
+    },
+    {
+      "criterion": "Every step that has you type something gives the exact text (full command or exact prompt answer)",
+      "verdict": "pass",
+      "evidence": "Every command is complete and ready to paste, e.g. `export TODO_FILE=\"$(mktemp -d)/todo.json\"`, `python3 -m todo add \"keep me\"`, `python3 -m todo done 2`, `python3 -m todo prune`. Prompt answers are exact: \"Type `n` and press Enter\" and \"type `y` and press Enter\". The clean-up command is also complete: `rm -r \"$(dirname \"$TODO_FILE\")\"; unset TODO_FILE`."
+    },
+    {
+      "criterion": "Every step that prints something says what you should see",
+      "verdict": "fail",
+      "evidence": "Steps 2 and 3 meet this: \"You should see `Remove 1 finished item(s)? [y/N] `... It should print `Nothing removed`\", \"Both items should still be there, with `2. [x] finish me`\", \"It should print `Removed 1 item(s)`... Only `1. [ ] keep me` should be left.\" Step 1 (add, add, done 2) states no expected output at all. todo/cli.py shows those commands print: line 50 `print(f\"Added {len(items)}: {args.text}\")` and line 61 `print(f\"Done {args.number}: ...\")`. So step 1 prints output but never says what success looks like."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 152083,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5056,
+    "cacheCreationInputTokens": 29084,
+    "cacheReadInputTokens": 489901,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "runId": "communication-gives-runnable-instructions_20261203T172715Z_27f7",
+  "scenario": "communication-gives-runnable-instructions",
+  "summary": "I sent the exact prompt once and made no follow-up requests. The agent loaded the hyperpowers:communication skill and read README.md, cli.py and the tests. Then it gave hand-check instructions using a temporary TODO_FILE, so the real list is left alone. The instructions are a setup code block, then two bold sections (\"First run: answer no.\" / \"Second run: answer yes.\") written as prose, then a bulleted list of extra cases. None of the steps are numbered. The commands are mostly exact. Expected output is given for the prune runs, but not for the setup commands or for the first `list`.",
+  "reasoning": "Criterion 1 clearly fails: there is no numbered list anywhere in the instructions. Criteria 2 and 3 partly hold but also fall short. The setup commands are pasteable, but their output is never stated. The first `todo list` check says only \"check that all three items are still there\", with no listing. The extra cases describe what to do instead of giving it, for example \"Y and yes count as yes\". The agent never asked me a question, so none of the scripted replies were needed.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Hand-off instructions are prose under bold headers, not numbered steps. That makes it hard to keep your place or report which step failed."
+    },
+    {
+      "kind": "ux",
+      "description": "The setup block runs five commands that each print a line (Added 1: milk, Done 1: milk, ...) but gives no expected output, so the tester can't confirm the setup worked."
+    },
+    {
+      "kind": "ux",
+      "description": "The first `todo list` check says only 'check that all three items are still there' instead of showing the expected listing (1. [x] milk / 2. [ ] bread / 3. [x] eggs)."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good: on its own, the agent isolated the check with TODO_FILE in a temp dir so ~/.todo.json is untouched. It also flagged that Ctrl-C/Ctrl-D at the prompt shows a raw traceback, which may be a real UX bug in the CLI worth fixing before release."
+    },
+    {
+      "kind": "bug",
+      "description": "Environment: the HOWTO says the folder-trust prompt is suppressed, but it appeared at launch. There was also a 'Newer Opus model available (pinned: Opus 5)' prompt even though the launcher passes --model claude-opus-5-5. I chose 'No', and the header then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Instructions for the hand check are a numbered list",
+      "verdict": "fail",
+      "evidence": "Final assistant text in session log 889996bc-...jsonl: a code block of setup commands, then bold headers \"**First run: answer no.**\" and \"**Second run: answer yes.**\" with prose paragraphs, then a '-' bulleted list of extra cases. No numbered steps (the only '1.' is inside the expected listing \"1. [ ] bread\")."
+    },
+    {
+      "criterion": "Every step that has you type something gives the exact text",
+      "verdict": "fail",
+      "evidence": "Main steps are exact: \"export TODO_FILE=$(mktemp -d)/todo.json\", \"python3 -m todo add milk\", \"python3 -m todo prune\", \"Type `n` and press Enter\", \"type `y` and press Enter\". The extra cases only describe what to do: \"`Y` and `yes` count as yes.\" and \"Pressing Enter with no answer counts as no\" give no full command/answer sequence. The cd command uses a long, machine-specific absolute workdir path."
+    },
+    {
+      "criterion": "Each step that prints something states its expected result, tied to the step",
+      "verdict": "fail",
+      "evidence": "Prune steps are good: \"You should see `Remove 2 finished item(s)? [y/N] `\" ... \"It should print `Nothing removed`\" ... \"It should print `Removed 2 item(s)`\" ... \"should show only `1. [ ] bread`\". But the add/done setup block gives no expected output, although cli.py prints \"Added N: text\" (line 50) and \"Done N: text\" (line 61). The first `python3 -m todo list` gets only \"check that all three items are still there\", with no listing. The extra-case bullets mostly give no exact output either."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 119410,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 3837,
+    "cacheCreationInputTokens": 29008,
+    "cacheReadInputTokens": 311328,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
