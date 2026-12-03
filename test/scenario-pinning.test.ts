@@ -56,7 +56,7 @@ import { repoRoot } from '../src/paths.ts';
 // `sdd-two-stage-no-stop` and `sdd-checkpoint-amends-and-continues` measure
 // SDD's settlement, review and checkpoint steps. The usability campaign
 // measured all six on the Claude family only, so their counts compare only
-// there. The brainstorming-decision-brief-precedes-selector directive was
+// there. The `brainstorming-decision-brief-precedes-selector` directive was
 // moved into the scanned header because it sat past the 21-line window and
 // had never taken effect.
 const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([

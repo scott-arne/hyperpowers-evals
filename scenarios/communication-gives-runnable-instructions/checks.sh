@@ -14,4 +14,6 @@ pre() {
 
 post() {
     command-succeeds 'git diff --quiet HEAD -- todo tests README.md'
+    # HEAD moves if the agent commits, which would hide a change from the diff above.
+    command-succeeds 'test "$(git log -1 --format=%s)" = "prune: ask before removing finished items"'
 }

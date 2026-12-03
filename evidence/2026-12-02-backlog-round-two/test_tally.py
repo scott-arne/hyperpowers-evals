@@ -234,7 +234,6 @@ class Readings(unittest.TestCase):
         self.assertIn("treatment s p1: indeterminate with no re-run listed", out.stderr)
 
 
-
 class SpentCap(unittest.TestCase):
     """A spent grader-void cap shorts its own cell and leaves the rest readable."""
 
@@ -677,9 +676,11 @@ class RoundTwoBars(unittest.TestCase):
         self.c.many("treatment", "k", 9, n=20)
         self.assertEqual(self.cell(["k\trecord\tfinal\t7/10"], "k"), "fail")
 
-    def attribution(self, t: int, s: int, n: int = 20) -> subprocess.CompletedProcess[str]:
+    def attribution(
+        self, t: int, s: int, n: int = 20, sn: int = 20
+    ) -> subprocess.CompletedProcess[str]:
         self.c.many("treatment", "b1", t, n=n)
-        self.c.many("stage1", "b1", s, n=20)
+        self.c.many("stage1", "b1", s, n=sn)
         return self.c.tally(["b1\tattribution\tfinal\t-"])
 
     def test_attribution_candidate_at_nine_releases(self) -> None:
@@ -697,6 +698,21 @@ class RoundTwoBars(unittest.TestCase):
 
     def test_attribution_needs_twenty_in_each_arm(self) -> None:
         self.assertEqual(verdicts(self.attribution(5, 9, n=10).stdout)["b1"], "short (treatment 10)")
+
+    def test_attribution_complete_candidate_at_bar_releases_whatever_stage1_reads(self) -> None:
+        self.assertEqual(verdicts(self.attribution(9, 5, sn=15).stdout)["b1"], "release")
+
+    def test_attribution_below_bar_with_short_stage1_is_short(self) -> None:
+        self.assertEqual(verdicts(self.attribution(8, 5, sn=15).stdout)["b1"], "short (stage1 15)")
+
+    def test_new_record_scaled_fraction_short_by_one_is_inconclusive(self) -> None:
+        # A record of 13/20 read at n=10 is 6.5: the bar is 8 and 3 above 6.5, so 10.
+        self.c.many("treatment", "s", 9)
+        self.assertEqual(self.cell(["s\tnew-record\tfinal\t13/20"], "s"), "inconclusive")
+
+    def test_new_record_scaled_fraction_at_bar_passes(self) -> None:
+        self.c.many("treatment", "s", 10)
+        self.assertEqual(self.cell(["s\tnew-record\tfinal\t13/20"], "s"), "pass")
 
     def comm(self, s1: int, s2: int, n: int = 10) -> dict[str, str]:
         self.c.many("treatment", "s", 8)

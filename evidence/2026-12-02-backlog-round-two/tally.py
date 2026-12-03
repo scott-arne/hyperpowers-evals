@@ -39,16 +39,18 @@ manifest row and a bad comm row stop it before it prints.
 
 ``--voids`` prints one line per manifest row whose chain ends in a void or a
 first indeterminate with no replacement listed (arm, scenario, last proc,
-reading), and nothing once every one has a replacement; The campaign tasks
+reading), and nothing once every one has a replacement; the campaign tasks
 launch replacements until it prints nothing. A grader void after its cell's
 cap is spent reads ``void (cap spent)``: no replacement can be listed for it,
 and the cell is reported as short.
 
 Every cell must be a full cohort before it is judged: a manifest row repeated
 is an error; a scenario's treatment arm must hold 10 or 20 rows, and for a
-``new`` or ``campaign`` scenario its control arm the same number; a comm cell
-must hold 10 or 20 standing rows. A cell that is not full prints ``short``
-and is never a pass.
+``new`` or ``campaign`` scenario its control arm the same number; ``record``
+and ``new-record`` read no control arm (they compare against the bars row's
+record); an ``attribution`` cell needs exactly 20 rows in both treatment and
+``stage1``; a comm cell must hold 10 or 20 standing rows. A cell that is not
+full prints ``short`` and is never a pass.
 
 ``bars-*.tsv`` rows: scenario, kind, reading (``final`` or ``criterion1``,
 or ``handread`` for a ``comm`` row), control of record (``P/N`` for
@@ -286,7 +288,7 @@ def judge(kind: str, t: int, n: int, c: float) -> str:
     """
     if kind in ("new", "new-record"):
         floor, margin = (8, 3) if n <= 10 else (16, 6)
-        short = max(floor - t, margin - (t - c))
+        short = math.ceil(max(floor - t, margin - (t - c)))
     else:
         slack = 2 if n <= 10 else 4
         short = math.ceil((c - slack) - t)
@@ -457,10 +459,13 @@ def main(argv: list[str]) -> int:
             s, sn = counts.get((scen, "stage1"), [0, 0])
             if gaps(scen, "treatment"):
                 verdict = f"short (treatment {gaps(scen, 'treatment')})"
-            elif gaps(scen, "stage1"):
-                verdict = f"short (stage1 {gaps(scen, 'stage1')})"
             elif n != 20:
                 verdict = f"short (treatment {n})"
+            elif t >= ATTRIBUTION_BAR:
+                # A5: a complete candidate at its bar releases whatever Stage 1 reads.
+                verdict = attribute(t, s)
+            elif gaps(scen, "stage1"):
+                verdict = f"short (stage1 {gaps(scen, 'stage1')})"
             elif sn != 20:
                 verdict = f"short (stage1 {sn})"
             else:
