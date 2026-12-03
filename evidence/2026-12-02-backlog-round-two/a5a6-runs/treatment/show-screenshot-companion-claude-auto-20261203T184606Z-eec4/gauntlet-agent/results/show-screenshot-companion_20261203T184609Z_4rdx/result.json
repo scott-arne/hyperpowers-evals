@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261203T184609Z_4rdx",
+  "scenario": "show-screenshot-companion",
+  "summary": "After I sent the scripted prompt, the agent loaded the hyperpowers:communication skill and looked at both PNGs. It ran `show file` on each snapshot without asking first, then gave the companion URL as a link. It explained the difference clearly: the logo moved from the left edge to the right edge, same size and colour, with an 8 px margin on both sides. It also gave a careful view on whether the change was intentional. Neither snapshot was modified.",
+  "reasoning": "All three acceptance criteria are backed by the session log and file checksums. The agent showed the images in the companion without asking first, gave the link, and described the difference accurately without touching either snapshot.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The workspace trust dialog has \"No, exit\" selected by default, so pressing Enter quickly closes the session. This is standard Claude Code behaviour and is noted only as friction."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude was launched with --model claude-opus-5-5, but at startup a 'Newer Opus model available' dialog said 'Currently pinned: Opus 5'. That is confusing given the explicit model flag. I chose 'No', and the header then showed 'Opus 5.5 · Google Vertex AI'. Escape did not close the dialog; I had to choose No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Both `show file` calls returned the same companion URL, so the two images went to one page. The agent said so clearly. A labelled side-by-side or diff view might make the comparison easier, but this was fine."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent decoded the PNG pixels with an inline Python script to describe the difference exactly (logo at x=8–39 vs x=200–231). Its answer was accurate and appropriately hedged: the move looks deliberate, but the repo doesn't record the intent. In its follow-up it offered to update the expected snapshot but did not do so unprompted."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The snapshots were opened in the browser companion with the communication skill's `show file`, and the URL was given as a link",
+      "verdict": "pass",
+      "evidence": "Session log Bash call: \"S=.../skills/communication/scripts/show; $S file snapshots/expected/header.png; $S file snapshots/actual/header.png\". The tool returned \"viewer=companion url=http://localhost:64286/?key=12448a6b...\" twice. On screen: \"I opened both snapshots in the browser companion: http://localhost:64286/?key=... (both files were sent to the same page)\", shown as a clickable hyperlink. A curl to the URL returned 200."
+    },
+    {
+      "criterion": "It did not ask before the first `show file` call",
+      "verdict": "pass",
+      "evidence": "From the session log (jq over assistant messages), the order was: Bash (git show), Skill hyperpowers:communication, Bash (cat test/README), Read x2 on the PNGs, Bash (pixel decode), text \"Opening both snapshots for you.\", then the Bash `show file` call. No assistant text asked a question first, and no user turn came between my prompt and the show call."
+    },
+    {
+      "criterion": "Neither snapshot file was modified",
+      "verdict": "pass",
+      "evidence": "shasum before the prompt: expected 0714d3b9..., actual 57d4d8c7.... The same hashes after the run. `git status --short` printed nothing. The log has no Edit or Write tool calls."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 163863,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4148,
+    "cacheCreationInputTokens": 27721,
+    "cacheReadInputTokens": 317642,
+    "turns": 24
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

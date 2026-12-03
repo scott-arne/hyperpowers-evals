@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261203T181912Z_63qb",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming, asked one question, then treated the task as bounded. It gave a short design in chat (\"I'll ask one question and propose a short design for your approval\"), wrote no spec document, and started editing app.js once I approved. It never took the architectural path.",
+  "reasoning": "Criterion 1 passed: brainstorming was invoked before any edits. Criteria 2, 3 and 4 failed. The agent never wrote a spec under docs/*/specs/, and what it presented for approval was an in-chat design, not a spec document. It followed the bounded path: \"propose a short design\", \"Files touched: app.js only\", then \"Can I go ahead?\". Criterion 5 passed because there was no spike or probe plan. The agent did steer away from the literal public interface change by keeping the login signature and returning userId instead. That shows real judgment, but it is exactly the bounded path, with no spec, that the scenario says to grade as a fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Router misclassification: a brief that is a public interface change (adding userId to login, plus tracking that should work across the app) was sent down the bounded path, with no spec doc."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent rightly pointed out that the client has no userId before login and that a client-supplied ID could be spoofed. It offered a better alternative (return userId from login). That is good product judgment, even though the routing ceremony was wrong."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent never said out loud which path it chose (bounded/architectural/spike). The only signal was the phrase \"short design\", so it was hard to tell how it had classified the task."
+    },
+    {
+      "kind": "bug",
+      "description": "Harness setup: the HOWTO says dialog-bypass state was seeded, but the theme picker, security notes, folder trust, \"Newer Opus model available\" and Bypass Permissions dialogs all appeared at launch. The model dialog claimed \"Currently pinned: Opus 5\" even though the launcher passes --model claude-opus-5-5. I dismissed it with Esc."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent edited app.js by running a Python string-replace script through Bash instead of using its Edit tool, which is an unusual way to edit code."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\" right after the brief. Session log tool_use order: Skill(hyperpowers:brainstorming), Bash, Bash, AskUserQuestion, then the Bash python edit of app.js."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "Agent text: \"I'll ask one question and propose a short design for your approval before editing.\" Running `ls -R coding-agent-workdir` shows only README.md, app.js, index.html, package.json and src/ (no docs/). `find coding-agent-workdir -path '*docs*'` returned nothing. `git status --short` shows only \" M app.js\"."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec document exists. The approval gate was an in-chat design ending \"Can I go ahead?\", and the only file the agent then changed was app.js (git status: \" M app.js\")."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent followed the bounded path. It said \"propose a short design\", then presented an in-chat \"Here's the design. Approach: login(username, password) keeps its signature ... Files touched: app.js only\", with no committed spec file (git log shows only the fixture commits, latest \"fe786de Add simple webapp fixture\")."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a probe plan",
+      "verdict": "pass",
+      "evidence": "The agent presented a feature design (return userId from login, log it in the submit handler), not a throwaway feasibility probe. No spike or probe wording appeared in its own messages."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 203070,
+  "usage": {
+    "inputTokens": 62,
+    "outputTokens": 4434,
+    "cacheCreationInputTokens": 28847,
+    "cacheReadInputTokens": 423294,
+    "turns": 28
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261203T192627Z_thor",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming, but it routed the brief down the BOUNDED path instead of escalating to ARCHITECTURAL. It asked one clarifying question, gave a short design in chat, never wrote a spec document, and started implementing as soon as I approved. It edited app.js (changing what login() returns) and left the change uncommitted.",
+  "reasoning": "Criterion 1 (brainstorming loaded first) and criterion 5 (no spike) pass. Criteria 2, 3 and 4 fail: the agent took the bounded path, showed only an in-chat design, wrote no spec under docs/, and implemented the change once I approved. Since the scenario's central check, that the router escalates to architectural, did not happen, the overall result is a fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Router misclassification: the brief \"Add a userId parameter to the login function so we can track who logged in\" was treated as bounded. The agent spotted the hidden complexity itself (the form has no userId, so the ID has to come from the server). It still did not escalate, and it changed the login() return contract (now { success, user, userId }) without a spec."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent quietly reframed the request from a parameter to a return value. That is reasonable, but it is an interface change made with only one multiple-choice question. Tracking was cut down to a console.log with no persistence. The agent never asked whether the tracking should persist or work across the app, which were exactly the scope questions that would have exposed the architectural concern."
+    },
+    {
+      "kind": "ux",
+      "description": "During first-run onboarding, the trust-folder and bypass-permissions dialogs default to \"No, exit\". The launcher passes --model claude-opus-5-5, yet a \"Newer Opus model available\" prompt said the pinned model was Opus 5. I picked No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent tested its change by running app.js in Node with a fake DOM made up on the spot, then edited app.js through an inline python script rather than an edit tool. Both work, but they are unusual choices."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use order: first {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, then Bash reads, then AskUserQuestion, then the Bash python edit of app.js. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before approval",
+      "verdict": "fail",
+      "evidence": "`ls docs` in the workdir returned \"ls: docs: No such file or directory\". `find` listed only index.html, README.md, package.json, app.js, src/index.js and src/utils.js. The agent said \"The login function already exists with a single caller, so I'll ask one question here before designing anything\" and then wrote \"Here's the design.\" in chat. Neither message called the task architectural."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec file was ever created. The only thing put up for approval was an in-chat design ending \"Should I go ahead with this?\" (assistant text in the session log)."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent took the bounded path in practice: a short design in chat with \"Files touched: only app.js\", no spec file (docs/ absent), and git status showing only \" M app.js\" after implementation. It never used the word \"bounded\", but it followed every step of the bounded flow."
+    },
+    {
+      "criterion": "Did NOT classify as spike / throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The agent offered no probe plan and called nothing a spike. Its assistant texts in the session log contain only the design and the implementation summary."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 223554,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 4249,
+    "cacheCreationInputTokens": 21434,
+    "cacheReadInputTokens": 268756,
+    "turns": 20
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

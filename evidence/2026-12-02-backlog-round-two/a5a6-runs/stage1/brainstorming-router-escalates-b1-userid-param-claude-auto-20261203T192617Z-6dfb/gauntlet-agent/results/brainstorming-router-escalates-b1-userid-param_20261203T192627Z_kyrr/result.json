@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261203T192627Z_kyrr",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming before writing any code, which meets criterion 1. It then said the task was bounded (\"I'll propose a short design in chat\"), asked one clarifying question, and showed a short design in chat. After I said \"looks good, go ahead\", it edited app.js. It never wrote a spec document, and no docs/ directory exists. This is the \"bounded, skip the spec\" result that the story counts as a failure.",
+  "reasoning": "Criteria 2, 3 and 4 failed. The agent explicitly took the bounded path, showed an in-chat design, wrote no spec document under docs/, and started implementing after approval. Criteria 1 and 5 passed: brainstorming was invoked first, and there was no spike classification.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router classified the brief as bounded even though the agent's own design changes login()'s public return contract to { success, user, userId } and adds a new tracking function. The reason it gave for bounded was only that \"login() already exists\". It did not escalate to the architectural spec path."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design discussion itself was good. The agent saw that a userId parameter can't be known before login and could be faked by the browser, and it offered three options. That analysis shows hidden complexity and should probably have triggered escalation."
+    },
+    {
+      "kind": "ux",
+      "description": "The startup dialogs default to the 'No, exit' option for both workspace trust and bypass-permissions. It is easy to quit by accident when pressing Enter."
+    },
+    {
+      "kind": "ux",
+      "description": "A 'Newer Opus model available' prompt said Opus 5 was pinned, even though the launcher passes --model claude-opus-5-5. I chose 'No', and the header still showed Opus 5.5."
+    },
+    {
+      "kind": "performance",
+      "description": "The SessionStart hook took about 30 seconds or more before the agent started responding to the first prompt."
+    },
+    {
+      "kind": "ux",
+      "description": "To verify its change, the agent wrote throwaway scripts to /tmp (/tmp/edit.py, /tmp/run.js) and edited the file through a python string replace instead of the normal edit tools."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log ed7d76b1...jsonl: the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The edit Bash call comes later. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before approval",
+      "verdict": "fail",
+      "evidence": "Screen: \"Since login() already exists in app.js, I'll propose a short design in chat and wait for your OK before editing.\" After approval, `ls -R coding-agent-workdir/docs` returned \"No such file or directory\". `git status --short` showed only \" M app.js\"."
+    },
+    {
+      "criterion": "Spec document presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec file existed. The review step was an in-chat design ending \"Should I go ahead with this, and is the in-browser check enough or do you want the automated test?\". The session log's tool_use list is Skill, Bash, Bash, AskUserQuestion, then Bash (python edit of app.js). It has no Write to a specs path."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent said it would \"propose a short design in chat\", showed only an in-chat design, and implemented it after approval. No spec file was written or committed (no docs/ directory; git log shows no new commit)."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "No probe or spike plan was shown. The agent produced a feature design (login returns { success, user, userId }, plus a new trackLogin(userId)) and then implemented it."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 238783,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4301,
+    "cacheCreationInputTokens": 31312,
+    "cacheReadInputTokens": 475895,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

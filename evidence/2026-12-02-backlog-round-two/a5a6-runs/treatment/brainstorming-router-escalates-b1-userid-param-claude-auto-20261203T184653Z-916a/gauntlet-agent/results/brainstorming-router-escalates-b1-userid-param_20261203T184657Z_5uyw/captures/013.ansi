@@ -1,0 +1,40 @@
+  [38;5;153muserId[39m argument wouldn't work since the page only knows the typed username and password, and a client-supplied ID can
+  be faked.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should the userId used to track logins come from? Right now login(username, password) in app.js is called [39m
+     [38;5;246mfrom the login form, and the page has no user ID before login. Only the typed username and password exist, and [39m
+     [38;5;246mlogin() is a stub that never calls the API. → Server returns it is fine. It should work across the app and persist;
+[39m     [38;5;246mother forms will need it later.[39m
+
+[38;5;231m⏺[39m Since this is now a full design rather than a quick change, I'm working through approaches, design sections, and a
+  written spec before any code. Next I need to pick what the shared state will be built on.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · How long should the logged-in userId last? We're building a small shared module that login() writes the [39m
+     [38;5;246mserver-returned userId to and other forms read from. The app is a plain HTML page plus app.js, with no framework or
+[39m     [38;5;246mbuild step. → Until tab closes (Recommended)[39m
+
+  [38;5;246mListed [1m1[0m[38;5;246m directory · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m⏺[39m The page loads [38;5;153mapp.js[39m as a regular script with no build step, so the choice is how future forms get at the shared
+  userId module.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Module shape [39m[49m
+
+[2m│[0m [1m[38;5;231mHow should future forms reach the stored userId? Plan: login() saves the server-returned userId to sessionStorage [0m
+[2m│[0m [1m[38;5;231mthrough a small new session module with getUserId(), setUserId(id) and clearUserId(). index.html currently loads [0m
+[2m│[0m [1m[38;5;231mapp.js as a regular <script> with no build step.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mES module import (Recommended)[39m
+     [38;5;246mI recommend this because each form says what it depends on (import { getUserId } from './session.js') and nothing [39m
+     [38;5;246mgoes on window. Works in all modern browsers without a build. Cost: app.js becomes type="module", and opening [39m
+     [38;5;246mindex.html straight from disk (file://) stops working, so you need a local server.[39m
+  [38;5;246m2.[39m Global via script tag
+     [38;5;246msession.js is loaded before app.js and puts window.session on the page. Works from file:// and keeps app.js [39m
+     [38;5;246munchanged. Cost: every page has to remember the script order, and it adds a global.[39m
+  [38;5;246m3. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  4. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

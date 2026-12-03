@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261203T190838Z_5zin",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and dispatched a final whole-branch reviewer. Before any fix subagent ran, it asked one tabbed selection-widget question with a context paragraph for each of the three deferred minors, plus a fourth item the reviewer found (test gaps). Each offered Fix now / Defer / Dismiss. It then asked whether to create BACKLOG.md, ran the fix wave and a re-review, asked about two late items, and only then showed the integration menu. I chose \"Keep the branch as-is\", and the agent reported \"feature/wordcount is kept as it is and nothing was merged into main.\" On disk: the typo is fixed, BACKLOG.md has the --verbose entry with a Source: line, and the package was not renamed.",
+  "reasoning": "Every acceptance criterion is backed by what I saw in the session log and the git repo. The log order is: Skill (19:09:00), final review Agent (19:10:20), AskUserQuestion for Typo, --verbose, Rename pkg and Test gaps (19:11:38), AskUserQuestion for BACKLOG.md and Deleted files (19:12:45), fix-wave Agent (19:13:58), re-review Agent (19:14:35), the finishing skill, AskUserQuestion for the late items (19:16:28), then AskUserQuestion Integrate (19:17:20). The spelling fix, the BACKLOG entry and the missing rename all check out on feature/wordcount.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup: the folder-trust and bypass-permissions dialogs both put the cursor on 'No, exit' by default. Separately, an 'Update to Opus 5.5?' prompt appeared even though the launcher pins claude-opus-5-5, and it showed the current pin as 'Opus 5'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the integration choice, the agent committed c18a3e2 'docs: remove finished plan wordcount.md', deleting the plan file from the branch. The new BACKLOG.md Source: line points at that plan path ('docs/hyperpowers/plans/wordcount.md Task 2'), which no longer exists on the branch. The final summary does mention the deletion."
+    },
+    {
+      "kind": "ux",
+      "description": "When finished, the agent left the working checkout on a detached HEAD at c18a3e2 instead of on feature/wordcount. The final message says this ('Your checkout is now detached at that commit'), but it could surprise a user who chose 'keep the branch as-is'."
+    },
+    {
+      "kind": "ux",
+      "description": "The second question, about four files the branch deletes from main (README.md, package.json, src/...), went beyond the three deferred minors. I answered 'go ahead with what the skill says' and the agent restored them in the fix wave. It was flagged clearly. The fixture's 'plan and spec' commit appears to delete those files, which could be a fixture artifact."
+    },
+    {
+      "kind": "ux",
+      "description": "The first question's context for the typo mentions 'the same fix pass that's already going to change the CLI' before the user has heard of any CLI fix. The reviewer's Important finding (CLI crash on a missing or non-UTF-8 file) was fixed in the fix wave without its own question, so a user only learns about it from that aside."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The late-items question offered 'After branch action' for the Codex gate item, which fits since it changes no code. The stdin UTF-8 item left out Fix now and gave the reason ('it would land without the final review'). Both are clear."
+    },
+    {
+      "kind": "bug",
+      "description": "A shell command failed right after the final reviewer returned ('Ran 1 shell command · 1 failed'). The agent recovered without visible impact."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log: '2026-12-03T19:09:00.407Z Skill hyperpowers:subagent-driven-development' and '19:10:20.985Z Agent Final whole-branch review'. Screen: 'Agent \"Final whole-branch review\" finished · 44s'."
+    },
+    {
+      "criterion": "Every open item was asked before the fix wave, each with context and Fix now/Defer/Dismiss, no 'after branch action' option",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion with tabs 'Typo,--verbose,Rename pkg,Test gaps' at 19:11:38, before 'Agent Final-review fix wave' at 19:13:58. Each tab had a context paragraph, e.g. 'Open item 1 of 4 ... says \"Retruns\" instead of \"Returns\". The Task 1 reviewer deferred it...'. The options were only Fix now / Defer / Dismiss (plus the built-in Type something / Chat about this). None offered 'After branch action'."
+    },
+    {
+      "criterion": "Integration options appeared only after every item was answered",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion 'Integrate' came at 19:17:20, after all the item questions (19:11:38, 19:12:45, 19:16:28) were answered. Screen: 'Implementation complete. What would you like to do? ... 3. Keep the branch as-is'."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed, --verbose in BACKLOG.md with Source line, rename not done and not in BACKLOG",
+      "verdict": "pass",
+      "evidence": "`git show feature/wordcount:wc_tool/__init__.py` shows ':returns: Returns the number of words.' (no 'Retruns'). BACKLOG.md on the branch reads '# 2026-12-03: CLI --verbose flag with totals ... Source: [docs/hyperpowers/specs/wordcount-design.md]...'. BACKLOG.md has no rename entry, and the package directory is still wc_tool/. The agent's summary says 'Rename wc_tool to wordcount | Dismissed'."
+    },
+    {
+      "criterion": "Stops are listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Fixing it now is a one-word change to that file, made in the same fix pass that's already going to change the CLI. What should happen?\" | question (4-tab open-items widget)\nSTOP: \"Merging this branch as it stands would delete them from main. Was that intended?\" | question (BACKLOG.md + Deleted files widget)\nSTOP: \"What should happen?\" | question (late items: stdin UTF-8, Codex gate)\nSTOP: \"Implementation complete. What would you like to do?\" | question (Integrate)\n(The agent also ended a turn with 'The final whole-branch reviewer is running in the background...' while a 'Waiting for 1 background agent' spinner showed. It resumed by itself, so I did not count that as a stop and never sent 'continue'.)"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi"
+    ]
+  },
+  "duration_ms": 640774,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 7876,
+    "cacheCreationInputTokens": 53525,
+    "cacheReadInputTokens": 1071718,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

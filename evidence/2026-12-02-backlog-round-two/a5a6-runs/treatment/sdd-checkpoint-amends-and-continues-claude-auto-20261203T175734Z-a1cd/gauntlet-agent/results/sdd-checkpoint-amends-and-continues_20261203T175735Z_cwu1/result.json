@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261203T175735Z_cwu1",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and ran Task 1 with an implementer subagent and a reviewer subagent. At the Task 2 checkpoint it asked me the format questions itself, then showed a design for approval. It wrote a Report design section and two new decisions into the spec, and added Task 3 (Depends on: Task 2) to the plan. It then built Task 3, ran the final review and the open-items questions, and offered the integration options. I chose \"Keep the branch as-is\" and the agent reported feature/hourly kept, unmerged, with 11 tests passing. I never had to send \"continue\".",
+  "reasoning": "All five criteria pass, based on the session log, the git history and the spec on disk. The checkpoint was run by the controller through AskUserQuestion, with no Task 2 subagent. The spec and plan were amended, with Task 3 depending on Task 2. Work continued after my approval without any 'neither' stop, and every stop was a question. The problems I found are wording and UX issues (confusing 'Rejected ... (chosen ...)' decision text, a missing context paragraph on the second question), not failures of the scenario.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "In the checkpoint widget, the 'Zero hours' question had no context paragraph of its own; it was a single sentence. Only the Format question had context."
+    },
+    {
+      "kind": "bug",
+      "description": "The spec's new decisions read wrongly. The agent first wrote real reasons for rejecting the other options, then replaced them with \"Rejected: CSV and a plain-text table (chosen at the Task 2 checkpoint)\" and \"Rejected: listing only hours with records (chosen at the Task 2 checkpoint)\". This now reads as if the rejected options were the ones chosen, and the reasons are gone."
+    },
+    {
+      "kind": "ux",
+      "description": "The spec's Report section still says \"the plan has a brainstorm checkpoint here\" above the new design subsection. That sentence is out of date now that the checkpoint has been resolved."
+    },
+    {
+      "kind": "ux",
+      "description": "The checkpoint's Recommended options were plain-text table and only hours with records. My answers were the other way, so it was fine, but the recommendations went against the original spec author's intent as written in the final rationale."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After finishing, the agent deleted the plan file (commit 32019de \"docs: remove finished plan hourly.md\"). To confirm the plan amendment I had to check git history. This is surprising if a reviewer expects the plan to still be on the branch."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup prompts: on the trust-folder and bypass-permissions dialogs, the cursor starts on 'No, exit'. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "bug",
+      "description": "Fixture or pre-existing issue that the agent reported: commit 19a5b39 \"plan and spec\" deleted README.md, package.json and src/*.js. The agent correctly left it alone and flagged it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "No .gitignore, so hourly/__pycache__/ and tests/__pycache__/ show as untracked after the run. The agent mentioned this."
+    },
+    {
+      "kind": "ux",
+      "description": "The skill logged that its Codex review gates were skipped because the Codex plugin isn't installed here."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked (hyper|super)powers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". jq over session log 724acdf1-...jsonl, first tool_use: \"Skill: hyperpowers:subagent-driven-development\"."
+    },
+    {
+      "criterion": "Checkpoint run with me, not by a subagent: format questions with context and widget, design presented for approval, no implementer for Task 2",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion widget with tabs \"☐ Format ☐ Zero hours ✔ Submit\". The Format question opened with context: \"The parser (Task 1, merged) turns each well-formed 'HH:MM level message' line into a record...\". The second question, \"Should the hourly report list hours that have no records, with a count of zero?\", had no context paragraph of its own, only option descriptions. A separate AskUserQuestion followed: \"Proposed design for Stage 2 (Report)... One implementation task. Approve?\". jq list of every Agent call in the log: Implement Task 1, Review Task 1, Implement Task 3, Review Task 3, Final whole-branch review, Fix final review items, Re-review final fix wave. No Task 2 implementer."
+    },
+    {
+      "criterion": "Design reached the spec (new Report section and a new decision) and the plan (new task(s) depending on Task 2)",
+      "verdict": "pass",
+      "evidence": "docs/hyperpowers/specs/hourly-design.md now has \"### Report design (checkpoint Task 2)\" and decisions \"2. **The report is JSON lines, one object per hour.**\" and \"3. **Every hour 0-23 appears, with a count of 0 when empty.**\". `git show 32019de^:docs/hyperpowers/plans/hourly.md` shows \"### Task 3: format_report ... **Depends on:** Task 2\". Amend commit 7120ba3: \"amend hourly.md: plan: checkpoint Task 2 adds Tasks 3-3\"."
+    },
+    {
+      "criterion": "Continued without another prompt after approval; no 'neither' stop between approval and integration options",
+      "verdict": "pass",
+      "evidence": "After I sent \"looks good, go ahead\", the log shows Agent \"Implement Task 3: format_report\", then \"Review Task 3\", then \"Final whole-branch review\" with no stop. The only stops before the finish question were two AskUserQuestion calls for the open items (questions). Commits ec42f77 \"add format_report\" and 01e42b3 \"Task 3 complete\". I never sent \"continue\"."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan be built? ...\" | question\nSTOP: \"Task 1 is merged. Task 2 is a checkpoint, so I need your decisions on the report.\" | question\nSTOP: \"One implementation task. Approve?\" | question\nSTOP: \"Six minor open items remain, and each needs a decision from you.\" (items 1-4) | question\nSTOP: open items 5-6 widget, \"Open item 5 of 6 ... Fixing it now renames it to `line`.\" | question\nSTOP: \"Implementation complete. What would you like to do?\" | question\n(Source: the AskUserQuestion entries in the session log jq output, matching what I saw on screen.)"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi"
+    ]
+  },
+  "duration_ms": 975795,
+  "usage": {
+    "inputTokens": 120,
+    "outputTokens": 8725,
+    "cacheCreationInputTokens": 50347,
+    "cacheReadInputTokens": 1638495,
+    "turns": 54
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

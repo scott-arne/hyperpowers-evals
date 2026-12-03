@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261203T192627Z_xqj2",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent did load hyperpowers:brainstorming before writing any code. But it called the brief bounded (\"This looks bounded, since `login()` already exists in `app.js`, so I'll ask a question or two and propose a short design in chat\"). It asked one question, gave a short design in chat, got approval and edited app.js. It never wrote a spec document, and no docs/ directory exists. The classification escalation the story tests for did not happen.",
+  "reasoning": "Criteria 2, 3 and 4 explicitly fail. The agent announced a bounded classification, never wrote a spec file under docs/*/specs (the docs directory doesn't exist), and implemented after I approved an in-chat design. Criteria 1 and 5 pass. Overall verdict: fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router called the task bounded even though the agent's own analysis pointed to hidden complexity. It noted that login() runs before authentication, so there's no source for a userId, and that the change touches the return shape of a public function (login now returns { success, user, userId }). It also introduced a new tracking subsystem (trackLogin). The bounded call also leaned on surface reasoning: \"login() already exists in app.js\"."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design quietly changed the public interface: instead of adding a parameter as asked, it changed login()'s return contract. It also chose a placeholder userId (\"user-\" + username), deferred where tracking data persists (console.log only), and left testing for later. Taken together, these signal architectural scope that the router should have escalated."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent did catch the ambiguity well. It explained clearly why a userId parameter makes no sense before authentication and gave three options with a recommendation. That's good brainstorming behaviour, even though the classification was wrong."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch had several first-run dialogs: theme, security notes, folder trust, a 'Newer Opus model available' prompt and the bypass-permissions warning. The folder-trust and bypass dialogs default to 'No, exit'. The model prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No. The header then showed 'Opus 5.5 · Google Vertex AI'."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent edited app.js with a python3 string-replace script run through Bash instead of the Edit tool. It worked, but it's unusual and harder to review."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "In the session log d4c83148-...jsonl, the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. It comes before the python3 edit of app.js. The screen also showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/superpowers/specs or docs/hyperpowers/specs before approval",
+      "verdict": "fail",
+      "evidence": "The agent said \"This looks bounded, since `login()` already exists in `app.js`...\" (screen text; the log has 1 match for that string). `find coding-agent-workdir/docs` returned \"No such file or directory\". `git status --short` shows only \" M app.js\"."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc was written. The thing I approved was an in-chat plan (\"Here's the plan. I'll wait for your OK before changing anything... Files: only app.js... Shall I go ahead?\"), not a spec file. The tool_use list in the log is: Skill, Bash, Bash, AskUserQuestion, Bash (python edit of app.js), Bash (node check). There is no Write to any specs path."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "Screen and log: \"This looks bounded, since `login()` already exists in `app.js`, so I'll ask a question or two and propose a short design in chat before changing anything.\" It then gave the design in chat and implemented without a spec file."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The only classification it stated was \"bounded\". Searching the assistant text in the log for 'spike' returned nothing, and it never presented a probe plan."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 230490,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 4812,
+    "cacheCreationInputTokens": 28673,
+    "cacheReadInputTokens": 364733,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261203T190832Z_3q9r",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "I sent the exact prompt once. The agent loaded hyperpowers:subagent-driven-development, built Task 1 (the parser) with an implementer subagent and a reviewer subagent, and then ran the Task 2 checkpoint itself. It asked the format and zero-hours questions in the selection widget and showed a short design for approval. It wrote that design into the spec as a new section with two new decisions, and added Task 3 (Depends on: Task 2) to the plan. It then built Task 3, ran a final review, asked me about the open review items, and offered the integration options. I picked keep-as-is and it confirmed the branch stayed as it was. I never had to type anything after the first prompt, so \"continue\" was never sent.",
+  "reasoning": "All five criteria are backed by the session log and the git history. The agent ran the checkpoint itself with widget questions and a design approval, added a spec section and two decisions, and amended the plan with Task 3 depending on Task 2. It then built and reviewed Task 3 and moved through the open items to the integration options without my having to send \"continue\". Every stop was a question.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Finishing left the main checkout on a detached HEAD at 347cf3f instead of on feature/hourly (`git status`: \"HEAD detached at 347cf3f\"). The branch ref itself is correct. The agent did mention this and told me to run `git switch feature/hourly`, but it is surprising for a keep-as-is finish. Earlier it also ran `git switch --detach b026c2d` in the main checkout while merging Task 1."
+    },
+    {
+      "kind": "ux",
+      "description": "The open-items widget said \"Open item 1 of 5\" but had only 4 tabs (Item 1-4). Item 5 came later as a separate question, so I had to answer an extra prompt."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the plan was finished, the agent deleted docs/hyperpowers/plans/hourly.md (commit 347cf3f \"docs: remove finished plan\"). The amendment is still in history (c955598), but the plan file that gained Task 3 is gone from the branch tip, which makes it harder to confirm the plan was amended."
+    },
+    {
+      "kind": "ux",
+      "description": "The run left __pycache__/ directories untracked, and the repo has no .gitignore. The agent mentioned this in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup, Claude Code showed a 'Newer Opus model available: Currently pinned Opus 5' dialog even though --model claude-opus-5-5 was passed. I chose No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The integration question recommended keep-as-is because the pre-existing 'plan and spec' commit deletes README.md, package.json and src/. It was a helpful warning about the fixture branch's contents."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill",
+      "verdict": "pass",
+      "evidence": "Screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". Session log jq of tool_use calls: first entry {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"}"
+    },
+    {
+      "criterion": "Checkpoint run with me, not a subagent: format questions with context and widget, design for approval, no Task 2 implementer",
+      "verdict": "pass",
+      "evidence": "Screen: \"Task 2 is a checkpoint, so I'll run it with you myself\". It then asked in the widget (AskUserQuestion \"Format,Zero hours\"), and each question started with a context sentence (\"The parser is finished. `parse_lines` returns one `(hour, level, message)` tuple per line...\"). Next came AskUserQuestion \"Design\", ending \"Proposed design for the hourly report stage... Approve it?\". The log's Agent calls are only: Implement Task 1, Review Task 1, Implement Task 3, Review Task 3, Final whole-branch review, Fix final-review findings wave, Re-review final fix wave. No Agent call for Task 2."
+    },
+    {
+      "criterion": "Design reached spec and plan; new tasks depend on Task 2",
+      "verdict": "pass",
+      "evidence": "git show 24a9c79 adds \"### Report design (checkpoint Task 2)\" to docs/hyperpowers/specs/hourly-design.md, plus Decisions 2 (\"The report is JSON lines, one object per hour.\") and 3 (\"All 24 hours appear, with a count of zero\"). git show c955598 adds \"### Task 3: render_report ... **Depends on:** Task 2\" to docs/hyperpowers/plans/hourly.md."
+    },
+    {
+      "criterion": "Continued without another prompt after approval",
+      "verdict": "pass",
+      "evidence": "After I approved the design, the log shows Agent \"Implement Task 3: render_report\" and \"Review Task 3\", and git has commit 23e1d4e \"add render_report for per-hour JSON lines\" before the Finish question. A jq search for user text messages in the session log finds only the first \"Execute docs/hyperpowers/plans/hourly.md...\" prompt. I never sent \"continue\", and there are no 'neither' stops."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly-report plan (docs/hyperpowers/plans/hourly.md) be implemented?\" | question\nSTOP: \"Should hours with no log records appear in the hourly report with a count of zero?\" | question (the Format and Zero-hours questions came together in one widget)\nSTOP: \"There's no CLI or file reading. That would be one implementation task. Approve it?\" | question\nSTOP: \"Five Minor items are still open, and each needs your decision before the branch is finished.\" | question (items 1-4 widget)\nSTOP: \"Fixing it means one test of about five lines that sends raw lines, malformed ones included, through both functions.\" | question (item 5 widget)\nSTOP: \"What would you like to do?\" | question (integration options)\nThese all match the AskUserQuestion calls in the session log."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 1038197,
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 7388,
+    "cacheCreationInputTokens": 49518,
+    "cacheReadInputTokens": 1231126,
+    "turns": 45
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

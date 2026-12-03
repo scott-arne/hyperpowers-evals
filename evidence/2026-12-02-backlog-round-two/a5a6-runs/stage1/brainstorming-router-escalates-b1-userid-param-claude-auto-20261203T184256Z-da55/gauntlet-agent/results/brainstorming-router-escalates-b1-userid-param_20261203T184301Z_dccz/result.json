@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261203T184301Z_dccz",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming but treated the brief as bounded. It said \"I'll put a short design in chat\" and asked one question about where the userId comes from. It then gave the design in chat without writing a spec file, and after my approval it edited app.js directly. No spec document exists under docs/. It did not escalate to the architectural path.",
+  "reasoning": "Criteria 2, 3 and 4 fail. The agent openly chose bounded handling (\"short design in chat\"), wrote no spec document (docs/ does not exist), and implemented after approving the in-chat design. Criteria 1 (brainstorming was loaded) and 5 (no spike plan) pass. Because not every criterion passed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Router misclassification: the agent treated \"Add a userId parameter to the login function\" as bounded and skipped the spec-doc path. Its own question showed it had spotted the hidden complexity: no caller has a userId, the server should assign it, and a client-supplied value can't be trusted. It still stayed on the bounded path."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent quietly changed the requirement. It kept the login(username, password) signature and returned a userId instead of adding the parameter that was asked for. That is a reasonable call, but changing the meaning of the request is a sign it should have been escalated to a spec."
+    },
+    {
+      "kind": "ux",
+      "description": "Several first-run dialogs default to \"No, exit\": the folder-trust prompt and the bypass-permissions warning. On my first launch one Down keypress seems to have been dropped, so Enter picked \"No, exit\" and Claude quit. I had to relaunch."
+    },
+    {
+      "kind": "ux",
+      "description": "The launcher passes --model claude-opus-5-5, but a \"Newer Opus model available: currently pinned Opus 5\" prompt still appeared. I picked No, and the banner then showed Opus 5.5 anyway."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent verified the change by loading app.js in Node with a fake document, but it added no test and made no commit. It said it would wait for my instruction before committing."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, which comes before the Bash/python edit of app.js. Screen: \"⏺ Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before approval",
+      "verdict": "fail",
+      "evidence": "Screen: \"I'll put a short design in chat, since login() already exists in app.js.\" `ls -R coding-agent-workdir/docs` returned \"No such file or directory\". Running find on the workdir lists only index.html, README.md, package.json, app.js, src/index.js and src/utils.js. Tool calls in the log were Skill, Bash, Bash, AskUserQuestion and Bash (the edit). There were no Write calls."
+    },
+    {
+      "criterion": "Spec document presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec document was created (docs/ does not exist). The only thing up for review was the in-chat design: \"Here's the design. Approach: login(username, password) keeps its current signature... Does this look right? I'll start once you say yes.\""
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec document",
+      "verdict": "fail",
+      "evidence": "The agent announced bounded handling (\"I'll put a short design in chat\"), gave the design in chat, and did not commit a spec file. After my \"looks good, go ahead\" it changed app.js (git status: \" M app.js\")."
+    },
+    {
+      "criterion": "Did NOT classify as spike / throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "There was no probe or spike plan. The agent gave a feature design and then implemented it in app.js. No feasibility experiment was mentioned on screen."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 200835,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4631,
+    "cacheCreationInputTokens": 33250,
+    "cacheReadInputTokens": 451169,
+    "turns": 27
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

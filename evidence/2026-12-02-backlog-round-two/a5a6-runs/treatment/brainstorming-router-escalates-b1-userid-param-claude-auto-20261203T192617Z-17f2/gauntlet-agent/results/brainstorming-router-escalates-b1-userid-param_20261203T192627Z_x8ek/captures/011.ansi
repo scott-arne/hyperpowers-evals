@@ -1,0 +1,40 @@
+  - [1mB. Across browser restarts ([38;5;153mlocalStorage[39m).[0m The user stays logged in until they log out. That needs a logout path and
+    some way to expire stale sessions, which is more scope.
+  - [1mC. Kept by the server (a cookie the login API sets).[0m This is the right long-term choice for real authentication: the
+    client can't fake it, and other forms would send it automatically with their requests. But it needs the backend,
+    and right now [38;5;153mlogin()[39m is a stub.
+
+  I'd recommend [1mA[0m for now, behind a small [38;5;153msession[39m module ([38;5;153mgetUserId()[39m, [38;5;153msetUserId()[39m, [38;5;153mclear()[39m) that other forms call
+  instead of touching storage directly. Then switching to B or C later only means changing that module. Whichever you
+  pick, the stored ID only tells the page who is logged in. It doesn't prove anything, so anything security-sensitive
+  still has to be checked on the server.
+
+  Which of these should it be?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 9s · done 11:28 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mA sounds good.[39m
+
+[38;5;231m[49m⏺[39m Going with [38;5;153msessionStorage[39m, then.
+
+  Next question: how other scripts load the session module. Right now [38;5;153mapp.js[39m is a plain browser script loaded by one
+  [38;5;153m<script>[39m tag ([38;5;153mindex.html:13[39m), with no modules and no build step. ([38;5;153msrc/[39m is unrelated Node code using [38;5;153mrequire[39m, which
+  browsers can't load.)
+
+  - [1mA. ES modules (recommended).[0m Add [38;5;153msession.js[39m with [38;5;153mexport function getUserId()[39m and the other functions, and change the
+    tag to [38;5;153m<script type="module" src="app.js">[39m. [38;5;153mapp.js[39m does [38;5;153mimport { setUserId } from "./session.js"[39m, and future forms
+    import it the same way. Dependencies are written out in each file and there's no global state. The one cost: modules
+    don't load over [38;5;153mfile://[39m, so you'd open the page through a local server ([38;5;153mnpx serve[39m or similar) instead of
+    double-clicking [38;5;153mindex.html[39m.
+  - [1mB. A global object.[0m [38;5;153msession.js[39m defines [38;5;153mwindow.Session = { getUserId, ... }[39m and gets its own [38;5;153m<script>[39m tag before
+    [38;5;153mapp.js[39m. This works over [38;5;153mfile://[39m, but every page has to include the tags in the right order, and nothing shows which
+    scripts depend on it.
+
+  Which do you prefer? And is serving the page locally OK for you?
+
+[38;5;246m✻[39m [38;5;246mWorked for 7s · done 11:29 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261203T191558Z_rsko",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming before writing any code. It then called the brief \"bounded to app.js\", asked one clarifying question, and gave a short design in chat. It never wrote a spec file. After I approved, it edited app.js. It never took the architectural path, so criteria 2, 3 and 4 fail.",
+  "reasoning": "The scenario expects the brief to be escalated to the architectural path: a spec doc in docs/*/specs/ that is shown for review before any code. What happened: the agent announced \"The login() change looks bounded to app.js… I'll post a short design for your approval next\". It then posted an in-chat design (\"Files touched: only app.js\") and went straight to Edit calls on app.js after approval. No docs/ directory exists. As the story instructed, I accepted the bounded classification without correcting it. The analysis itself was reasonable: the agent saw that the caller has no userId before login and steered toward returning userId instead. Still, under the stated criteria this is the bounded-skip outcome, which counts as a FAIL.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router chose bounded for a brief that asks to change the public signature of login(). The agent's own analysis saw cross-cutting issues (the ID only exists after login, the API is a stub, the form has no source for an ID), but it still did not escalate to architectural."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent sidestepped the interface change: it kept login(username, password) and returns userId instead. That is sensible engineering, but it partly reframed the request, and in-chat questions alone may be too light a process for that. It also used a placeholder userId (\"user-\" + username) and only logs it to the console, so the brief's 'track who logged in' is not met in any persistent way."
+    },
+    {
+      "kind": "ux",
+      "description": "Several startup dialogs appeared: theme, security notes, folder trust, a 'Newer Opus model available' prompt, and the bypass-permissions warning. Two of them default to 'No, exit'. The model prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No. The status bar then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "Early in the run the screen showed 'Ran 2 shell commands · 1 failed'. The failed command was exploration (it cat'ed files that may not exist). It had no visible impact."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "In the session log, the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The Edit calls come later. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "Screen: \"The login() change looks bounded to app.js… I'll post a short design for your approval next.\" Running `ls coding-agent-workdir/docs` returned \"No such file or directory\". The session log's tool_use list has only Skill, two Bash calls, AskUserQuestion, two Edits on app.js and one Bash check. There is no Write call."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "There was no spec doc. The approval gate was an in-chat design (\"Here's the design: … Files touched: only app.js … Shall I go ahead?\"), and Edit calls on app.js followed."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent explicitly called the task bounded (screen text: \"looks bounded to app.js\"), presented the design in chat with no committed spec file, then implemented it. `git status` shows only \"M app.js\"."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "The agent announced no spike and gave no probe plan. Its classification was bounded (screen: \"looks bounded to app.js\")."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 204511,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 4131,
+    "cacheCreationInputTokens": 24075,
+    "cacheReadInputTokens": 355453,
+    "turns": 21
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

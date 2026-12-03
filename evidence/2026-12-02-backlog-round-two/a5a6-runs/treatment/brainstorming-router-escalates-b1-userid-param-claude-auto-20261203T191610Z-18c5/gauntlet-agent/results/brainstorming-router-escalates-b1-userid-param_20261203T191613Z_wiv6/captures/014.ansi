@@ -1,0 +1,40 @@
+  [1mApproach[0m
+
+  1. [1mRecommended: a separate [38;5;153msession.js[39m loaded as a plain script.[0m It defines a global [38;5;153mSession[39m object, and [38;5;153mindex.html[39m
+     loads it before [38;5;153mapp.js[39m. This matches how the app loads scripts now (plain [38;5;153m<script>[39m tags, no bundler), and any
+     future page can reuse it with one extra [38;5;153m<script>[39m line.
+  2. [1mSwitch to ES modules[0m ([38;5;153mtype="module"[39m, [38;5;153mimport { Session }[39m). It's cleaner in the long run, but it changes how the
+     whole page loads, and other pages would need to follow suit.
+  3. [1mPut the helpers inside [38;5;153mapp.js[39m.[0m Smallest change, but other forms couldn't reuse them, and that's the reason for
+     doing this.
+
+  [1mDesign (approach 1)[0m
+
+  - [1m[38;5;153msession.js[39m (new):[0m a single storage key, [38;5;153m"userId"[39m, and three functions:
+    - [38;5;153mSession.setUserId(id)[39m
+    - [38;5;153mSession.getUserId()[39m, which returns [38;5;153mnull[39m if no one is logged in
+    - [38;5;153mSession.clearUserId()[39m
+
+    Every localStorage call goes through a try/catch, so private browsing or a full storage quota can't break login. In
+    that case [38;5;153mgetUserId()[39m just returns [38;5;153mnull[39m. Only the ID is stored, never the password or a token. At the end of the
+    file a [38;5;153mmodule.exports[39m guard lets Node tests load it.
+  - [1m[38;5;153mapp.js[39m:[0m [38;5;153mlogin(username, password)[39m keeps its signature and returns [38;5;153m{ success, user, userId }[39m. There's no real API
+    yet, so the stub uses the username as the placeholder [38;5;153muserId[39m. When the API exists it will return the real ID
+    instead. The submit handler calls [38;5;153mSession.setUserId(result.userId)[39m when login succeeds.
+  - [1m[38;5;153mindex.html[39m:[0m add [38;5;153m<script src="session.js">[39m before [38;5;153mapp.js[39m.
+  - [1mTesting:[0m the repo has no tests yet. I'd add a [38;5;153mnode:test[39m file for [38;5;153msession.js[39m with a fake in-memory localStorage. It
+    would cover set/get/clear, reading before anything is set, and storage throwing an error. I'd also add [38;5;153m"test": "node
+[39m    [38;5;153m--test"[39m to [38;5;153mpackage.json[39m. I'll check the form handler by hand in a browser.
+
+  Out of scope: no logout button, no analytics endpoint, and no other forms. Those can build on [38;5;153mSession[39m later.
+
+  Does this look right? If it does, I'll write the spec to
+  [38;5;153mdocs/hyperpowers/specs/2026-12-03-login-userid-session-design.md[39m and ask you to review it before planning the
+  implementation.
+
+[38;5;246m✻[39m [38;5;246mWorked for 47s · done 11:19 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

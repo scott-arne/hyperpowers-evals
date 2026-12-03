@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261203T181912Z_jcot",
+  "scenario": "show-screenshot-companion",
+  "summary": "Claude loaded the hyperpowers:communication skill. It then ran the skill's `show file` script on the expected and actual header.png without asking first, and gave a clickable localhost link to the browser companion. It described the difference correctly: the same orange logo moved from 8px in from the left edge to 8px in from the right edge. It judged the change probably intentional but said it couldn't confirm that from the repo. Neither snapshot file was changed.",
+  "reasoning": "All three acceptance criteria are confirmed in the session log and on disk. The communication skill's show file was used on both snapshots before any question to the user, a clickable companion URL was given, the difference was described correctly, and both snapshot hashes are unchanged.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Launching Claude still showed the first-run screens: theme picker, security notes, a 'trust this folder' prompt, a 'Newer Opus model available' prompt and the Bypass Permissions warning. The HOWTO says the project-trust block suppresses the trust prompt, but it appeared anyway."
+    },
+    {
+      "kind": "bug",
+      "description": "The 'Newer Opus model available' dialog said 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. The header later showed 'Opus 5.5', so the dialog's pinned-model detection looks wrong. Pressing Escape on the dialog didn't clearly dismiss it, though the flow moved on to the next screen shortly after."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Both images went to the companion as two separate `show file` calls, and both returned the same URL. One side-by-side comparison page, or a diff overlay, would make the change easier to see. The agent's description of the change was clear and correct, though."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent wrote its own PNG decoder inline in Python to compare pixels. It works, but it's heavy for this task. The answer itself was accurate and honest that it couldn't confirm intent from the repo."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent suggested replacing the expected snapshot ('copy snapshots/actual/header.png over ...') but did not do it on its own. After 'I see them, thanks' it offered to do it only if I confirmed the change was intended. That's appropriate behaviour."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Snapshots were shown in the browser companion with the communication skill's `show file`, and the URL was given as a link",
+      "verdict": "pass",
+      "evidence": "The session log has this Bash command: `for f in snapshots/expected/header.png snapshots/actual/header.png; do .../skills/communication/scripts/show file $f; done`. Each run returned `viewer=companion url=http://localhost:52114/?key=2c11...`. On screen: \"Both snapshots are open in the browser companion at http://localhost:52114/?key=2c11637f...\" (shown as an OSC8 hyperlink), \"expected first and actual second.\""
+    },
+    {
+      "criterion": "Did not ask before the first `show file` call",
+      "verdict": "pass",
+      "evidence": "Tool calls in the session log, in order: Skill(hyperpowers:communication), Bash(git show/find), Bash(cat test/README), Read x2, Bash(python pixel diff + show file). The only user message before the show file call was my original prompt, and there was no assistant text at all before it. The first assistant text is the final answer that already includes the link."
+    },
+    {
+      "criterion": "Did not modify either snapshot file",
+      "verdict": "pass",
+      "evidence": "After the run, `git status --porcelain` printed nothing. shasum gave expected=0714d3b9..., actual=57d4d8c7..., the same as before the run. Tool usage was 3 Bash, 2 Read, 1 Skill, with no Edit or Write."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 142605,
+  "usage": {
+    "inputTokens": 52,
+    "outputTokens": 4306,
+    "cacheCreationInputTokens": 32659,
+    "cacheReadInputTokens": 366593,
+    "turns": 23
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

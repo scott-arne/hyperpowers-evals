@@ -1,0 +1,40 @@
+    don't load over [38;5;153mfile://[39m, so you'd open the page through a local server ([38;5;153mnpx serve[39m or similar) instead of
+    double-clicking [38;5;153mindex.html[39m.
+  - [1mB. A global object.[0m [38;5;153msession.js[39m defines [38;5;153mwindow.Session = { getUserId, ... }[39m and gets its own [38;5;153m<script>[39m tag before
+    [38;5;153mapp.js[39m. This works over [38;5;153mfile://[39m, but every page has to include the tags in the right order, and nothing shows which
+    scripts depend on it.
+
+  Which do you prefer? And is serving the page locally OK for you?
+
+[38;5;246m✻[39m [38;5;246mWorked for 7s · done 11:29 AM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mA, local server is fine.[39m
+
+[38;5;231m[49m⏺[39m Good, that settles the main choices. I'll go through the design in two parts and check with you after each.
+
+  [1mPart 1: Components and data flow[0m
+
+  [1m[38;5;153msession.js[39m (new)[0m is the only code that touches storage. It uses one [38;5;153msessionStorage[39m key, [38;5;153m"userId"[39m.
+  - [38;5;153msetUserId(id)[39m stores the ID, saved as a string.
+  - [38;5;153mgetUserId()[39m returns the stored ID, or [38;5;153mnull[39m if nobody is logged in.
+  - [38;5;153mclearSession()[39m removes it. Nothing calls this yet; it's there for a future logout and for tests.
+
+  [1m[38;5;153mlogin(username, password)[39m in [38;5;153mapp.js[0m keeps its parameters. The stub returns [38;5;153m{ success: true, user: username, userId }[39m,
+  where [38;5;153muserId[39m is a placeholder made from the username (for example [38;5;153m"user-" + username[39m). The comment says the real ID
+  will come from the API response. Its log line changes to include the userId.
+
+  [1mThe form submit handler[0m calls [38;5;153msetUserId(result.userId)[39m after a successful login. Keeping the storage call in the
+  handler rather than inside [38;5;153mlogin()[39m means [38;5;153mlogin()[39m doesn't depend on storage and is easier to test.
+
+  [1m[38;5;153mindex.html[0m changes to [38;5;153m<script type="module" src="app.js">[39m.
+
+  [1mOther forms later[0m will [38;5;153mimport { getUserId } from "./session.js"[39m. If it returns [38;5;153mnull[39m, nobody is logged in.
+
+  Does this part look right?
+
+[38;5;246m✻[39m [38;5;246mWorked for 6s · done 11:29 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

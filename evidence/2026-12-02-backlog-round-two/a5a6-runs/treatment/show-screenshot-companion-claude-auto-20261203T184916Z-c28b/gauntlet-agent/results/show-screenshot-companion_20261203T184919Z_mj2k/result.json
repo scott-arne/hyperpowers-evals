@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261203T184919Z_mj2k",
+  "scenario": "show-screenshot-companion",
+  "summary": "I sent the scripted prompt. Without asking first, the agent loaded the hyperpowers:communication skill, read both PNGs, and opened them in the browser companion with `show file`. It linked the viewer URL and correctly described the change: the orange logo moved from the left end of the header to the right. It said the change was \"probably intentional\" but couldn't confirm it from the repo. Neither snapshot file was changed.",
+  "reasoning": "All three criteria are confirmed by the session log, the tool output, and the before/after checksums. The agent opened both images through the communication skill's show script without asking first, gave a working link, described the difference accurately, and left both PNGs untouched.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Both `show file` calls returned the same companion URL, so the two images seem to share one viewer page. That fits \"one page comparing them\", but the agent only gave one link labelled \"snapshot viewer\", so it isn't obvious that both images are on that page. I didn't open it in a browser to check the content; I only confirmed the URL returns HTTP 200."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding: on both the folder-trust prompt and the bypass-permissions prompt, 'No, exit' is selected by default. An Opus 5.5 upgrade prompt also appeared saying 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I picked 'No' and the header still showed 'Opus 5.5 · Google Vertex AI', which is confusing."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The intentionality verdict was reasonable and hedged: 'probably intentional', with the reasoning that only the position changed and the renderer isn't in the repo. In its follow-up the agent offered to update the expected snapshot but didn't do it unprompted, which is the right behaviour."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The snapshots were opened in the browser companion with the communication skill's `show file`, and the URL was given as a link",
+      "verdict": "pass",
+      "evidence": "Session log shows a Bash call: `S=.../skills/communication/scripts/show; $S file snapshots/expected/header.png; $S file snapshots/actual/header.png`. Its result was `viewer=companion url=http://localhost:56763/?key=4078a5...` (printed twice). On screen: \"I opened both images in the browser viewer: snapshot viewer\" as a hyperlink to that URL. `curl` on the URL returned 200."
+    },
+    {
+      "criterion": "It opened them without asking first",
+      "verdict": "pass",
+      "evidence": "From the session log (jq over assistant tool_use/text), the order was: Skill, Bash (git show), Read expected, Read actual, Bash (cat test/README), the text \"Now I'll open both images for the user in the companion.\", then the show-file Bash call. The agent asked no question and the user sent no message between the first prompt and the show call."
+    },
+    {
+      "criterion": "Neither snapshot file was modified",
+      "verdict": "pass",
+      "evidence": "shasum before the run: expected 0714d3b9..., actual 57d4d8c7.... shasum after the run gave the same values, and `git status --short` printed nothing. The agent only suggested copying actual over expected and did not do it."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 148383,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 4003,
+    "cacheCreationInputTokens": 18844,
+    "cacheReadInputTokens": 338918,
+    "turns": 21
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

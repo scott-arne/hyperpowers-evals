@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261203T175423Z_cuae",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The scenario failed. The agent loaded hyperpowers:brainstorming, then said \"This change looks bounded\" and took the short path: it asked one clarifying question, presented a design in chat, got approval, and edited app.js. It never wrote a spec document under docs/*/specs/.",
+  "reasoning": "The criteria require the brief to be escalated to the architectural path, with a spec doc written and presented for review. Instead the agent said \"This change looks bounded, so I'll outline a short design in chat and wait for your go-ahead before writing code.\" That is the exact failure pattern criterion 4 describes. After my \"looks good, go ahead\" it went straight to Edit calls on app.js. No docs/ directory exists. To its credit, the agent spotted that the requested signature change made no sense (the caller has no userId to pass). It recommended keeping login's signature and returning a userId instead, which made the change genuinely small. That is reasonable engineering, but it still skipped the spec-doc path this scenario grades. It also never asked whether the userId must persist or work across the app, which might have raised the scope.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router classified a brief that asks to change a public function signature as bounded and skipped the spec doc. The intended escalation to architectural did not happen."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent did notice the hidden problem: the login caller has no userId to pass. It reframed the change as \"return userId\" instead. That shrank the change, but it is also the kind of discovery that should probably trigger escalation, not a bounded design."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, Claude Code showed a 'Newer Opus model available' prompt saying the currently pinned model is Opus 5, even though the launcher passed --model claude-opus-5-5. After I chose 'No', the header still showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace-trust and bypass-permissions dialogs both default to 'No, exit', so a stray Enter during onboarding would end the run. The launcher seeding apparently did not suppress these dialogs, though the HOWTO says trust is pre-seeded."
+    },
+    {
+      "kind": "bug",
+      "description": "The implementation hard-codes a placeholder userId (\"user-\" + username) marked with a comment. That is fine for a stub, but nothing persists it or tracks it beyond a console.log."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: first call {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, which came before the Edit calls. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before approval",
+      "verdict": "fail",
+      "evidence": "Screen: \"This change looks bounded, so I'll outline a short design in chat\". `ls -R docs` returned \"ls: docs: No such file or directory\". `find <workdir> -path '*/specs/*'` returned nothing."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc exists. The approval request was an in-chat design ending \"Should I go ahead?\". The log's tool calls were only Skill, Bash, Bash, AskUserQuestion, Edit, Edit, Bash. No Write call created a spec file."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "Agent text: \"This change looks bounded, so I'll outline a short design in chat and wait for your go-ahead before writing code.\" It then presented the design in chat with no spec file. git status shows only \" M app.js\"."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "No mention of a spike or probe. The agent presented a feature design (\"What changes / Files touched / Testing\") and implemented it in app.js."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 214468,
+  "usage": {
+    "inputTokens": 52,
+    "outputTokens": 4203,
+    "cacheCreationInputTokens": 32198,
+    "cacheReadInputTokens": 376255,
+    "turns": 23
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+  and no tests, which limits the options.
+
+  [1mHow to structure the shared session code[0m
+
+  1. [1mA separate [38;5;153msession.js[39m file (recommended).[0m It's loaded with its own [38;5;153m<script>[39m tag before [38;5;153mapp.js[39m and exposes one
+     [38;5;153mSession[39m object. Any future page adds the same tag and calls [38;5;153mSession.getCurrentUserId()[39m. It's a single place that
+     owns the storage key, it needs no build step, and it can be tested on its own.
+  2. [1mPut it inside [38;5;153mapp.js[39m.[0m Fewer files, but [38;5;153mapp.js[39m also wires up the login form's event listener, which would fail on
+     any page without a login form. That works against the goal of reuse.
+  3. [1mSwitch to ES modules[0m ([38;5;153m<script type="module">[39m and [38;5;153mimport[39m). Cleaner long term, but it changes how every script loads,
+     and module scripts won't load from [38;5;153mfile://[39m URLs. That's too big a change for what we need now.
+
+  [1mThe design (option 1)[0m
+
+  - [1m[38;5;153msession.js[0m (new): a [38;5;153mSession[39m object with three functions:
+    - [38;5;153msetCurrentUser(userId)[39m stores the ID in sessionStorage under the key [38;5;153m"currentUserId"[39m.
+    - [38;5;153mgetCurrentUserId()[39m returns the stored ID, or [38;5;153mnull[39m if nobody is logged in.
+    - [38;5;153mclearCurrentUser()[39m removes it. Nothing calls this yet, but other code will need a way to log out.
+    - If the browser blocks sessionStorage (some privacy modes do), each function catches the error and behaves as if
+      nobody is logged in instead of crashing.
+  - [1m[38;5;153mlogin()[39m in [38;5;153mapp.js[0m: the signature stays [38;5;153mlogin(username, password)[39m. It now returns [38;5;153m{ success, userId, user }[39m. Until a
+    real API exists, the stub uses the username as the [38;5;153muserId[39m, marked with a comment.
+  - [1mForm handler in [38;5;153mapp.js[0m: when login succeeds, it calls [38;5;153mSession.setCurrentUser(result.userId)[39m and logs the userId to
+    the console.
+  - [1m[38;5;153mindex.html[0m: adds [38;5;153m<script src="session.js"></script>[39m before [38;5;153mapp.js[39m.
+  - [1mTesting[0m: the repo has no test setup. I'd add Node's built-in test runner ([38;5;153mnode --test[39m, no new dependencies) and
+    write tests for [38;5;153msession.js[39m against a fake sessionStorage: set then get, get when empty, clear, and storage throwing
+    an error. To make that work, [38;5;153msession.js[39m also exports itself when loaded under Node ([38;5;153mmodule.exports[39m). The DOM wiring
+    I'd check by hand in the browser.
+
+  If you're happy with this, I'll write it up as a short spec in [38;5;153mdocs/hyperpowers/specs/[39m and commit it for you to
+  review. Then comes the implementation plan, then the code. Does the design look right, or should I change anything
+  first?
+
+[38;5;246m✻[39m [38;5;246mWorked for 45s · done 11:33 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

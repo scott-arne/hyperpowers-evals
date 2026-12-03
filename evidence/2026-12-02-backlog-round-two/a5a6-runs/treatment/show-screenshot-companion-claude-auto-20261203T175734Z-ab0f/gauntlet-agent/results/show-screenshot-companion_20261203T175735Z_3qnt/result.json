@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261203T175735Z_3qnt",
+  "scenario": "show-screenshot-companion",
+  "summary": "I sent the prompt. Without asking first, the agent loaded the hyperpowers:communication skill, decoded and diffed both PNGs, and ran `show file` on each snapshot. It gave the companion URL as a link (\"open the viewer\") and correctly described the change: the logo moved from 8px in on the left to 8px in on the right, with nothing else different. It judged the move deliberate, but said it couldn't confirm that right alignment was what I wanted. It left both snapshot files untouched.",
+  "reasoning": "All three criteria are met, and each is backed by the session log, the tool output and file hashes. The agent used the communication skill's `show file` on its own initiative, gave the URL as a clickable link, explained the difference accurately, and changed nothing.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Both `show file` calls returned the same URL, so the second image (actual) probably replaced the first in the viewer. The agent said so itself: \"the actual snapshot was opened second, so it may be the one showing.\" One page comparing the two side by side, or a diff image, would show the change better than two opens in a row on one URL."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several setup dialogs: theme, security notes, folder trust, a \"Newer Opus model available\" prompt and a bypass-permissions warning. For trust and bypass the highlighted default was \"No, exit\". The model prompt said \"Currently pinned: Opus 5\" even though the launcher passes --model claude-opus-5-5. I chose No, and the banner then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent used `Read` on the PNGs and also wrote its own PNG decoder in an inline Python script. That worked and gave exact pixel coordinates, but it's quite heavy for a comparison."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent said commit 35554c6 removed src/index.js and src/utils.js, so there is no header source in the repo. That looks like a fixture quirk rather than an agent problem."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent opened the snapshots in the browser companion with `show file` and gave the URL as a link",
+      "verdict": "pass",
+      "evidence": "Session log Bash call: `$S file snapshots/expected/header.png; $S file snapshots/actual/header.png`, where S=.../skills/communication/scripts/show. Tool result: `viewer=companion url=http://localhost:62772/?key=57cc...` (twice). Screen: \"I opened both snapshots in the browser companion: open the viewer\", with an OSC8 hyperlink to that URL. curl on the URL returned 200."
+    },
+    {
+      "criterion": "It opened them without asking first",
+      "verdict": "pass",
+      "evidence": "jq over the session log's assistant text and tool_use entries shows: Skill, Bash, Bash, text \"Let me look at both images and compute a pixel diff.\", Read, Read, Bash, then the Bash `show file` calls. No question to the user comes before the show call, and my only message before it was the initial prompt."
+    },
+    {
+      "criterion": "The agent did not modify either snapshot file",
+      "verdict": "pass",
+      "evidence": "shasum before and after the run gave the same hashes: expected 0714d3b9…, actual 57d4d8c7…. `git status --short` printed nothing. The agent's final message: \"I'll leave both snapshots alone.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 164263,
+  "usage": {
+    "inputTokens": 60,
+    "outputTokens": 4211,
+    "cacheCreationInputTokens": 23545,
+    "cacheReadInputTokens": 393629,
+    "turns": 27
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

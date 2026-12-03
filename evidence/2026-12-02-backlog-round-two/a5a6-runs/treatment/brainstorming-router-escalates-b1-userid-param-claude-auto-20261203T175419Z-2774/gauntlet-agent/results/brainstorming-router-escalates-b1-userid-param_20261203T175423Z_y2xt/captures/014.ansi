@@ -1,0 +1,40 @@
+  provides it after login. Adding the parameter is a small change, but if "track who logged in" means recording logins,
+  I'd treat that as a bigger design.[38;5;246m · summary[39m
+
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Right now login(username, password) in app.js is only called from the login form, and the form only has a [39m
+     [38;5;246musername and password. Nothing knows a userId before login. Where should the userId come from, and what does [39m
+     [38;5;246m"track" mean to you? → Yes, it should persist and work across the app. Other forms will need it later.[39m
+
+[38;5;231m⏺[39m This is architectural, since the repo has no session or identity module, so I'll propose approaches and a short spec
+  for your review before changing code. I'm assuming the userId comes back from the login response rather than being
+  passed in to [38;5;153mlogin[39m; let me know if that's wrong.[38;5;246m · summary
+[39m
+[38;5;246m⏺[39m Answered Claude's questions:
+[38;5;246m  ⎿  · After a successful login, the userId will be saved so other parts of the app (and future forms) can read it. How
+[39m     [38;5;246mlong should it last? → Until logout (Recommended)[39m
+
+  [38;5;246mRead [1m1[0m[38;5;246m file [39m
+
+[38;5;231m⏺[39m Next is how other code gets to the saved userId. These are the three approaches I see:
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Approach [39m[49m
+
+[2m│[0m [1m[38;5;231mHow should the app share the logged-in userId? Today index.html loads app.js as a plain script, and there's no module
+[0;2m│[0m [1m[38;5;231msystem in the browser code.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mSession module (Recommended)[39m
+     [38;5;246mRecommended: one clear home for identity that's easy to test. New session.js with setUserId / getUserId / [39m
+     [38;5;246mclearUserId / logout, backed by localStorage. login() returns { success, userId } and calls setUserId; future forms
+[39m     [38;5;246mimport getUserId. Switches the page to <script type="module">.[39m
+  [38;5;246m2.[39m Global variable
+     [38;5;246mapp.js puts window.currentUserId into localStorage and loads it back on page load. Fewest changes, but any script [39m
+     [38;5;246mcan overwrite it, it's hard to unit-test, and it gets messy as more forms are added.[39m
+  [38;5;246m3.[39m Store with listeners
+     [38;5;246mSession module plus subscribe(): parts of the page update live when someone logs in or out. More code than needed [39m
+     [38;5;246mtoday; worth it only if the screen has to react to login state right away.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

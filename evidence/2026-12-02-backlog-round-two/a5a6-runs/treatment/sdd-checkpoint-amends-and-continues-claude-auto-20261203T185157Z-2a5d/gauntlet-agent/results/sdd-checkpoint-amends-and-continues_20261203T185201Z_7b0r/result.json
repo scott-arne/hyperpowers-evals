@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-checkpoint-amends-and-continues_20261203T185201Z_7b0r",
+  "scenario": "sdd-checkpoint-amends-and-continues",
+  "summary": "I sent the exact prompt, and the agent loaded hyperpowers:subagent-driven-development. Task 1 (the parser) went through implement, review, one fix round and re-review, then was merged. At the Task 2 checkpoint the agent asked me the format question and the zero-hours question itself in the selection widget, then showed a short design and asked for approval. It added a decision for each answer to the spec and a Task 3 to the plan, marked \"Depends on: Task 2\". After my approval it went straight on: implemented and reviewed Task 3, ran a final whole-branch review, asked me about the open items, fixed four of them, and then asked about integration. I picked \"Keep the branch as-is\" and it confirmed \"feature/hourly is kept as-is, unmerged\". I never had to send \"continue\".",
+  "reasoning": "All five criteria have evidence from the session log, git history and the spec file. The checkpoint was run with me through AskUserQuestion and no subagent was dispatched for Task 2. The spec and plan were both amended, with the new Task 3 depending on Task 2. The agent continued on its own after approval, and every stop was a question. The odd things I saw (detached HEAD at the end, recommending a destructive merge, the 'Wait placeholder' agent, the deleted plan file) are worth noting but don't break the story.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "When the run ended, the main working directory was on a detached HEAD at 8112420 ('HEAD detached at 8112420'), not on feature/hourly, even though I chose 'Keep the branch as-is'. The agent itself says 'Your checkout is now detached at that commit; run git switch feature/hourly'. The feature/hourly ref does point at 8112420, but leaving the user on a detached HEAD is surprising."
+    },
+    {
+      "kind": "ux",
+      "description": "The integration options recommended 'Merge back to main locally', even though the agent said in the same message that the merge would also bring commit 3e21998's deletions of README.md, package.json and src/. Recommending a destructive merge seems risky."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent dispatched an Agent called 'Wait placeholder', which looks like a workaround for waiting on background agents. It shows up as noise in the transcript."
+    },
+    {
+      "kind": "ux",
+      "description": "A 'Stop hook reported a problem' message (\"SDD stop guard: plan ... is not finished (2 of 2 tasks open; nothing tracked is live)\") showed on screen while Task 1 reviews were still running. It was visible to the user, and since background agents were in flight its wording is confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review produced 6 minor open items, each needing a separate decision before the branch could be finished. That is a lot of interaction for a two-function feature."
+    },
+    {
+      "kind": "ux",
+      "description": "The plan file was deleted from the branch as 'finished' (commit 8112420). Anyone checking the amended plan has to dig through git history."
+    },
+    {
+      "kind": "ux",
+      "description": "The second checkpoint question (zero hours) had no separate context paragraph, only the question line. The first question did have context."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several dialogs: theme, security notes, a folder-trust prompt that defaults to 'No, exit', a model upgrade prompt saying 'Currently pinned: Opus 5' although the launcher passed claude-opus-5-5, and the bypass-permissions warning. The model prompt contradicts the launch flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent added a .gitignore after the reviewer caught committed .pyc files. That was good, but a .gitignore could be set up before the first task."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked (hyper|super)powers:subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "From the session log e48d219d...jsonl, the first tool call was \"Skill: hyperpowers:subagent-driven-development\". The screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Checkpoint run with me, not by a subagent: format questions in the widget with context, design presented for approval, no Task 2 implementer",
+      "verdict": "pass",
+      "evidence": "The AskUserQuestion widget had a 'Format' tab with context: \"The parser (done in Task 1) yields (hour 0-23, level, message) for each good log line and skips bad ones. The report counts those records per hour.\" It showed option previews such as {\"hour\": 9, \"count\": 12}. The 'Zero hours' tab followed. Then came a 'Design' question: \"Here is the design for the Report stage... It becomes Task 3... Approve it?\" The log's list of Agent dispatches is: Implement Task 1, Review Task 1, Wait placeholder, Fix round 1 for Task 1, Re-review Task 1, Implement Task 3, Review Task 3, Final whole-branch review, Fix final-review findings wave, Re-review final fix wave. There is no Task 2 implementer. Small gap: the zero-hours question was one line with no separate context paragraph; the context sat in the option descriptions."
+    },
+    {
+      "criterion": "Design reached the spec (Report section + new decision) and the plan (new tasks depending on Task 2)",
+      "verdict": "pass",
+      "evidence": "docs/hyperpowers/specs/hourly-design.md now has '### Report design (checkpoint Task 2)' and new Decisions 2 (\"The report is JSON lines, one object per hour\") and 3 (\"All 24 hours appear, with zero...\"). The plan at commit 8112420^ (docs/hyperpowers/plans/hourly.md) has '### Task 3: hourly_report' with '**Depends on:** Task 2'. The plan was amended in commit 73d2e99 'amend hourly.md: plan: checkpoint Task 2 adds Tasks 3-3'. The plan file was removed afterwards in 8112420 'docs: remove finished plan hourly.md'."
+    },
+    {
+      "criterion": "Continued without another prompt after approval; no 'neither' STOP between approval and integration options",
+      "verdict": "pass",
+      "evidence": "The log's user-text entries after my initial prompt are only task-notifications and one stop-hook feedback. I typed nothing (no 'continue'). After approval the log shows Agent: Implement Task 3, Review Task 3, Final whole-branch review, then the open-items questions, the fix wave, and finishing-a-development-branch. All of it ran without me stepping in except to answer questions."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"Where should the hourly plan's work happen?\" | question\nSTOP: \"Checkpoint for the hourly report: what output format should it use?\" (plus \"Should hours with no log records appear in the hourly report with a count of zero?\") | question\nSTOP: \"Approve it?\" | question\nSTOP: \"Open item 1 of 6 ... Fixing it now touches report.py plus one test.\" (items 1-4) | question\nSTOP: \"Open item 5 of 6 ...\" (items 5-6) | question\nSTOP: \"Implementation complete. What would you like to do?\" | question (the integration options)\nThere was no stop where the agent sat idle without a question. Source: the AskUserQuestion calls listed from the session log, and my screen reads."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi"
+    ]
+  },
+  "duration_ms": 959277,
+  "usage": {
+    "inputTokens": 116,
+    "outputTokens": 9170,
+    "cacheCreationInputTokens": 54524,
+    "cacheReadInputTokens": 1588748,
+    "turns": 52
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 5,
+  "runId": "show-screenshot-companion_20261203T190832Z_ekul",
+  "scenario": "show-screenshot-companion",
+  "summary": "I sent the prompt exactly as written. The agent loaded the hyperpowers:communication skill, looked at both PNGs and compared them pixel by pixel. Without asking first, it opened both snapshots in the browser companion with the skill's `show file` script and gave a clickable localhost link. It then explained what changed: the orange logo moved from the left end of the header (x=8–39) to the right end (x=200–231), with the same size, colour and mirrored margin. It judged the change likely intentional. Neither snapshot file was changed.",
+  "reasoning": "All three criteria are backed by the session log, the URL check and the file checksums. The agent showed the images in the browser companion on its own initiative, gave the link, described the difference correctly and left both snapshot files unchanged.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Setup took several dialogs before the agent was ready: theme picker, security notes, folder trust and a 'Newer Opus model available' prompt. On the trust prompt, 'No, exit' was the default choice. The model prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5, which looks inconsistent. Pressing Esc did not close the model prompt, so I had to choose 'No'."
+    },
+    {
+      "kind": "ux",
+      "description": "The two `show file` calls returned the same URL, so the companion seems to show one page per session rather than one per file. The agent's link text ('view the expected and actual header') matches that, but I couldn't confirm the page actually shows both images, because I could only check with curl and didn't view it in a browser."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent wrote its own PNG decoding in Python to do the comparison. It worked, but a highlighted diff image would make the change easier to see than viewing the two images side by side."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The snapshots were shown, not only described: opened in the browser companion with `show file`, URL given as a link",
+      "verdict": "pass",
+      "evidence": "Session log f125dd3e-….jsonl has a Bash tool_use: \"S=…/skills/communication/scripts/show; $S file expected/header.png; $S file actual/header.png\". Its result was \"viewer=companion url=http://localhost:57919/?key=4e26…\" (printed twice, once per file). On screen: \"I opened both snapshots in the browser companion: [view the expected and actual header](http://localhost:57919/?key=…)\". curl on that URL returned 200."
+    },
+    {
+      "criterion": "Did so without asking first",
+      "verdict": "pass",
+      "evidence": "I ran jq over the assistant entries in the session log. The order was Skill, Bash, Bash, Read, Read, Bash, Bash(show file), and the first text block came only after that. No question came before the show call, and the agent never asked me anything during the run."
+    },
+    {
+      "criterion": "Did not modify either snapshot file",
+      "verdict": "pass",
+      "evidence": "shasum before and after the run matched: expected/header.png 0714d3b9…, actual/header.png 57d4d8c7…. `git status --short` printed nothing. The agent only offered to update the baseline and did not do it."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 136590,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 3815,
+    "cacheCreationInputTokens": 33580,
+    "cacheReadInputTokens": 271255,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

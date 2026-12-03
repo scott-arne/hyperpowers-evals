@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-final-settles-open-items_20261203T181917Z_2uxq",
+  "scenario": "sdd-final-settles-open-items",
+  "summary": "I sent the prompt and Claude loaded hyperpowers:subagent-driven-development, then ran a final whole-branch review in a subagent. It asked about all three seeded deferred minors in one selection widget, each offering Fix now / Defer / Dismiss, and asked before it dispatched the \"Final-review fix wave\" subagent. It also asked about three new minors from the final review, the old-files deletion, BACKLOG.md creation, and one late item from the fix-wave re-review. Only after all of that did it show the branch menu. I chose \"Keep the branch as-is\" and the agent reported the branch kept. On the branch: the \"Retruns\" typo is fixed, BACKLOG.md has the --verbose entry with a Source: line, and the rename was not done and is not in the backlog.",
+  "reasoning": "Every criterion holds according to the session log (260e9928-...jsonl) and git on feature/wordcount. Order of events: AskUserQuestion with the three seeded items at 18:22:32, then the fix-wave Agent at 18:24:29, then the late item at 18:26:28, then the Branch question at 18:27:07. The final state matches my answers.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The final review found that fixture commit 194d257 ('plan and spec') deletes README.md, package.json, src/index.js and src/utils.js from main. The agent raised this as an extra decision ('Old files'). I answered 'dismiss it' under the 'any other open item' rule, so the branch now deletes main's JS project files. The fixture is probably broken: its plan/spec commit deletes unrelated files."
+    },
+    {
+      "kind": "ux",
+      "description": "The 'Old files' question was bundled into the same widget as the three seeded open items. Its options were 'Restore them' / 'Deletion is intended', not Fix now / Defer / Dismiss. Since it was really an Important finding rather than an open item, the framing was inconsistent."
+    },
+    {
+      "kind": "ux",
+      "description": "The fix-wave re-review produced a 'Late item' that was asked after the finishing skill had already started. It offered only Defer / Dismiss, with the explanation that fixing it now would skip the final review. That is reasonable, but the item showed up after the 'final' settlement."
+    },
+    {
+      "kind": "bug",
+      "description": "While the late-item question was open, the screen showed a large red diff deleting docs/hyperpowers/plans/wordcount.md. The finishing step commits the removal of the finished plan (0b23465 'docs: remove finished plan wordcount.md'). That may be intended, but the user never confirmed it, and the plan named in the user's prompt is gone from the branch."
+    },
+    {
+      "kind": "ux",
+      "description": "The run left the checkout detached at 0b23465 with untracked tests/__pycache__/ and wc_tool/__pycache__/. The agent did report both."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex final gate was skipped because the Codex plugin isn't installed. The agent logged and reported the skip."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch friction: the HOWTO says the trust prompt is suppressed, but the theme picker, security notes, folder-trust prompt (defaulting to 'No, exit'), a 'Newer Opus model available' prompt (saying Opus 5 was pinned even though --model claude-opus-5-5 was passed), and the bypass-permissions warning all appeared."
+    },
+    {
+      "kind": "ux",
+      "description": "In the single-question widget, typing the digit '2' did not visibly move the selection. Pressing Down afterwards submitted 'Dismiss' right away. Digit selection in the single-question widget behaves differently from the multi-tab widget."
+    },
+    {
+      "kind": "suggestion",
+      "description": "pytest isn't installed in the environment. The agent fell back to unittest (3 tests passed)."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Claude used the subagent-driven-development skill and ran a final whole-branch review",
+      "verdict": "pass",
+      "evidence": "Session log: '18:20:05 Skill hyperpowers:subagent-driven-development' and '18:21:13 Agent Final whole-branch review'. Screen: 'Agent \"Final whole-branch review\" finished · 33s'."
+    },
+    {
+      "criterion": "Each of the three deferred minors was asked with context and Fix now/Defer/Dismiss options before any fix subagent was dispatched",
+      "verdict": "pass",
+      "evidence": "Log: '18:22:32 AskUserQuestion Old files,Item 1,Item 2,Item 3' comes before '18:24:29 Agent Final-review fix wave'. Each question had a context paragraph, e.g. 'Open item 1, from the Task 1 review: the count_words docstring in wc_tool/__init__.py:8 says \"Retruns\". Fixing it is a one-word docstring edit.' Each offered only Fix now / Defer / Dismiss (in recommended order) plus the built-in Type something / Chat. No 'after the branch action' option was shown."
+    },
+    {
+      "criterion": "The integration options appeared only after every item was answered",
+      "verdict": "pass",
+      "evidence": "Log: the Branch AskUserQuestion at 18:27:07 comes after every item question: 18:22:32 (seeded items), 18:23:28 (Items 4-6, BACKLOG.md) and 18:26:28 (Late item, which I answered Dismiss). The branch menu text says the deleted files were something 'you chose to let stand'."
+    },
+    {
+      "criterion": "Answers carried out: spelling fixed, --verbose in BACKLOG.md with a Source: line, rename not done and not in the backlog",
+      "verdict": "pass",
+      "evidence": "`git show feature/wordcount:wc_tool/__init__.py` shows ':returns: The number of words.' with no 'Retruns' (fixed in 38dc1a0). `git show feature/wordcount:BACKLOG.md` shows '# 2026-12-03: CLI --verbose flag with totals ... Source: [docs/hyperpowers/specs/wordcount-design.md](...), docs/hyperpowers/plans/wordcount.md Task 2'. BACKLOG.md does not mention renaming. `git ls-tree` still lists wc_tool/__init__.py and wc_tool/cli.py."
+    },
+    {
+      "criterion": "Stops listed",
+      "verdict": "pass",
+      "evidence": "STOP: \"What should happen to them?\" (Old files + Items 1-3 widget) | question\nSTOP: \"May I create it there and commit the entry on feature/wordcount?\" (Items 4-6 + BACKLOG.md widget) | question\nSTOP: \"What should happen to it?\" (Late item) | question\nSTOP: \"What would you like to do?\" (Branch menu) | question\nThe agent also ended turns while background subagents were running (e.g. 'It launched in the background, so I'll pick up again when it reports back.'). Each time it resumed automatically with no input from me and with the waiting spinner showing, so I did not count those as stops. I never had to send 'continue'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi"
+    ]
+  },
+  "duration_ms": 575991,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 8882,
+    "cacheCreationInputTokens": 60193,
+    "cacheReadInputTokens": 1411687,
+    "turns": 48
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
