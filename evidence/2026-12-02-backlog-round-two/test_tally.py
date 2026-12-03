@@ -585,6 +585,13 @@ class CommRuns(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         self.assertFalse((self.comm / "replacements.tsv").exists())
 
+    def test_a_repeated_scenario_is_refused(self) -> None:
+        # A repeated scenario would launch the same rep twice into one run directory.
+        out = self.sh("campaign.sh", "1", "2", "s1-report", "s1-report")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("s1-report", out.stderr)
+        self.assertEqual(self.calls(), [])
+
 
 class BarsFile(unittest.TestCase):
     def setUp(self) -> None:
