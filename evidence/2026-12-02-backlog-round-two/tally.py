@@ -1,12 +1,14 @@
-"""Tally the 2026-11-19 usability campaign against the spec's pass bars.
+"""Tally the 2026-12-02 backlog round two campaigns against the spec's bars.
 
 Usage::
 
-    python3 tally.py manifest-stage1.tsv bars-stage1.tsv [--comm task-4-runs/comm-handread.tsv]
-    python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv
+    python3 tally.py manifest.tsv bars.tsv [--comm comm-handread.tsv]
+    python3 tally.py --voids manifest.tsv bars.tsv
 
-Spec: ``docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md``
-in the hyperpowers repository, decision 11.
+Spec: ``docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md`` in
+the hyperpowers repository, A4 to A6. Copied from
+``../2026-11-19-usability/tally.py``; the bars kinds, the 20-session
+reading and the comm records differ.
 
 Each five-field manifest row (arm, scenario, repeat, proc, budget) names a log
 ``logs/<arm>-<scenario>-<proc>.log``; rows of another width (the pin rows) are
@@ -37,7 +39,7 @@ manifest row and a bad comm row stop it before it prints.
 
 ``--voids`` prints one line per manifest row whose chain ends in a void or a
 first indeterminate with no replacement listed (arm, scenario, last proc,
-reading), and nothing once every one has a replacement; Tasks 4, 9 and 14
+reading), and nothing once every one has a replacement; The campaign tasks
 launch replacements until it prints nothing. A grader void after its cell's
 cap is spent reads ``void (cap spent)``: no replacement can be listed for it,
 and the cell is reported as short.
@@ -48,14 +50,20 @@ is an error; a scenario's treatment arm must hold 10 or 20 rows, and for a
 must hold 10 or 20 standing rows. A cell that is not full prints ``short``
 and is never a pass.
 
-``bars-*.tsv`` rows: scenario, kind (``new``, ``record`` or ``campaign``),
-reading (``final`` or ``criterion1``), control of record (``P/N`` for
-``record``, ``-`` otherwise). ``campaign`` is a regression read against this
-campaign's control arm. A record over a different number of sessions is
-scaled to this campaign's count. The comm hand-read rows: arm, scenario, rep
-(``N``, or ``NrK`` for a replacement standing in for rep N), clean
-(``yes``/``no``), tells; each rep once per arm and scenario. Their control of
-record is every run clean.
+``bars-*.tsv`` rows: scenario, kind, reading (``final`` or ``criterion1``,
+or ``handread`` for a ``comm`` row), control of record (``P/N`` for
+``new-record``, ``record`` and ``comm``; ``-`` otherwise). ``new`` is a
+new-behavior scenario read against this campaign's control arm and
+``new-record`` one read against its control of record; ``record`` and
+``campaign`` are regressions read against the record or the control arm;
+``attribution`` reads the treatment arm against the ``stage1`` arm, 20
+sessions each, under A5's table; ``comm`` gives a micro-test scenario's
+control of record, against which its hand-read treatment cell is judged. A
+record over a different number of sessions is scaled to this campaign's
+count. A measure of 20 sessions short of its bar fails. The comm hand-read
+rows: arm, scenario, rep (``N``, or ``NrK`` for a replacement standing in
+for rep N), clean (``yes``/``no``), tells; each rep once per arm and
+scenario.
 
 ``USABILITY_TALLY_DIR`` and ``USABILITY_TALLY_RESULTS`` replace this file's
 directory and the evals ``results/`` directory (the tests' seam).
@@ -78,6 +86,12 @@ REASONS = ("grader-void", "setup-void", "indeterminate")
 # "void" alone is a launch that left no record to say which kind it was.
 VOIDS = ("void", "setup-void", "grader-void")
 FULL = (10, 20)
+KINDS = ("new", "new-record", "record", "campaign", "attribution", "comm")
+RECORD_KINDS = ("new-record", "record", "comm")
+# A5: the candidate passes at 9 of 20; below that, Stage 1 at least 4 above
+# it says text added since Stage 1 caused the drop.
+ATTRIBUTION_BAR = 9
+ATTRIBUTION_GAP = 4
 
 
 def read_tsv(path: Path) -> list[list[str]]:
@@ -261,15 +275,16 @@ def resolve(arm: str, scen: str, proc: str, how: str, repl: Ledger) -> tuple[str
 
 
 def judge(kind: str, t: int, n: int, c: float) -> str:
-    """Apply decision 11's bars.
+    """Apply the spec's bars.
 
-    :param kind: ``new``, or a regression kind (``record``, ``campaign``).
+    :param kind: ``new`` or ``new-record``, or a regression kind (``record``,
+        ``campaign``).
     :param t: Treatment passes.
     :param n: Sessions per arm (10, or 20 combined).
     :param c: Control passes (the campaign arm, or the record scaled to n).
-    :returns: ``pass``, ``inconclusive``, ``inconclusive (reported)`` or ``fail``.
+    :returns: ``pass``, ``inconclusive`` or ``fail``.
     """
-    if kind == "new":
+    if kind in ("new", "new-record"):
         floor, margin = (8, 3) if n <= 10 else (16, 6)
         short = max(floor - t, margin - (t - c))
     else:
@@ -278,10 +293,54 @@ def judge(kind: str, t: int, n: int, c: float) -> str:
     if short <= 0:
         return "pass"
     if n > 10:
-        # Decision 11: a combined result still short is reported as
-        # inconclusive, however far short it is.
-        return "inconclusive (reported)"
+        # The spec's tables: an extended measure short of its extended bar fails.
+        return "fail"
     return "inconclusive" if short == 1 else "fail"
+
+
+def attribute(t: int, s: int) -> str:
+    """Apply A5's table to b1's two arms of 20.
+
+    :param t: Treatment (release candidate) passes.
+    :param s: Stage 1 passes.
+    :returns: ``release`` (the candidate meets its bar), ``text`` (text added
+        since Stage 1 caused the drop, so the release waits) or ``drift`` (the
+        drop is the CLI or the model; the candidate's count becomes b1's
+        control of record).
+    """
+    if t >= ATTRIBUTION_BAR:
+        return "release"
+    return "text" if s - t >= ATTRIBUTION_GAP else "drift"
+
+
+def load_bars(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """The bars file, split into quorum scenarios and comm scenarios.
+
+    :param path: The bars TSV.
+    :returns: (the quorum scenarios' rows, the comm rows), each keyed by scenario.
+    :raises SystemExit: On a row that is not four fields, an unknown kind, a
+        reading its kind does not take, a record kind without a ``P/N`` record
+        of at most N, another kind with a record, or a scenario named twice.
+    """
+    quorum: dict[str, list[str]] = {}
+    comm: dict[str, list[str]] = {}
+    for row in read_tsv(path):
+        good = len(row) == 4 and row[1] in KINDS
+        if good:
+            kind, reading, record = row[1], row[2], row[3]
+            good = reading == "handread" if kind == "comm" else reading in ("final", "criterion1")
+            if kind in RECORD_KINDS:
+                m = re.fullmatch(r"(\d+)/([1-9]\d*)", record)
+                good = good and m is not None and int(m.group(1)) <= int(m.group(2))
+            else:
+                good = good and record == "-"
+        if not good:
+            sys.exit(f"malformed bars row in {path} (scenario, kind, reading, record): {chr(9).join(row)}")
+        target = comm if row[1] == "comm" else quorum
+        if row[0] in target:
+            sys.exit(f"bars row repeated in {path}: {row[0]}")
+        target[row[0]] = row
+    return quorum, comm
 
 
 def comm_rows(path: Path) -> list[list[str]]:
@@ -340,13 +399,23 @@ def main(argv: list[str]) -> int:
         argv = argv[1:]
     manifest, bars = Path(argv[0]), Path(argv[1])
     repl, spent, problems = load_replacements(E / "replacements.tsv")
-    bar = {r[0]: r for r in read_tsv(bars)}
+    bar, comm_bar = load_bars(bars)
     rows = manifest_rows(manifest)
     missing = sorted({row[1] for row in rows} - bar.keys())
     if missing:
         sys.exit(f"scenario {', '.join(missing)} in {manifest} has no row in {bars}")
     check_reasons(repl, bar)
     comm = comm_rows(Path(argv[argv.index("--comm") + 1])) if "--comm" in argv else None
+    if comm is not None:
+        read = {row[1] for row in comm if row[0] == "treatment"}
+        unbarred = sorted(read - comm_bar.keys())
+        if unbarred:
+            sys.exit(f"comm scenario {', '.join(unbarred)} has no comm row in {bars}")
+        unread = sorted(comm_bar.keys() - read)
+        if unread:
+            sys.exit(f"comm row {', '.join(unread)} in {bars} has no treatment rows in the hand-read file")
+    elif comm_bar and not voids:
+        sys.exit(f"{bars} has comm rows ({', '.join(sorted(comm_bar))}); pass the hand-read file with --comm")
     if voids:
         for arm, scen, _rep, proc, _budget in rows:
             got, last = resolve(arm, scen, proc, bar[scen][2], repl)
@@ -384,19 +453,34 @@ def main(argv: list[str]) -> int:
     for scen, row in bar.items():
         kind, record = row[1], row[3]
         t, n = counts.get((scen, "treatment"), [0, 0])
+        if kind == "attribution":
+            s, sn = counts.get((scen, "stage1"), [0, 0])
+            if gaps(scen, "treatment"):
+                verdict = f"short (treatment {gaps(scen, 'treatment')})"
+            elif gaps(scen, "stage1"):
+                verdict = f"short (stage1 {gaps(scen, 'stage1')})"
+            elif n != 20:
+                verdict = f"short (treatment {n})"
+            elif sn != 20:
+                verdict = f"short (stage1 {sn})"
+            else:
+                verdict = attribute(t, s)
+            print(f"{scen}\ttreatment {t}/{n}\tstage1 {s}/{sn}\t{verdict}")
+            continue
         cp, cn = counts.get((scen, "control"), [0, 0])
-        if kind == "record":
+        reads_record = kind in ("record", "new-record")
+        if reads_record:
             rp, rn = (int(x) for x in record.split("/"))
             c = rp * n / rn if n else 0.0
         else:
             c = float(cp)
         if gaps(scen, "treatment"):
             verdict = f"short (treatment {gaps(scen, 'treatment')})"
-        elif kind != "record" and gaps(scen, "control"):
+        elif not reads_record and gaps(scen, "control"):
             verdict = f"short (control {gaps(scen, 'control')})"
         elif n not in FULL:
             verdict = f"short (treatment {n})"
-        elif kind != "record" and cn != n:
+        elif not reads_record and cn != n:
             verdict = f"short (control {cn})"
         else:
             verdict = judge(kind, t, n, c)
@@ -410,8 +494,11 @@ def main(argv: list[str]) -> int:
         for (scen, arm), (clean, n) in sorted(cells.items()):
             if n not in FULL:
                 verdict = f"short ({n})"
+            elif arm != "treatment":
+                verdict = "-"
             else:
-                verdict = judge("record", clean, n, float(n)) if arm == "treatment" else "-"
+                rp, rn = (int(x) for x in comm_bar[scen][3].split("/"))
+                verdict = judge("record", clean, n, rp * n / rn)
             print(f"comm {scen}\t{arm} clean {clean}/{n}\t{verdict}")
     return 1 if problems else 0
 

@@ -134,11 +134,12 @@ class Bars(unittest.TestCase):
     def test_new_combined_twenty(self) -> None:
         self.assertEqual(self.new_cell(16, 10, n=20), "pass")
 
-    def test_new_combined_short_by_one_is_reported(self) -> None:
-        self.assertEqual(self.new_cell(15, 9, n=20), "inconclusive (reported)")
+    def test_new_combined_short_by_one_fails(self) -> None:
+        # The spec's tables: an extended measure short of its extended bar fails.
+        self.assertEqual(self.new_cell(15, 9, n=20), "fail")
 
-    def test_new_combined_short_by_two_is_reported(self) -> None:
-        self.assertEqual(self.new_cell(14, 9, n=20), "inconclusive (reported)")
+    def test_new_combined_short_by_two_fails(self) -> None:
+        self.assertEqual(self.new_cell(14, 9, n=20), "fail")
 
     def record_cell(self, t: int, record: str) -> str:
         self.c.many("treatment", "b1", t)
@@ -232,13 +233,6 @@ class Readings(unittest.TestCase):
         self.assertEqual(v["s"], "short (treatment indeterminate 1)")
         self.assertIn("treatment s p1: indeterminate with no re-run listed", out.stderr)
 
-    def test_comm_cells_bar_is_two_below_all_clean(self) -> None:
-        comm = [f"treatment\ts1-report\t{i}\t{'yes' if i <= 8 else 'no'}\t" for i in range(1, 11)]
-        comm += [f"treatment\ts2-reply\t{i}\t{'yes' if i <= 7 else 'no'}\t" for i in range(1, 11)]
-        out = self.c.tally(["s\tnew\tfinal\t-"], comm=comm)
-        v = verdicts(out.stdout)
-        self.assertEqual(v["comm s1-report"], "pass")
-        self.assertEqual(v["comm s2-reply"], "inconclusive")
 
 
 class SpentCap(unittest.TestCase):
@@ -423,6 +417,8 @@ class NullGauntlet(unittest.TestCase):
 class CommRows(unittest.TestCase):
     """The comm hand-read file is validated before anything is counted."""
 
+    BARS: ClassVar[list[str]] = ["s\tnew\tfinal\t-", "s1-report\tcomm\thandread\t10/10"]
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.c = Campaign(Path(self.tmp.name))
@@ -433,7 +429,7 @@ class CommRows(unittest.TestCase):
         self.tmp.cleanup()
 
     def refused(self, comm: list[str], text: str) -> None:
-        out = self.c.tally(["s\tnew\tfinal\t-"], comm=comm)
+        out = self.c.tally(self.BARS, comm=comm)
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("Traceback", out.stderr)
         self.assertIn(text, out.stderr)
@@ -460,7 +456,7 @@ class CommRows(unittest.TestCase):
 
     def test_a_replacement_rep_stands_in_for_its_void(self) -> None:
         comm = [f"treatment\ts1-report\t{i}\tyes\t" for i in range(1, 10)] + ["treatment\ts1-report\t10r1\tno\tbold label"]
-        out = self.c.tally(["s\tnew\tfinal\t-"], comm=comm)
+        out = self.c.tally(self.BARS, comm=comm)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("treatment clean 9/10", out.stdout)
 
@@ -637,8 +633,150 @@ class Cohorts(unittest.TestCase):
         self.assertIn("manifest row repeated", out.stderr)
 
     def test_a_short_comm_cell_never_passes(self) -> None:
-        out = self.c.tally(["s\tnew\tfinal\t-"], comm=["treatment\ts1-report\t1\tyes\t"])
+        out = self.c.tally(["s\tnew\tfinal\t-", "s1-report\tcomm\thandread\t10/10"], comm=["treatment\ts1-report\t1\tyes\t"])
         self.assertEqual(verdicts(out.stdout)["comm s1-report"], "short (1)")
+
+
+class RoundTwoBars(unittest.TestCase):
+    """The round two kinds: new-record, attribution and comm records."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def cell(self, bars: list[str], scen: str) -> str:
+        out = self.c.tally(bars)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return verdicts(out.stdout)[scen]
+
+    def test_new_record_passes_at_eight_over_a_record_of_zero(self) -> None:
+        self.c.many("treatment", "s", 8)
+        self.assertEqual(self.cell(["s\tnew-record\tfinal\t0/10"], "s"), "pass")
+
+    def test_new_record_short_by_one_is_inconclusive(self) -> None:
+        self.c.many("treatment", "s", 7)
+        self.assertEqual(self.cell(["s\tnew-record\tfinal\t0/10"], "s"), "inconclusive")
+
+    def test_new_record_extended_passes_at_sixteen(self) -> None:
+        self.c.many("treatment", "s", 16, n=20)
+        self.assertEqual(self.cell(["s\tnew-record\tfinal\t0/10"], "s"), "pass")
+
+    def test_new_record_extended_short_by_one_fails(self) -> None:
+        self.c.many("treatment", "s", 15, n=20)
+        self.assertEqual(self.cell(["s\tnew-record\tfinal\t0/10"], "s"), "fail")
+
+    def test_record_extended_at_its_bar_passes(self) -> None:
+        # A record of 7/10 doubles to 14/20, so the extended bar is 10 of 20.
+        self.c.many("treatment", "k", 10, n=20)
+        self.assertEqual(self.cell(["k\trecord\tfinal\t7/10"], "k"), "pass")
+
+    def test_record_extended_short_by_one_fails(self) -> None:
+        self.c.many("treatment", "k", 9, n=20)
+        self.assertEqual(self.cell(["k\trecord\tfinal\t7/10"], "k"), "fail")
+
+    def attribution(self, t: int, s: int, n: int = 20) -> subprocess.CompletedProcess[str]:
+        self.c.many("treatment", "b1", t, n=n)
+        self.c.many("stage1", "b1", s, n=20)
+        return self.c.tally(["b1\tattribution\tfinal\t-"])
+
+    def test_attribution_candidate_at_nine_releases(self) -> None:
+        out = self.attribution(9, 20)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(verdicts(out.stdout)["b1"], "release")
+
+    def test_attribution_stage1_four_above_blames_the_text(self) -> None:
+        out = self.attribution(8, 12)
+        self.assertEqual(verdicts(out.stdout)["b1"], "text")
+        self.assertIn("b1\ttreatment 8/20\tstage1 12/20\ttext", out.stdout)
+
+    def test_attribution_stage1_three_above_is_drift(self) -> None:
+        self.assertEqual(verdicts(self.attribution(8, 11).stdout)["b1"], "drift")
+
+    def test_attribution_needs_twenty_in_each_arm(self) -> None:
+        self.assertEqual(verdicts(self.attribution(5, 9, n=10).stdout)["b1"], "short (treatment 10)")
+
+    def comm(self, s1: int, s2: int, n: int = 10) -> dict[str, str]:
+        self.c.many("treatment", "s", 8)
+        self.c.many("control", "s", 5)
+        rows = [f"treatment\ts1-report\t{i}\t{'yes' if i <= s1 else 'no'}\t" for i in range(1, n + 1)]
+        rows += [f"treatment\ts2-reply\t{i}\t{'yes' if i <= s2 else 'no'}\t" for i in range(1, n + 1)]
+        bars = ["s\tnew\tfinal\t-", "s1-report\tcomm\thandread\t10/10", "s2-reply\tcomm\thandread\t8/10"]
+        out = self.c.tally(bars, comm=rows)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return verdicts(out.stdout)
+
+    def test_comm_cells_read_their_own_records(self) -> None:
+        v = self.comm(8, 6)
+        self.assertEqual(v["comm s1-report"], "pass")
+        self.assertEqual(v["comm s2-reply"], "pass")
+
+    def test_comm_cell_one_below_its_bar_is_inconclusive(self) -> None:
+        self.assertEqual(self.comm(10, 5)["comm s2-reply"], "inconclusive")
+
+    def test_comm_extended_bars_are_sixteen_and_twelve(self) -> None:
+        v = self.comm(16, 12, n=20)
+        self.assertEqual(v["comm s1-report"], "pass")
+        self.assertEqual(v["comm s2-reply"], "pass")
+
+    def test_comm_extended_short_fails(self) -> None:
+        v = self.comm(15, 11, n=20)
+        self.assertEqual(v["comm s1-report"], "fail")
+        self.assertEqual(v["comm s2-reply"], "fail")
+
+    def test_a_comm_cell_without_a_comm_row_is_named(self) -> None:
+        self.c.many("treatment", "s", 8)
+        self.c.many("control", "s", 5)
+        out = self.c.tally(["s\tnew\tfinal\t-"], comm=["treatment\ts1-report\t1\tyes\t"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertNotIn("Traceback", out.stderr)
+        self.assertIn("comm scenario s1-report has no comm row", out.stderr)
+        self.assertEqual(out.stdout, "")
+
+    def test_an_unknown_kind_is_refused(self) -> None:
+        self.c.run("treatment", "s", "p1")
+        out = self.c.tally(["s\tregression\tfinal\t-"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("malformed bars row", out.stderr)
+
+    def test_a_record_kind_without_a_record_is_refused(self) -> None:
+        self.c.run("treatment", "s", "p1")
+        out = self.c.tally(["s\tnew-record\tfinal\t-"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("malformed bars row", out.stderr)
+
+    def test_malformed_kind_reading_record_combinations_are_refused(self) -> None:
+        self.c.run("treatment", "s", "p1")
+        for row in ("s\tnew\thandread\t-", "s\tnew\tfinal\t3/10", "s\trecord\tfinal\t11/10",
+                    "s\tattribution\tfinal\t9/20", "s1-report\tcomm\tfinal\t10/10"):
+            out = self.c.tally(["s\tnew\tfinal\t-", row] if row.startswith("s1") else [row])
+            self.assertNotEqual(out.returncode, 0, row)
+            self.assertIn("malformed bars row", out.stderr, row)
+
+    def test_comm_rows_without_the_hand_read_file_are_refused(self) -> None:
+        self.c.many("treatment", "s", 8)
+        self.c.many("control", "s", 5)
+        out = self.c.tally(["s\tnew\tfinal\t-", "s1-report\tcomm\thandread\t10/10"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("pass the hand-read file with --comm", out.stderr)
+        self.assertEqual(out.stdout, "")
+
+    def test_comm_rows_still_allow_voids_without_the_hand_read_file(self) -> None:
+        self.c.many("treatment", "s", 8)
+        self.c.many("control", "s", 5)
+        out = self.c.tally(["s\tnew\tfinal\t-", "s1-report\tcomm\thandread\t10/10"], voids=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_a_comm_row_without_treatment_rows_is_named(self) -> None:
+        self.c.many("treatment", "s", 8)
+        self.c.many("control", "s", 5)
+        bars = ["s\tnew\tfinal\t-", "s1-report\tcomm\thandread\t10/10", "s2-reply\tcomm\thandread\t8/10"]
+        out = self.c.tally(bars, comm=[f"treatment\ts1-report\t{i}\tyes\t" for i in range(1, 11)])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("comm row s2-reply", out.stderr)
+        self.assertEqual(out.stdout, "")
 
 
 class Ledger(unittest.TestCase):
