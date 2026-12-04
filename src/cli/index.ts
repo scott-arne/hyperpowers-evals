@@ -158,7 +158,7 @@ program
     // is stamped here (shared with the happy path). On SIGINT: forward the
     // signal to the gauntlet child, write a stopped (indeterminate) verdict
     // so the cell resolves instead of vanishing under the dead-pid rule,
-    // then exit 2.
+    // then exit 2 (1 when the copied Codex login could not be removed).
     const scenarioId = scenarioName(scn);
     let runDirForStop: string | null = null;
     let startedAt = new Date().toISOString();
@@ -166,8 +166,9 @@ program
     let provenanceForStop: Provenance | undefined;
     const onSigint = (): void => {
       currentGauntletChild()?.kill('SIGINT');
+      let status = 2;
       if (runDirForStop !== null) {
-        stopRunOnSigint(resolve(opts.outRoot), runDirForStop, {
+        status = stopRunOnSigint(resolve(opts.outRoot), runDirForStop, {
           scenario: scenarioId,
           codingAgent: opts.codingAgent,
           startedAt,
@@ -177,7 +178,7 @@ program
             : {}),
         });
       }
-      process.exit(2);
+      process.exit(status);
     };
     process.once('SIGINT', onSigint);
 

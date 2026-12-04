@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -51,4 +52,59 @@ test('stopRunOnSigint removes the login without any marker file', () => {
   });
 
   expect(existsSync(join(codex, 'auth.json'))).toBe(false);
+});
+
+function stoppedRun(): { outRoot: string; runDir: string; codex: string } {
+  const outRoot = mkdtempSync(join(tmpdir(), 'out-'));
+  const runDir = join(outRoot, 'runs', 'r1');
+  mkdirSync(runDir, { recursive: true });
+  const codex = join(outRoot, 'workspaces', 'r1', 'home', '.codex');
+  mkdirSync(codex, { recursive: true });
+  return { outRoot, runDir, codex };
+}
+
+const ID = {
+  scenario: 's',
+  codingAgent: 'claude',
+  startedAt: '2026-12-03T00:00:00.000Z',
+};
+
+// The agent can leave .codex without owner write permission; the first removal
+// then fails with EACCES, and a swallowed failure would keep the login.
+test('stopRunOnSigint restores write permission on .codex and removes the login', () => {
+  if (process.getuid?.() === 0) {
+    return;
+  }
+  const { outRoot, runDir, codex } = stoppedRun();
+  writeFileSync(join(codex, 'auth.json'), '{"tok":"secret"}\n');
+  chmodSync(codex, 0o500);
+  try {
+    const status = stopRunOnSigint(outRoot, runDir, ID);
+    expect(existsSync(join(codex, 'auth.json'))).toBe(false);
+    expect(status).toBe(2);
+    expect(
+      JSON.parse(readFileSync(join(runDir, 'verdict.json'), 'utf8')).error
+        .stage,
+    ).toBe('stopped');
+  } finally {
+    chmodSync(codex, 0o700);
+  }
+});
+
+test('stopRunOnSigint records a teardown error when the login cannot be removed', () => {
+  const { outRoot, runDir, codex } = stoppedRun();
+  // A non-empty directory named auth.json defeats the non-recursive removal
+  // even after the permission restore.
+  mkdirSync(join(codex, 'auth.json'));
+  writeFileSync(join(codex, 'auth.json', 'tok'), 'secret\n');
+
+  const status = stopRunOnSigint(outRoot, runDir, ID);
+
+  expect(status).not.toBe(0);
+  const verdict = JSON.parse(
+    readFileSync(join(runDir, 'verdict.json'), 'utf8'),
+  );
+  expect(verdict.final).toBe('indeterminate');
+  expect(verdict.error.stage).toBe('teardown');
+  expect(verdict.error.message).toContain(codex);
 });

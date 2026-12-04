@@ -910,10 +910,14 @@ export function buildRunHome(
 
 // Reap the agent runtime's secret temp dirs. Each dir is removed recursively; an
 // already-absent dir is fine, but any other removal failure — or a path that
-// survives removal —
-// is a setup-stage RunnerError so a leaked secret dir fails the run (mapped to
-// indeterminate by runScenario) rather than silently persisting on disk.
-export function cleanupAgentRuntime(cleanupDirs: readonly string[]): void {
+// survives removal — is a RunnerError so a leaked secret dir fails the run
+// (mapped to indeterminate by runScenario) rather than silently persisting on
+// disk. The caller names the stage: teardown once the coding agent may have
+// run, so the run is not taken for a setup void relaunched outside the cap.
+export function cleanupAgentRuntime(
+  cleanupDirs: readonly string[],
+  stage: 'setup' | 'teardown' = 'setup',
+): void {
   for (const dir of cleanupDirs) {
     try {
       rmSync(dir, { recursive: true });
@@ -924,7 +928,7 @@ export function cleanupAgentRuntime(cleanupDirs: readonly string[]): void {
       const detail = (e instanceof Error ? e.message : String(e)).slice(0, 200);
       throw new RunnerError(
         `agent runtime cleanup failed for ${dir}: ${detail}`,
-        'setup',
+        stage,
       );
     }
   }
@@ -932,7 +936,7 @@ export function cleanupAgentRuntime(cleanupDirs: readonly string[]): void {
   if (leftovers.length > 0) {
     throw new RunnerError(
       `agent runtime cleanup failed; path remains: ${leftovers.join(', ')}`,
-      'setup',
+      stage,
     );
   }
 }
@@ -1100,20 +1104,25 @@ export function removeRunCodexLogin(runHomeDir: string): void {
 // run body — normal return, early indeterminate return, or throw. cleanupDirs
 // starts empty and is populated by the body right after provisioning, so a crash
 // before provisioning reaps nothing and a crash after still reaps the secret dir.
+// progress.agentStarted is set as the body enters the agent phase.
 async function runInner(
   a: RunScenarioArgs,
   runDir: string,
 ): Promise<FinalVerdict> {
   const cleanupDirs: string[] = [];
+  const progress = { agentStarted: false };
   try {
-    return await runInnerBody(a, runDir, cleanupDirs);
+    return await runInnerBody(a, runDir, cleanupDirs, progress);
   } finally {
     try {
       removeRunCodexLogin(
         join(a.outRoot, 'workspaces', basename(runDir), 'home'),
       );
     } finally {
-      cleanupAgentRuntime(cleanupDirs);
+      cleanupAgentRuntime(
+        cleanupDirs,
+        progress.agentStarted ? 'teardown' : 'setup',
+      );
     }
   }
 }
@@ -1122,6 +1131,7 @@ async function runInnerBody(
   a: RunScenarioArgs,
   runDir: string,
   cleanupDirs: string[],
+  progress: { agentStarted: boolean },
 ): Promise<FinalVerdict> {
   writePhase(runDir, 'setup');
   // Early guards run BEFORE any side effect (workdir creation, provisioning,
@@ -1428,6 +1438,7 @@ async function runInnerBody(
   const gauntletEnvBase =
     cfg.name === 'copilot' ? copilotGauntletEnv(envSnapshot()) : undefined;
 
+  progress.agentStarted = true;
   writePhase(runDir, 'agent');
 
   // antigravity: agy reads auth from the live, token-rotating ~/.gemini/

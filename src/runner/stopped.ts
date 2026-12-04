@@ -1,6 +1,11 @@
-import { writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { FinalVerdict, Provenance, Trial } from '../contracts/verdict.ts';
+import type {
+  FinalVerdict,
+  Provenance,
+  RunError,
+  Trial,
+} from '../contracts/verdict.ts';
 import { removeRunCodexLogin } from './index.ts';
 
 export interface StoppedIdentity {
@@ -21,14 +26,18 @@ export interface StoppedIdentity {
 // The verdict written when a run is interrupted by SIGINT (dashboard Stop).
 // indeterminate + error.stage "stopped" (a valid RUN_ERROR_STAGES member). The
 // cell resolves to indeterminate instead of vanishing under the dead-pid rule.
-export function buildStoppedVerdict(id: StoppedIdentity): FinalVerdict {
+// A failed credential removal replaces the error with its teardown error.
+export function buildStoppedVerdict(
+  id: StoppedIdentity,
+  error: RunError = { stage: 'stopped', message: 'run interrupted by SIGINT' },
+): FinalVerdict {
   return {
     schema: 1,
     final: 'indeterminate',
     final_reason: 'run stopped before completion',
     gauntlet: null,
     checks: [],
-    error: { stage: 'stopped', message: 'run interrupted by SIGINT' },
+    error,
     economics: null,
     scenario: id.scenario,
     coding_agent: id.codingAgent,
@@ -39,27 +48,47 @@ export function buildStoppedVerdict(id: StoppedIdentity): FinalVerdict {
   };
 }
 
-export function writeStoppedVerdict(runDir: string, id: StoppedIdentity): void {
+export function writeStoppedVerdict(
+  runDir: string,
+  id: StoppedIdentity,
+  error?: RunError,
+): void {
   writeFileSync(
     join(runDir, 'verdict.json'),
-    `${JSON.stringify(buildStoppedVerdict(id), null, 2)}\n`,
+    `${JSON.stringify(buildStoppedVerdict(id, error), null, 2)}\n`,
   );
 }
 
 // What the CLI's SIGINT handler does before process.exit: that exit skips
-// runInner's finally, so the copied Codex login is removed here (unconditionally),
-// first and best-effort (a failed removal must not block the stopped verdict
-// or the exit), then the stopped verdict is written. The run home is derived as
-// runInner derives it.
+// runInner's finally, so the copied Codex login is removed here
+// (unconditionally), then the verdict is written. The run home is derived as
+// runInner derives it. Returns the exit status: 2 for a clean stop, 1 when the
+// login could not be removed, so the leak is never reported as a plain stop.
 export function stopRunOnSigint(
   outRoot: string,
   runDir: string,
   id: StoppedIdentity,
-): void {
+): number {
+  const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   try {
-    removeRunCodexLogin(join(outRoot, 'workspaces', basename(runDir), 'home'));
+    removeRunCodexLogin(runHomeDir);
   } catch {
-    // Reported by the finally path on a normal exit; nothing more to do here.
+    // The agent can leave .codex without owner write permission. Restore it
+    // on the directory itself (a symlink was already unlinked by the removal,
+    // and lstat keeps chmod from following one), then retry once.
+    try {
+      const codexDir = join(runHomeDir, '.codex');
+      const st = lstatSync(codexDir, { throwIfNoEntry: false });
+      if (st?.isDirectory()) {
+        chmodSync(codexDir, (st.mode & 0o7777) | 0o700);
+      }
+      removeRunCodexLogin(runHomeDir);
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      writeStoppedVerdict(runDir, id, { stage: 'teardown', message });
+      return 1;
+    }
   }
   writeStoppedVerdict(runDir, id);
+  return 2;
 }
