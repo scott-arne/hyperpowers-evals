@@ -125,9 +125,7 @@ test('a symlinked home/.codex is unlinked and its target keeps its login', async
     '{"tok":"operator"}\n',
   );
   expect(
-    existsSync(
-      join(outRoot, 'workspaces', basename(runDir), 'home', '.codex'),
-    ),
+    existsSync(join(outRoot, 'workspaces', basename(runDir), 'home', '.codex')),
   ).toBe(false);
 });
 
@@ -135,13 +133,7 @@ test('a credential cleanup failure is recorded under the teardown stage', async 
   const { outRoot, runDir } = await run('chmod 555 "$codex"', 'pass').catch(
     (e: unknown) => ({ outRoot: '', runDir: '', error: e }),
   );
-  const codex = join(
-    outRoot,
-    'workspaces',
-    basename(runDir),
-    'home',
-    '.codex',
-  );
+  const codex = join(outRoot, 'workspaces', basename(runDir), 'home', '.codex');
   try {
     const verdict = JSON.parse(
       readFileSync(join(runDir, 'verdict.json'), 'utf8'),
