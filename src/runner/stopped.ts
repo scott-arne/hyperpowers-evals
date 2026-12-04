@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type {
   FinalVerdict,
@@ -60,10 +60,12 @@ export function writeStoppedVerdict(
 }
 
 // What the CLI's SIGINT handler does before process.exit: that exit skips
-// runInner's finally, so the copied Codex login is removed here
-// (unconditionally), then the verdict is written. The run home is derived as
-// runInner derives it. Returns the exit status: 2 for a clean stop, 1 when the
-// login could not be removed, so the leak is never reported as a plain stop.
+// runInner's finally, so the copied Codex login and config are removed here
+// (unconditionally, by the same quarantine-and-remove step, which restores a
+// non-writable .codex itself), then the verdict is written. The run home is
+// derived as runInner derives it. Returns the exit status: 2 for a clean stop,
+// 1 when the secrets could not be removed, so the leak is never reported as a
+// plain stop.
 export function stopRunOnSigint(
   outRoot: string,
   runDir: string,
@@ -71,23 +73,11 @@ export function stopRunOnSigint(
 ): number {
   const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   try {
-    removeRunCodexSecrets(runHomeDir);
-  } catch {
-    // The agent can leave .codex without owner write permission. Restore it
-    // on the directory itself (a symlink was already unlinked by the removal,
-    // and lstat keeps chmod from following one), then retry once.
-    try {
-      const codexDir = join(runHomeDir, '.codex');
-      const st = lstatSync(codexDir, { throwIfNoEntry: false });
-      if (st?.isDirectory()) {
-        chmodSync(codexDir, (st.mode & 0o7777) | 0o700);
-      }
-      removeRunCodexSecrets(runHomeDir);
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : String(e);
-      writeStoppedVerdict(runDir, id, { stage: 'teardown', message });
-      return 1;
-    }
+    removeRunCodexSecrets(runHomeDir, runDir);
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : String(e);
+    writeStoppedVerdict(runDir, id, { stage: 'teardown', message });
+    return 1;
   }
   writeStoppedVerdict(runDir, id);
   return 2;

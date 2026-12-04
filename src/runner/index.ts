@@ -1,11 +1,18 @@
 import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
+  closeSync,
+  constants,
   existsSync,
+  fchmodSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -1075,43 +1082,130 @@ function resolveLaunchCwd(workdir: string): string {
 // A Codex login and the seeded config.toml (which can carry a literal provider
 // header or token in the copied provider table) copied into the run home (by
 // seed_codex_plugin_cc_live, or by a Codex coding-agent run) must not outlive
-// the run: the workspace is kept as
-// evidence, and aborted runs are never stripped. The deletion is unconditional
-// because the coding agent can tamper with any marker left in its home; the
-// session is over by teardown, so nothing still needs the file. Called from
-// runInner's finally, it covers success, failure, and setup failure.
-export function removeRunCodexSecrets(runHomeDir: string): void {
+// the run: the workspace is kept as evidence, and aborted runs are never
+// stripped. The deletion is unconditional because the coding agent can tamper
+// with any marker left in its home; the session is over by teardown, so
+// nothing still needs the file. Called from runInner's finally (success,
+// failure, setup failure) and from the SIGINT handler (stopped.ts).
+//
+// An agent still running at teardown can swap .codex for a symlink to the
+// operator's own Codex directory at any moment, so a check followed by deletes
+// on the same path could delete through the link. The whole directory is first
+// renamed into a quarantine in the run record directory, outside the run home,
+// under a name the agent does not know. rename moves the entry itself and never
+// follows a symlink, so whatever is quarantined is the run's own entry: a
+// symlink there is unlinked, a directory has the secrets removed inside it and
+// is then removed whole (rm never follows a symlink inside it).
+export function removeRunCodexSecrets(
+  runHomeDir: string,
+  runDir: string,
+): void {
   const codexDir = join(runHomeDir, '.codex');
+  const quarantine = join(
+    runDir,
+    `.codex-quarantine-${process.pid}-${Date.now()}-${randomBytes(6).toString('hex')}`,
+  );
+  let quarantined = false;
   try {
-    // The agent can replace .codex with a symlink to a directory outside the
-    // run (the operator's own login); removing through it would delete that
-    // login, so only the link is removed.
-    if (lstatSync(codexDir, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      unlinkSync(codexDir);
+    quarantined = moveToQuarantine(codexDir, quarantine);
+    if (!quarantined) {
       return;
     }
-    // Both removals are attempted so a stuck auth.json does not keep the
-    // config alive; the first failure is the one reported.
-    let first: unknown;
-    for (const name of ['auth.json', 'config.toml']) {
-      try {
-        rmSync(join(codexDir, name), { force: true });
-      } catch (e: unknown) {
-        first ??= e;
+    if (!lstatSync(quarantine).isDirectory()) {
+      unlinkSync(quarantine);
+      return;
+    }
+    try {
+      removeCodexSecretFiles(quarantine);
+    } catch (e: unknown) {
+      if (errnoCode(e) !== 'EACCES') {
+        throw e;
       }
+      restoreOwnerWrite(quarantine);
+      removeCodexSecretFiles(quarantine);
     }
-    if (first !== undefined) {
-      throw first;
-    }
+    rmSync(quarantine, { recursive: true, force: true });
   } catch (e: unknown) {
     const detail = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+    const where = quarantined ? ` (quarantined at ${quarantine})` : '';
     // Recorded as teardown, not setup: the agent already ran, so the run is
     // not a setup void that may be relaunched outside the cap.
     throw new RunnerError(
-      `live Codex credential cleanup failed for ${codexDir}: ${detail}`,
+      `live Codex credential cleanup failed for ${codexDir}${where}: ${detail}`,
       'teardown',
     );
   }
+}
+
+// Renames .codex into the quarantine; false when there is no .codex. Moving a
+// directory to a new parent needs write permission on the directory itself
+// (macOS and Linux), so a non-writable .codex gets owner write restored and
+// the rename is retried once.
+function moveToQuarantine(codexDir: string, quarantine: string): boolean {
+  let failure: unknown;
+  try {
+    renameSync(codexDir, quarantine);
+    return true;
+  } catch (e: unknown) {
+    failure = e;
+  }
+  if (errnoCode(failure) === 'EACCES') {
+    try {
+      restoreOwnerWrite(codexDir);
+    } catch {
+      // The retry's own error is the one reported.
+    }
+    try {
+      renameSync(codexDir, quarantine);
+      return true;
+    } catch (e: unknown) {
+      failure = e;
+    }
+  }
+  // ENOENT also covers a missing quarantine parent, which must not pass as
+  // "nothing to remove".
+  if (
+    errnoCode(failure) === 'ENOENT' &&
+    lstatSync(codexDir, { throwIfNoEntry: false }) === undefined
+  ) {
+    return false;
+  }
+  throw failure;
+}
+
+// Both removals are attempted so a stuck auth.json does not keep the config
+// alive; the first failure is the one reported.
+function removeCodexSecretFiles(dir: string): void {
+  let first: unknown;
+  for (const name of ['auth.json', 'config.toml']) {
+    try {
+      rmSync(join(dir, name), { force: true });
+    } catch (e: unknown) {
+      first ??= e;
+    }
+  }
+  if (first !== undefined) {
+    throw first;
+  }
+}
+
+// Adds owner rwx through a descriptor opened with O_NOFOLLOW, so a symlink
+// swapped in at this path is refused rather than having its target's mode
+// changed, and the mode lands on the directory that was opened.
+function restoreOwnerWrite(dir: string): void {
+  const fd = openSync(
+    dir,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY,
+  );
+  try {
+    fchmodSync(fd, (fstatSync(fd).mode & 0o7777) | 0o700);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function errnoCode(e: unknown): unknown {
+  return e instanceof Error && 'code' in e ? e.code : undefined;
 }
 
 // Thin wrapper guaranteeing agent-runtime teardown on EVERY exit path of the
@@ -1131,6 +1225,7 @@ async function runInner(
     try {
       removeRunCodexSecrets(
         join(a.outRoot, 'workspaces', basename(runDir), 'home'),
+        runDir,
       );
     } finally {
       cleanupAgentRuntime(

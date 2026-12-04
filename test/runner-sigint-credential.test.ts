@@ -5,6 +5,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -93,7 +95,9 @@ test('stopRunOnSigint restores write permission on .codex and removes the login'
         .stage,
     ).toBe('stopped');
   } finally {
-    chmodSync(codex, 0o700);
+    if (existsSync(codex)) {
+      chmodSync(codex, 0o700);
+    }
   }
 });
 
@@ -113,4 +117,24 @@ test('stopRunOnSigint records a teardown error when the login cannot be removed'
   expect(verdict.final).toBe('indeterminate');
   expect(verdict.error.stage).toBe('teardown');
   expect(verdict.error.message).toContain(codex);
+});
+
+test('stopRunOnSigint unlinks a symlinked .codex and leaves its target alone', () => {
+  const { outRoot, runDir, codex } = stoppedRun();
+  rmSync(codex, { recursive: true });
+  const operator = mkdtempSync(join(tmpdir(), 'operator-'));
+  writeFileSync(join(operator, 'auth.json'), '{"tok":"operator"}\n');
+  writeFileSync(join(operator, 'config.toml'), SEEDED_CONFIG);
+  symlinkSync(operator, codex);
+
+  const status = stopRunOnSigint(outRoot, runDir, ID);
+
+  expect(status).toBe(2);
+  expect(existsSync(codex)).toBe(false);
+  expect(readFileSync(join(operator, 'auth.json'), 'utf8')).toBe(
+    '{"tok":"operator"}\n',
+  );
+  expect(readFileSync(join(operator, 'config.toml'), 'utf8')).toBe(
+    SEEDED_CONFIG,
+  );
 });

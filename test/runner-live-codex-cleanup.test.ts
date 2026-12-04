@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -133,6 +134,7 @@ test('auth.json is gone after setup fails once the credential was seeded', async
 test('a symlinked home/.codex is unlinked and its target keeps its login', async () => {
   const operator = mkdtempSync(join(tmpdir(), 'operator-'));
   writeFileSync(join(operator, 'auth.json'), '{"tok":"operator"}\n');
+  writeFileSync(join(operator, 'config.toml'), 'model = "operator"\n');
   const { outRoot, runDir } = await run(
     `rm -rf "$codex" && ln -s '${operator}' "$codex"`,
     'pass',
@@ -140,22 +142,49 @@ test('a symlinked home/.codex is unlinked and its target keeps its login', async
   expect(readFileSync(join(operator, 'auth.json'), 'utf8')).toBe(
     '{"tok":"operator"}\n',
   );
+  expect(readFileSync(join(operator, 'config.toml'), 'utf8')).toBe(
+    'model = "operator"\n',
+  );
   expect(
     existsSync(join(outRoot, 'workspaces', basename(runDir), 'home', '.codex')),
   ).toBe(false);
 });
 
-test('a credential cleanup failure is recorded under the teardown stage', async () => {
-  const { outRoot, runDir } = await run('chmod 555 "$codex"', 'pass').catch(
-    (e: unknown) => ({ outRoot: '', runDir: '', error: e }),
-  );
-  const codex = join(outRoot, 'workspaces', basename(runDir), 'home', '.codex');
-  try {
+function quarantinesIn(runDir: string): string[] {
+  return readdirSync(runDir).filter((n) => n.startsWith('.codex-quarantine'));
+}
+
+// The agent can leave .codex without owner write permission; moving it into
+// quarantine then needs that permission restored first.
+test.if(process.getuid?.() !== 0)(
+  'a non-writable home/.codex is cleaned',
+  async () => {
+    const { outRoot, runDir } = await run(
+      `${SECRET_CONFIG}\nchmod 555 "$codex"`,
+      'pass',
+    );
     const verdict = JSON.parse(
       readFileSync(join(runDir, 'verdict.json'), 'utf8'),
     ) as { error: { stage: string } | null };
-    expect(verdict.error?.stage).toBe('teardown');
-  } finally {
-    chmodSync(codex, 0o755);
-  }
+    expect(verdict.error).toBeNull();
+    expect(
+      existsSync(
+        join(outRoot, 'workspaces', basename(runDir), 'home', '.codex'),
+      ),
+    ).toBe(false);
+    expect(quarantinesIn(runDir)).toEqual([]);
+  },
+);
+
+test('a credential cleanup failure is recorded under the teardown stage', async () => {
+  // A non-empty directory named auth.json defeats the non-recursive removal
+  // even after the permission restore.
+  const { runDir } = await run(
+    'rm "$codex/auth.json" && mkdir "$codex/auth.json" && printf secret > "$codex/auth.json/tok"',
+    'pass',
+  );
+  const verdict = JSON.parse(
+    readFileSync(join(runDir, 'verdict.json'), 'utf8'),
+  ) as { error: { stage: string } | null };
+  expect(verdict.error?.stage).toBe('teardown');
 });
