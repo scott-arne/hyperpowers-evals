@@ -100,6 +100,8 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'sdd-dispatch-guard-fork',
   'sdd-final-settles-open-items',
   'sdd-fix-loop-refutes-wrong-finding',
+  // Measures the widened low tier against the released rules; real Codex.
+  'sdd-low-tier-catches-planted-defect',
   'sdd-plan-scoped-scratch',
   'sdd-spec-context-consumed',
   'sdd-turn-liveness',
