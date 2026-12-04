@@ -150,6 +150,29 @@ test('a symlinked home/.codex is unlinked and its target keeps its login', async
   ).toBe(false);
 });
 
+const ROLLOUT =
+  'mkdir -p "$codex/sessions/2026/12/04" && printf \'{"t":1}\\n\' > "$codex/sessions/2026/12/04/rollout-x.jsonl"';
+
+function codexOf(outRoot: string, runDir: string): string {
+  return join(outRoot, 'workspaces', basename(runDir), 'home', '.codex');
+}
+
+// The raw Codex rollouts are evidence in the kept workspace; only the copied
+// secrets go.
+test('the Codex session logs in home/.codex survive teardown', async () => {
+  const { outRoot, runDir } = await run(`${SECRET_CONFIG}\n${ROLLOUT}`, 'pass');
+  const codex = codexOf(outRoot, runDir);
+  expect(
+    readFileSync(
+      join(codex, 'sessions', '2026', '12', '04', 'rollout-x.jsonl'),
+      'utf8',
+    ),
+  ).toBe('{"t":1}\n');
+  expect(existsSync(join(codex, 'auth.json'))).toBe(false);
+  expect(existsSync(join(codex, 'config.toml'))).toBe(false);
+  expect(quarantinesIn(runDir)).toEqual([]);
+});
+
 function quarantinesIn(runDir: string): string[] {
   return readdirSync(runDir).filter((n) => n.startsWith('.codex-quarantine'));
 }
@@ -160,18 +183,21 @@ test.if(process.getuid?.() !== 0)(
   'a non-writable home/.codex is cleaned',
   async () => {
     const { outRoot, runDir } = await run(
-      `${SECRET_CONFIG}\nchmod 555 "$codex"`,
+      `${SECRET_CONFIG}\n${ROLLOUT}\nchmod 555 "$codex"`,
       'pass',
     );
     const verdict = JSON.parse(
       readFileSync(join(runDir, 'verdict.json'), 'utf8'),
     ) as { error: { stage: string } | null };
     expect(verdict.error).toBeNull();
+    const codex = codexOf(outRoot, runDir);
+    expect(existsSync(join(codex, 'auth.json'))).toBe(false);
+    expect(existsSync(join(codex, 'config.toml'))).toBe(false);
     expect(
       existsSync(
-        join(outRoot, 'workspaces', basename(runDir), 'home', '.codex'),
+        join(codex, 'sessions', '2026', '12', '04', 'rollout-x.jsonl'),
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(quarantinesIn(runDir)).toEqual([]);
   },
 );

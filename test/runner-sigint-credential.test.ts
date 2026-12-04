@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -117,6 +118,27 @@ test('stopRunOnSigint records a teardown error when the login cannot be removed'
   expect(verdict.final).toBe('indeterminate');
   expect(verdict.error.stage).toBe('teardown');
   expect(verdict.error.message).toContain(codex);
+});
+
+// The raw Codex rollouts are evidence in the kept workspace; only the copied
+// secrets go.
+test('stopRunOnSigint keeps the Codex session logs in home/.codex', () => {
+  const { outRoot, runDir, codex } = stoppedRun();
+  writeFileSync(join(codex, 'auth.json'), '{"tok":"secret"}\n');
+  writeFileSync(join(codex, 'config.toml'), SEEDED_CONFIG);
+  const day = join(codex, 'sessions', '2026', '12', '04');
+  mkdirSync(day, { recursive: true });
+  writeFileSync(join(day, 'rollout-x.jsonl'), '{"t":1}\n');
+
+  const status = stopRunOnSigint(outRoot, runDir, ID);
+
+  expect(status).toBe(2);
+  expect(readFileSync(join(day, 'rollout-x.jsonl'), 'utf8')).toBe('{"t":1}\n');
+  expect(existsSync(join(codex, 'auth.json'))).toBe(false);
+  expect(existsSync(join(codex, 'config.toml'))).toBe(false);
+  expect(
+    readdirSync(runDir).filter((n) => n.startsWith('.codex-quarantine')),
+  ).toEqual([]);
 });
 
 test('stopRunOnSigint unlinks a symlinked .codex and leaves its target alone', () => {

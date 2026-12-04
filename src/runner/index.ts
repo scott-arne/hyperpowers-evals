@@ -1094,8 +1094,9 @@ function resolveLaunchCwd(workdir: string): string {
 // renamed into a quarantine in the run record directory, outside the run home,
 // under a name the agent does not know. rename moves the entry itself and never
 // follows a symlink, so whatever is quarantined is the run's own entry: a
-// symlink there is unlinked, a directory has the secrets removed inside it and
-// is then removed whole (rm never follows a symlink inside it).
+// symlink there is unlinked, and a directory has only the secrets removed
+// inside it and is then moved back, so the Codex session logs stay in the kept
+// workspace as evidence.
 export function removeRunCodexSecrets(
   runHomeDir: string,
   runDir: string,
@@ -1124,7 +1125,7 @@ export function removeRunCodexSecrets(
       restoreOwnerWrite(quarantine);
       removeCodexSecretFiles(quarantine);
     }
-    rmSync(quarantine, { recursive: true, force: true });
+    returnFromQuarantine(quarantine, codexDir);
   } catch (e: unknown) {
     const detail = (e instanceof Error ? e.message : String(e)).slice(0, 200);
     const where = quarantined ? ` (quarantined at ${quarantine})` : '';
@@ -1171,6 +1172,25 @@ function moveToQuarantine(codexDir: string, quarantine: string): boolean {
     return false;
   }
   throw failure;
+}
+
+// Moves the secret-free directory back to .codex. When .codex has reappeared
+// meanwhile (an agent still running recreated it or swapped in a symlink), the
+// residue stays in the record directory under its quarantine name: it holds no
+// secret, and nothing that is now at .codex is touched. rename refuses to
+// replace a symlink, a file or a non-empty directory; it can replace only an
+// empty directory created after the check, which loses nothing.
+function returnFromQuarantine(quarantine: string, codexDir: string): void {
+  if (lstatSync(codexDir, { throwIfNoEntry: false }) !== undefined) {
+    return;
+  }
+  try {
+    renameSync(quarantine, codexDir);
+  } catch (e: unknown) {
+    if (lstatSync(codexDir, { throwIfNoEntry: false }) === undefined) {
+      throw e;
+    }
+  }
 }
 
 // Both removals are attempted so a stuck auth.json does not keep the config
