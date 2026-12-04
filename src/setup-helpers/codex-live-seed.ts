@@ -20,9 +20,6 @@ import type { HelperContext } from './context.ts';
 
 const NAME = 'seed_codex_plugin_cc_live';
 const VERSION_DIR = /^\d+\.\d+\.\d+$/;
-// Dropped beside the copied credential so the runner's all-exit-path cleanup
-// knows this home holds a live login it must delete when the run ends.
-export const LIVE_SEED_MARKER = '.quorum-live-seed';
 
 function compareVersions(a: string, b: string): number {
   const pa = a.split('.').map(Number);
@@ -96,7 +93,6 @@ export function seedCodexPluginCcLive(
     const authDst = join(tmpDir, 'auth.json');
     copyFileSync(authSrc, authDst);
     chmodSync(authDst, 0o600);
-    writeFileSync(join(tmpDir, LIVE_SEED_MARKER), '', 'utf8');
     writeFileSync(
       join(tmpDir, 'config.toml'),
       'model_reasoning_effort = "medium"\n',

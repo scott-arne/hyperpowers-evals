@@ -78,7 +78,6 @@ import { buildRunEconomics } from '../economics.ts';
 import { envSnapshot, getEnv } from '../env.ts';
 import { kimiLogsHaveSuperpowersSessionStart } from '../normalize/kimi.ts';
 import { hexNonce, nowStampUtc, repoRoot } from '../paths.ts';
-import { LIVE_SEED_MARKER } from '../setup-helpers/codex-live-seed.ts';
 import { assertFixtureRepo, runSetup, SetupError } from '../setup-step.ts';
 import { readQuorumMaxTime } from '../story-meta.ts';
 import { populateContextDir } from './context.ts';
@@ -1067,13 +1066,14 @@ function resolveLaunchCwd(workdir: string): string {
   return resolved;
 }
 
-// A live Codex login copied into the run home by seed_codex_plugin_cc_live must
-// not outlive the run: the workspace is kept as evidence, and aborted runs are
-// never stripped. The helper marks the home it seeded; deleting auth.json here,
-// from runInner's finally, covers success, failure, and setup failure.
-export function removeLiveCodexSeed(runHomeDir: string): void {
+// A Codex login copied into the run home (by seed_codex_plugin_cc_live, or by a
+// Codex coding-agent run) must not outlive the run: the workspace is kept as
+// evidence, and aborted runs are never stripped. The deletion is unconditional
+// because the coding agent can tamper with any marker left in its home; the
+// session is over by teardown, so nothing still needs the file. Called from
+// runInner's finally, it covers success, failure, and setup failure.
+export function removeRunCodexLogin(runHomeDir: string): void {
   const codexDir = join(runHomeDir, '.codex');
-  if (!existsSync(join(codexDir, LIVE_SEED_MARKER))) return;
   try {
     rmSync(join(codexDir, 'auth.json'), { force: true });
   } catch (e: unknown) {
@@ -1098,7 +1098,7 @@ async function runInner(
     return await runInnerBody(a, runDir, cleanupDirs);
   } finally {
     try {
-      removeLiveCodexSeed(
+      removeRunCodexLogin(
         join(a.outRoot, 'workspaces', basename(runDir), 'home'),
       );
     } finally {

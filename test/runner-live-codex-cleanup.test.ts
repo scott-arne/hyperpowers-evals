@@ -9,11 +9,10 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { runScenario } from '../src/runner/index.ts';
-import { LIVE_SEED_MARKER } from '../src/setup-helpers/codex-live-seed.ts';
 
 // A live Codex login seeded by seed_codex_plugin_cc_live must be gone from the
 // kept workspace once the run ends, whichever way it ends. The scenario setup
-// stands in for the helper: it drops auth.json and the marker the helper writes.
+// stands in for the helper: it drops auth.json and no marker file, because the removal must not depend on one.
 const MOCK = resolve(import.meta.dir, 'mock-gauntlet');
 const REAL_CODING_AGENTS = resolve(import.meta.dir, '..', 'coding-agents');
 
@@ -29,7 +28,6 @@ function makeScenario(setupTail: string): string {
     'codex="$(cd .. && pwd)/home/.codex"',
     'mkdir -p "$codex"',
     'printf \'{"tok":"secret"}\\n\' > "$codex/auth.json"',
-    `: > "$codex/${LIVE_SEED_MARKER}"`,
     setupTail,
     '',
   ].join('\n');

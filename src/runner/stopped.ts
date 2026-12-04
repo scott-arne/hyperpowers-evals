@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FinalVerdict, Provenance, Trial } from '../contracts/verdict.ts';
-import { removeLiveCodexSeed } from './index.ts';
+import { removeRunCodexLogin } from './index.ts';
 
 export interface StoppedIdentity {
   readonly scenario: string;
@@ -57,7 +57,7 @@ export function stopRunOnSigint(
   id: StoppedIdentity,
 ): void {
   try {
-    removeLiveCodexSeed(join(outRoot, 'workspaces', basename(runDir), 'home'));
+    removeRunCodexLogin(join(outRoot, 'workspaces', basename(runDir), 'home'));
   } catch {
     // Reported by the finally path on a normal exit; nothing more to do here.
   }

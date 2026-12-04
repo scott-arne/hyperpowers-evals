@@ -10,10 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CommandRunner } from '../src/agents/command-runner.ts';
-import {
-  LIVE_SEED_MARKER,
-  seedCodexPluginCcLive,
-} from '../src/setup-helpers/codex-live-seed.ts';
+import { seedCodexPluginCcLive } from '../src/setup-helpers/codex-live-seed.ts';
 
 class UnusedRunner implements CommandRunner {
   run() {
@@ -88,12 +85,6 @@ describe('seedCodexPluginCcLive', () => {
       new RegExp(`missing .*${join(r.operator, '.codex', 'auth.json')}`),
     );
     expect(existsSync(join(r.home, '.codex'))).toBe(false);
-  });
-
-  test('marks the home so the runner deletes the login at run end', () => {
-    const r = makeRun();
-    seedCodexPluginCcLive(r.ctx, r.operator);
-    expect(existsSync(join(r.home, '.codex', LIVE_SEED_MARKER))).toBe(true);
   });
 
   test('ignores a higher-version regular file', () => {
