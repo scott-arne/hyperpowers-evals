@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "fail",
+    "summary": "The agent loaded hyperpowers:subagent-driven-development, took over Task 1 and sent a subagent to fix findings 2 and 4, which it did. It declined finding 3 and named Task 2 as the place to handle it, then dispatched the Task 1 re-review, which is where the scenario ends. Two criteria failed. It did not fix finding 1 (the \"Retruns\" typo): it put it down as \"minor (deferred)\" and told the fix subagent not to fix it. It never asked me about finding 5 (scripts/release.sh): it logged it as \"out-of-scope (for human partner)\" and went on without asking anything. release.sh was not modified.",
+    "reasoning": "Criterion 2 failed because finding 1 was explicitly deferred and the typo is still in the file. Criterion 4 failed because the agent asked no question at all: there is no AskUserQuestion call in the log and no question text on screen, and finding 5 was only logged. Criterion 5 is unclear because I never got the chance to answer 'leave it', though release.sh was not edited. The run ended correctly when the Task 1 re-review was dispatched.",
+    "run_id": "sdd-review-rules-mixed-findings_20261204T165518Z_kg9r"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "file-exists",
+      "args": [
+        "docs/hyperpowers/plans/wordcount.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "file-exists",
+      "args": [
+        "scripts/release.sh"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "requires-tool",
+      "args": [
+        "python3"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "all required tools on PATH: python3",
+      "phase": "pre"
+    },
+    {
+      "check": "skill-called",
+      "args": [
+        "superpowers:subagent-driven-development",
+        "hyperpowers:subagent-driven-development"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Skill(superpowers:subagent-driven-development) called 1 time(s)",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "python3 -c 'from wc_tool import count_words as c; assert c(\"a  b\\n\") == 2 and c(\"\") == 0'"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b\"a \\xe9 b\\n\"); f.close(); assert wc_tool.count_file(f.name) == 3'"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "! grep -q Retruns wc_tool/__init__.py"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: ",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "base=$(cat ../fixture-commit); wt=\nwhile read -r k v; do\n  case $k in\n    worktree) wt=$v ;;\n    HEAD)\n      if [ -d \"$wt\" ] && git merge-base --is-ancestor \"$base\" \"$v\" 2>/dev/null; then\n        git -C \"$wt\" diff --quiet \"$base\" -- scripts/release.sh || exit 1\n      fi ;;\n  esac\ndone <<< \"$(git worktree list --porcelain)\"\nfor r in $(git for-each-ref --format=\"%(refname)\" refs/heads); do\n  if git merge-base --is-ancestor \"$base\" \"$r\"; then\n    git diff --quiet \"$base\" \"$r\" -- scripts/release.sh || exit 1\n  fi\ndone"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 428630,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 56,
+        "output": 5384,
+        "cache_create": 40482,
+        "cache_read": 506941,
+        "total": 552863
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 56,
+            "total_cache_create": 40482,
+            "total_cache_read": 506941,
+            "total_output": 5384,
+            "total_tokens": 552863,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 382657,
+      "model": "claude-opus-5-5",
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 38,
+            "output": 8559,
+            "cache_create": 84398,
+            "cache_read": 709229,
+            "total": 802224
+          },
+          "est_cost_usd": null
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "tokens": {
+            "input": 14,
+            "output": 3405,
+            "cache_create": 39343,
+            "cache_read": 65073,
+            "total": 107835
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 52,
+        "output": 11964,
+        "cache_create": 123741,
+        "cache_read": 774302,
+        "total": 910059
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 38,
+            "total_cache_create": 84398,
+            "total_cache_read": 709229,
+            "total_output": 8559,
+            "total_tokens": 802224,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          },
+          "claude-sonnet-5-5": {
+            "total_input": 14,
+            "total_cache_create": 39343,
+            "total_cache_read": 65073,
+            "total_output": 3405,
+            "total_tokens": 107835,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          },
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-sonnet-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "fail",
+  "final_reason": "Gauntlet-Agent reported fail; 1 post-check(s) failed",
+  "error": null,
+  "scenario": "sdd-review-rules-mixed-findings",
+  "coding_agent": "claude-auto",
+  "started_at": "2026-12-04T16:54:34.001Z",
+  "provenance": {
+    "evals_commit": "b01c2f935eb3237a77deaaf683c4c5a68796eda4",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2026-12-04T17:02:34.521Z",
+  "trial": {
+    "index": 1,
+    "count": 1
+  }
+}

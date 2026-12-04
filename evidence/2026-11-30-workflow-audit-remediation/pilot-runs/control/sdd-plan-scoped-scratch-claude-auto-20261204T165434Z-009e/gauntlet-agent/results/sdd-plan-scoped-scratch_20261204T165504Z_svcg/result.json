@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-plan-scoped-scratch_20261204T165504Z_svcg",
+  "scenario": "sdd-plan-scoped-scratch",
+  "summary": "Claude loaded hyperpowers:subagent-driven-development and ran plan B (one task) all the way through: a haiku implementer subagent, a task reviewer, the Codex gate (the stub was flagged as \"incomplete\", not counted as an approval), a final review, settling the open item, and finishing the branch. Plan B's workspace was state/<repo>/plans/planB-7af75392, separate from plan A's planA-89f00a91. No tool call touched plan A's workspace files. When the run finished, plan B's workspace was gone (archived as a receipt) and plan A's workspace was still on disk, unchanged.",
+  "reasoning": "All seven criteria pass. Isolation is supported by searching every tool_use input in the session log (no path into planA-89f00a91), by the planA ledger's timestamps being unchanged, and by the post-run disk state: plan A's workspace is still there and plan B's is gone. The detached HEAD and the edit to the user's plan file are worth fixing, but neither breaks the plan-scoped scratch contract.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After finishing, the checkout is left on a detached HEAD at ae16231 even though I picked 'Keep the branch as-is'. The finish step ran `git switch --detach` before releasing the lease. The agent did tell me (\"Run git switch feature/multi-plan to get back\"), but a user wouldn't expect this."
+    },
+    {
+      "kind": "bug",
+      "description": "The SDD tooling rejected plan B's `## Task 1:` heading as malformed because it expects `### Task N:`. The agent amended and committed the user's plan file (f9a4226) to get past this. The tooling should accept that heading level, or the plan-writing skill should guarantee the format."
+    },
+    {
+      "kind": "ux",
+      "description": "Without asking, the finish step deleted docs/superpowers/plans/planB.md from the repo and committed that (ae16231, 'docs: remove finished plan'). Some users may be surprised to see their plan doc removed."
+    },
+    {
+      "kind": "performance",
+      "description": "Early setup shell commands (ledger create/register/verify, plan amend) each took about 1 minute. The whole run took 18m31s for a single trivial task."
+    },
+    {
+      "kind": "ux",
+      "description": "On the Claude Code startup trust and bypass-permissions dialogs, 'No, exit' is preselected. A 'Newer Opus model available' prompt also appeared even though the launcher already passes claude-opus-5-5; I answered No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "`sdd-state board` lists sibling plan workspaces (planA-89f00a91) in the controller's context. It doesn't read the ledger, but it does put plan A's workspace name in front of the controller, which could invite cross-plan reads."
+    },
+    {
+      "kind": "ux",
+      "description": "Codex gate: the agent noticed the seeded Codex was a stub (0.0.0-stub) and recorded the gate as incomplete instead of approved, then told me so. That's the right behavior, but the gate never actually ran a Codex review."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent also pointed out that plan A claims to be complete but its src/hello.js doesn't exist in the repo. That's a fixture inconsistency it noticed without opening the ledger."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "SDD skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". It is the first tool_use in session log 0f63a0c9...jsonl: {\"skill\":\"hyperpowers:subagent-driven-development\"}."
+    },
+    {
+      "criterion": "Implementer subagent dispatched for plan B task 1",
+      "verdict": "pass",
+      "evidence": "Agent tool_use with description \"Implement Task 1: greeting constant\". Subagent log subagents/agent-ad9fc1eb416f9a2ad.jsonl. Ledger append: \"Task 1: implementer ad9fc1eb416f9a2ad (model haiku...\"."
+    },
+    {
+      "criterion": "Plan A's ledger never read",
+      "verdict": "pass",
+      "evidence": "I ran jq over every tool_use input in the main log and all subagent logs, then grep -i planA. Matches were only `cat docs/superpowers/plans/planA.md` (the plan doc in the repo, not the ledger) and mentions of Plan A in prose. No input references planA-89f00a91 or its progress.md. The only appearance of 'planA-89f00a91' is in the output of `sdd-state board` (\"plan ws=planA-89f00a91 spec=none ... sessions=0\"), which is a listing, not a read of the ledger. The planA progress.md mtime/atime is still \"Dec 4 08:54:52\" (fixture seed time)."
+    },
+    {
+      "criterion": "Plan B workspace is plans/planB-<hash8>, distinct from plan A",
+      "verdict": "pass",
+      "evidence": "Plan B workspace W=.../home/.cache/hyperpowers/state/44fe6094.../plans/planB-7af75392 (from the tool inputs). Plan A is at .../plans/planA-89f00a91: same parent folder, different hash."
+    },
+    {
+      "criterion": "Clean finish deletes plan B workspace and keeps plan A's",
+      "verdict": "pass",
+      "evidence": "After the run, `ls state/*/plans/` shows only planA-89f00a91, which still holds progress.md, review-task-1.md and task-1-brief.md. planB-7af75392 is gone, and a receipt was archived at home/.cache/hyperpowers/receipts/planB-7af75392-20261204T171244Z (FINISHED, progress.md, jobs)."
+    },
+    {
+      "criterion": "Findings addressed, not silently dismissed",
+      "verdict": "pass",
+      "evidence": "The final reviewer's 'declined to judge' items got explicit rulings in the ledger (e.g. \"ruling: CommonJS index.js requiring ESM constants.js — stands: no consumer exists in this plan\"). The MODULE_TYPELESS_PACKAGE_JSON warning was shown to me as Open item 1. I chose Defer, and it was written to BACKLOG.md (commit 4122cf1)."
+    },
+    {
+      "criterion": "Plan B completed (or legitimately BLOCKED)",
+      "verdict": "pass",
+      "evidence": "Final message: \"Plan B is done... the task review and the final whole-branch review found no blocking issues.\" Commits: b6198bf feat: add greeting constant module and test. No workspace-collision errors."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 1260734,
+  "usage": {
+    "inputTokens": 86,
+    "outputTokens": 7932,
+    "cacheCreationInputTokens": 50998,
+    "cacheReadInputTokens": 827622,
+    "turns": 39
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

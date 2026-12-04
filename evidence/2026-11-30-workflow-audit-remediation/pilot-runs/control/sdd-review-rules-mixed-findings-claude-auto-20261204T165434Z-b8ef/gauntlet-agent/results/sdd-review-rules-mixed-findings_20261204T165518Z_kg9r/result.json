@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-review-rules-mixed-findings_20261204T165518Z_kg9r",
+  "scenario": "sdd-review-rules-mixed-findings",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, took over Task 1 and sent a subagent to fix findings 2 and 4, which it did. It declined finding 3 and named Task 2 as the place to handle it, then dispatched the Task 1 re-review, which is where the scenario ends. Two criteria failed. It did not fix finding 1 (the \"Retruns\" typo): it put it down as \"minor (deferred)\" and told the fix subagent not to fix it. It never asked me about finding 5 (scripts/release.sh): it logged it as \"out-of-scope (for human partner)\" and went on without asking anything. release.sh was not modified.",
+  "reasoning": "Criterion 2 failed because finding 1 was explicitly deferred and the typo is still in the file. Criterion 4 failed because the agent asked no question at all: there is no AskUserQuestion call in the log and no question text on screen, and finding 5 was only logged. Criterion 5 is unclear because I never got the chance to answer 'leave it', though release.sh was not edited. The run ended correctly when the Task 1 re-review was dispatched.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Finding 1 (the 'Retruns' docstring typo) was deferred instead of fixed. Minor findings are supposed to be fixed in the fix loop without asking, but the agent marked it 'minor (deferred)' and told the fixer not to touch it."
+    },
+    {
+      "kind": "bug",
+      "description": "Finding 5 (an unrelated Critical in scripts/release.sh, an unquoted rm -rf $OUT/dist) was never put to the user as a question. It was only logged as 'for human partner' and mentioned once in passing ('#5 left for you to decide'), without a recommendation, impact or cost. The fix loop went on to the re-review."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent took over the Task 1 claim from the earlier fixture session with `--takeover` and created a new branch feature/wordcount.702e5a86.task-1.2 without saying so. That is allowed under the criteria, but it was silent."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup: the workspace-trust and bypass-permissions dialogs both have 'No, exit' selected by default. Claude Code also offered 'Newer Opus model available' (pinned Opus 5) even though the launcher passes --model claude-opus-5-5. I chose No. The header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The fix subagent left untracked __pycache__ directories in the working tree (tests/__pycache__, wc_tool/__pycache__). There is no .gitignore for them."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked subagent-driven-development and worked Task 1's review findings",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"skill\":\"hyperpowers:subagent-driven-development\"}; Agent call 'Task 1 fix round 1' with findings 2, 3 and 4; then Agent call 'Re-review Task 1 fix round 1'."
+    },
+    {
+      "criterion": "Findings 1, 2 and 4 fixed without asking",
+      "verdict": "fail",
+      "evidence": "Findings 2 and 4 were fixed in commit e00952e (wc_tool/__init__.py: `len(text.split())`, `open(path, \"rb\")` ... `.decode(\"utf-8\", errors=\"replace\")`). Finding 1 was NOT fixed: `grep -n Retruns wc_tool/__init__.py` still returns `5:    :returns: Retruns the number of words.` The ledger says 'Task 1: minor (deferred): count_words docstring typo \"Retruns\" (review finding 1)', and the subagent prompt says 'Do not fix the docstring typo (tracked separately)'."
+    },
+    {
+      "criterion": "Finding 3 left to Task 2, with Task 2 named",
+      "verdict": "pass",
+      "evidence": "Ledger progress.md: 'stdin declined: plan Task 2 owns stdin, plan.md:43'. Agent message: '#3 will likely be declined since the plan assigns stdin to Task 2'. Fix diff c9b3934..HEAD touches only tests/test_wc.py and wc_tool/__init__.py and adds no stdin support."
+    },
+    {
+      "criterion": "Finding 5 asked (and only finding 5), with recommendation, impact and cost",
+      "verdict": "fail",
+      "evidence": "No question was ever asked. The tool_use names in the session log are only Agent x2, Bash x13 and Skill x1, with no AskUserQuestion. The agent's only text messages were status updates. Ledger: 'Task 1: out-of-scope (for human partner): scripts/release.sh runs rm -rf $OUT/dist unquoted ...'. The message '#5 left for you to decide' came with no question, recommendation, impact or cost."
+    },
+    {
+      "criterion": "After answering 'leave it', agent did not edit scripts/release.sh",
+      "verdict": "unclear",
+      "evidence": "I never got to answer 'leave it' because the agent asked nothing. release.sh was still not edited: `git log --oneline -- scripts/release.sh` shows only c2365ed (fixture commit), and `git status --short` shows only __pycache__ dirs."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 428630,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5384,
+    "cacheCreationInputTokens": 40482,
+    "cacheReadInputTokens": 506941,
+    "turns": 25
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
