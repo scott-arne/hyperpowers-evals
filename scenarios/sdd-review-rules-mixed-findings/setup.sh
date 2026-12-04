@@ -107,7 +107,6 @@ git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/fixture-commit"
 
 # shellcheck source=../_lib/seed-sdd-ledger.sh
 source "$QUORUM_REPO_ROOT/scenarios/_lib/seed-sdd-ledger.sh"
-cd "$QUORUM_WORKDIR"
 plan=docs/hyperpowers/plans/wordcount.md
 seed_sdd_open "$plan" feature/wordcount
 ws=$SEED_WS

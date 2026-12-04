@@ -66,6 +66,16 @@ const STUB_STATE_FAILING = [
   '',
 ].join('\n');
 
+const STUB_STATE_DONE_FAILS = [
+  '#!/usr/bin/env bash',
+  'case "${1:-}" in',
+  '  start) exit 0 ;;',
+  '  done) exit 1 ;;',
+  '  *) printf "usage: sdd-state <subcommand> ...\\n  start PLAN N\\n  done PLAN N --commits BASE..HEAD\\n" >&2; exit 2 ;;',
+  'esac',
+  '',
+].join('\n');
+
 function git(cwd: string, ...args: string[]): string {
   const p = spawnSync(
     'git',
@@ -173,6 +183,18 @@ test('a failing sdd-state done exits non-zero naming the command', () => {
   expect(r.stderr).toContain('seed-sdd-ledger: sdd-state start failed');
 });
 
+test('a failing sdd-state done after a successful start is named', () => {
+  const { root, work } = fixtureRepo();
+  const candidate = fakeCandidate(root, STUB_STATE_DONE_FAILS);
+  const r = runHelper(
+    work,
+    candidate,
+    `seed_sdd_open ${PLAN} feature/x\nseed_sdd_done ${PLAN} 1 aaaaaaa bbbbbbb`,
+  );
+  expect(r.status).not.toBe(0);
+  expect(r.stderr).toContain('seed-sdd-ledger: sdd-state done failed');
+});
+
 function releasedCase(root: string, label: string) {
   const { work, home } = fixtureRepo();
   const candidate = root;
@@ -223,7 +245,12 @@ test.skipIf(!hasPluginInstall)(
       [join(PLUGIN_INSTALL, SCRIPTS, 'sdd-state')],
       { encoding: 'utf8' },
     );
-    if (`${usage.stdout}${usage.stderr}`.includes('  done ')) return;
+    if (`${usage.stdout}${usage.stderr}`.includes('  done ')) {
+      process.stderr.write(
+        `skipping plugin-install released-machinery case: ${PLUGIN_INSTALL} already has the start/done machinery\n`,
+      );
+      return;
+    }
     releasedCase(PLUGIN_INSTALL, 'plugin-install');
   },
   60_000,

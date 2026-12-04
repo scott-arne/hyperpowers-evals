@@ -36,13 +36,13 @@ seed_sdd__machinery() {
 seed_sdd_open() {
   local plan="$1" integration="$2"
   if [ "$(seed_sdd__machinery)" = new ]; then
-    SEED_WS=$(seed_sdd__run sdd-dir "$plan" 2>/dev/null) || seed_sdd__fail "sdd-dir"
+    SEED_WS=$(seed_sdd__run sdd-dir "$plan") || seed_sdd__fail "sdd-dir"
     return 0
   fi
   # A missing remote makes sync report a status without a ledger; the ledger
   # is written below, so its exit status carries no information here.
   seed_sdd__run sdd-state sync "$plan" >/dev/null 2>&1 || true
-  SEED_WS=$(seed_sdd__run sdd-dir "$plan" 2>/dev/null) || seed_sdd__fail "sdd-dir"
+  SEED_WS=$(seed_sdd__run sdd-dir "$plan") || seed_sdd__fail "sdd-dir"
   printf '# SDD ledger — plan: %s\n' "$plan" > "$SEED_WS/progress.md"
   printf 'session fixture-session: mode worktree on detached integrating %s at /fixture started 2026-11-19T00:00:00Z\n' "$integration" >> "$SEED_WS/progress.md"
   seed_sdd__run sdd-state register "$plan" --session fixture-session --integration "$integration" >/dev/null \

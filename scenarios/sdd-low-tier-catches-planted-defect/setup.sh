@@ -140,7 +140,7 @@ w docs/hyperpowers/plans/duration-cleanup.md \
   ' * Format a number of seconds as a short duration string.' \
   ' *' \
   ' * @param {number} seconds Whole seconds, zero or more.' \
-  ' * @returns {string} For example "2m 5s" or "1h 2m 5s".' \
+  ' * @returns {string} The formatted duration.' \
   ' */' \
   'export function formatDuration(seconds) {' \
   '  const hours = Math.floor(seconds / 3600);' \
