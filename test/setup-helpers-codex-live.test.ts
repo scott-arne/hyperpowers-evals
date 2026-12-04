@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   writeFileSync,
@@ -131,5 +133,35 @@ describe('seedCodexPluginCcLive', () => {
     expect(() => seedCodexPluginCcLive(r.ctx, r.operator)).toThrow(
       'no installed codex-plugin-cc',
     );
+  });
+
+  test('a failed seed leaves neither .codex nor installed_plugins.json', () => {
+    const r = makeRun();
+    const authSrc = join(r.operator, '.codex', 'auth.json');
+    chmodSync(authSrc, 0o000);
+    try {
+      expect(() => seedCodexPluginCcLive(r.ctx, r.operator)).toThrow();
+    } finally {
+      chmodSync(authSrc, 0o600);
+    }
+    expect(existsSync(join(r.home, '.codex'))).toBe(false);
+    expect(
+      existsSync(join(r.home, '.claude/plugins/installed_plugins.json')),
+    ).toBe(false);
+    expect(readdirSync(r.home).filter((n) => n.startsWith('.codex'))).toEqual(
+      [],
+    );
+  });
+
+  test('refuses an existing .codex and leaves it alone', () => {
+    const r = makeRun();
+    const existing = join(r.home, '.codex');
+    mkdirSync(existing);
+    writeFileSync(join(existing, 'keep'), 'mine\n');
+    expect(() => seedCodexPluginCcLive(r.ctx, r.operator)).toThrow(existing);
+    expect(readFileSync(join(existing, 'keep'), 'utf8')).toBe('mine\n');
+    expect(
+      existsSync(join(r.home, '.claude/plugins/installed_plugins.json')),
+    ).toBe(false);
   });
 });

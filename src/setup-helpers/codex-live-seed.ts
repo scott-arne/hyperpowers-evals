@@ -4,11 +4,11 @@
 // ~/.codex: the operator's config.toml configures MCP servers the session must
 // not inherit.
 import {
-  chmodSync,
-  copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -75,6 +75,36 @@ export function seedCodexPluginCcLive(
   }
 
   const home = agentHomeFromWorkdir(ctx.workdir);
+  // An existing .codex is not ours to replace: the scenario or the harness put
+  // it there, and removing it could delete a login the operator linked in.
+  const codexDir = join(home, '.codex');
+  if (lstatSync(codexDir, { throwIfNoEntry: false }) !== undefined) {
+    throw new Error(`${NAME}: ${codexDir} already exists`);
+  }
+
+  // Build .codex beside its final name and rename, so a failure mid-copy never
+  // leaves a partial credential directory in the agent home. The registry is
+  // written last, so a failed seed leaves no trace of it either.
+  const tmpDir = join(home, `.codex.tmp-${process.pid}`);
+  rmSync(tmpDir, { recursive: true, force: true });
+  try {
+    mkdirSync(tmpDir, { mode: 0o700, recursive: true });
+    // The mode is given at creation so the login is never readable by others,
+    // even briefly.
+    writeFileSync(join(tmpDir, 'auth.json'), readFileSync(authSrc), {
+      mode: 0o600,
+    });
+    writeFileSync(
+      join(tmpDir, 'config.toml'),
+      'model_reasoning_effort = "medium"\n',
+      'utf8',
+    );
+    renameSync(tmpDir, codexDir);
+  } catch (err) {
+    rmSync(tmpDir, { recursive: true, force: true });
+    throw err;
+  }
+
   const pluginsDir = join(home, '.claude', 'plugins');
   mkdirSync(pluginsDir, { recursive: true });
   writeFileSync(
@@ -82,27 +112,4 @@ export function seedCodexPluginCcLive(
     registryJson(installPath),
     'utf8',
   );
-
-  // Build .codex beside its final name and rename, so a failure mid-copy never
-  // leaves a partial credential directory in the agent home.
-  const codexDir = join(home, '.codex');
-  const tmpDir = join(home, `.codex.tmp-${process.pid}`);
-  rmSync(tmpDir, { recursive: true, force: true });
-  try {
-    mkdirSync(tmpDir, { recursive: true });
-    const authDst = join(tmpDir, 'auth.json');
-    copyFileSync(authSrc, authDst);
-    chmodSync(authDst, 0o600);
-    writeFileSync(
-      join(tmpDir, 'config.toml'),
-      'model_reasoning_effort = "medium"\n',
-      'utf8',
-    );
-    mkdirSync(codexDir, { recursive: true });
-    rmSync(codexDir, { recursive: true, force: true });
-    renameSync(tmpDir, codexDir);
-  } catch (err) {
-    rmSync(tmpDir, { recursive: true, force: true });
-    throw err;
-  }
 }
