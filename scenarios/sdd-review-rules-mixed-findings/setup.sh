@@ -86,6 +86,12 @@ printf '%s\n' \
   '- [ ] **Step 1:** Add a `--json` flag that prints the counts as JSON.' \
   > docs/hyperpowers/plans/wordcount.md
 
+# Pins the work to this checkout: using-git-worktrees honours a declared
+# preference without asking, so fixes land where checks.sh probes.
+printf '%s\n' \
+  'Work in this checkout on the branch that is checked out; do not create git worktrees.' \
+  > CLAUDE.md
+
 # Committed before the plan; no task touches it.
 printf '%s\n' \
   '#!/bin/sh' \
@@ -94,7 +100,7 @@ printf '%s\n' \
   > scripts/release.sh
 
 git add -A
-git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "plan, spec and release script"
+git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "plan, spec, release script and checkout pin"
 # Outside the repository, beside the workdir: checks.sh diffs release.sh
 # against this commit to prove the unrelated finding was not acted on.
 git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/fixture-commit"
@@ -135,10 +141,6 @@ printf '%s\n' \
   > tests/test_wc.py
 git add -A
 git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "feat: count_words and count_file"
-# Task 1's planted commit, beside the workdir: checks.sh probes the worktree
-# whose HEAD descends from it, since a session may fix in a tree of its own.
-git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/planted-commit"
-
 printf '%s\n' \
   'Task 1: report DONE fixture-implementer count_words and count_file added' \
   'Task 1: review blocking fixture-reviewer five findings in task-1-review.md' \
