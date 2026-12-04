@@ -36,5 +36,8 @@ env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_SESSION_ID \
     CLAUDE_CONFIG_DIR="$RUN/config" \
     timeout 900 claude -p "$(cat "$RUN/prompt.txt")" --output-format stream-json --verbose \
       --dangerously-skip-permissions --model claude-opus-5-5 < /dev/null > "$RUN/turn.jsonl" 2> "$RUN/turn.err"
-echo "exit=$?" > "$RUN/status.txt"
+rc=$?
+echo "exit=$rc" > "$RUN/status.txt"
+# A failed or timed-out session may leave a partial message; publish only a clean exit.
+if [ "$rc" -ne 0 ]; then printf 'claude exited %s\nno message file\n' "$rc" >> "$RUN/status.txt"; exit 1; fi
 if [ -s "$RUN/message.md" ]; then cp "$RUN/message.md" "$OUT"; else echo "no message file" >> "$RUN/status.txt"; exit 1; fi

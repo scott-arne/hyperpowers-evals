@@ -30,6 +30,8 @@ name="$(basename "$(dirname "$run")")/$(basename "$run")"
 echo "$name" >> "$STUB_DIR/calls"
 grep -qxF "$name" "$STUB_DIR/fail" 2>/dev/null && exit 1
 echo hello > "$run/message.md"
+grep -qxF "$name" "$STUB_DIR/failafter" 2>/dev/null && exit 3
+exit 0
 """
 
 
@@ -87,12 +89,16 @@ class Campaign:
             self.run(arm, scen, f"p{i}", final="pass" if i - start < passes else "fail", **kw)  # type: ignore[arg-type]
 
     def tally(self, bars: list[str], replacements: list[str] | None = None, comm: list[str] | None = None,
-              voids: bool = False) -> subprocess.CompletedProcess[str]:
+              voids: bool = False, trailing: bool = False,
+              extra: list[str] | None = None) -> subprocess.CompletedProcess[str]:
         (self.e / "manifest.tsv").write_text("\n".join(self.rows) + "\n")
         (self.e / "bars.tsv").write_text("\n".join(bars) + "\n")
         if replacements is not None:
             (self.e / "replacements.tsv").write_text("\n".join(replacements) + "\n")
-        args = [sys.executable, str(TALLY)] + (["--voids"] if voids else []) + [str(self.e / "manifest.tsv"), str(self.e / "bars.tsv")]
+        args = [sys.executable, str(TALLY)] + (["--voids"] if voids and not trailing else []) + [str(self.e / "manifest.tsv"), str(self.e / "bars.tsv")]
+        if voids and trailing:
+            args.append("--voids")
+        args += extra or []
         if comm is not None:
             (self.e / "comm.tsv").write_text("\n".join(comm) + "\n")
             args += ["--comm", str(self.e / "comm.tsv")]
@@ -274,6 +280,18 @@ class SpentCap(unittest.TestCase):
         self.last()
         out = self.c.tally(self.BARS, self.CHAIN, voids=True)
         self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
+
+    def test_voids_is_accepted_after_the_files(self) -> None:
+        self.last()
+        out = self.c.tally(self.BARS, self.CHAIN, voids=True, trailing=True)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tr3\tvoid (cap spent)")
+
+    def test_an_unknown_option_is_a_usage_error(self) -> None:
+        self.last()
+        out = self.c.tally(self.BARS, self.CHAIN, extra=["--void"])
+        self.assertEqual(out.returncode, 2, out.stderr)
+        self.assertIn("usage", out.stderr.lower())
+        self.assertEqual(out.stdout, "")
 
     def test_a_launch_with_no_record_at_a_spent_cap_reads_cap_spent(self) -> None:
         # With no record the launch can only be filed as a grader void, so it
@@ -505,6 +523,16 @@ class CommRuns(unittest.TestCase):
         self.assertIn("no message file", (run / "status.txt").read_text())
         (run / "marker").write_text("first attempt\n")
         return run
+
+    def test_a_run_that_writes_then_fails_publishes_nothing(self) -> None:
+        (self.stub / "fail").write_text("")
+        (self.stub / "failafter").write_text("control/s1-report-r1\n")
+        out = self.sh("run-comm.sh", "control", "s1-report", "1")
+        self.assertNotEqual(out.returncode, 0)
+        run = self.root / "comm" / "runs" / "control" / "s1-report-r1"
+        self.assertTrue((run / "message.md").exists())
+        self.assertFalse((self.comm.parent / "comm-runs" / "control" / "s1-report-r1.md").exists())
+        self.assertIn("exit=3", (run / "status.txt").read_text())
 
     def test_a_failed_rep_is_refused_rather_than_rerun_in_place(self) -> None:
         run = self.first_void()

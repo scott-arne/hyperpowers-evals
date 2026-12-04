@@ -45,5 +45,12 @@ else
   fail "unknown pin row (rc=$RC: $(cat "$T/out"))"
 fi
 
+launch "$(row treatment b1 2 p1 default)"
+if [ "$RC" -eq 1 ] && grep -q "repeat '2' in row treatment b1 p1" "$T/out" && [ -z "$(ls "$T/logs")" ]; then
+  pass "a repeat other than 1 is refused before anything launches"
+else
+  fail "repeat 2 (rc=$RC: $(cat "$T/out"))"
+fi
+
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

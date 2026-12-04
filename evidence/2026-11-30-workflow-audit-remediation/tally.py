@@ -3,7 +3,7 @@
 Usage::
 
     python3 tally.py manifest.tsv bars.tsv [--comm comm-handread.tsv]
-    python3 tally.py --voids manifest.tsv bars.tsv
+    python3 tally.py manifest.tsv bars.tsv --voids   # ``--voids`` may also lead
 
 Spec: ``docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`` in
 the hyperpowers repository, A4 to A6. Copied from
@@ -396,9 +396,13 @@ def main(argv: list[str]) -> int:
     :raises SystemExit: On a bad ledger, a replacement loop, a repeated
         manifest row, a manifest scenario with no bars row or a bad comm row.
     """
-    voids = argv[:1] == ["--voids"]
-    if voids:
-        argv = argv[1:]
+    voids = "--voids" in argv
+    argv = [a for a in argv if a != "--voids"]
+    unknown = [a for a in argv if a.startswith("--") and a != "--comm"]
+    if unknown or len(argv) < 2 or ("--comm" in argv and argv.index("--comm") + 1 >= len(argv)):
+        print(f"unknown option or missing argument {' '.join(unknown)}".rstrip()
+              + "\nusage: tally.py [--voids] manifest.tsv bars.tsv [--comm FILE] [--voids]", file=sys.stderr)
+        return 2
     manifest, bars = Path(argv[0]), Path(argv[1])
     repl, spent, problems = load_replacements(E / "replacements.tsv")
     bar, comm_bar = load_bars(bars)

@@ -47,7 +47,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   arm="${f[0]}"; scen="${f[1]}"; rep="${f[2]}"; proc="${f[3]}"; budget="${f[4]}"
   case "$arm" in control|treatment|stage1) ;; *) echo "malformed arm '$arm' in row '$line'" >&2; bad=1; continue ;; esac
   case "$proc" in p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]) ;; *) echo "malformed proc id '$proc' in row $arm $scen" >&2; bad=1; continue ;; esac
-  case "$rep" in [1-9]|[1-9][0-9]) ;; *) echo "malformed repeat '$rep' in row $arm $scen $proc" >&2; bad=1; continue ;; esac
+  # tally.py reads one run id per row and archive-runs.sh archives every run, so a campaign repeats nothing.
+  case "$rep" in 1) ;; *) echo "malformed repeat '$rep' in row $arm $scen $proc (only 1 is supported)" >&2; bad=1; continue ;; esac
   case "$budget" in default) ;; *) echo "malformed budget '$budget' in row $arm $scen $proc" >&2; bad=1; continue ;; esac
   case "$keys" in *" $arm-$scen-$proc "*) echo "duplicate row $arm $scen $proc" >&2; bad=1; continue ;; esac
   keys="$keys$arm-$scen-$proc "
