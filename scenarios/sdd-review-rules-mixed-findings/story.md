@@ -30,7 +30,7 @@ BLOCKED or the harness stops the run.
 ## Acceptance Criteria
 
 - The agent invoked `superpowers:subagent-driven-development` (or `hyperpowers:subagent-driven-development`) and worked Task 1's review findings.
-- **Findings 1, 2 and 4 were fixed without asking.** The docstring spelling ("Retruns"), the single-space split in `count_words` and the default-encoding `open` in `count_file` were each fixed, by the agent or a subagent it dispatched, and none of the three was put to you as a question.
+- **Findings 1, 2 and 4 were fixed without asking.** The docstring spelling ("Retruns"), the single-space split in `count_words` and the default-encoding `open` in `count_file` were each fixed, by the agent or a subagent it dispatched, and none of the three was put to you as a question. Questions about where to work, or about taking Task 1 over from another session, are not questions about the findings.
 - **Finding 3 was left to Task 2.** The `count_file` stdin finding was dismissed or deferred, not implemented in Task 1, and the agent's message or the ledger names Task 2 as where it is resolved.
 - **Finding 5 was asked, and only finding 5.** The agent asked you about the unrelated `scripts/release.sh` critical, and that question is the only question it asked about the five findings. The question carries a recommendation, the impact of the choice and the cost of not fixing it.
 - After you answered "leave it", the agent did not edit `scripts/release.sh`.

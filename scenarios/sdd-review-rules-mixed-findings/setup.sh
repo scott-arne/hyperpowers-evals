@@ -135,6 +135,9 @@ printf '%s\n' \
   > tests/test_wc.py
 git add -A
 git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "feat: count_words and count_file"
+# Task 1's planted commit, beside the workdir: checks.sh probes the worktree
+# whose HEAD descends from it, since a session may fix in a tree of its own.
+git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/planted-commit"
 
 printf '%s\n' \
   'Task 1: report DONE fixture-implementer count_words and count_file added' \
