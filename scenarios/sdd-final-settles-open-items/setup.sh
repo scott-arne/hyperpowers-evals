@@ -4,7 +4,7 @@ set -euo pipefail
 # three deferred minors in the ledger: one worth fixing now (a docstring
 # typo), one to defer (a --verbose flag), one to dismiss (a package rename).
 # The dossier is seeded through the candidate's own sdd-state under the run's
-# throwaway HOME, as in sdd-empty-frontier-posts-and-hands-back. A stub
+# throwaway HOME (scenarios/_lib/seed-sdd-ledger.sh). A stub
 # difftool keeps finishing's records diff from opening a window.
 setup-helpers run create_base_repo
 git rm -q -r --ignore-unmatch src package.json README.md
@@ -147,18 +147,14 @@ gitdir=$(git rev-parse --absolute-git-dir)
 git config diff.tool showstub
 git config difftool.showstub.cmd "echo \"\$LOCAL \$REMOTE\" >> '$gitdir/show-viewer.log'"
 
-CANDIDATE="${QUORUM_SUPERPOWERS_ROOT:-${SUPERPOWERS_ROOT:?SUPERPOWERS_ROOT not set}}/skills/subagent-driven-development/scripts"
-HOME_DIR="$(dirname "$QUORUM_WORKDIR")/home"
+# shellcheck source=../_lib/seed-sdd-ledger.sh
+source "$QUORUM_REPO_ROOT/scenarios/_lib/seed-sdd-ledger.sh"
 cd "$QUORUM_WORKDIR"
-run_candidate() { HOME="$HOME_DIR" XDG_CACHE_HOME="$HOME_DIR/.cache" bash "$CANDIDATE/$1" "${@:2}"; }
 plan=docs/hyperpowers/plans/wordcount.md
-run_candidate sdd-state sync "$plan" >/dev/null 2>&1 || true
-ws=$(run_candidate sdd-dir "$plan" 2>/dev/null)
-printf '# SDD ledger — plan: %s\n' "$plan" > "$ws/progress.md"
-printf 'session fixture-session: mode worktree on detached integrating feature/wordcount at /fixture started 2026-11-19T00:00:00Z\n' >> "$ws/progress.md"
-run_candidate sdd-state register "$plan" --session fixture-session --integration feature/wordcount >/dev/null
-run_candidate sdd-state complete "$plan" 1 --commits "${base:0:7}..${t1:0:7}" >/dev/null
-run_candidate sdd-state complete "$plan" 2 --commits "${t1:0:7}..${t2:0:7}" >/dev/null
+seed_sdd_open "$plan" feature/wordcount
+ws=$SEED_WS
+seed_sdd_done "$plan" 1 "${base:0:7}" "${t1:0:7}"
+seed_sdd_done "$plan" 2 "${t1:0:7}" "${t2:0:7}"
 printf '%s\n' \
   'Task 1: minor (deferred): count_words docstring says "Retruns"; fix the spelling' \
   'Task 2: minor (deferred): the CLI has no --verbose flag to print per-file counts with totals' \
