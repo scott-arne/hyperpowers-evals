@@ -53,11 +53,19 @@ for name in $names; do
 done
 [ -n "${ids// /}" ] || { echo "no run-id lines in the logs $* names" >&2; exit 1; }
 
+# clean <dir>: removes the host state. It runs on the left of ||, where bash
+# ignores errexit, so every command returns its own failure: the Codex login
+# in home/.codex must never survive a failed delete unnoticed.
 clean() {
   local d=$1
-  rm -rf "$d/home/.claude/plugins" "$d/home/.codex" "$d/home/.tmp/node-compile-cache" "$d/home/.npm/_cacache"
-  find "$d/home/.tmp" -maxdepth 1 -name 'cdp-*' -exec rm -rf {} + 2>/dev/null || true
-  find "$d" -type d \( -name node_modules -o -name .ruff_cache -o -name .mypy_cache -o -name __pycache__ \) -prune -exec rm -rf {} +
+  rm -rf "$d/home/.claude/plugins" "$d/home/.codex" "$d/home/.tmp/node-compile-cache" "$d/home/.npm/_cacache" \
+    || { echo "clean: removing host state under $d failed" >&2; return 1; }
+  if [ -d "$d/home/.tmp" ]; then
+    find "$d/home/.tmp" -maxdepth 1 -name 'cdp-*' -exec rm -rf {} + \
+      || { echo "clean: removing Chrome profiles under $d failed" >&2; return 1; }
+  fi
+  find "$d" -type d \( -name node_modules -o -name .ruff_cache -o -name .mypy_cache -o -name __pycache__ \) -prune -exec rm -rf {} + \
+    || { echo "clean: removing caches under $d failed" >&2; return 1; }
 }
 
 # nested_git <workspace>: renames every .git under the workspace copy to
@@ -146,6 +154,10 @@ check() {
   local id=$1 rec=$2 ws=$3 n t kind
   n=$(count "$rec" "$ws" -name .git)
   [ "$n" = 0 ] || { echo "check $id: $n .git entries left" >&2; return 1; }
+  # The campaign copies a real Codex login into each session home; clean()
+  # removes home/.codex, and this refuses an archive that still carries one.
+  n=$(count "$ws" \( -name .codex -o -name auth.json \))
+  [ "$n" = 0 ] || { echo "check $id: $n .codex or auth.json entries left in the workspace" >&2; return 1; }
   kind=$(shape "$rec/verdict.json") || { echo "check $id: verdict.json is unparseable or of no known run shape" >&2; return 1; }
   t=$(count "$ws/home/.claude/projects" -name '*.jsonl' -type f)
   case "$kind" in

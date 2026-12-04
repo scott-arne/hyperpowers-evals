@@ -140,6 +140,27 @@ else
   fail "failed copy was promoted or ignored (rc=$RC: $(cat "$T/out"))"
 fi
 
+# errexit is off inside clean() too (archive() calls it left of ||), so an
+# undeletable credential must still fail the run. A read-only home makes
+# `rm -rf home/.codex` fail; the copy keeps that mode (cp -p).
+run_case codex-stuck "$EXC" 'mkdir -p ../workspaces/codex-stuck/home/.codex && printf "{}\n" > ../workspaces/codex-stuck/home/.codex/auth.json && chmod 555 ../workspaces/codex-stuck/home'
+chmod -R u+w "$T" 2>/dev/null
+if [ "$RC" -ne 0 ] && grep -q 'clean' "$T/out" && [ ! -e "$T/task/control/codex-stuck" ] && [ ! -e "$T/task/control/workspaces/codex-stuck" ]; then
+  pass "an undeletable Codex login fails the run and promotes nothing"
+else
+  fail "undeletable login was promoted or ignored (rc=$RC: $(cat "$T/out"))"
+fi
+
+# check() is a second line of defence: a .codex directory or an auth.json
+# anywhere in the workspace (clean() only knows home/.codex) is refused
+# before promotion.
+run_case codex-nested "$EXC" 'mkdir -p ../workspaces/codex-nested/w/.codex && printf "{}\n" > ../workspaces/codex-nested/w/.codex/x && mkdir -p ../workspaces/codex-nested/v && printf "{}\n" > ../workspaces/codex-nested/v/auth.json'
+if [ "$RC" -ne 0 ] && [ ! -e "$T/task/control/codex-nested" ] && [ ! -e "$T/task/control/workspaces/codex-nested" ]; then
+  pass "a .codex directory or auth.json left in the workspace is refused"
+else
+  fail "left credential was promoted (rc=$RC: $(cat "$T/out"))"
+fi
+
 run_case unknown '{"gauntlet": "x"}' ':'
 [ "$RC" -eq 1 ] && pass "a verdict of no known shape is still rejected" || fail "unknown shape (rc=$RC)"
 
