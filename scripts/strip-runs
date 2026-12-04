@@ -51,7 +51,8 @@ die() {
 # copied Codex login (seed_codex_plugin_cc_live), and home/.codex/config.toml
 # is the seeded config that can carry a literal provider header; the runner
 # deletes both at the end of the run, and this is the second line for a run that
-# died uncleanly.
+# died uncleanly. The same two files are removed from any .codex-quarantine-*
+# the runner left in the record directory (see the loop below).
 STRIP_PATHS=(
   'home/.local/share/claude'
   'home/.claude/plugins/marketplaces'
@@ -162,6 +163,29 @@ while IFS= read -r name; do
       rm -f -- "$tree/home/.codex" || { printf 'FAILED %s/home/.codex\n' "$name" >&2; failures=$((failures + 1)); }
     fi
   fi
+  # The runner's Codex cleanup leaves a .codex-quarantine-* in the record
+  # directory when it fails or home/.codex reappeared meanwhile. Its session
+  # logs are evidence; only the copied secrets go. A quarantine that is a
+  # symlink is never entered, and a secret name that is a symlink loses only
+  # the link (rm never follows its operand; chmod would, so it is skipped).
+  for q in "$run"/.codex-quarantine-*; do
+    [ -d "$q" ] && [ ! -L "$q" ] || continue
+    for f in auth.json config.toml; do
+      target="$q/$f"
+      [ -e "$target" ] || [ -L "$target" ] || continue
+      rel="${target#"$run"/}"
+      if [ "$DRY_RUN" -eq 1 ]; then
+        [ "$hit" -eq 1 ] || printf '%s\n' "$name"
+        hit=1
+        printf '  would remove %s\n' "$rel"
+        continue
+      fi
+      hit=1
+      chmod u+w "$q" 2>/dev/null || true
+      [ -L "$target" ] || chmod -R u+w "$target" 2>/dev/null || true
+      rm -rf -- "$target" || { printf 'FAILED %s/%s\n' "$name" "$rel" >&2; failures=$((failures + 1)); }
+    done
+  done
   for rel in "${STRIP_PATHS[@]}"; do
     [ "$codex_link" -eq 0 ] || [ "${rel#home/.codex/}" = "$rel" ] || continue
     target="$tree/$rel"

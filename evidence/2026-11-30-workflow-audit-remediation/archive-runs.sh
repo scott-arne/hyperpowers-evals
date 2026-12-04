@@ -168,6 +168,11 @@ check() {
   [ -z "$tok" ] || { echo "check $id: Codex token text in $tok" >&2; return 1; }
   n=$(count "$ws" \( -name .codex -o -name auth.json \))
   [ "$n" = 0 ] || { echo "check $id: $n .codex or auth.json entries left in the workspace" >&2; return 1; }
+  # The runner leaves a .codex-quarantine-* in the record directory when its
+  # Codex cleanup fails or .codex reappeared meanwhile. clean() only knows the
+  # workspace, so the record copy is refused rather than cleaned here.
+  n=$(count "$rec" \( -name '.codex-quarantine-*' -o \( \( -name auth.json -o -name config.toml \) \( -path '*/.codex/*' -o -path '*/.codex-quarantine-*/*' \) \) \))
+  [ "$n" = 0 ] || { echo "check $id: $n Codex quarantine, auth.json or config.toml entries left in the record" >&2; return 1; }
   kind=$(shape "$rec/verdict.json") || { echo "check $id: verdict.json is unparseable or of no known run shape" >&2; return 1; }
   t=$(count "$ws/home/.claude/projects" -name '*.jsonl' -type f)
   case "$kind" in

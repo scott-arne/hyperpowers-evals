@@ -161,6 +161,22 @@ else
   fail "left credential was promoted (rc=$RC: $(cat "$T/out"))"
 fi
 
+# The runner leaves a Codex quarantine in the record directory when its
+# cleanup fails or .codex reappeared meanwhile; the record copy is refused,
+# not cleaned, and the source run keeps its files.
+run_case codex-quarantine "$EXC" 'mkdir -p .codex-quarantine-1-2-abc && printf "{}\n" > .codex-quarantine-1-2-abc/auth.json'
+if [ "$RC" -ne 0 ] && grep -q 'quarantine' "$T/out" && [ ! -e "$T/task/control/codex-quarantine" ] && [ -f "$T/ev/results/codex-quarantine/.codex-quarantine-1-2-abc/auth.json" ]; then
+  pass "a Codex quarantine holding auth.json in the record is refused"
+else
+  fail "record quarantine was promoted (rc=$RC: $(cat "$T/out"))"
+fi
+run_case codex-rec-config "$EXC" 'mkdir -p x/.codex && printf "model = \"m\"\n" > x/.codex/config.toml'
+if [ "$RC" -ne 0 ] && [ ! -e "$T/task/control/codex-rec-config" ]; then
+  pass "a config.toml under a .codex directory in the record is refused"
+else
+  fail "record .codex/config.toml was promoted (rc=$RC: $(cat "$T/out"))"
+fi
+
 # A token pasted into a transcript is not a file clean() can remove, so
 # check() refuses an archive whose record or workspace holds Codex token text.
 run_case token-ws "$EXC" 'mkdir -p ../workspaces/token-ws/home/.claude/projects && printf "{\"refresh_token\": \"x\"}\n" > ../workspaces/token-ws/home/.claude/projects/x.jsonl'
