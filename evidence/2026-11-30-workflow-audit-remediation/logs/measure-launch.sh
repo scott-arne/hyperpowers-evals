@@ -17,10 +17,13 @@
 # row (claude-auto launches whatever that variable names), when the host
 # `claude` is not the manifest's cc pin, when GAUNTLET_AGENT_MODEL is not GRADER_PIN, or when
 # a git status check fails.
+# EVALS_ROOT names the evals clone whose harness is pinned and whose results/
+# the run writes to (default: the main evals checkout); a plan branch's
+# worktree uses it to run scenarios that exist only on that branch.
 # Adapted from ../../2026-11-19-usability/logs/measure-launch.sh; the evidence directory, the arms (control, treatment, stage1) and the Claude Code pin (the manifest's cc row, not a constant) differ.
 set -uo pipefail
 arm="$1"; scen="$2"; rep="$3"; proc="$4"; budget="$5"
-EV=/Users/johnss51/Development/agents/hyperpowers/evals
+EV="${EVALS_ROOT:-/Users/johnss51/Development/agents/hyperpowers/evals}"
 E="$EV/evidence/2026-11-30-workflow-audit-remediation"
 MANIFEST="${MANIFEST:-$E/manifest.tsv}"
 LOGS="${LOGS:-$E/logs}"

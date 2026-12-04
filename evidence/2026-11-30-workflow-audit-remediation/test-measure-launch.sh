@@ -60,5 +60,28 @@ else
   fail "unknown arm (rc=$RC: $(cat "$T/out"))"
 fi
 
+# EVALS_ROOT moves the evals clone the launcher reads: with MANIFEST and LOGS
+# unset, both default under it, so a row log planted there is the one the
+# overwrite refusal names. Without EVALS_ROOT the clone stays the main evals
+# checkout; the trace of the assignment shows it, and an unknown arm stops the
+# run right after.
+ER="$T/evals-root"; ED="$ER/evidence/2026-11-30-workflow-audit-remediation"
+mkdir -p "$ED/logs"; : > "$ED/logs/control-s-p1.log"
+env -u MANIFEST -u LOGS EVALS_ROOT="$ER" bash "$E/logs/measure-launch.sh" control s 1 p1 default > "$T/out" 2>&1
+RC=$?
+if [ "$RC" -eq 1 ] && grep -q "^$ED/logs/control-s-p1.log already exists" "$T/out"; then
+  pass "EVALS_ROOT moves the evals clone the default manifest and logs resolve under"
+else
+  fail "EVALS_ROOT override (rc=$RC: $(cat "$T/out"))"
+fi
+
+env -u EVALS_ROOT bash -x "$E/logs/measure-launch.sh" stage2 s 1 p1 default > "$T/out" 2>&1
+RC=$?
+if [ "$RC" -eq 2 ] && grep -qx "+ EV=/Users/johnss51/Development/agents/hyperpowers/evals" "$T/out"; then
+  pass "without EVALS_ROOT the evals clone is the main checkout"
+else
+  fail "EVALS_ROOT default (rc=$RC: $(cat "$T/out"))"
+fi
+
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }
