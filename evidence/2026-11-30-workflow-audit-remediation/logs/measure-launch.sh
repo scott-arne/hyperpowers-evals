@@ -9,7 +9,8 @@
 # explicitly unset, the production listing budget with no interlock trace).
 # Writes logs/<arm>-<scenario>-<proc>.log (proc is p<n> for a manifest row or
 # r<n> for a replacement) with the pins, the budget, the Claude Code version
-# before and after the run, the time, the exact command, and quorum's output.
+# before and after the run, the Codex CLI version and the codex-plugin-cc version the
+# live review seed would pick (likewise before and after), the time, the exact command, and quorum's output.
 # The last line is DONE only when quorum exited 0, 1, or 2 (a pass, a fail, or
 # an indeterminate are measurements); anything else is FAILED <code>. Refuses
 # to launch when the proxy variables the sessions need are not set (validated,
@@ -19,7 +20,9 @@
 # a git status check fails.
 # EVALS_ROOT names the evals clone whose harness is pinned and whose results/
 # the run writes to (default: the main evals checkout); a plan branch's
-# worktree uses it to run scenarios that exist only on that branch.
+# worktree uses it to run scenarios that exist only on that branch. ARMS_DIR
+# names the directory holding the arm roots (default: the audit-eval cache);
+# the launcher's own test points it at scratch roots.
 # Adapted from ../../2026-11-19-usability/logs/measure-launch.sh; the evidence directory, the arms (control, treatment, stage1) and the Claude Code pin (the manifest's cc row, not a constant) differ.
 set -uo pipefail
 arm="$1"; scen="$2"; rep="$3"; proc="$4"; budget="$5"
@@ -30,7 +33,7 @@ LOGS="${LOGS:-$E/logs}"
 HARNESS_PATHS="src scenarios coding-agents package.json bun.lock"
 GRADER_PIN=claude-opus-5-5
 case "$arm" in
-  control|treatment|stage1) root=/Users/johnss51/.cache/hyperpowers/audit-eval/arms/$arm ;;
+  control|treatment|stage1) root="${ARMS_DIR:-/Users/johnss51/.cache/hyperpowers/audit-eval/arms}/$arm" ;;
   *) echo "arm must be control, treatment or stage1" >&2; exit 2 ;;
 esac
 case "$proc" in p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]) ;; *) echo "proc must be p<n> or r<n>" >&2; exit 2 ;; esac
@@ -59,6 +62,20 @@ git diff --quiet "$harness_pin" HEAD -- $HARNESS_PATHS || { echo "harness paths 
 # shellcheck disable=SC2086
 harness_status=$(git status --short -- $HARNESS_PATHS) || { echo "git status failed in $EV" >&2; exit 1; }
 [ -z "$harness_status" ] || { echo "harness paths have uncommitted changes" >&2; exit 1; }
+# codex_plugin_cc_version prints the version seed_codex_plugin_cc_live would
+# install: the newest complete N.N.N directory (one holding
+# scripts/codex-companion.mjs) under the operator's plugin cache, or "none".
+codex_plugin_cc_version() {
+  local d v best=""
+  for d in "$HOME/.claude/plugins/cache/openai-codex/codex"/*/; do
+    v=$(basename "$d")
+    case "$v" in [0-9]*.[0-9]*.[0-9]*) ;; *) continue ;; esac
+    case "$v" in *[!0-9.]*|*.*.*.*) continue ;; esac
+    [ -f "$d/scripts/codex-companion.mjs" ] || continue
+    best=$(printf '%s\n%s\n' "$best" "$v" | sed '/^$/d' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+  done
+  printf '%s\n' "${best:-none}"
+}
 export SUPERPOWERS_ROOT="$root"
 mkdir -p "$LOGS" || exit 1
 log="$LOGS/$arm-$scen-$proc.log"
@@ -73,11 +90,15 @@ log="$LOGS/$arm-$scen-$proc.log"
   echo "anthropic_default_opus_model=${ANTHROPIC_DEFAULT_OPUS_MODEL:-unset}"
   echo "grader_pin=$GRADER_PIN gauntlet_agent_model=$GAUNTLET_AGENT_MODEL"
   echo "cc_pin=$cc_pin claude_version_before=$cc_before"
+  echo "codex_plugin_cc_version=$(codex_plugin_cc_version)"
+  echo "codex_version_before=$(codex --version 2>/dev/null)"
   date -u +%Y-%m-%dT%H:%M:%SZ
   echo "\$ env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run scenarios/$scen --coding-agent claude-auto --repeat $rep"
   env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run "scenarios/$scen" --coding-agent claude-auto --repeat "$rep"
   code=$?
   echo "EXIT=$code"; date -u +%Y-%m-%dT%H:%M:%SZ
   echo "claude_version_after=$(claude --version 2>/dev/null)"
+  echo "codex_plugin_cc_version_after=$(codex_plugin_cc_version)"
+  echo "codex_version_after=$(codex --version 2>/dev/null)"
   case "$code" in 0|1|2) echo "DONE $arm $scen $proc" ;; *) echo "FAILED $code $arm $scen $proc" ;; esac
 } >> "$log" 2>&1
