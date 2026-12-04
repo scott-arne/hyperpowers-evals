@@ -1,8 +1,9 @@
 // Install the operator's real codex-plugin-cc and Codex login into the agent's
 // throwaway home, for campaigns whose per-task review must be the real plugin
-// rather than the approving stub in codex-seed.ts. Only auth.json is copied from
-// ~/.codex: the operator's config.toml configures MCP servers the session must
-// not inherit.
+// rather than the approving stub in codex-seed.ts. auth.json is copied whole;
+// from the operator's config.toml only the model selection is carried over
+// (seededConfigToml), because the rest of that file configures MCP servers,
+// profiles and trusted projects the session must not inherit.
 import {
   existsSync,
   lstatSync,
@@ -20,6 +21,71 @@ import type { HelperContext } from './context.ts';
 
 const NAME = 'seed_codex_plugin_cc_live';
 const VERSION_DIR = /^\d+\.\d+\.\d+$/;
+const MINIMAL_CONFIG = 'model_reasoning_effort = "medium"\n';
+const MODEL_KEYS = ['model', 'model_provider', 'model_reasoning_effort'];
+
+function tomlKey(key: string): string {
+  return /^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key);
+}
+
+// JSON string escapes are all valid TOML basic-string escapes, so
+// JSON.stringify serves for strings; nested tables become inline tables.
+function tomlValue(value: unknown, path: string): string {
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'boolean') return String(value);
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => tomlValue(v, path)).join(', ')}]`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const parts = Object.entries(value).map(
+      ([k, v]) => `${tomlKey(k)} = ${tomlValue(v, `${path}.${k}`)}`,
+    );
+    return `{ ${parts.join(', ')} }`;
+  }
+  throw new Error(`${NAME}: cannot copy ${path} from the operator config`);
+}
+
+// The session's Codex must reach the same backend as the operator's, or the
+// review falls back to whatever account auth.json names. Copy the model keys
+// and the one provider table model_provider selects, and nothing else.
+function seededConfigToml(operatorConfig: string): string {
+  if (!existsSync(operatorConfig)) return MINIMAL_CONFIG;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = Bun.TOML.parse(readFileSync(operatorConfig, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    // The parser's message can quote the offending line, which may hold the
+    // provider endpoint; name the file only.
+    throw new Error(`${NAME}: cannot parse ${operatorConfig}`);
+  }
+  const lines: string[] = [];
+  for (const key of MODEL_KEYS) {
+    if (key in parsed) lines.push(`${key} = ${tomlValue(parsed[key], key)}`);
+  }
+  const provider = parsed['model_provider'];
+  const providers = parsed['model_providers'];
+  if (
+    typeof provider === 'string' &&
+    typeof providers === 'object' &&
+    providers !== null &&
+    provider in providers
+  ) {
+    const table = (providers as Record<string, unknown>)[provider];
+    if (typeof table === 'object' && table !== null && !Array.isArray(table)) {
+      lines.push('', `[model_providers.${tomlKey(provider)}]`);
+      for (const [k, v] of Object.entries(table)) {
+        lines.push(
+          `${tomlKey(k)} = ${tomlValue(v, `model_providers.${provider}.${k}`)}`,
+        );
+      }
+    }
+  }
+  return lines.length === 0 ? '' : `${lines.join('\n')}\n`;
+}
 
 function compareVersions(a: string, b: string): number {
   const pa = a.split('.').map(Number);
@@ -73,6 +139,9 @@ export function seedCodexPluginCcLive(
   if (!existsSync(authSrc)) {
     throw new Error(`${NAME}: missing ${authSrc}`);
   }
+  const configToml = seededConfigToml(
+    join(operatorHome, '.codex', 'config.toml'),
+  );
 
   const home = agentHomeFromWorkdir(ctx.workdir);
   // An existing .codex is not ours to replace: the scenario or the harness put
@@ -94,11 +163,7 @@ export function seedCodexPluginCcLive(
     writeFileSync(join(tmpDir, 'auth.json'), readFileSync(authSrc), {
       mode: 0o600,
     });
-    writeFileSync(
-      join(tmpDir, 'config.toml'),
-      'model_reasoning_effort = "medium"\n',
-      'utf8',
-    );
+    writeFileSync(join(tmpDir, 'config.toml'), configToml, 'utf8');
     renameSync(tmpDir, codexDir);
   } catch (err) {
     rmSync(tmpDir, { recursive: true, force: true });

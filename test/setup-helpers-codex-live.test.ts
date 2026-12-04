@@ -20,7 +20,11 @@ class UnusedRunner implements CommandRunner {
   }
 }
 
-function makeRun(opts: { versions?: string[]; auth?: boolean } = {}) {
+// The operator's config.toml defaults to one holding only an MCP server; null
+// leaves it absent.
+function makeRun(
+  opts: { versions?: string[]; auth?: boolean; config?: string | null } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), 'codex-live-'));
   const operator = join(root, 'operator');
   const runDir = join(root, 'run');
@@ -37,10 +41,13 @@ function makeRun(opts: { versions?: string[]; auth?: boolean } = {}) {
   if (opts.auth !== false) {
     writeFileSync(join(operator, '.codex', 'auth.json'), '{"tok":"secret"}\n');
   }
-  writeFileSync(
-    join(operator, '.codex', 'config.toml'),
-    '[mcp_servers.probe]\ncommand = "x"\n',
-  );
+  const config =
+    opts.config === undefined
+      ? '[mcp_servers.probe]\ncommand = "x"\n'
+      : opts.config;
+  if (config !== null) {
+    writeFileSync(join(operator, '.codex', 'config.toml'), config);
+  }
   const ctx = {
     workdir,
     templateDir: undefined,
@@ -78,7 +85,93 @@ describe('seedCodexPluginCcLive', () => {
     seedCodexPluginCcLive(r.ctx, r.operator);
     const cfg = readFileSync(join(r.home, '.codex', 'config.toml'), 'utf8');
     expect(cfg).not.toContain('mcp_servers');
-    expect(cfg).toContain('model_reasoning_effort = "medium"');
+  });
+
+  test("copies the operator's model and provider table, nothing else", () => {
+    const r = makeRun({
+      config: [
+        'model = "gpt-test"',
+        'model_provider = "azure"',
+        'model_reasoning_effort = "high"',
+        'stream_idle_timeout_ms = 300000',
+        '',
+        '[model_providers.azure]',
+        'base_url = "https://provider.example/openai"',
+        'env_key = "PROBE_PROVIDER_KEY"',
+        'env_http_headers = { "api-key" = "PROBE_PROVIDER_KEY" }',
+        'wire_api = "responses"',
+        'supports_websockets = false',
+        '',
+        '[model_providers.other]',
+        'base_url = "https://other.example"',
+        '',
+        '[mcp_servers.probe]',
+        'command = "x"',
+        '',
+        '[profiles.x]',
+        'model = "profile-model"',
+        '',
+      ].join('\n'),
+    });
+    seedCodexPluginCcLive(r.ctx, r.operator);
+    const cfg = readFileSync(join(r.home, '.codex', 'config.toml'), 'utf8');
+    expect(Bun.TOML.parse(cfg)).toEqual({
+      model: 'gpt-test',
+      model_provider: 'azure',
+      model_reasoning_effort: 'high',
+      model_providers: {
+        azure: {
+          base_url: 'https://provider.example/openai',
+          env_key: 'PROBE_PROVIDER_KEY',
+          env_http_headers: { 'api-key': 'PROBE_PROVIDER_KEY' },
+          wire_api: 'responses',
+          supports_websockets: false,
+        },
+      },
+    });
+    expect(cfg).not.toContain('mcp_servers');
+    expect(cfg).not.toContain('profiles');
+    expect(cfg).not.toContain('other.example');
+  });
+
+  test('without a provider copies only the model and effort', () => {
+    const r = makeRun({
+      config: [
+        'model = "gpt-test"',
+        'model_reasoning_effort = "low"',
+        'approval_policy = "never"',
+        '',
+        '[mcp_servers.probe]',
+        'command = "x"',
+        '',
+      ].join('\n'),
+    });
+    seedCodexPluginCcLive(r.ctx, r.operator);
+    const cfg = readFileSync(join(r.home, '.codex', 'config.toml'), 'utf8');
+    expect(Bun.TOML.parse(cfg)).toEqual({
+      model: 'gpt-test',
+      model_reasoning_effort: 'low',
+    });
+  });
+
+  test('without an operator config.toml writes the minimal config', () => {
+    const r = makeRun({ config: null });
+    seedCodexPluginCcLive(r.ctx, r.operator);
+    const cfg = readFileSync(join(r.home, '.codex', 'config.toml'), 'utf8');
+    expect(cfg).toBe('model_reasoning_effort = "medium"\n');
+  });
+
+  test('an unparsable operator config.toml fails without echoing it', () => {
+    const r = makeRun({ config: 'base_url = "https://secret.example\n' });
+    let message = '';
+    try {
+      seedCodexPluginCcLive(r.ctx, r.operator);
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain(join(r.operator, '.codex', 'config.toml'));
+    expect(message).not.toContain('secret.example');
+    expect(existsSync(join(r.home, '.codex'))).toBe(false);
   });
 
   test('fails without auth.json', () => {

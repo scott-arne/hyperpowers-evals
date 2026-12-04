@@ -209,6 +209,7 @@ test('the claude launcher drops the inherited Claude env and keeps the env-file'
         BASH_MAX_TIMEOUT_MS: '600000',
         ENABLE_PROMPT_CACHING_1H: '1',
         HTTPS_PROXY: 'http://proxy.example:8080',
+        AZURE_OPENAI_API_KEY: 'provider-key',
       },
       encoding: 'utf8',
     },
@@ -245,6 +246,10 @@ test('the claude launcher drops the inherited Claude env and keeps the env-file'
   expect(env.get('HOME')).toBe(join(workspaceDirFor(runDir), 'home'));
   // Network config is not Claude env and must still reach the agent.
   expect(env.get('HTTPS_PROXY')).toBe('http://proxy.example:8080');
+  // A Codex provider key (the env_key a seeded [model_providers.*] table
+  // names) must reach the plugin-launched Codex, or its review cannot
+  // authenticate against the operator's provider.
+  expect(env.get('AZURE_OPENAI_API_KEY')).toBe('provider-key');
 });
 
 test('populateContextDir raises when a required context dir is missing', () => {
