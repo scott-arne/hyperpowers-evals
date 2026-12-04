@@ -130,6 +130,16 @@ else
   fail "failed check was promoted (rc=$RC)"
 fi
 
+# errexit is off inside archive() (it runs on the left of ||), so every step
+# needs its own failure return: an unreadable workspace file makes cp fail,
+# and the incomplete copy must not be promoted.
+run_case copy-fails "$EXC" 'mkdir -p ../workspaces/copy-fails/w && printf "x\n" > ../workspaces/copy-fails/w/f && chmod 000 ../workspaces/copy-fails/w/f'
+if [ "$RC" -ne 0 ] && [ ! -e "$T/task/control/copy-fails" ] && [ ! -e "$T/task/control/workspaces/copy-fails" ]; then
+  pass "a failed copy step promotes nothing and fails the script"
+else
+  fail "failed copy was promoted or ignored (rc=$RC: $(cat "$T/out"))"
+fi
+
 run_case unknown '{"gauntlet": "x"}' ':'
 [ "$RC" -eq 1 ] && pass "a verdict of no known shape is still rejected" || fail "unknown shape (rc=$RC)"
 

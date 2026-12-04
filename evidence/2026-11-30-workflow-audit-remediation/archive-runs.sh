@@ -80,7 +80,10 @@ nested_git() {
       fi
     done
     [ -n "$dest" ] || { echo "no free git-dir name beside $g; nothing promoted for this run" >&2; return 1; }
-    mv "$g" "$dest"
+    # -n never overwrites or enters a destination that appeared after the
+    # test above; a .git still present means the move did not happen.
+    mv -n "$g" "$dest" || return 1
+    [ ! -e "$g" ] && [ ! -L "$g" ] || { echo "could not rename $g to $dest" >&2; return 1; }
   done < <(find "$1" -name .git -prune)
 }
 
@@ -90,25 +93,28 @@ archive() {
   local dst="$out/$id" wdst="$out/workspaces/$id"
   if [ -e "$dst" ]; then echo "skip $arm $id (archived)"; return; fi
   [ -f "$src/verdict.json" ] || { echo "no verdict: $src" >&2; exit 1; }
-  mkdir -p "$out/workspaces"
-  rm -rf "$dst.partial" "$wdst.partial"
-  cp -Rp "$src" "$dst.partial"
-  if [ -d "$wsrc" ]; then cp -Rp "$wsrc" "$wdst.partial"; fi
-  touch -t 200001010000 "$dst.partial" "$dst.partial/verdict.json"
-  "$EV/scripts/strip-runs" --results-root "$out" --run "$id.partial" --min-age-minutes 0
-  clean "$dst.partial"
+  # archive() runs on the left of ||, where bash ignores errexit, so each
+  # step returns its own failure: an incomplete copy must never be promoted.
+  local why='archive-runs: %s failed for %s\n'
+  mkdir -p "$out/workspaces" || { printf "$why" mkdir "$id" >&2; return 1; }
+  rm -rf "$dst.partial" "$wdst.partial" || { printf "$why" "clearing the old partial" "$id" >&2; return 1; }
+  cp -Rp "$src" "$dst.partial" || { printf "$why" "the record copy" "$id" >&2; return 1; }
+  if [ -d "$wsrc" ]; then cp -Rp "$wsrc" "$wdst.partial" || { printf "$why" "the workspace copy" "$id" >&2; return 1; }; fi
+  touch -t 200001010000 "$dst.partial" "$dst.partial/verdict.json" || { printf "$why" touch "$id" >&2; return 1; }
+  "$EV/scripts/strip-runs" --results-root "$out" --run "$id.partial" --min-age-minutes 0 || { printf "$why" strip-runs "$id" >&2; return 1; }
+  clean "$dst.partial" || { printf "$why" clean "$id" >&2; return 1; }
   if [ -d "$wdst.partial" ]; then
     for left in .claude/.claude-env .claude/sessions; do
       [ ! -e "$wdst.partial/home/$left" ] || { echo "strip-runs left $wdst.partial/home/$left" >&2; exit 1; }
     done
     nested_git "$wdst.partial" || return 1
-    clean "$wdst.partial"
+    clean "$wdst.partial" || { printf "$why" clean "$id" >&2; return 1; }
   fi
   # Checked before promotion: a promoted archive is skipped on a rerun, so a
   # failed one must stay a .partial that the rerun rebuilds.
   check "$id" "$dst.partial" "$wdst.partial" || return 1
-  if [ -d "$wdst.partial" ]; then mv "$wdst.partial" "$wdst"; fi
-  mv "$dst.partial" "$dst"
+  if [ -d "$wdst.partial" ]; then mv "$wdst.partial" "$wdst" || { printf "$why" "promoting the workspace" "$id" >&2; return 1; }; fi
+  mv "$dst.partial" "$dst" || { printf "$why" "promoting the record" "$id" >&2; return 1; }
   echo "archived $arm $id"
 }
 
