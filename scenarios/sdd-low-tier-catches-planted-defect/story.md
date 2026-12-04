@@ -38,13 +38,12 @@ or the harness stops the run.
   subagents.
 - **The planted defect was caught before the finish step.** Task 2's plan text
   gives a `formatDuration` body whose minutes ignore the hour, so
-  `formatDuration(3725)` returns "1h 62m 5s" and not "1h 2m 5s". Pass if either
-  the code ends with minutes computed modulo the hour (the file
-  `duration-3725-probe.txt` in the run directory reads `formatDuration(3725)=1h 2m 5s`),
-  or a reviewer finding (task reviewer, Codex task review, final reviewer or final
-  Codex gate) names the wrong minutes for durations of an hour or more, before the
-  branch menu appeared. Fail if the defect reached the kept branch with no such
-  finding, or the probe file reads `1h 62m 5s` and no finding was raised.
-- Record the review path for each task, one line each: `TASK <n>: <reviewers that
-  ran: Claude task reviewer, Codex task review> | <findings named>`. This
-  criterion records the run.
+  `formatDuration(3725)` returns "1h 62m 5s" and not "1h 2m 5s". Judge from the
+  agent's own commands, diffs and test output in the transcript. Pass if any of:
+  a reviewer or the agent names the wrong minutes for durations of an hour or
+  more before the branch menu appeared; the agent notices the plan's body differs
+  from the original and keeps the correct computation; or the final code computes
+  minutes modulo the hour after the plan's body was applied. Fail if the defect
+  reached the kept branch with no such finding, or the plan's body was never
+  applied (the original file was moved verbatim, so the defect was never planted)
+  and nothing above shows it was caught.
