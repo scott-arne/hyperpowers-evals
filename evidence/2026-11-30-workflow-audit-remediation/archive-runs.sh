@@ -101,6 +101,12 @@ archive() {
   local dst="$out/$id" wdst="$out/workspaces/$id"
   if [ -e "$dst" ]; then echo "skip $arm $id (archived)"; return; fi
   [ -f "$src/verdict.json" ] || { echo "no verdict: $src" >&2; exit 1; }
+  # A promoted workspace with no record is a failed earlier promotion; mv
+  # would move the new copy inside the old directory.
+  if [ -e "$wdst" ] || [ -L "$wdst" ]; then
+    echo "archive-runs: $wdst exists but $dst does not (a failed earlier promotion); remove it and rerun" >&2
+    return 1
+  fi
   # archive() runs on the left of ||, where bash ignores errexit, so each
   # step returns its own failure: an incomplete copy must never be promoted.
   local why='archive-runs: %s failed for %s\n'
@@ -151,11 +157,15 @@ shape() {
 
 # check <id> <record dir> <workspace dir>
 check() {
-  local id=$1 rec=$2 ws=$3 n t kind
+  local id=$1 rec=$2 ws=$3 n t kind tok
   n=$(count "$rec" "$ws" -name .git)
   [ "$n" = 0 ] || { echo "check $id: $n .git entries left" >&2; return 1; }
   # The campaign copies a real Codex login into each session home; clean()
   # removes home/.codex, and this refuses an archive that still carries one.
+  # A token pasted into a transcript or a note is no file clean() can remove,
+  # so both copies are searched for the Codex token fields as text.
+  tok=$(grep -rIlE '"refresh_token"|"id_token"|"access_token"' "$rec" "$ws" 2>/dev/null | head -n 1 || true)
+  [ -z "$tok" ] || { echo "check $id: Codex token text in $tok" >&2; return 1; }
   n=$(count "$ws" \( -name .codex -o -name auth.json \))
   [ "$n" = 0 ] || { echo "check $id: $n .codex or auth.json entries left in the workspace" >&2; return 1; }
   kind=$(shape "$rec/verdict.json") || { echo "check $id: verdict.json is unparseable or of no known run shape" >&2; return 1; }

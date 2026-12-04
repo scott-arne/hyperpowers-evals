@@ -155,6 +155,8 @@ def reading(rid: str, how: str) -> str:
         # a stopped run and a runner exception (src/runner/index.ts,
         # src/runner/stopped.ts). Only a setup failure is relaunched outside
         # the cap; the rest left no Gauntlet reading, so they are held to it.
+        # A credential-cleanup failure (stage teardown) is one of the rest: the
+        # agent already ran, so it is a grader void, never a setup void.
         error = verdict.get("error")
         stage = error.get("stage") if isinstance(error, dict) else None
         return "setup-void" if stage == "setup" else "grader-void"

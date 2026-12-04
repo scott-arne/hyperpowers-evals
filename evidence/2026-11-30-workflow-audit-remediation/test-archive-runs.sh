@@ -161,6 +161,36 @@ else
   fail "left credential was promoted (rc=$RC: $(cat "$T/out"))"
 fi
 
+# A token pasted into a transcript is not a file clean() can remove, so
+# check() refuses an archive whose record or workspace holds Codex token text.
+run_case token-ws "$EXC" 'mkdir -p ../workspaces/token-ws/home/.claude/projects && printf "{\"refresh_token\": \"x\"}\n" > ../workspaces/token-ws/home/.claude/projects/x.jsonl'
+if [ "$RC" -ne 0 ] && grep -q 'x.jsonl' "$T/out" && [ ! -e "$T/task/control/token-ws" ] && [ ! -e "$T/task/control/workspaces/token-ws" ]; then
+  pass "a workspace transcript holding a refresh_token is refused and nothing is promoted"
+else
+  fail "token in workspace transcript was promoted (rc=$RC: $(cat "$T/out"))"
+fi
+run_case token-rec "$EXC" 'printf "{\"id_token\": \"x\"}\n" > note.txt'
+if [ "$RC" -ne 0 ] && grep -q 'note.txt' "$T/out" && [ ! -e "$T/task/control/token-rec" ]; then
+  pass "a record file holding an id_token is refused"
+else
+  fail "token in record was promoted (rc=$RC: $(cat "$T/out"))"
+fi
+run_case token-none "$EXC" 'mkdir -p ../workspaces/token-none/home/.claude/projects && printf "{}\n" > ../workspaces/token-none/home/.claude/projects/x.jsonl'
+[ "$RC" -eq 0 ] && [ -d "$T/task/control/token-none" ] && pass "a run without token text still archives" || fail "clean run refused (rc=$RC: $(cat "$T/out"))"
+
+# A promoted workspace without its record is a failed earlier promotion:
+# mv would move the new copy inside the old directory, so the archive refuses.
+run_case half-promoted "$EXC" ':'
+rm -rf "${T:?}/task/control/half-promoted"
+mkdir -p "$T/task/control/workspaces/half-promoted"
+EVALS_DIR="$T/ev" LOGS="$T/logs" bash "$E/archive-runs.sh" control "$T/task" "$T/manifest.tsv" > "$T/out" 2>&1
+RC=$?
+if [ "$RC" -ne 0 ] && grep -q 'workspaces/half-promoted' "$T/out" && grep -q 'control/half-promoted' "$T/out" && [ ! -e "$T/task/control/workspaces/half-promoted/half-promoted" ] && [ ! -e "$T/task/control/half-promoted" ]; then
+  pass "a promoted workspace without its record is refused, naming both paths"
+else
+  fail "half-promoted archive (rc=$RC: $(cat "$T/out"))"
+fi
+
 run_case unknown '{"gauntlet": "x"}' ':'
 [ "$RC" -eq 1 ] && pass "a verdict of no known shape is still rejected" || fail "unknown shape (rc=$RC)"
 

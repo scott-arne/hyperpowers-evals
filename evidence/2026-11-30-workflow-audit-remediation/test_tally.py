@@ -384,7 +384,7 @@ class NullGauntlet(unittest.TestCase):
     """Only a setup failure is a setup void; quorum's other null-Gauntlet
     records left no Gauntlet reading and are held to the grader-void cap."""
 
-    STAGES: ClassVar[list[str | None]] = ["checks", "stopped", "unknown", "capture", None]
+    STAGES: ClassVar[list[str | None]] = ["checks", "stopped", "teardown", "unknown", "capture", None]
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
