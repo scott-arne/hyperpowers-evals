@@ -54,7 +54,7 @@ run_case pre-gauntlet "$PRE_FAIL" ': > phase.json; : > provenance.json; mkdir ga
 
 run_case exc-bare "$EXC" ':'
 [ "$RC" -eq 0 ] && pass "an exception run with only its verdict is accepted" || fail "exception, verdict only (rc=$RC: $(cat "$T/out"))"
-run_case exc-git "$EXC" 'mkdir -p ../workspaces/exc-git/x/.git'
+run_case exc-git "$EXC" 'mkdir -p x/.git'
 [ "$RC" -eq 1 ] && pass "an exception run with a .git entry left is rejected" || fail "exception with .git (rc=$RC)"
 
 # Each shape without what it requires. verdict.json is the one file all
@@ -67,9 +67,9 @@ run_case pre-noverdict "$PRE_FAIL" ': > phase.json; : > provenance.json; rm verd
 [ "$RC" -eq 1 ] && pass "a pre-check run without verdict.json is rejected" || fail "pre-check without verdict (rc=$RC)"
 run_case pre-nophase "$PRE_FAIL" ': > provenance.json'
 [ "$RC" -eq 1 ] && pass "a pre-check run without phase.json is rejected" || fail "pre-check without phase (rc=$RC)"
-run_case stopped-git "$STOPPED" 'mkdir -p ../workspaces/stopped-git/x/.git'
+run_case stopped-git "$STOPPED" 'mkdir -p x/.git'
 [ "$RC" -eq 1 ] && pass "a stopped run with a .git entry left is rejected" || fail "stopped with .git (rc=$RC)"
-run_case pre-git "$PRE_FAIL" ': > phase.json; : > provenance.json; mkdir -p ../workspaces/pre-git/x/.git'
+run_case pre-git "$PRE_FAIL" ': > phase.json; : > provenance.json; mkdir -p x/.git'
 [ "$RC" -eq 1 ] && pass "a pre-check run with a .git entry left is rejected" || fail "pre-check with .git (rc=$RC)"
 
 run_case stage1-exc "$EXC" ':' stage1
@@ -82,6 +82,16 @@ if [ "$RC" -eq 0 ] && [ -d "$T/task/control/codex-auth" ] && [ -z "$(find "$T/ta
   pass "an archived run carries no auth.json"
 else
   fail "auth.json left in the archive (rc=$RC: $(cat "$T/out"); found: $(find "$T/task" -name auth.json))"
+fi
+
+# A session can leave a repository anywhere in its workspace: a Claude Code
+# worktree (a .git gitfile) and a nested clone (a .git directory).
+run_case nested-git "$EXC" 'mkdir -p ../workspaces/nested-git/coding-agent-workdir/.claude/worktrees/x ../workspaces/nested-git/coding-agent-workdir/sub/.git && printf "gitdir: /elsewhere\n" > ../workspaces/nested-git/coding-agent-workdir/.claude/worktrees/x/.git && printf "w\n" > ../workspaces/nested-git/coding-agent-workdir/.claude/worktrees/x/f.txt'
+wd="$T/task/control/workspaces/nested-git/coding-agent-workdir"
+if [ "$RC" -eq 0 ] && [ -f "$wd/.claude/worktrees/x/git-dir" ] && [ -d "$wd/sub/git-dir" ] && [ -f "$wd/.claude/worktrees/x/f.txt" ] && [ -z "$(find "$T/task" -name .git)" ]; then
+  pass "every nested .git is renamed to git-dir and the worktree's files are kept"
+else
+  fail "nested .git (rc=$RC: $(cat "$T/out"))"
 fi
 
 run_case unknown '{"gauntlet": "x"}' ':'

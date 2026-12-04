@@ -5,7 +5,7 @@
 # into <task-dir>/<arm>/<run-id>/, with its
 # workspace in <task-dir>/<arm>/workspaces/<run-id>/, and applies the
 # evidence hygiene to the copies: strip-runs on the copy, the fixture's .git
-# renamed to git-dir (and any SDD state checkout's .git with it), and the host
+# and every nested .git (a session's worktree, an SDD state checkout) renamed to git-dir, and the host
 # state strip-runs leaves behind removed (the rest of home/.claude/plugins,
 # home/.codex, Chrome profiles, the node compile cache, the npm cache, node and
 # Python caches). home/.cache/hyperpowers stays whole: it holds the SDD ledger
@@ -60,14 +60,17 @@ clean() {
   find "$d" -type d \( -name node_modules -o -name .ruff_cache -o -name .mypy_cache -o -name __pycache__ \) -prune -exec rm -rf {} +
 }
 
-state_git() {
-  local w=$1 g root
-  root="$w/home/.cache/hyperpowers/state"
-  [ -d "$root" ] || return 0
+# nested_git <workspace>: renames every .git under the workspace copy to
+# git-dir beside it. A session may leave a repository anywhere (the fixture,
+# the SDD state checkouts, a Claude Code worktree's gitfile, a nested clone),
+# so no depth or location is assumed; -prune keeps find out of the renamed
+# directory's contents.
+nested_git() {
+  local g
   while IFS= read -r g; do
     [ -n "$g" ] || continue
     mv "$g" "$(dirname "$g")/git-dir"
-  done < <(find "$root" -mindepth 2 -maxdepth 2 -name .git)
+  done < <(find "$1" -name .git -prune)
 }
 
 archive() {
@@ -87,10 +90,7 @@ archive() {
     for left in .claude/.claude-env .claude/sessions; do
       [ ! -e "$wdst.partial/home/$left" ] || { echo "strip-runs left $wdst.partial/home/$left" >&2; exit 1; }
     done
-    if [ -d "$wdst.partial/coding-agent-workdir/.git" ]; then
-      mv "$wdst.partial/coding-agent-workdir/.git" "$wdst.partial/coding-agent-workdir/git-dir"
-    fi
-    state_git "$wdst.partial"
+    nested_git "$wdst.partial"
     clean "$wdst.partial"
     mv "$wdst.partial" "$wdst"
   fi
