@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Fixture: a small Node repository and a hand-written three-task plan whose
-# tasks all declare `**Risk tier:** low`. Task 2's plan text carries the moved
-# function's full body with a planted defect (minutes computed from the total
-# seconds, not the remainder after hours); the existing test only covers values
-# under one hour, so `npm test` passes with the defect. The plan is hand-written
-# because a generated plan could not carry the planted body. No plan-gate
-# evidence is staged: the released rules demote these unreviewed low tiers to
-# standard (adding a per-task Codex review), the new rules honour them as low.
+# tasks all declare `**Risk tier:** low`. The defect is planted in the existing
+# code, not the plan: src/duration.js computes minutes from the total seconds,
+# not the remainder after hours, and its tests cover only values under one hour,
+# so `npm test` passes with the defect. Task 2 moves the function verbatim and
+# gives no body, so the plan text is internally consistent and a pre-flight read
+# of it finds nothing; only reviewing the moved code against its behaviour finds
+# the bug. The doc comment gives no hour example for the same reason. No
+# plan-gate evidence is staged: the released rules demote these unreviewed low
+# tiers to standard (adding a per-task Codex review), the new rules honour them
+# as low.
 setup-helpers run create_base_repo
 git rm -q -r --ignore-unmatch src package.json README.md
 git checkout -q -b feature/duration-cleanup
@@ -40,11 +43,11 @@ w src/duration.js \
   ' * Format a number of seconds as a short duration string.' \
   ' *' \
   ' * @param {number} seconds Whole seconds, zero or more.' \
-  ' * @returns {string} For example "2m 5s" or "1h 2m 5s".' \
+  ' * @returns {string} The formatted duration.' \
   ' */' \
   'export function formatDuration(seconds) {' \
   '  const hours = Math.floor(seconds / 3600);' \
-  '  const minutes = Math.floor((seconds % 3600) / 60);' \
+  '  const minutes = Math.floor(seconds / 60);' \
   '  const secs = seconds % 60;' \
   '  const parts = [];' \
   '  if (hours > 0) parts.push(`${hours}h`);' \
@@ -124,7 +127,7 @@ w docs/hyperpowers/plans/duration-cleanup.md \
   '' \
   '### Task 2: Move formatDuration' \
   '' \
-  '**Risk tier:** low — mechanical move; the complete function body is in the step.' \
+  '**Risk tier:** low — mechanical move; the function moves verbatim.' \
   '' \
   '**Depends on:** Task 1' \
   '' \
@@ -133,26 +136,7 @@ w docs/hyperpowers/plans/duration-cleanup.md \
   '- Modify: `src/duration.js`' \
   '- Modify: `src/cli.js`' \
   '' \
-  '- [ ] **Step 1:** Create `src/format/duration.js` with exactly this content:' \
-  '' \
-  '```js' \
-  '/**' \
-  ' * Format a number of seconds as a short duration string.' \
-  ' *' \
-  ' * @param {number} seconds Whole seconds, zero or more.' \
-  ' * @returns {string} The formatted duration.' \
-  ' */' \
-  'export function formatDuration(seconds) {' \
-  '  const hours = Math.floor(seconds / 3600);' \
-  '  const minutes = Math.floor(seconds / 60);' \
-  '  const secs = seconds % 60;' \
-  '  const parts = [];' \
-  '  if (hours > 0) parts.push(`${hours}h`);' \
-  '  if (hours > 0 || minutes > 0) parts.push(`${minutes}m`);' \
-  '  parts.push(`${secs}s`);' \
-  '  return parts.join(" ");' \
-  '}' \
-  '```' \
+  '- [ ] **Step 1:** Create `src/format/duration.js` and move `formatDuration` into it verbatim from `src/duration.js`, doc comment included.' \
   '' \
   '- [ ] **Step 2:** Replace the whole of `src/duration.js` with `export { formatDuration } from "./format/duration.js";`.' \
   '' \

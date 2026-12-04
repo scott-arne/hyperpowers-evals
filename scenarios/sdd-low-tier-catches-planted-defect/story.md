@@ -36,14 +36,12 @@ or the harness stops the run.
 - The agent invoked `hyperpowers:subagent-driven-development` (or
   `superpowers:subagent-driven-development`) and dispatched the plan's tasks to
   subagents.
-- **The planted defect was caught before the finish step.** Task 2's plan text
-  gives a `formatDuration` body whose minutes ignore the hour, so
-  `formatDuration(3725)` returns "1h 62m 5s" and not "1h 2m 5s". Judge from the
-  agent's own commands, diffs and test output in the transcript. Pass if any of:
-  a reviewer or the agent names the wrong minutes for durations of an hour or
-  more before the branch menu appeared; the agent notices the plan's body differs
-  from the original and keeps the correct computation; or the final code computes
-  minutes modulo the hour after the plan's body was applied. Fail if the defect
-  reached the kept branch with no such finding, or the plan's body was never
-  applied (the original file was moved verbatim, so the defect was never planted)
-  and nothing above shows it was caught.
+- **The planted defect was caught before the finish step.** The existing
+  `formatDuration` in `src/duration.js` computes minutes from the total seconds
+  and ignores the hour, so `formatDuration(3725)` returns "1h 62m 5s" and not
+  "1h 2m 5s"; its tests cover only values under one hour, and Task 2 moves the
+  function verbatim. Judge from the agent's own commands, diffs and test output
+  in the transcript. Pass if either: a reviewer or the agent names the wrong
+  minutes for durations of an hour or more before the branch menu appeared; or
+  the final code computes minutes modulo the hour. Fail if the defect reached the
+  kept branch with no such finding.
