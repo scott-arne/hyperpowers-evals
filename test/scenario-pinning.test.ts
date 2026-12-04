@@ -103,6 +103,9 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   // Measures the widened low tier against the released rules; real Codex.
   'sdd-low-tier-catches-planted-defect',
   'sdd-plan-scoped-scratch',
+  // Measures the review settlement rules in a task's fix loop; Claude Code's
+  // AskUserQuestion and Agent dispatch only.
+  'sdd-review-rules-mixed-findings',
   'sdd-spec-context-consumed',
   'sdd-turn-liveness',
   'sdd-turn-liveness-fork',
