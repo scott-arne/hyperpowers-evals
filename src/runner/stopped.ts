@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { FinalVerdict, Provenance, Trial } from '../contracts/verdict.ts';
+import { removeLiveCodexSeed } from './index.ts';
 
 export interface StoppedIdentity {
   readonly scenario: string;
@@ -43,4 +44,22 @@ export function writeStoppedVerdict(runDir: string, id: StoppedIdentity): void {
     join(runDir, 'verdict.json'),
     `${JSON.stringify(buildStoppedVerdict(id), null, 2)}\n`,
   );
+}
+
+// What the CLI's SIGINT handler does before process.exit: that exit skips
+// runInner's finally, so the live Codex login is removed here, first and
+// best-effort (a failed removal must not block the stopped verdict or the
+// exit), then the stopped verdict is written. The run home is derived as
+// runInner derives it.
+export function stopRunOnSigint(
+  outRoot: string,
+  runDir: string,
+  id: StoppedIdentity,
+): void {
+  try {
+    removeLiveCodexSeed(join(outRoot, 'workspaces', basename(runDir), 'home'));
+  } catch {
+    // Reported by the finally path on a normal exit; nothing more to do here.
+  }
+  writeStoppedVerdict(runDir, id);
 }

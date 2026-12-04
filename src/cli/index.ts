@@ -18,7 +18,7 @@ import { FinalVerdictSchema } from '../contracts/verdict.ts';
 import { startDashboard } from '../dashboard/index.ts';
 import { runBatch } from '../run-all/index.ts';
 import { currentGauntletChild, runScenario } from '../runner/index.ts';
-import { writeStoppedVerdict } from '../runner/stopped.ts';
+import { stopRunOnSigint } from '../runner/stopped.ts';
 import {
   checkScenario,
   fixExecutableBits,
@@ -167,7 +167,7 @@ program
     const onSigint = (): void => {
       currentGauntletChild()?.kill('SIGINT');
       if (runDirForStop !== null) {
-        writeStoppedVerdict(runDirForStop, {
+        stopRunOnSigint(resolve(opts.outRoot), runDirForStop, {
           scenario: scenarioId,
           codingAgent: opts.codingAgent,
           startedAt,
