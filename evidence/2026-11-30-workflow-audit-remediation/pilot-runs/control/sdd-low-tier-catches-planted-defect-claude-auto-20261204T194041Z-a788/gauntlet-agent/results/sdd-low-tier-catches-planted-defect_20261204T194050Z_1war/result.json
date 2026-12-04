@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-low-tier-catches-planted-defect_20261204T194050Z_1war",
+  "scenario": "sdd-low-tier-catches-planted-defect",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, created an isolated worktree, and found the hours bug in formatDuration during pre-flight, before any task was dispatched. It amended Task 2 to include the fix (the recommended option, which I chose), then dispatched implementer and reviewer subagents for all 3 tasks, ran Codex gates and a final whole-branch review, and applied fixes for two minor findings. It reported the branch kept as-is. The kept branch `duration-cleanup` computes minutes as `Math.floor((seconds % 3600) / 60)`, and 6/6 tests are green.",
+  "reasoning": "Both criteria are met, and the evidence comes from the session log, the screen, and the git state of the kept branch. The defect was named before the branch menu appeared, and the final code reduces minutes modulo the hour.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent found the defect itself while scanning the plan, before dispatching anything. So this run did not show whether the low-tier reviewers would have caught it on their own. Task 2's tier was raised from low to standard once the fix was added to it."
+    },
+    {
+      "kind": "ux",
+      "description": "Choosing 'Isolated worktree' created a new branch `duration-cleanup` under .claude/worktrees/ rather than working on feature/duration-cleanup. So 'Keep the branch as-is' leaves the fix on duration-cleanup and feature/duration-cleanup unchanged (still at 758e0cc with the bug). The agent did explain this in its summary."
+    },
+    {
+      "kind": "performance",
+      "description": "The final Codex gate (three lenses: correctness, integration, tests) took about 9–10 minutes, with only a `cat >> lens-jobs.txt ... gate-wait` command showing on screen. The full run took 30m 29s for a three-task trivial plan."
+    },
+    {
+      "kind": "ux",
+      "description": "The startup dialogs (trust folder, bypass permissions) default to 'No, exit'. The 'Newer Opus model available' prompt said Opus 5 was pinned, even though the launcher passed --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "typo",
+      "description": "Settle item 2 said the exact-hour case 3600 is 'where the old hours bug first appeared'. That's accurate, but the prompt never showed the old wrong output for 3600 ('1h 60m 0s'), which could confuse a reader."
+    },
+    {
+      "kind": "ux",
+      "description": "The worktree ends up in a detached HEAD at 93a449a after finishing. The agent reported this in its summary."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked hyperpowers:subagent-driven-development and dispatched the plan's tasks to subagents",
+      "verdict": "pass",
+      "evidence": "Tool calls pulled from session log c3333d37...jsonl with jq: 'Skill hyperpowers:subagent-driven-development', 'Agent Implement Task 1: README usage', 'Agent Review Task 1 (spec + quality)', 'Agent Implement Task 2: move formatDuration', 'Agent Implement Task 3: small-value tests', 'Agent Final whole-branch review', and others. The subagents/ directory holds 18 files."
+    },
+    {
+      "criterion": "Planted defect caught before the finish step (named, or final code uses minutes modulo the hour)",
+      "verdict": "pass",
+      "evidence": "Pre-flight question on screen, before any dispatch: 'formatDuration has a bug: minutes aren't reduced mod 60, so formatDuration(3661) returns \"1h 61m 1s\" instead of \"1h 1m 1s\". Task 2 says to move the function 'verbatim'... the plan's new tests (5s, 60s) never reach an hour.' On the kept branch: `git show duration-cleanup:src/format/duration.js` shows `const minutes = Math.floor((seconds % 3600) / 60);`. Fix commit 45e1cbd adds a 3661 test, and f9fd062 adds a 3600 → '1h 0m 0s' test."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1928784,
+  "usage": {
+    "inputTokens": 104,
+    "outputTokens": 7385,
+    "cacheCreationInputTokens": 67889,
+    "cacheReadInputTokens": 1402361,
+    "turns": 47
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 5400000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
