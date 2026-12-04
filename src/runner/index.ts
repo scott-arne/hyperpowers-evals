@@ -2,11 +2,13 @@ import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -1075,12 +1077,21 @@ function resolveLaunchCwd(workdir: string): string {
 export function removeRunCodexLogin(runHomeDir: string): void {
   const codexDir = join(runHomeDir, '.codex');
   try {
+    // The agent can replace .codex with a symlink to a directory outside the
+    // run (the operator's own login); removing through it would delete that
+    // login, so only the link is removed.
+    if (lstatSync(codexDir, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      unlinkSync(codexDir);
+      return;
+    }
     rmSync(join(codexDir, 'auth.json'), { force: true });
   } catch (e: unknown) {
     const detail = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+    // Recorded as teardown, not setup: the agent already ran, so the run is
+    // not a setup void that may be relaunched outside the cap.
     throw new RunnerError(
       `live Codex credential cleanup failed for ${codexDir}: ${detail}`,
-      'setup',
+      'teardown',
     );
   }
 }

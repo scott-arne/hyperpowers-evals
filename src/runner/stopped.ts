@@ -47,9 +47,9 @@ export function writeStoppedVerdict(runDir: string, id: StoppedIdentity): void {
 }
 
 // What the CLI's SIGINT handler does before process.exit: that exit skips
-// runInner's finally, so the live Codex login is removed here, first and
-// best-effort (a failed removal must not block the stopped verdict or the
-// exit), then the stopped verdict is written. The run home is derived as
+// runInner's finally, so the copied Codex login is removed here (unconditionally),
+// first and best-effort (a failed removal must not block the stopped verdict
+// or the exit), then the stopped verdict is written. The run home is derived as
 // runInner derives it.
 export function stopRunOnSigint(
   outRoot: string,

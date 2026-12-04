@@ -15,6 +15,7 @@ export const RUN_ERROR_STAGES = [
   'compose',
   'qa-agent-misconfigured',
   'stopped',
+  'teardown',
   'unknown',
 ] as const;
 export const CHECK_PHASES = ['pre', 'post'] as const;

@@ -88,3 +88,19 @@ cat "$work/out2.txt"
 grep -qx 'done: 1 run(s) stripped, 1 already clean, 3 skipped as recent' "$work/out2.txt" \
   || fail "summary counts changed: the workspaces directory must not be a candidate"
 echo "PASS: strip-runs handles both layouts, skips a run with no verdict, and keeps a run whose record directory or verdict is fresh"
+
+# Case 6: home/.codex is a symlink to the operator's own login directory. The
+# link is removed and the target is never entered.
+operator="$work/operator-codex"
+mkdir -p "$operator"
+printf '{"tok":"operator"}\n' > "$operator/auth.json"
+link="$work/results/scenario-claude-auto-20260106T000000Z-fabc"
+mkdir -p "$link/home/.npm/_cacache"
+ln -s "$operator" "$link/home/.codex"
+printf '{}\n' > "$link/verdict.json"
+touch -t 202001010000 "$link" "$link/verdict.json"
+bash "$here/strip-runs" --results-root "$work/results" --run "$(basename "$link")" > "$work/out3.txt"
+cat "$work/out3.txt"
+[ -f "$operator/auth.json" ] || fail "a symlinked home/.codex must not be deleted through"
+[ ! -e "$link/home/.codex" ] && [ ! -L "$link/home/.codex" ] || fail "the symlinked home/.codex link must be removed"
+echo "PASS: strip-runs unlinks a symlinked home/.codex and leaves its target alone"

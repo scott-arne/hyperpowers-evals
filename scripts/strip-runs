@@ -145,7 +145,22 @@ while IFS= read -r name; do
 
   run_before=$(disk_kb "$tree")
   hit=0
+  # home/.codex may have been replaced by a symlink to a directory outside the
+  # run (an operator's own login). Only the link is removed; the strip list
+  # below never descends through it.
+  codex_link=0
+  if [ -L "$tree/home/.codex" ]; then
+    codex_link=1
+    hit=1
+    if [ "$DRY_RUN" -eq 1 ]; then
+      printf '%s\n' "$name"
+      printf '  would remove home/.codex (symlink)\n'
+    else
+      rm -f -- "$tree/home/.codex" || { printf 'FAILED %s/home/.codex\n' "$name" >&2; failures=$((failures + 1)); }
+    fi
+  fi
   for rel in "${STRIP_PATHS[@]}"; do
+    [ "$codex_link" -eq 0 ] || [ "${rel#home/.codex/}" = "$rel" ] || continue
     target="$tree/$rel"
     [ -e "$target" ] || continue
     if [ "$DRY_RUN" -eq 1 ]; then

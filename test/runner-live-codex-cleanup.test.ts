@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -110,5 +111,43 @@ test('auth.json is gone after setup fails once the credential was seeded', async
       if (!(k in saved)) delete process.env[k];
     }
     Object.assign(process.env, saved);
+  }
+});
+
+test('a symlinked home/.codex is unlinked and its target keeps its login', async () => {
+  const operator = mkdtempSync(join(tmpdir(), 'operator-'));
+  writeFileSync(join(operator, 'auth.json'), '{"tok":"operator"}\n');
+  const { outRoot, runDir } = await run(
+    `rm -rf "$codex" && ln -s '${operator}' "$codex"`,
+    'pass',
+  );
+  expect(readFileSync(join(operator, 'auth.json'), 'utf8')).toBe(
+    '{"tok":"operator"}\n',
+  );
+  expect(
+    existsSync(
+      join(outRoot, 'workspaces', basename(runDir), 'home', '.codex'),
+    ),
+  ).toBe(false);
+});
+
+test('a credential cleanup failure is recorded under the teardown stage', async () => {
+  const { outRoot, runDir } = await run('chmod 555 "$codex"', 'pass').catch(
+    (e: unknown) => ({ outRoot: '', runDir: '', error: e }),
+  );
+  const codex = join(
+    outRoot,
+    'workspaces',
+    basename(runDir),
+    'home',
+    '.codex',
+  );
+  try {
+    const verdict = JSON.parse(
+      readFileSync(join(runDir, 'verdict.json'), 'utf8'),
+    ) as { error: { stage: string } | null };
+    expect(verdict.error?.stage).toBe('teardown');
+  } finally {
+    chmodSync(codex, 0o755);
   }
 });
