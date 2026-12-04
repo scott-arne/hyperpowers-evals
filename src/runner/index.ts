@@ -78,6 +78,7 @@ import { buildRunEconomics } from '../economics.ts';
 import { envSnapshot, getEnv } from '../env.ts';
 import { kimiLogsHaveSuperpowersSessionStart } from '../normalize/kimi.ts';
 import { hexNonce, nowStampUtc, repoRoot } from '../paths.ts';
+import { LIVE_SEED_MARKER } from '../setup-helpers/codex-live-seed.ts';
 import { assertFixtureRepo, runSetup, SetupError } from '../setup-step.ts';
 import { readQuorumMaxTime } from '../story-meta.ts';
 import { populateContextDir } from './context.ts';
@@ -1066,6 +1067,24 @@ function resolveLaunchCwd(workdir: string): string {
   return resolved;
 }
 
+// A live Codex login copied into the run home by seed_codex_plugin_cc_live must
+// not outlive the run: the workspace is kept as evidence, and aborted runs are
+// never stripped. The helper marks the home it seeded; deleting auth.json here,
+// from runInner's finally, covers success, failure, and setup failure.
+export function removeLiveCodexSeed(runHomeDir: string): void {
+  const codexDir = join(runHomeDir, '.codex');
+  if (!existsSync(join(codexDir, LIVE_SEED_MARKER))) return;
+  try {
+    rmSync(join(codexDir, 'auth.json'), { force: true });
+  } catch (e: unknown) {
+    const detail = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+    throw new RunnerError(
+      `live Codex credential cleanup failed for ${codexDir}: ${detail}`,
+      'setup',
+    );
+  }
+}
+
 // Thin wrapper guaranteeing agent-runtime teardown on EVERY exit path of the
 // run body — normal return, early indeterminate return, or throw. cleanupDirs
 // starts empty and is populated by the body right after provisioning, so a crash
@@ -1078,7 +1097,13 @@ async function runInner(
   try {
     return await runInnerBody(a, runDir, cleanupDirs);
   } finally {
-    cleanupAgentRuntime(cleanupDirs);
+    try {
+      removeLiveCodexSeed(
+        join(a.outRoot, 'workspaces', basename(runDir), 'home'),
+      );
+    } finally {
+      cleanupAgentRuntime(cleanupDirs);
+    }
   }
 }
 

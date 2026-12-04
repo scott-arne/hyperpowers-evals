@@ -20,6 +20,9 @@ import type { HelperContext } from './context.ts';
 
 const NAME = 'seed_codex_plugin_cc_live';
 const VERSION_DIR = /^\d+\.\d+\.\d+$/;
+// Dropped beside the copied credential so the runner's all-exit-path cleanup
+// knows this home holds a live login it must delete when the run ends.
+export const LIVE_SEED_MARKER = '.quorum-live-seed';
 
 function compareVersions(a: string, b: string): number {
   const pa = a.split('.').map(Number);
@@ -33,7 +36,16 @@ function compareVersions(a: string, b: string): number {
 
 function newestInstall(cacheDir: string): string | undefined {
   if (!existsSync(cacheDir)) return undefined;
-  const versions = readdirSync(cacheDir).filter((n) => VERSION_DIR.test(n));
+  // A partial cache entry (or a stray file named like a version) must not
+  // shadow an older complete install: the review gate would find no companion.
+  const versions = readdirSync(cacheDir, { withFileTypes: true })
+    .filter(
+      (e) =>
+        e.isDirectory() &&
+        VERSION_DIR.test(e.name) &&
+        existsSync(join(cacheDir, e.name, 'scripts', 'codex-companion.mjs')),
+    )
+    .map((e) => e.name);
   versions.sort(compareVersions);
   const newest = versions[versions.length - 1];
   return newest === undefined ? undefined : join(cacheDir, newest);
@@ -84,6 +96,7 @@ export function seedCodexPluginCcLive(
     const authDst = join(tmpDir, 'auth.json');
     copyFileSync(authSrc, authDst);
     chmodSync(authDst, 0o600);
+    writeFileSync(join(tmpDir, LIVE_SEED_MARKER), '', 'utf8');
     writeFileSync(
       join(tmpDir, 'config.toml'),
       'model_reasoning_effort = "medium"\n',

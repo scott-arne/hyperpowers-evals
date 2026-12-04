@@ -10,7 +10,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CommandRunner } from '../src/agents/command-runner.ts';
-import { seedCodexPluginCcLive } from '../src/setup-helpers/codex-live-seed.ts';
+import {
+  LIVE_SEED_MARKER,
+  seedCodexPluginCcLive,
+} from '../src/setup-helpers/codex-live-seed.ts';
 
 class UnusedRunner implements CommandRunner {
   run() {
@@ -28,7 +31,8 @@ function makeRun(opts: { versions?: string[]; auth?: boolean } = {}) {
   mkdirSync(home, { recursive: true });
   const base = join(operator, '.claude/plugins/cache/openai-codex/codex');
   for (const v of opts.versions ?? ['1.0.9', '1.0.10', 'latest']) {
-    mkdirSync(join(base, v), { recursive: true });
+    mkdirSync(join(base, v, 'scripts'), { recursive: true });
+    writeFileSync(join(base, v, 'scripts', 'codex-companion.mjs'), '');
   }
   mkdirSync(join(operator, '.codex'), { recursive: true });
   if (opts.auth !== false) {
@@ -84,6 +88,51 @@ describe('seedCodexPluginCcLive', () => {
       new RegExp(`missing .*${join(r.operator, '.codex', 'auth.json')}`),
     );
     expect(existsSync(join(r.home, '.codex'))).toBe(false);
+  });
+
+  test('marks the home so the runner deletes the login at run end', () => {
+    const r = makeRun();
+    seedCodexPluginCcLive(r.ctx, r.operator);
+    expect(existsSync(join(r.home, '.codex', LIVE_SEED_MARKER))).toBe(true);
+  });
+
+  test('ignores a higher-version regular file', () => {
+    const r = makeRun();
+    writeFileSync(join(r.base, '9.0.0'), 'not a directory');
+    seedCodexPluginCcLive(r.ctx, r.operator);
+    const reg = JSON.parse(
+      readFileSync(
+        join(r.home, '.claude/plugins/installed_plugins.json'),
+        'utf8',
+      ),
+    );
+    expect(reg.plugins['codex@openai-codex'][0].installPath).toBe(
+      join(r.base, '1.0.10'),
+    );
+  });
+
+  test('ignores a newer incomplete directory beside an older valid one', () => {
+    const r = makeRun({ versions: ['1.0.9'] });
+    mkdirSync(join(r.base, '2.0.0'), { recursive: true });
+    mkdirSync(join(r.base, '3.0.0', 'scripts'), { recursive: true });
+    seedCodexPluginCcLive(r.ctx, r.operator);
+    const reg = JSON.parse(
+      readFileSync(
+        join(r.home, '.claude/plugins/installed_plugins.json'),
+        'utf8',
+      ),
+    );
+    expect(reg.plugins['codex@openai-codex'][0].installPath).toBe(
+      join(r.base, '1.0.9'),
+    );
+  });
+
+  test('fails when only incomplete installs exist', () => {
+    const r = makeRun({ versions: [] });
+    mkdirSync(join(r.base, '2.0.0'), { recursive: true });
+    expect(() => seedCodexPluginCcLive(r.ctx, r.operator)).toThrow(
+      'no installed codex-plugin-cc',
+    );
   });
 
   test('fails without an installed plugin', () => {

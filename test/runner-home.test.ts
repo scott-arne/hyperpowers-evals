@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -72,4 +73,55 @@ describe('coding-agent launchers pin HOME+XDG via $QUORUM_HOME_ENV', () => {
       expect(launcher).toMatch(/exec env[\s\S]*HOME=/);
     });
   }
+});
+
+// A hostile CODEX_HOME in the environment that started quorum must not reach
+// the plugin-launched Codex: the Claude launcher pins it to the run home's
+// .codex, where seed_codex_plugin_cc_live puts the MCP-free config and login.
+describe('claude launcher pins CODEX_HOME to the run home', () => {
+  test('exec env line carries CODEX_HOME under the run home, after HOME', () => {
+    const runDir = mkdtempSync(join(tmpdir(), 'run-home-'));
+    const runHomeDir = join(runDir, 'home');
+    populateContextDir({
+      codingAgentsDir: REAL_CODING_AGENTS,
+      codingAgent: 'claude',
+      runDir,
+      substitutions: homeEnvSubstitutions(runHomeDir),
+      required: true,
+    });
+    const launcher = readFileSync(
+      join(runDir, 'gauntlet-agent', 'context', 'launch-agent'),
+      'utf8',
+    );
+    expect(launcher).toContain(`CODEX_HOME='${runHomeDir}'/.codex`);
+  });
+
+  test('a launched env with a hostile inherited CODEX_HOME resolves to the run home', () => {
+    const runDir = mkdtempSync(join(tmpdir(), 'run-home-'));
+    const runHomeDir = join(runDir, 'home');
+    populateContextDir({
+      codingAgentsDir: REAL_CODING_AGENTS,
+      codingAgent: 'claude',
+      runDir,
+      substitutions: homeEnvSubstitutions(runHomeDir),
+      required: true,
+    });
+    const launcher = readFileSync(
+      join(runDir, 'gauntlet-agent', 'context', 'launch-agent'),
+      'utf8',
+    );
+    // Run the real exec-env line with `claude` replaced by a printer, so the
+    // assertion is on the environment the child actually receives.
+    const line = launcher.split('\n').find((l) => l.startsWith('exec env '));
+    expect(line).toBeDefined();
+    const probe = (line as string).replace(
+      / claude .*$/,
+      ' printenv CODEX_HOME',
+    );
+    const r = spawnSync('bash', ['-c', probe], {
+      encoding: 'utf8',
+      env: { PATH: '/usr/bin:/bin', CODEX_HOME: '/operator/.codex' },
+    });
+    expect(r.stdout.trim()).toBe(join(runHomeDir, '.codex'));
+  });
 });
