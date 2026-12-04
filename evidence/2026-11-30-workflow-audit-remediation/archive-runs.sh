@@ -64,12 +64,23 @@ clean() {
 # git-dir beside it. A session may leave a repository anywhere (the fixture,
 # the SDD state checkouts, a Claude Code worktree's gitfile, a nested clone),
 # so no depth or location is assumed; -prune keeps find out of the renamed
-# directory's contents.
+# directory's contents. The workspace is agent-authored, so git-dir may
+# already exist as a file, a directory or a symlink: mv would overwrite the
+# first and move through the others, so only a name that neither exists nor is
+# a link (-e follows links, -L catches a dangling one) is used, trying
+# git-dir.1 to git-dir.9 after git-dir. With none free the archive fails.
 nested_git() {
-  local g
+  local g dest i
   while IFS= read -r g; do
     [ -n "$g" ] || continue
-    mv "$g" "$(dirname "$g")/git-dir"
+    dest=""
+    for i in "" .1 .2 .3 .4 .5 .6 .7 .8 .9; do
+      if [ ! -e "$(dirname "$g")/git-dir$i" ] && [ ! -L "$(dirname "$g")/git-dir$i" ]; then
+        dest="$(dirname "$g")/git-dir$i"; break
+      fi
+    done
+    [ -n "$dest" ] || { echo "no free git-dir name beside $g; nothing promoted for this run" >&2; return 1; }
+    mv "$g" "$dest"
   done < <(find "$1" -name .git -prune)
 }
 
@@ -90,10 +101,13 @@ archive() {
     for left in .claude/.claude-env .claude/sessions; do
       [ ! -e "$wdst.partial/home/$left" ] || { echo "strip-runs left $wdst.partial/home/$left" >&2; exit 1; }
     done
-    nested_git "$wdst.partial"
+    nested_git "$wdst.partial" || return 1
     clean "$wdst.partial"
-    mv "$wdst.partial" "$wdst"
   fi
+  # Checked before promotion: a promoted archive is skipped on a rerun, so a
+  # failed one must stay a .partial that the rerun rebuilds.
+  check "$id" "$dst.partial" "$wdst.partial" || return 1
+  if [ -d "$wdst.partial" ]; then mv "$wdst.partial" "$wdst"; fi
   mv "$dst.partial" "$dst"
   echo "archived $arm $id"
 }
@@ -121,17 +135,18 @@ shape() {
   ' "$1"
 }
 
+# check <id> <record dir> <workspace dir>
 check() {
-  local id=$1 n t kind
-  n=$(count "$out/$id" "$out/workspaces/$id" -name .git)
+  local id=$1 rec=$2 ws=$3 n t kind
+  n=$(count "$rec" "$ws" -name .git)
   [ "$n" = 0 ] || { echo "check $id: $n .git entries left" >&2; return 1; }
-  kind=$(shape "$out/$id/verdict.json") || { echo "check $id: verdict.json is unparseable or of no known run shape" >&2; return 1; }
-  t=$(count "$out/workspaces/$id/home/.claude/projects" -name '*.jsonl' -type f)
+  kind=$(shape "$rec/verdict.json") || { echo "check $id: verdict.json is unparseable or of no known run shape" >&2; return 1; }
+  t=$(count "$ws/home/.claude/projects" -name '*.jsonl' -type f)
   case "$kind" in
     setup)
-      { [ -f "$out/$id/phase.json" ] && [ -f "$out/$id/provenance.json" ] && [ ! -e "$out/$id/gauntlet-agent" ] && [ "$t" = 0 ]; } || { echo "check $id: a setup void needs phase.json and provenance.json, no gauntlet-agent directory and no transcript" >&2; return 1; } ;;
+      { [ -f "$rec/phase.json" ] && [ -f "$rec/provenance.json" ] && [ ! -e "$rec/gauntlet-agent" ] && [ "$t" = 0 ]; } || { echo "check $id: a setup void needs phase.json and provenance.json, no gauntlet-agent directory and no transcript" >&2; return 1; } ;;
     pre-check)
-      { [ -f "$out/$id/phase.json" ] && [ -f "$out/$id/provenance.json" ] && [ ! -e "$out/$id/gauntlet-agent" ] && [ "$t" = 0 ]; } || { echo "check $id: a pre-check run needs phase.json and provenance.json, no gauntlet-agent directory and no transcript" >&2; return 1; } ;;
+      { [ -f "$rec/phase.json" ] && [ -f "$rec/provenance.json" ] && [ ! -e "$rec/gauntlet-agent" ] && [ "$t" = 0 ]; } || { echo "check $id: a pre-check run needs phase.json and provenance.json, no gauntlet-agent directory and no transcript" >&2; return 1; } ;;
     stopped | exception)
       # The SIGINT handler can write a stopped verdict before the first
       # phase, and the first writePhase() runs inside the call whose catch
@@ -139,17 +154,21 @@ check() {
       # its verdict; a transcript or Gauntlet files are kept when present.
       ;;
     transport)
-      [ "$(count "$out/$id/gauntlet-agent" -name run.jsonl -type f)" -ge 1 ] || { echo "check $id: a transport void without its run.jsonl" >&2; return 1; }
-      [ "$(count "$out/$id/gauntlet-agent" -name result.json -type f)" = 0 ] || { echo "check $id: a transport void has a result.json" >&2; return 1; }
+      [ "$(count "$rec/gauntlet-agent" -name run.jsonl -type f)" -ge 1 ] || { echo "check $id: a transport void without its run.jsonl" >&2; return 1; }
+      [ "$(count "$rec/gauntlet-agent" -name result.json -type f)" = 0 ] || { echo "check $id: a transport void has a result.json" >&2; return 1; }
       [ "$t" -ge 1 ] || { echo "check $id: no transcript" >&2; return 1; } ;;
     completed)
-      n=$(count "$out/$id/gauntlet-agent/results" -name result.json -type f)
+      n=$(count "$rec/gauntlet-agent/results" -name result.json -type f)
       [ "$n" = 1 ] || { echo "check $id: $n Gauntlet result.json files, a completed run needs exactly one" >&2; return 1; }
       [ "$t" -ge 1 ] || { echo "check $id: no transcript" >&2; return 1; } ;;
   esac
 }
 
-for id in $ids; do archive "$id"; done
 bad=0
-for id in $ids; do check "$id" || bad=1; done
+for id in $ids; do archive "$id" || bad=1; done
+# Re-check what is on disk (an archive skipped as already promoted included);
+# a run that failed above has no promoted directory.
+for id in $ids; do
+  [ -d "$out/$id" ] && { check "$id" "$out/$id" "$out/workspaces/$id" || bad=1; }
+done
 exit "$bad"

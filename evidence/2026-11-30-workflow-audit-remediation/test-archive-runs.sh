@@ -94,6 +94,42 @@ else
   fail "nested .git (rc=$RC: $(cat "$T/out"))"
 fi
 
+# A workspace can already hold a git-dir (file, directory or symlink): the
+# rename must neither overwrite it nor follow it out of the archive, so the
+# .git lands at git-dir.1.
+mkdir -p "$T/outside"; printf 'keep\n' > "$T/outside/marker"
+for kind in file dir link; do
+  case "$kind" in
+    file) mk='printf "mine\n" > git-dir' ;;
+    dir) mk='mkdir git-dir && printf "mine\n" > git-dir/f' ;;
+    link) mk="ln -s '$T/outside' git-dir" ;;
+  esac
+  run_case "collide-$kind" "$EXC" "mkdir -p ../workspaces/collide-$kind/coding-agent-workdir && cd ../workspaces/collide-$kind/coding-agent-workdir && printf 'gitdir: /x\n' > .git && $mk"
+  wd="$T/task/control/workspaces/collide-$kind/coding-agent-workdir"
+  if [ "$RC" -eq 0 ] && [ -f "$wd/git-dir.1" ] && [ -z "$(find "$T/task" -name .git)" ] && [ "$(ls "$T/outside")" = marker ] && [ "$(cat "$T/outside/marker")" = keep ]; then
+    pass "a $kind git-dir is kept and .git lands at git-dir.1 (outside target untouched)"
+  else
+    fail "$kind git-dir collision (rc=$RC: $(cat "$T/out"); outside: $(ls "$T/outside"))"
+  fi
+done
+[ -L "$wd/git-dir" ] || fail "the symlink git-dir was replaced"
+
+# All of git-dir and git-dir.1 to .9 taken: the archive fails, naming the path.
+run_case collide-full "$EXC" 'mkdir -p ../workspaces/collide-full/w && cd ../workspaces/collide-full/w && printf "g\n" > .git && : > git-dir && for i in 1 2 3 4 5 6 7 8 9; do : > git-dir.$i; done'
+if [ "$RC" -ne 0 ] && grep -q 'git-dir' "$T/out" && [ ! -e "$T/task/control/collide-full" ]; then
+  pass "no free git-dir name fails the archive and promotes nothing"
+else
+  fail "full collision (rc=$RC: $(cat "$T/out"))"
+fi
+
+# A failing check leaves no promoted archive, so a rerun does not skip it.
+run_case check-first "$EXC" 'mkdir -p x/.git'
+if [ "$RC" -eq 1 ] && [ ! -e "$T/task/control/check-first" ]; then
+  pass "a run that fails its check is not promoted"
+else
+  fail "failed check was promoted (rc=$RC)"
+fi
+
 run_case unknown '{"gauntlet": "x"}' ':'
 [ "$RC" -eq 1 ] && pass "a verdict of no known shape is still rejected" || fail "unknown shape (rc=$RC)"
 
