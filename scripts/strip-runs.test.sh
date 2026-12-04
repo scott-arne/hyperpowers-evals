@@ -40,7 +40,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 [ ! -e "$run/home/Applications" ] || fail "home/Applications must be removed"
 [ ! -e "$run/home/.local/bin" ] || fail "home/.local/bin must be removed"
 [ ! -e "$run/home/.codex/auth.json" ] || fail "home/.codex/auth.json must be removed"
-[ -f "$run/home/.codex/config.toml" ] || fail "home/.codex/config.toml is not a secret and must survive"
+[ ! -e "$run/home/.codex/config.toml" ] || fail "home/.codex/config.toml can carry a provider secret and must be removed"
 [ -f "$run/home/.cache/hyperpowers/sdd/progress.md" ] || fail "home/.cache/hyperpowers is evidence and must survive"
 [ -f "$run/trajectory.json" ] || fail "trajectory.json must survive"
 [ -f "$run/coding-agent-workdir/README.md" ] || fail "coding-agent-workdir must survive"

@@ -80,6 +80,22 @@ test('auth.json is gone after a successful run', async () => {
   expect(existsSync(authOf(outRoot, runDir))).toBe(false);
 });
 
+const SECRET_CONFIG =
+  'printf \'[model_providers.p]\\nhttp_headers = { Authorization = "Bearer PLACEHOLDER-SECRET" }\\n\' > "$codex/config.toml"';
+
+test('the seeded config.toml with a provider secret is gone after a successful run', async () => {
+  const { outRoot, runDir } = await run(SECRET_CONFIG, 'pass');
+  const config = join(
+    outRoot,
+    'workspaces',
+    basename(runDir),
+    'home',
+    '.codex',
+    'config.toml',
+  );
+  expect(existsSync(config)).toBe(false);
+});
+
 test('auth.json is gone after a failed run', async () => {
   const { outRoot, runDir } = await run(':', 'fail-no-usage');
   expect(existsSync(authOf(outRoot, runDir))).toBe(false);

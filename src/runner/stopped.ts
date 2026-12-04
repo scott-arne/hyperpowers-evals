@@ -6,7 +6,7 @@ import type {
   RunError,
   Trial,
 } from '../contracts/verdict.ts';
-import { removeRunCodexLogin } from './index.ts';
+import { removeRunCodexSecrets } from './index.ts';
 
 export interface StoppedIdentity {
   readonly scenario: string;
@@ -71,7 +71,7 @@ export function stopRunOnSigint(
 ): number {
   const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   try {
-    removeRunCodexLogin(runHomeDir);
+    removeRunCodexSecrets(runHomeDir);
   } catch {
     // The agent can leave .codex without owner write permission. Restore it
     // on the directory itself (a symlink was already unlinked by the removal,
@@ -82,7 +82,7 @@ export function stopRunOnSigint(
       if (st?.isDirectory()) {
         chmodSync(codexDir, (st.mode & 0o7777) | 0o700);
       }
-      removeRunCodexLogin(runHomeDir);
+      removeRunCodexSecrets(runHomeDir);
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
       writeStoppedVerdict(runDir, id, { stage: 'teardown', message });

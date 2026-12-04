@@ -11,6 +11,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stopRunOnSigint } from '../src/runner/stopped.ts';
 
+// Placeholder provider table: the seeded config can carry a literal header.
+const SEEDED_CONFIG =
+  '[model_providers.p]\nhttp_headers = { Authorization = "Bearer PLACEHOLDER-SECRET" }\n';
+
 // The CLI's SIGINT handler exits the process without running runInner's
 // finally, so the handler's own helper must delete the live Codex login. The
 // helper is tested directly because the handler is a closure inside the
@@ -22,7 +26,7 @@ test('stopRunOnSigint removes the live Codex login and writes the verdict', () =
   const codex = join(outRoot, 'workspaces', 'r1', 'home', '.codex');
   mkdirSync(codex, { recursive: true });
   writeFileSync(join(codex, 'auth.json'), '{"tok":"secret"}\n');
-  writeFileSync(join(codex, 'config.toml'), 'x = 1\n');
+  writeFileSync(join(codex, 'config.toml'), SEEDED_CONFIG);
 
   stopRunOnSigint(outRoot, runDir, {
     scenario: 's',
@@ -31,7 +35,7 @@ test('stopRunOnSigint removes the live Codex login and writes the verdict', () =
   });
 
   expect(existsSync(join(codex, 'auth.json'))).toBe(false);
-  expect(existsSync(join(codex, 'config.toml'))).toBe(true);
+  expect(existsSync(join(codex, 'config.toml'))).toBe(false);
   expect(
     JSON.parse(readFileSync(join(runDir, 'verdict.json'), 'utf8')).error.stage,
   ).toBe('stopped');
@@ -77,10 +81,12 @@ test('stopRunOnSigint restores write permission on .codex and removes the login'
   }
   const { outRoot, runDir, codex } = stoppedRun();
   writeFileSync(join(codex, 'auth.json'), '{"tok":"secret"}\n');
+  writeFileSync(join(codex, 'config.toml'), SEEDED_CONFIG);
   chmodSync(codex, 0o500);
   try {
     const status = stopRunOnSigint(outRoot, runDir, ID);
     expect(existsSync(join(codex, 'auth.json'))).toBe(false);
+    expect(existsSync(join(codex, 'config.toml'))).toBe(false);
     expect(status).toBe(2);
     expect(
       JSON.parse(readFileSync(join(runDir, 'verdict.json'), 'utf8')).error

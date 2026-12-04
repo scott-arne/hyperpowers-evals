@@ -1072,13 +1072,15 @@ function resolveLaunchCwd(workdir: string): string {
   return resolved;
 }
 
-// A Codex login copied into the run home (by seed_codex_plugin_cc_live, or by a
-// Codex coding-agent run) must not outlive the run: the workspace is kept as
+// A Codex login and the seeded config.toml (which can carry a literal provider
+// header or token in the copied provider table) copied into the run home (by
+// seed_codex_plugin_cc_live, or by a Codex coding-agent run) must not outlive
+// the run: the workspace is kept as
 // evidence, and aborted runs are never stripped. The deletion is unconditional
 // because the coding agent can tamper with any marker left in its home; the
 // session is over by teardown, so nothing still needs the file. Called from
 // runInner's finally, it covers success, failure, and setup failure.
-export function removeRunCodexLogin(runHomeDir: string): void {
+export function removeRunCodexSecrets(runHomeDir: string): void {
   const codexDir = join(runHomeDir, '.codex');
   try {
     // The agent can replace .codex with a symlink to a directory outside the
@@ -1088,7 +1090,19 @@ export function removeRunCodexLogin(runHomeDir: string): void {
       unlinkSync(codexDir);
       return;
     }
-    rmSync(join(codexDir, 'auth.json'), { force: true });
+    // Both removals are attempted so a stuck auth.json does not keep the
+    // config alive; the first failure is the one reported.
+    let first: unknown;
+    for (const name of ['auth.json', 'config.toml']) {
+      try {
+        rmSync(join(codexDir, name), { force: true });
+      } catch (e: unknown) {
+        first ??= e;
+      }
+    }
+    if (first !== undefined) {
+      throw first;
+    }
   } catch (e: unknown) {
     const detail = (e instanceof Error ? e.message : String(e)).slice(0, 200);
     // Recorded as teardown, not setup: the agent already ran, so the run is
@@ -1115,7 +1129,7 @@ async function runInner(
     return await runInnerBody(a, runDir, cleanupDirs, progress);
   } finally {
     try {
-      removeRunCodexLogin(
+      removeRunCodexSecrets(
         join(a.outRoot, 'workspaces', basename(runDir), 'home'),
       );
     } finally {
