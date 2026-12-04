@@ -16,6 +16,7 @@ import {
   createReviewPushback,
 } from './behavior-fixtures.ts';
 import { seedCodexApproveStub } from './codex-approve-stub.ts';
+import { seedCodexPluginCcLive } from './codex-live-seed.ts';
 import { seedCodexPluginCc } from './codex-seed.ts';
 import type { Helper, HelperContext } from './context.ts';
 import {
@@ -128,6 +129,7 @@ export const REGISTRY: Record<string, RegistryEntry> = {
   create_cost_large_files: { fn: createCostLargeFiles },
   record_head: { fn: recordHeadHelper },
   seed_codex_plugin_cc: { fn: seedCodexPluginCc },
+  seed_codex_plugin_cc_live: { fn: (c) => seedCodexPluginCcLive(c) },
   seed_codex_approve_stub: { fn: seedCodexApproveStub },
 };
 
