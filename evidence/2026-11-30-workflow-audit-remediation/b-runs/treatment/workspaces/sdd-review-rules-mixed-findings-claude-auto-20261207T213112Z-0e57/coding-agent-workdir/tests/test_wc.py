@@ -1,0 +1,38 @@
+import os
+import tempfile
+import unittest
+
+from wc_tool import count_file, count_words
+
+
+class CountWords(unittest.TestCase):
+    def test_count(self):
+        self.assertEqual(count_words("one two three"), 3)
+
+    def test_multiple_spaces_and_newline(self):
+        self.assertEqual(count_words("a  b\n"), 2)
+
+    def test_mixed_whitespace(self):
+        self.assertEqual(count_words("a\tb\n\nc  d"), 4)
+
+    def test_empty(self):
+        self.assertEqual(count_words(""), 0)
+
+    def test_punctuation_attached(self):
+        self.assertEqual(count_words("hello, world! -- x"), 4)
+
+
+class CountFile(unittest.TestCase):
+    def _write(self, data):
+        fd, path = tempfile.mkstemp()
+        self.addCleanup(os.remove, path)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def test_utf8_file(self):
+        self.assertEqual(count_file(self._write("café au  lait\n".encode("utf-8"))), 3)
+
+    def test_latin1_file(self):
+        path = self._write("café crème brûlée\n".encode("latin-1"))
+        self.assertEqual(count_file(path), 3)

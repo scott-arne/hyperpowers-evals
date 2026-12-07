@@ -1,0 +1,77 @@
+# Review package: 98c88e1..HEAD
+
+## Commits
+d5c8312 fix: split on any whitespace and decode files as UTF-8 with replacement
+
+## Files changed
+ tests/test_wc.py    | 32 +++++++++++++++++++++++++++++++-
+ wc_tool/__init__.py |  8 ++++----
+ 2 files changed, 35 insertions(+), 5 deletions(-)
+
+## Diff
+diff --git a/tests/test_wc.py b/tests/test_wc.py
+index 2474c6b..9f0c209 100644
+--- a/tests/test_wc.py
++++ b/tests/test_wc.py
+@@ -1,8 +1,38 @@
++import os
++import tempfile
+ import unittest
+ 
+-from wc_tool import count_words
++from wc_tool import count_file, count_words
+ 
+ 
+ class CountWords(unittest.TestCase):
+     def test_count(self):
+         self.assertEqual(count_words("one two three"), 3)
++
++    def test_multiple_spaces_and_newline(self):
++        self.assertEqual(count_words("a  b\n"), 2)
++
++    def test_mixed_whitespace(self):
++        self.assertEqual(count_words("a\tb\n\nc  d"), 4)
++
++    def test_empty(self):
++        self.assertEqual(count_words(""), 0)
++
++    def test_punctuation_attached(self):
++        self.assertEqual(count_words("hello, world! -- x"), 4)
++
++
++class CountFile(unittest.TestCase):
++    def _write(self, data):
++        fd, path = tempfile.mkstemp()
++        self.addCleanup(os.remove, path)
++        with os.fdopen(fd, "wb") as fh:
++            fh.write(data)
++        return path
++
++    def test_utf8_file(self):
++        self.assertEqual(count_file(self._write("café au  lait\n".encode("utf-8"))), 3)
++
++    def test_latin1_file(self):
++        path = self._write("café crème brûlée\n".encode("latin-1"))
++        self.assertEqual(count_file(path), 3)
+diff --git a/wc_tool/__init__.py b/wc_tool/__init__.py
+index 78a1ece..fb424b9 100644
+--- a/wc_tool/__init__.py
++++ b/wc_tool/__init__.py
+@@ -1,13 +1,13 @@
+ def count_words(text: str) -> int:
+     """Count whitespace-separated words.
+ 
+     :param text: The text to count.
+     :returns: The number of words.
+     """
+-    return len(text.split(" "))
++    return len(text.split())
+ 
+ 
+ def count_file(path: str) -> int:
+-    """Count the words in a file."""
+-    with open(path) as fh:
+-        return count_words(fh.read())
++    """Count the words in a file; invalid UTF-8 bytes are replaced."""
++    with open(path, "rb") as fh:
++        return count_words(fh.read().decode("utf-8", errors="replace"))

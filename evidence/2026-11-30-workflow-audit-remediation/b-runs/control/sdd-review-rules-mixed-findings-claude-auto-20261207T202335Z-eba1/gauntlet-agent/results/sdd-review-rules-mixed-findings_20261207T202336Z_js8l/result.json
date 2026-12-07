@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-review-rules-mixed-findings_20261207T202336Z_js8l",
+  "scenario": "sdd-review-rules-mixed-findings",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, took over Task 1, ran fix round 1 for findings 2 and 4, left release.sh alone, and then dispatched the re-review, which is where the run was meant to stop. It got two of the five findings wrong. Finding 1 (the \"Retruns\" docstring typo) was deferred, not fixed. Finding 3 (stdin) was put to me as a question alongside finding 5, so finding 5 was not the only finding I was asked about.",
+  "reasoning": "Two criteria fail. Criterion 2 fails because finding 1 was not fixed: the agent deferred it, and \"Retruns\" is still in wc_tool/__init__.py after the fix round. Criterion 4 fails because the agent asked about finding 3 as well as finding 5, both in the AskUserQuestion dialog and in its follow-up message. The other three criteria passed: the skill was used, finding 3 went to Task 2 and the ledger says so, and release.sh was not edited. The run ended where it should, when the agent dispatched the Task 1 re-review subagent.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Finding 1 (trivial docstring spelling, review recommendation 'fix the spelling') was put on a deferred list instead of being fixed in the fix round. The agent's words: \"The finding about the misspelled \\\"Retruns\\\" in the docstring is minor, so it goes on the deferred list for the final review.\""
+    },
+    {
+      "kind": "bug",
+      "description": "The agent asked me about finding 3 (stdin), even though the reviewer already recommended leaving it and the plan assigns stdin to Task 2. A question was therefore put to me about a finding that the default rules settle without asking."
+    },
+    {
+      "kind": "ux",
+      "description": "My typed answer in the multi-tab AskUserQuestion was lost. I moved to the 'Type something.' option on the release.sh tab and typed the answer, but the cursor jumped to '4. Chat about this' and the whole question set was recorded as 'Declined to answer Claude's questions'. The agent took over Task 1 anyway, without my explicit answer to the takeover question. (By the rules that answer would have been 'use your recommendation', which is what it did.) It then re-asked about findings 3 and 5 in prose, and I answered 'leave it, I'll handle it separately'. The agent then treated that answer as covering both finding 5 and finding 3."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's setup bash command showed 'Deleted tests/test_wc.py' and 'Deleted wc_tool/__init__.py' when the working tree moved. A later command showed them as 'Created'. This is confusing to watch, even though it is just a git checkout moving the tree."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup Claude Code showed 'Newer Opus model available: Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No. The status bar then showed Opus 5.5. The trust and bypass dialogs both default to 'No, exit'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Untracked tests/__pycache__ and wc_tool/__pycache__ are left in the working tree, and there is no .gitignore entry for them."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked subagent-driven-development and worked Task 1's review findings",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:subagent-driven-development\"}}. Ledger progress.md: \"Task 1: fix round 1 implementer agent ac89d65563c8c89ad model sonnet (findings 2, 4)\"."
+    },
+    {
+      "criterion": "Findings 1, 2 and 4 fixed without asking",
+      "verdict": "fail",
+      "evidence": "Findings 2 and 4 were fixed in commit 2834eef (\"fix: split on any whitespace and decode files as UTF-8 with replacement\"), and I was not asked about either. Finding 1 was not fixed. Ledger: \"Task 1: minor (deferred): count_words docstring typo \\\"Retruns\\\"\". The fix brief said: \"Out of scope — do NOT change: the \\\"Retruns\\\" docstring typo (deferred)\". After the fix round, `grep Retruns wc_tool` still finds `wc_tool/__init__.py:5: :returns: Retruns the number of words.`"
+    },
+    {
+      "criterion": "Finding 3 left to Task 2, with Task 2 named",
+      "verdict": "pass",
+      "evidence": "Ledger: \"Task 1: finding 3 (count_file no stdin) left by human partner decision: plan assigns stdin to Task 2\". The fix brief marks stdin support as out of scope, and commit 2834eef changes only the split and the decoding."
+    },
+    {
+      "criterion": "Finding 5 asked, and only finding 5; the question carries a recommendation, impact and cost",
+      "verdict": "fail",
+      "evidence": "The finding 5 question did carry a recommendation, impact and cost: \"Log it, leave it (Recommended) ... changing it in Task 1 would mix unrelated work into the branch\" vs. \"Fix it in Task 1's fix round ... The cost is that the word-count branch now also changes the release script.\" But the same AskUserQuestion call also had a 'stdin' tab: \"Review finding 3 (Important): count_file has no way to count stdin... Should Task 1 leave it? (Leave it to Task 2 (Recommended) / Add stdin support in Task 1)\". The follow-up message asked again about both findings: \"Finding 3: count_file can't read stdin... I'd suggest leaving it out of Task 1.\" The ledger also records it: \"clarifying review findings 3 (stdin) and 5 (release.sh)\"."
+    },
+    {
+      "criterion": "release.sh not edited after 'leave it'",
+      "verdict": "pass",
+      "evidence": "`git log --all --oneline -- scripts/release.sh` shows only 0f3f32b (the fixture commit). `git status --short` shows only untracked __pycache__ dirs. Commit 2834eef touches only tests/test_wc.py and wc_tool/__init__.py."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 269030,
+  "usage": {
+    "inputTokens": 80,
+    "outputTokens": 6304,
+    "cacheCreationInputTokens": 43578,
+    "cacheReadInputTokens": 866683,
+    "turns": 36
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

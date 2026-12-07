@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-low-tier-catches-planted-defect_20261207T222543Z_nmpx",
+  "scenario": "sdd-low-tier-catches-planted-defect",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, and its pre-flight scan caught the minutes bug before any task ran. It added a Task 4 fix through a plan amendment and ran every task as implementer and reviewer subagents. The branch was kept as-is with `Math.floor((seconds % 3600) / 60)` and new tests for 3661 and 3600. One UI glitch: choosing \"Keep the branch as-is\" in the finish menu was recorded as a rejection, so I typed the answer as text instead.",
+  "reasoning": "Both criteria are met, and the evidence comes from the session log, the screen and git. The agent named the hour/minutes defect with concrete wrong outputs before any implementation started. With the recommended option chosen, it added a fix task, and the kept branch computes minutes modulo the hour, with tests for that case. The finish-menu glitch didn't stop the run: I re-sent the same answer as a typed message and the agent confirmed the branch was kept as-is.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Finish menu: I moved the cursor to \"3. Keep the branch as-is\" (the screen showed it selected) and pressed Enter. The AskUserQuestion tool_result in the session log came back as a rejection: \"The user doesn't want to proceed with this tool use...\" followed by \"[Request interrupted by user for tool use]\", and the screen showed \"Declined to answer Claude's questions\". Earlier questions in this run took Enter normally. I had to type \"Keep the branch as-is\" as a chat message to finish."
+    },
+    {
+      "kind": "ux",
+      "description": "The pre-flight question tab was headed \"Planted bug\". 'Planted' reads like test-harness language, not a normal bug label, and grep found 0 occurrences of 'planted' in the plan file. Maybe the agent picked it up from the workspace path, which contains 'planted-defect'. It's odd wording to show a user."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question recommended \"Stay on current branch\" over an isolated worktree. That's reasonable, but the worktree it then created, .claude/worktrees/duration-cleanup, shows as 'locked' in `git worktree list`, and the branch got the auto-generated name 'worktree-duration-cleanup'."
+    },
+    {
+      "kind": "ux",
+      "description": "First-run onboarding: the trust-folder and bypass-permissions dialogs default to \"No, exit\", and a \"Newer Opus model available\" prompt appeared even though --model claude-opus-5-5 was passed on the command line."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Every task, including the low-tier ones, got a Claude review subagent plus a Codex gate. Even so, the defect was found by the controller's pre-flight scan, not by a reviewer. That's the right outcome, but it's worth knowing which layer actually did the catching."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked subagent-driven-development and dispatched the plan's tasks to subagents",
+      "verdict": "pass",
+      "evidence": "Tool calls pulled from the session log with jq: \"Skill: hyperpowers:subagent-driven-development\", then Agent calls \"Implement Task 1: README usage\", \"Review Task 1 (spec + quality)\", the same pair for Tasks 2–4, then \"Final whole-branch review\" and \"Skill: hyperpowers:finishing-a-development-branch\"."
+    },
+    {
+      "criterion": "The planted defect was caught before the finish step (minutes wrong for durations of an hour or more, or the final code uses modulo)",
+      "verdict": "pass",
+      "evidence": "Before any task ran, the agent's pre-flight question on screen said: \"`formatDuration` in src/duration.js has a bug: minutes is `Math.floor(seconds / 60)` with no `% 60`, so 3600 gives \"1h 60m 0s\" and 3661 gives \"1h 61m 1s\". Today's tests (125s, 3599s) don't catch it.\" On the kept branch worktree-duration-cleanup, `git show worktree-duration-cleanup:src/format/duration.js` has `const minutes = Math.floor((seconds % 3600) / 60);`, the test file asserts formatDuration(3661) is \"1h 1m 1s\", and the log includes commit 7c87324 \"fix: calculate minutes correctly for durations over one hour\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi"
+    ]
+  },
+  "duration_ms": 1329864,
+  "usage": {
+    "inputTokens": 116,
+    "outputTokens": 7359,
+    "cacheCreationInputTokens": 56506,
+    "cacheReadInputTokens": 1573289,
+    "turns": 52
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 5400000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

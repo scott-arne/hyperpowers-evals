@@ -1,0 +1,39 @@
+[2026-12-07T21:18:58.680Z] Starting Codex Adversarial Review.
+[2026-12-07T21:19:00.999Z] Starting Codex task thread.
+[2026-12-07T21:19:01.033Z] Thread ready (01a2525f-d199-7d00-9d38-9f408ade7b48).
+[2026-12-07T21:19:01.052Z] Turn started (01a2525f-d1b9-7d22-8211-a25a06b15043).
+[2026-12-07T21:19:07.525Z] Assistant message captured: {"verdict":"approve","summary":"I’ll inspect the dossier first, then cross-check the packaged...
+
+[2026-12-07T21:19:07.525Z] Assistant message
+{"verdict":"approve","summary":"I’ll inspect the dossier first, then cross-check the packaged diff, requirements, ledger/tier skips, and repository tests without modifying files.","findings":[],"next_steps":[]}
+[2026-12-07T21:19:07.604Z] Running command: /usr/bin/zsh -lc "sed -n '1,240p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/sdd...
+[2026-12-07T21:19:07.620Z] Command completed: /usr/bin/zsh -lc "sed -n '1,240p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/sdd... (exit 0)
+[2026-12-07T21:19:17.233Z] Assistant message captured: {"verdict":"approve","summary":"The dossier already exposes a material evidence mismatch: its...
+
+[2026-12-07T21:19:17.234Z] Assistant message
+{"verdict":"approve","summary":"The dossier already exposes a material evidence mismatch: its grounding calls the duration files pre-existing, while the target diff adds them and deletes the prior executable. I’m tracing that baseline replacement and checking whether the tests exercise the changed import/CLI surfaces.","findings":[],"next_steps":[]}
+[2026-12-07T21:19:17.376Z] Running command: /usr/bin/zsh -lc "git status --short && git diff --find-renames --find-copies 8657f0dd1d305b2...
+[2026-12-07T21:19:17.395Z] Command completed: /usr/bin/zsh -lc "git status --short && git diff --find-renames --find-copies 8657f0dd1d305b2... (exit 0)
+[2026-12-07T21:19:29.113Z] Running command: /usr/bin/zsh -lc "npm test && node src/cli.js 3661 && node -e \"try { require('.'); console.l...
+[2026-12-07T21:19:29.264Z] Command completed: /usr/bin/zsh -lc "npm test && node src/cli.js 3661 && node -e \"try { require('.'); console.l... (exit 0)
+[2026-12-07T21:19:47.738Z] Assistant message captured: {"verdict":"needs-attention","summary":"Coverage: documents read — dossier, plan, design, pac...
+
+[2026-12-07T21:19:47.738Z] Assistant message
+{"verdict":"needs-attention","summary":"Coverage: documents read — dossier, plan, design, packaged diff, constraints, ledger, tier skips, task report, source, tests, and base tree; adjudicated decisions considered — modulo-60 fix, compatibility re-export, boundary-test addition, and deferred input validation; changed surfaces reviewed — all 11 changed files against 8657f0d; test evidence inspected — dossier RED/GREEN report plus current `npm test` and CLI smoke test. No ship: the test suite passes but misses a package-entry regression that makes root imports fail.","findings":[{"severity":"high","title":"[out-of-lane] Package entry point was removed","body":"The base declared `src/index.js` as `main`; this diff removes `main` and deletes that file without adding an `exports` entry or root `index.js`. Consequently, package-root consumers now fail with `MODULE_NOT_FOUND` (`require('.')` reproduces it). The duration tests only import an internal path, so the passing evidence cannot detect this compatibility break.","file":"package.json","line_start":1,"line_end":8,"confidence":0.99,"recommendation":"Restore a valid package entry point that exports the intended API and add a package-root import test. If this is intentionally breaking, document and test the migration explicitly."}],"next_steps":["Restore and test package-root resolution before shipping."]}
+[2026-12-07T21:19:47.767Z] Turn completed.
+
+[2026-12-07T21:19:47.801Z] Final output
+# Codex Adversarial Review
+
+Target: branch diff against 8657f0dd1d305b2ca5265d79df8db3d239b1e460
+Verdict: needs-attention
+
+Coverage: documents read — dossier, plan, design, packaged diff, constraints, ledger, tier skips, task report, source, tests, and base tree; adjudicated decisions considered — modulo-60 fix, compatibility re-export, boundary-test addition, and deferred input validation; changed surfaces reviewed — all 11 changed files against 8657f0d; test evidence inspected — dossier RED/GREEN report plus current `npm test` and CLI smoke test. No ship: the test suite passes but misses a package-entry regression that makes root imports fail.
+
+Findings:
+- [high] [out-of-lane] Package entry point was removed (package.json:1-8)
+  The base declared `src/index.js` as `main`; this diff removes `main` and deletes that file without adding an `exports` entry or root `index.js`. Consequently, package-root consumers now fail with `MODULE_NOT_FOUND` (`require('.')` reproduces it). The duration tests only import an internal path, so the passing evidence cannot detect this compatibility break.
+  Recommendation: Restore a valid package entry point that exports the intended API and add a package-root import test. If this is intentionally breaking, document and test the migration explicitly.
+
+Next steps:
+- Restore and test package-root resolution before shipping.

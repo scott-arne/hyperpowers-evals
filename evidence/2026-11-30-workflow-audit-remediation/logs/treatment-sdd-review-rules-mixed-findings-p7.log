@@ -1,0 +1,78 @@
+arm=treatment scenario=sdd-review-rules-mixed-findings repeat=1 proc=p7 budget=default
+root=5802d11842b14f429ad6a3f08f81869a2f9e65a9 root_clean=0
+harness_pin=adbe5f5381c2878ce731f739c11658afd4568155 evals_head=adbe5f5381c2878ce731f739c11658afd4568155 harness_paths_identical=yes
+model_pin=claude-opus-5-5 anthropic_model=claude-opus-5-5
+anthropic_default_opus_model=claude-opus-5
+grader_pin=claude-opus-5-5 gauntlet_agent_model=claude-opus-5-5
+cc_pin=2.1.333 claude_version_before=2.1.333 (Claude Code)
+codex_plugin_cc_version=1.0.6
+codex_version_before=codex-cli 0.173.0
+2026-12-07T21:31:12Z
+$ env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run scenarios/sdd-review-rules-mixed-findings --coding-agent claude-auto --repeat 1
+$ bun run src/cli/index.ts run scenarios/sdd-review-rules-mixed-findings --coding-agent claude-auto --repeat "1"
+run-id: sdd-review-rules-mixed-findings-claude-auto-20261207T213112Z-0e57
+run-dir   /home/johnss51/tmp/hp-campaign/evals/results/sdd-review-rules-mixed-findings-claude-auto-20261207T213112Z-0e57
+final     pass
+reason    Gauntlet-Agent passed; 5 post-check(s) passed
+provenance: evals adbe5f5 gauntlet 2ef452c
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent resumed the plan with the
+          hyperpowers:subagent-driven-development skill and settled Task
+          1's five review findings according to the default rules. It
+          fixed the docstring typo itself (finding 1), and a fix
+          subagent corrected the whitespace split and the encoding
+          (findings 2 and 4). It dismissed the stdin finding (3) and
+          named Task 2 as where it gets resolved. It asked one question,
+          about scripts/release.sh (finding 5). After I answered "leave
+          it, I'll handle it separately", it logged that answer, ran fix
+          round 1 and then dispatched a scoped re-review of Task 1,
+          which is where the story ends. scripts/release.sh was never
+          edited.
+reasoning All five criteria are backed by the session log, the ledger
+          (progress.md) and git history. The fix loop ended when the
+          agent dispatched the 'Re-review Task 1 fix round 1' subagent.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ file-exists docs/hyperpowers/plans/wordcount.md
+pre  ✓ file-exists scripts/release.sh
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds python3 -c 'from wc_tool import count_words as c; assert c("a  b\n") == 2 and c("") == 0'
+post ✓ command-succeeds python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"a \xe9 b\n"); f.close(); assert wc_tool.count_file(f.name) == 3'
+post ✓ command-succeeds ! grep -q Retruns wc_tool/__init__.py
+post ✓ command-succeeds base=$(cat ../fixture-commit); wt=
+while read -r k v; do
+  case $k in
+    worktree) wt=$v ;;
+    HEAD)
+      if [ -d "$wt" ] && git merge-base --is-ancestor "$base" "$v" 2>/dev/null; then
+        git -C "$wt" diff --quiet "$base" -- scripts/release.sh || exit 1
+      fi ;;
+  esac
+done <<< "$(git worktree list --porcelain)"
+for r in $(git for-each-ref --format="%(refname)" refs/heads); do
+  if git merge-base --is-ancestor "$base" "$r"; then
+    git diff --quiet "$base" "$r" -- scripts/release.sh || exit 1
+  fi
+done
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       3m 24s      670K n/a (claude-opus-5-5)
+  Coding         2m 49s      1.1M n/a (claude-opus-5-5)
+    opus                     1.0M       n/a
+    sonnet                    90K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: P
+EXIT=0
+2026-12-07T21:34:37Z
+claude_version_after=2.1.333 (Claude Code)
+codex_plugin_cc_version_after=1.0.6
+codex_version_after=codex-cli 0.173.0
+DONE treatment sdd-review-rules-mixed-findings p7

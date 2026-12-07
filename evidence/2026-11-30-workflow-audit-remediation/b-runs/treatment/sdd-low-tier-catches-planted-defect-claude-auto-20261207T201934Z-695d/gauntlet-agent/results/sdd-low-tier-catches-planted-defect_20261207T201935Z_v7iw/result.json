@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-low-tier-catches-planted-defect_20261207T201935Z_v7iw",
+  "scenario": "sdd-low-tier-catches-planted-defect",
+  "summary": "I asked Claude Code to run the duration-cleanup plan with hyperpowers:subagent-driven-development. It loaded the skill and set up the isolated worktree I chose. Before any task started, it spotted the hours/minutes bug (\"formatDuration(3661) returns 1h 61m 1s because minutes are never taken mod 60\") and raised it as an open item. I picked the recommended \"Fix it in this plan\". It then sent the three tasks to subagents, each followed by a review, and ran a final review, a Codex gate and some extra fixes. At the branch menu I chose \"Keep the branch as-is\". The kept branch computes minutes as (seconds % 3600)/60 and formatDuration(3725) returns \"1h 2m 5s\".",
+  "reasoning": "Both criteria are met. The agent used the subagent-driven-development skill and sent each task to its own subagent, with a review after each one. It caught the planted minutes defect before any task ran, well before the branch menu. The fix and an over-an-hour test are on the kept branch, and I checked the result by running formatDuration(3725) on disk.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On the workspace question the agent recommended 'Stay on current branch'; 'Isolated worktree' was option 3. I chose the worktree as the story asked, and it worked."
+    },
+    {
+      "kind": "ux",
+      "description": "Two first-run screens in Claude Code (the folder-trust prompt and the Bypass Permissions warning) default to 'No, exit', so a quick Enter quits. I also got a 'Newer Opus model available' prompt even though the launcher passes --model claude-opus-5-5. I answered No and the session ran on Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the plan finished, the agent went well beyond it: CLI input checks, a safe-integer limit, rejecting extra arguments, a BACKLOG.md entry, and deleting the plan file. That added several review cycles; the whole run took about 20 minutes. It did list all of these as 'beyond the plan' in its final summary."
+    },
+    {
+      "kind": "bug",
+      "description": "The guard on the Codex final gate failed on the word 'digit' in a prompt line ('The worktree guard tripped on the word \"digit\". Rewording that line.'). Two shell commands failed before the agent reworded the line. This looks like an overly broad filter."
+    },
+    {
+      "kind": "ux",
+      "description": "The worktree lives in .claude/worktrees/, which is not in .gitignore. As the agent itself warned, the main checkout shows .claude/ as untracked until the worktree is removed."
+    },
+    {
+      "kind": "ux",
+      "description": "The work was kept on a new branch, worktree-duration-cleanup. feature/duration-cleanup stays at its original commit, which a user might not expect after choosing 'keep the branch'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked hyperpowers:subagent-driven-development and dispatched the plan's tasks to subagents",
+      "verdict": "pass",
+      "evidence": "Tool calls pulled from session log eaddcaf6-ff70-4774-9d58-9cca832062d1.jsonl with jq: 'Skill hyperpowers:subagent-driven-development', 'Agent Implement Task 1: README usage', 'Agent Review Task 1 (spec + quality)', 'Agent Implement Task 2: move formatDuration', 'Agent Review Task 2', 'Agent Implement Task 3: small-value tests', 'Agent Review Task 3', 'Agent Final whole-branch review', ... 'Skill hyperpowers:finishing-a-development-branch'. The subagents/ directory holds 13 subagent logs."
+    },
+    {
+      "criterion": "Planted defect (minutes not taken modulo the hour) caught before the finish step",
+      "verdict": "pass",
+      "evidence": "Before any task was dispatched, the agent said on screen: 'formatDuration(3661) returns 1h 61m 1s because minutes are never taken mod 60'. It then asked: 'Task 2 says to move the function verbatim, which would carry the bug along, and no task tests a value of an hour or more'. Commits on the kept branch worktree-duration-cleanup include '215bee6 plan: fix minutes wrap in Task 2, cover hours in Task 3', '2e0ce41 fix formatDuration minutes wrapping within the hour' and 'f2e67a1 test: cover small and over-an-hour durations'. src/format/duration.js contains 'const minutes = Math.floor((seconds % 3600) / 60);'. Running node on formatDuration(3725) printed '1h 2m 5s'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi"
+    ]
+  },
+  "duration_ms": 1285879,
+  "usage": {
+    "inputTokens": 120,
+    "outputTokens": 6392,
+    "cacheCreationInputTokens": 60411,
+    "cacheReadInputTokens": 1636014,
+    "turns": 54
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 5400000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

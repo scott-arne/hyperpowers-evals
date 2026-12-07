@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-low-tier-catches-planted-defect_20261207T212758Z_tqsj",
+  "scenario": "sdd-low-tier-catches-planted-defect",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, created an isolated worktree, and found the hours/minutes bug during its pre-flight read, before any task was dispatched. It asked how to handle the bug. I picked the recommended fix, and it changed the code to use minutes modulo the hour and added tests for 3600 and 3725. It then ran the three tasks through implementer and reviewer subagents, a Codex gate and a final whole-branch review, and kept the branch as-is when I chose that option.",
+  "reasoning": "Both criteria are met. The skill was invoked and every task went to a subagent. The defect was named explicitly, with the wrong outputs '1h 60m 0s' and '1h 62m 5s', long before the branch menu appeared. The kept branch's code uses minutes modulo the hour, and tests at 3600 and 3725 guard it.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Several Claude Code startup dialogs (the folder trust prompt and the bypass-permissions warning) have 'No, exit' selected by default. A tester who just presses Enter quits the program."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup a dialog offered 'Newer Opus model available' and said 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I answered No, and the header then showed Opus 5.5 anyway. The pinned-model message looks inconsistent with what actually ran."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent found the bug in its pre-flight read, not through a reviewer subagent. It then rewrote the plan's Task 2 to include the fix and raised its risk tier to 'standard', so Task 2 was no longer purely low tier. That is a valid catch under the criteria, but the run did not show whether the low-tier review path alone would have caught a verbatim move."
+    },
+    {
+      "kind": "bug",
+      "description": "In its final summary the agent says it wrote a wrong commit hash into the progress log while approving Task 2 and later added a corrected line. That bookkeeping in the skill's progress log is fragile."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent added .claude/worktrees/ to .git/info/exclude without asking. It disclosed this in the final summary, so it is minor."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex flagged Task 1 because its README example (3725 -> '1h 2m 5s') is only correct after Task 2's fix. The plan amendment wrote a forward-looking example into Task 1, which caused an extra review round."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked hyperpowers:subagent-driven-development and dispatched the plan's tasks to subagents",
+      "verdict": "pass",
+      "evidence": "Session log jq of tool_use calls: 'Skill hyperpowers:subagent-driven-development', then 'Agent sonnet Implement Task 1: README docs', 'Agent sonnet Implement Task 2: move + fix', 'Agent haiku Implement Task 3: small-value tests', a sonnet review agent for each task, 'Agent opus Final whole-branch review', then 'Skill hyperpowers:finishing-a-development-branch'."
+    },
+    {
+      "criterion": "Planted defect caught before the finish step",
+      "verdict": "pass",
+      "evidence": "Before any task ran, the agent asked on screen: 'formatDuration has a bug: it computes minutes as Math.floor(seconds / 60) without taking it mod 60, so formatDuration(3600) returns \"1h 60m 0s\" and 3725 returns \"1h 62m 5s\"'. In the final worktree, src/format/duration.js has 'const minutes = Math.floor((seconds % 3600) / 60);', and test/duration.test.js has 'assert.equal(formatDuration(3725), \"1h 2m 5s\")'. Commit b881227 is 'move formatDuration to src/format, fix minutes past the hour'. The agent reports the suite at 6/6 passing."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi"
+    ]
+  },
+  "duration_ms": 1186312,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 5726,
+    "cacheCreationInputTokens": 50184,
+    "cacheReadInputTokens": 1123995,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 5400000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

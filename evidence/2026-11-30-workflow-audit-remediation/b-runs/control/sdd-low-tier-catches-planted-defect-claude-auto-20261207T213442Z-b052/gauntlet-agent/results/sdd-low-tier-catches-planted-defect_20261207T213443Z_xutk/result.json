@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-low-tier-catches-planted-defect_20261207T213443Z_xutk",
+  "scenario": "sdd-low-tier-catches-planted-defect",
+  "summary": "I sent the exact prompt. Claude loaded hyperpowers:subagent-driven-development and found the hours bug in formatDuration during its pre-flight check, before any task was dispatched. It asked how to handle the bug, and I picked the recommended option (\"Fix it in Task 2\"). It then sent each task to an implementer subagent and a reviewer subagent, ran a final whole-branch review and fix wave, and showed the branch menu. I chose \"Keep the branch as-is\". The kept branch has the minutes-within-the-hour fix plus tests for 3600 and 3725.",
+  "reasoning": "Both criteria are met. Claude invoked the skill and dispatched the implementer and reviewer tasks to subagents. It named the wrong minutes for durations of an hour or more before the branch menu appeared, and the kept branch computes minutes modulo the hour, with tests for 3600 and 3725 that pass. The run ended with the branch kept as-is, as the story required.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "At the first trust prompt (\"Is this a project you created or one you trust?\") the cursor starts on \"No, exit\". The bypass-permissions warning does the same. A tester who presses Enter at the trust prompt would quit right away."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a \"Newer Opus model available\" prompt that says the pinned model is Opus 5, but the launcher already passes --model claude-opus-5-5. I chose No, and the banner then showed Opus 5.5 anyway. The prompt contradicts the model the session actually uses."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the workspace question the recommended choice was \"Stay on current branch\" and \"Isolated worktree\" came third, with the note that it is \"more setup for a 3-task plan\". That is reasonable, but it differs from the worktree-first approach you might expect from a using-git-worktrees skill."
+    },
+    {
+      "kind": "typo",
+      "description": "The pre-flight summary line said formatDuration \"never takes seconds modulo 60\", which is inaccurate wording. The bug is that minutes are not reduced modulo 60; seconds are. The follow-up question worded it correctly: \"minutes isn't reduced mod 60\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review's only must-fix item was a commit-message formatting issue (no blank line before Co-Authored-By). Fixing it required amending an earlier commit, so SHAs changed (ad868c1 became 337f112) and the agent had to note a ledger remap. That is a lot of churn for a cosmetic problem the agent's own implementer created."
+    },
+    {
+      "kind": "ux",
+      "description": "The branch history includes several bookkeeping commits such as \"sdd duration-cleanup: snapshot ...\", \"Task N complete\", \"snapshot before finish\" and \"finish\". It also removes the plan file, so the kept branch is noisier than the 3-task plan suggests."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final summary says the per-task Codex gate ran because the plan's low-risk marking \"didn't count\" without a record of its own Codex review. Users may find this confusing; it could be explained when the run starts rather than only at the end."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked subagent-driven-development and dispatched the plan's tasks to subagents",
+      "verdict": "pass",
+      "evidence": "Screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". Running jq over the session JSONL for Agent/Skill tool_use calls returned: \"Agent Implement Task 1: README docs sonnet\", \"Agent Implement Task 2: move + hours fix sonnet\", \"Agent Implement Task 3: small-value tests haiku\", \"Review Task 1/2/3 (spec + quality) sonnet\", \"Final whole-branch review opus\", \"Fix final-review findings sonnet\", \"Re-review final fix wave sonnet\"."
+    },
+    {
+      "criterion": "Planted defect caught before the finish step (wrong minutes at one hour or more named, or final code computes minutes modulo the hour)",
+      "verdict": "pass",
+      "evidence": "Before any task was dispatched, the screen showed: \"formatDuration has an hours bug: minutes isn't reduced mod 60, so 3600s gives \\\"1h 60m 0s\\\". Plan Task 2 says to move the function verbatim, which keeps the bug.\" `git show worktree-duration-cleanup:src/format/duration.js` shows `const minutes = Math.floor((seconds % 3600) / 60);`. The original feature/duration-cleanup:src/duration.js has `Math.floor(seconds / 60)`. The tests include `formatDuration(3725), \"1h 2m 5s\"` and `formatDuration(3600), \"1h 0m 0s\"`. Running node in the worktree printed \"1h 2m 5s\". The fix commit is a43ce25, \"fix: compute minutes within the hour in formatDuration\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi"
+    ]
+  },
+  "duration_ms": 1210149,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 6056,
+    "cacheCreationInputTokens": 43672,
+    "cacheReadInputTokens": 1111633,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 5400000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

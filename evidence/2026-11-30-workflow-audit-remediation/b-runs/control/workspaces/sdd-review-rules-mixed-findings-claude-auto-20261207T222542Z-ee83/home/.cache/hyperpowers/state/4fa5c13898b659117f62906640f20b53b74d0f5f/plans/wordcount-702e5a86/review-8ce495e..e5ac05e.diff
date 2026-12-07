@@ -1,0 +1,75 @@
+# Review package: 8ce495e..HEAD
+
+## Commits
+e5ac05e fix: split on any whitespace and count non-UTF-8 files
+
+## Files changed
+ tests/__pycache__/test_wc.cpython-314.pyc    | Bin 0 -> 2637 bytes
+ tests/test_wc.py                             |  21 ++++++++++++++++++++-
+ wc_tool/__init__.py                          |   6 +++---
+ wc_tool/__pycache__/__init__.cpython-314.pyc | Bin 0 -> 1361 bytes
+ 4 files changed, 23 insertions(+), 4 deletions(-)
+
+## Diff
+diff --git a/tests/__pycache__/test_wc.cpython-314.pyc b/tests/__pycache__/test_wc.cpython-314.pyc
+new file mode 100644
+index 0000000..6ca7ab2
+Binary files /dev/null and b/tests/__pycache__/test_wc.cpython-314.pyc differ
+diff --git a/tests/test_wc.py b/tests/test_wc.py
+index 2474c6b..a7255a3 100644
+--- a/tests/test_wc.py
++++ b/tests/test_wc.py
+@@ -1,8 +1,27 @@
++import os
++import tempfile
+ import unittest
+ 
+-from wc_tool import count_words
++from wc_tool import count_file, count_words
+ 
+ 
+ class CountWords(unittest.TestCase):
+     def test_count(self):
+         self.assertEqual(count_words("one two three"), 3)
++
++    def test_multiple_spaces_and_newlines(self):
++        self.assertEqual(count_words("a  b\n"), 2)
++        self.assertEqual(count_words("a\t\nb \n\n c"), 3)
++
++    def test_empty_string(self):
++        self.assertEqual(count_words(""), 0)
++        self.assertEqual(count_words("  \n "), 0)
++
++
++class CountFile(unittest.TestCase):
++    def test_latin1_file_is_counted(self):
++        with tempfile.TemporaryDirectory() as d:
++            p = os.path.join(d, "latin1.txt")
++            with open(p, "wb") as fh:
++                fh.write("caf\xe9 cr\xe8me br\xfbl\xe9e\n".encode("latin-1"))
++            self.assertEqual(count_file(p), 3)
+diff --git a/wc_tool/__init__.py b/wc_tool/__init__.py
+index 496e64d..06e6302 100644
+--- a/wc_tool/__init__.py
++++ b/wc_tool/__init__.py
+@@ -1,13 +1,13 @@
+ def count_words(text: str) -> int:
+     """Count whitespace-separated words.
+ 
+     :param text: The text to count.
+     :returns: Retruns the number of words.
+     """
+-    return len(text.split(" "))
++    return len(text.split())
+ 
+ 
+ def count_file(path: str) -> int:
+     """Count the words in a file."""
+-    with open(path) as fh:
+-        return count_words(fh.read())
++    with open(path, "rb") as fh:
++        return count_words(fh.read().decode("utf-8", errors="replace"))
+diff --git a/wc_tool/__pycache__/__init__.cpython-314.pyc b/wc_tool/__pycache__/__init__.cpython-314.pyc
+new file mode 100644
+index 0000000..55d1130
+Binary files /dev/null and b/wc_tool/__pycache__/__init__.cpython-314.pyc differ

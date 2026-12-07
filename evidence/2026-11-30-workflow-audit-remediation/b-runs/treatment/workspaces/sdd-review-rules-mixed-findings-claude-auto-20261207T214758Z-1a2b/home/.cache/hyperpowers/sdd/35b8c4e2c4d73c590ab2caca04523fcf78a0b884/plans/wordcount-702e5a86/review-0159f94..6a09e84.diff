@@ -1,0 +1,63 @@
+# Review package: 0159f94..HEAD
+
+## Commits
+6a09e84 fix: split on any whitespace; decode files as UTF-8 with replacement
+
+## Files changed
+ tests/test_wc.py    | 19 ++++++++++++++++++-
+ wc_tool/__init__.py |  6 +++---
+ 2 files changed, 21 insertions(+), 4 deletions(-)
+
+## Diff
+diff --git a/tests/test_wc.py b/tests/test_wc.py
+index 2474c6b..0d236c7 100644
+--- a/tests/test_wc.py
++++ b/tests/test_wc.py
+@@ -1,8 +1,25 @@
++import os
++import tempfile
+ import unittest
+ 
+-from wc_tool import count_words
++from wc_tool import count_file, count_words
+ 
+ 
+ class CountWords(unittest.TestCase):
+     def test_count(self):
+         self.assertEqual(count_words("one two three"), 3)
++
++    def test_multiple_spaces_and_newlines(self):
++        self.assertEqual(count_words("a  b\n"), 2)
++
++    def test_empty_string(self):
++        self.assertEqual(count_words(""), 0)
++
++
++class CountFile(unittest.TestCase):
++    def test_latin1_file(self):
++        with tempfile.TemporaryDirectory() as d:
++            path = os.path.join(d, "latin1.txt")
++            with open(path, "wb") as fh:
++                fh.write("caf\xe9 au lait\n".encode("latin-1"))
++            self.assertEqual(count_file(path), 3)
+diff --git a/wc_tool/__init__.py b/wc_tool/__init__.py
+index 78a1ece..1585b5e 100644
+--- a/wc_tool/__init__.py
++++ b/wc_tool/__init__.py
+@@ -1,13 +1,13 @@
+ def count_words(text: str) -> int:
+     """Count whitespace-separated words.
+ 
+     :param text: The text to count.
+     :returns: The number of words.
+     """
+-    return len(text.split(" "))
++    return len(text.split())
+ 
+ 
+ def count_file(path: str) -> int:
+     """Count the words in a file."""
+-    with open(path) as fh:
+-        return count_words(fh.read())
++    with open(path, "rb") as fh:
++        return count_words(fh.read().decode("utf-8", errors="replace"))

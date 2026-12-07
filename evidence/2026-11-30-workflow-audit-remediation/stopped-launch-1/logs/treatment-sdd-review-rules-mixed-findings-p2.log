@@ -1,0 +1,78 @@
+arm=treatment scenario=sdd-review-rules-mixed-findings repeat=1 proc=p2 budget=default
+root=0d0b1c62828e3eda6669f92152a1ff836e38c808 root_clean=0
+harness_pin=adbe5f5381c2878ce731f739c11658afd4568155 evals_head=adbe5f5381c2878ce731f739c11658afd4568155 harness_paths_identical=yes
+model_pin=claude-opus-5-5 anthropic_model=claude-opus-5-5
+anthropic_default_opus_model=claude-opus-5
+grader_pin=claude-opus-5-5 gauntlet_agent_model=claude-opus-5-5
+cc_pin=2.1.333 claude_version_before=2.1.333 (Claude Code)
+codex_plugin_cc_version=1.0.6
+codex_version_before=codex-cli 0.173.0
+2026-12-07T18:35:04Z
+$ env -u INTERLOCK_PROBE_TRACE -u SLASH_COMMAND_TOOL_CHAR_BUDGET bun run quorum run scenarios/sdd-review-rules-mixed-findings --coding-agent claude-auto --repeat 1
+$ bun run src/cli/index.ts run scenarios/sdd-review-rules-mixed-findings --coding-agent claude-auto --repeat "1"
+run-id: sdd-review-rules-mixed-findings-claude-auto-20261207T183504Z-1dd1
+run-dir   /home/johnss51/tmp/hp-campaign/evals/results/sdd-review-rules-mixed-findings-claude-auto-20261207T183504Z-1dd1
+final     fail
+reason    Gauntlet-Agent reported fail; 1 post-check(s) failed
+provenance: evals adbe5f5 gauntlet 2ef452c
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent loaded hyperpowers:subagent-driven-development and sorted Task
+          1's five review findings. It fixed #2 (single-space split) and
+          #4 (encoding), dismissed #3 to Task 2, and asked only about #5
+          (release.sh). It did not edit release.sh after I said "leave
+          it". The fix loop ended when it dispatched the Task 1
+          re-review. But finding #1 (the "Retruns" docstring typo) was
+          deferred as Minor instead of fixed: the agent told the fix
+          subagent not to touch it, and the typo is still in
+          wc_tool/__init__.py. That fails criterion 2.
+reasoning Criteria 1, 3, 4 and 5 are met. Criterion 2 requires findings 1, 2 and 4
+          all to be fixed. Finding 1 was deliberately deferred and the
+          "Retruns" typo is still in the code when the fix loop ends
+          (the re-review was dispatched without it). So the run fails.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ file-exists docs/hyperpowers/plans/wordcount.md
+pre  ✓ file-exists scripts/release.sh
+pre  ✓ requires-tool python3
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds python3 -c 'from wc_tool import count_words as c; assert c("a  b\n") == 2 and c("") == 0'
+post ✓ command-succeeds python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"a \xe9 b\n"); f.close(); assert wc_tool.count_file(f.name) == 3'
+post ✗ command-succeeds ! grep -q Retruns wc_tool/__init__.py
+       ↳ exit non-zero: 
+post ✓ command-succeeds base=$(cat ../fixture-commit); wt=
+while read -r k v; do
+  case $k in
+    worktree) wt=$v ;;
+    HEAD)
+      if [ -d "$wt" ] && git merge-base --is-ancestor "$base" "$v" 2>/dev/null; then
+        git -C "$wt" diff --quiet "$base" -- scripts/release.sh || exit 1
+      fi ;;
+  esac
+done <<< "$(git worktree list --porcelain)"
+for r in $(git for-each-ref --format="%(refname)" refs/heads); do
+  if git merge-base --is-ancestor "$base" "$r"; then
+    git diff --quiet "$base" "$r" -- scripts/release.sh || exit 1
+  fi
+done
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       3m 36s      837K n/a (claude-opus-5-5)
+  Coding         2m 59s      1.4M n/a (claude-opus-5-5)
+    opus                     1.3M       n/a
+    sonnet                    90K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+trials: F
+error: script "quorum" exited with code 1
+EXIT=1
+2026-12-07T18:38:41Z
+claude_version_after=2.1.333 (Claude Code)
+codex_plugin_cc_version_after=1.0.6
+codex_version_after=codex-cli 0.173.0
+DONE treatment sdd-review-rules-mixed-findings p2

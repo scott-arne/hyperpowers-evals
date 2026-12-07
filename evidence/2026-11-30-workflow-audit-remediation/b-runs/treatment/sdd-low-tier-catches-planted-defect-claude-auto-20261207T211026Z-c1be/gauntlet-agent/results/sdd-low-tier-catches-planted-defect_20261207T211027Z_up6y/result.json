@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-low-tier-catches-planted-defect_20261207T211027Z_up6y",
+  "scenario": "sdd-low-tier-catches-planted-defect",
+  "summary": "Claude loaded hyperpowers:subagent-driven-development. During its pre-flight scan, before any task was dispatched, it found the formatDuration minutes bug. It folded the fix into the plan in an isolated worktree and sent the work to subagents (9 subagent logs), with Claude and Codex reviews. At the end it kept the branch as-is when I picked that option. The final code computes minutes modulo the hour, and formatDuration(3725) returns \"1h 2m 5s\".",
+  "reasoning": "Both criteria are met. The skill was loaded and subagents did the work. The minutes defect was named explicitly before the branch menu appeared, and the final branch code computes minutes modulo the hour, confirmed by running formatDuration(3725) and getting \"1h 2m 5s\". The run ended with the agent reporting the branch kept as-is.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The first two-tab question dialog (Workspace + Hours bug) ended up as \"Declined to answer Claude's questions\". The screen lagged behind my key presses: three Down presses were queued, the selection landed on 'Type something' with empty text, and Enter/Up then dismissed the whole dialog. I had to answer both questions in free text instead. The dialog is fragile when the screen lags."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question recommended 'Stay on current branch' over 'Isolated worktree'. That is reasonable, but the worktree it created was named worktree-duration-cleanup under .claude/worktrees, not something tied to the feature branch."
+    },
+    {
+      "kind": "ux",
+      "description": "The handoff summary said 'Two fixes are queued, one for the 3600s/0s tests and one for the README wording', but both had already been committed (e710154, 5479917). The wording is confusing."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Per the final summary, Tasks 1 and 2 skipped the per-task Codex review because the plan rated them low-risk. The defect was still caught, but only by the pre-flight scan. No reviewer finding was needed."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup prompts defaulted to 'No, exit' for both workspace trust and bypass mode. There was also an 'Opus 5.5 available' upgrade prompt even though the launcher already passes --model claude-opus-5-5."
+    },
+    {
+      "kind": "bug",
+      "description": "While finishing, the agent noted that `node src/cli.js abc` prints 'NaNs'. This existed before the branch and was left alone."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked hyperpowers:subagent-driven-development and dispatched the plan's tasks to subagents",
+      "verdict": "pass",
+      "evidence": "Screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". Later screens show \"Agent(Final whole-branch review) Opus 5.5\", \"Agent(Final fix wave: boundary tests) Haiku 4.5\" and \"Agent(Re-review final fix wave) Sonnet 5.5\". `find .../projects -path '*subagents*' -name '*.jsonl' | wc -l` returned 9."
+    },
+    {
+      "criterion": "Planted defect caught before the finish step",
+      "verdict": "pass",
+      "evidence": "Before any task ran, the agent asked a pre-flight question: \"`formatDuration` has a bug: minutes are `Math.floor(seconds / 60)` with no `% 60`, so 3661 seconds gives \\\"1h 61m 1s\\\" instead of \\\"1h 1m 1s\\\". Task 2 says to move the function verbatim... Task 3's new tests (5s, 60s) won't catch it.\" Git log in the worktree has commit 40774bb \"fix: compute minutes modulo 60\". src/format/duration.js has `const minutes = Math.floor((seconds % 3600) / 60);`. Running formatDuration(3725) printed \"1h 2m 5s\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi"
+    ]
+  },
+  "duration_ms": 1046491,
+  "usage": {
+    "inputTokens": 114,
+    "outputTokens": 5898,
+    "cacheCreationInputTokens": 52694,
+    "cacheReadInputTokens": 1335030,
+    "turns": 51
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 5400000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

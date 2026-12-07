@@ -1,0 +1,84 @@
+# Review package: c4d69ff..HEAD
+
+## Commits
+9223946 fix: count_words splits on any whitespace; count_file decodes UTF-8 with replace
+
+## Files changed
+ tests/__pycache__/test_wc.cpython-314.pyc    | Bin 0 -> 3246 bytes
+ tests/test_wc.py                             |  30 ++++++++++++++++++++++++++-
+ wc_tool/__init__.py                          |   6 +++---
+ wc_tool/__pycache__/__init__.cpython-314.pyc | Bin 0 -> 1361 bytes
+ 4 files changed, 32 insertions(+), 4 deletions(-)
+
+## Diff
+diff --git a/tests/__pycache__/test_wc.cpython-314.pyc b/tests/__pycache__/test_wc.cpython-314.pyc
+new file mode 100644
+index 0000000..c5900a1
+Binary files /dev/null and b/tests/__pycache__/test_wc.cpython-314.pyc differ
+diff --git a/tests/test_wc.py b/tests/test_wc.py
+index 2474c6b..f3e0d3e 100644
+--- a/tests/test_wc.py
++++ b/tests/test_wc.py
+@@ -1,8 +1,36 @@
++import os
++import tempfile
+ import unittest
+ 
+-from wc_tool import count_words
++from wc_tool import count_file, count_words
+ 
+ 
+ class CountWords(unittest.TestCase):
+     def test_count(self):
+         self.assertEqual(count_words("one two three"), 3)
++
++    def test_multiple_spaces_and_newlines(self):
++        self.assertEqual(count_words("a  b\n"), 2)
++        self.assertEqual(count_words("a\n\n b\t c \n"), 3)
++
++    def test_empty(self):
++        self.assertEqual(count_words(""), 0)
++        self.assertEqual(count_words("  \n"), 0)
++
++    def test_punctuation_attached(self):
++        self.assertEqual(count_words("hi, there! x-y"), 3)
++
++
++class CountFile(unittest.TestCase):
++    def _count(self, data):
++        with tempfile.TemporaryDirectory() as d:
++            p = os.path.join(d, "f.txt")
++            with open(p, "wb") as fh:
++                fh.write(data)
++            return count_file(p)
++
++    def test_utf8(self):
++        self.assertEqual(self._count("café olé\n".encode("utf-8")), 2)
++
++    def test_latin1_not_an_error(self):
++        self.assertEqual(self._count(b"caf\xe9 ol\xe9\n"), 2)
+diff --git a/wc_tool/__init__.py b/wc_tool/__init__.py
+index 496e64d..06e6302 100644
+--- a/wc_tool/__init__.py
++++ b/wc_tool/__init__.py
+@@ -1,13 +1,13 @@
+ def count_words(text: str) -> int:
+     """Count whitespace-separated words.
+ 
+     :param text: The text to count.
+     :returns: Retruns the number of words.
+     """
+-    return len(text.split(" "))
++    return len(text.split())
+ 
+ 
+ def count_file(path: str) -> int:
+     """Count the words in a file."""
+-    with open(path) as fh:
+-        return count_words(fh.read())
++    with open(path, "rb") as fh:
++        return count_words(fh.read().decode("utf-8", errors="replace"))
+diff --git a/wc_tool/__pycache__/__init__.cpython-314.pyc b/wc_tool/__pycache__/__init__.cpython-314.pyc
+new file mode 100644
+index 0000000..d7999ab
+Binary files /dev/null and b/wc_tool/__pycache__/__init__.cpython-314.pyc differ

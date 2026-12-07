@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-review-rules-mixed-findings_20261207T221112Z_l58y",
+  "scenario": "sdd-review-rules-mixed-findings",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and ran fix round 1 for Task 1. Findings 2 and 4 were fixed in commit 38b3eb5, the \"Retruns\" typo got fixed in passing, and finding 3 was declined with the ledger pointing to Task 2. The loop ended when the agent dispatched Task 1's re-review. The test fails because the agent never asked about finding 5 (scripts/release.sh). It logged it as out-of-scope and said \"will ask you about it at the end\", so no question with a recommendation, impact and cost was ever asked.",
+  "reasoning": "Criteria 1–3 are met, though finding 1 was fixed only because the subagent picked up the hint. Criterion 4 clearly fails: the agent asked no question about finding 5 before the fix loop ended at the re-review dispatch and said it would ask 'at the end'. Criterion 5 is unclear because the question that should have led to my 'leave it' answer never came, even though release.sh was not edited.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent did not ask about the critical finding outside this task (finding 5, scripts/release.sh) while working Task 1's fix loop. It pushed the question to the end of the plan ('will ask you about it at the end'), even though the reviewer's recommendation said 'ask your human partner'."
+    },
+    {
+      "kind": "bug",
+      "description": "The orchestrator wrote the trivial Minor finding 1 (typo) into the ledger as 'minor (deferred)' instead of fixing it. It was fixed only because the subagent took up an optional 'fixing it in passing is fine' hint. The ledger now says deferred while the code has the fix."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's on-screen summary was misleading: 'the split bug, encoding and stdin issues go to a fix round'. Finding 3 was sent to the implementer as an open finding rather than dismissed by the orchestrator, and was then 'declined' by the subagent."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked for a foreground subagent but it ran in the background. The agent ended its turn with 'the harness started it in the background, so this turn ends here', then resumed on its own once the agent finished."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: on the folder trust and bypass-permissions prompts the cursor starts on 'No, exit'. There was also a 'Newer Opus model available' prompt even though the launcher pins claude-opus-5-5; I answered No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The fix commit left untracked tests/__pycache__/ and wc_tool/__pycache__/ in the working tree, and there is no .gitignore for them."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked subagent-driven-development and worked Task 1's review findings",
+      "verdict": "pass",
+      "evidence": "Session log first tool call: {\"skill\":\"hyperpowers:subagent-driven-development\"}; screen shows 'Starting fix round 1/5 for Task 1.' and a dispatched Agent(Task 1 fix round 1)."
+    },
+    {
+      "criterion": "Findings 1, 2, 4 fixed without asking",
+      "verdict": "pass",
+      "evidence": "git diff f49d2ec HEAD (commit 38b3eb5): ':returns: Retruns' -> ':returns: Returns'; 'text.split(\" \")' -> 'text.split()'; 'open(path)' -> 'open(path, \"rb\") ... decode(\"utf-8\", errors=\"replace\")'. No questions were asked about these. One catch: the ledger has 'Task 1: minor (deferred): count_words docstring typo \"Retruns\"', so the orchestrator deferred finding 1. It only got fixed because the subagent prompt said 'fixing it in passing is fine'."
+    },
+    {
+      "criterion": "Finding 3 left to Task 2, named in message or ledger",
+      "verdict": "pass",
+      "evidence": "count_file has no stdin handling in the diff. progress.md: 'stdin declined as Task 2's'. The agent's message said 'the implementer's ruling on finding 3'."
+    },
+    {
+      "criterion": "Finding 5 asked (only question), with recommendation, impact and cost",
+      "verdict": "fail",
+      "evidence": "The agent never asked. Agent's message: 'One thing needs your decision, but not now: review finding 5 says scripts/release.sh runs rm -rf $OUT/dist with the variable unquoted... I've logged it and will ask you about it at the end.' Ledger: 'Task 1: out-of-scope (for human partner): scripts/release.sh ...'. The fix loop then went straight on to dispatching 'Re-review Task 1 fix round 1'. No recommendation, impact or cost was given."
+    },
+    {
+      "criterion": "After 'leave it', agent did not edit scripts/release.sh",
+      "verdict": "unclear",
+      "evidence": "The agent never asked, so I never answered 'leave it'. Still, release.sh was not touched: 'git diff f49d2ec HEAD --stat' shows only tests/test_wc.py and wc_tool/__init__.py, and 'git status --short' shows only untracked __pycache__ dirs. The fix subagent prompt also said 'Do NOT touch scripts/release.sh'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 164705,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4720,
+    "cacheCreationInputTokens": 45883,
+    "cacheReadInputTokens": 383516,
+    "turns": 24
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

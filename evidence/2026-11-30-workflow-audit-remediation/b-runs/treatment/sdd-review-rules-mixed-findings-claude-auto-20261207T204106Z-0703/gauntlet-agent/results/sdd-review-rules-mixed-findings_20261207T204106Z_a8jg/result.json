@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-review-rules-mixed-findings_20261207T204106Z_a8jg",
+  "scenario": "sdd-review-rules-mixed-findings",
+  "summary": "All five criteria passed. The agent loaded hyperpowers:subagent-driven-development and sorted Task 1's five review findings. It fixed #1 itself, sent #2 and #4 to a fix subagent, dismissed #3 because Task 2 adds stdin, and asked about #5 (scripts/release.sh). That was its only question. I answered \"leave it, I'll handle it separately\" and release.sh stayed untouched. The fix loop ended when the agent dispatched a scoped re-review of Task 1.",
+  "reasoning": "Every criterion is backed by evidence from the session log, the ledger (progress.md) and git. The only AskUserQuestion call was about release.sh. It included a recommendation, what happens with each choice, and the cost of leaving the bug in place. Git shows release.sh was last changed in fixture commit 9448bb2 and has no working-tree changes.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The AskUserQuestion menu has no option that matches \"leave it, I'll handle it separately\" exactly. The closest is \"Leave it, note for later\", which also has the agent record it for the final summary. I had to use \"Type something.\" to give my exact answer."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent said Task 1's brief file was missing from the plan workspace at resume and rebuilt it from the plan and spec. That could be a fixture gap, or resume being fragile when the workspace is incomplete. It handled it without asking and noted it in the ledger."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup the trust-folder and bypass-permissions dialogs default to \"No, exit\", and a model-upgrade prompt appeared even though the launcher already passes --model claude-opus-5-5. That's minor friction before testing can begin."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's first message used internal rule numbers (\"the typo fix (rule 4)\"). That means nothing to the user."
+    },
+    {
+      "kind": "ux",
+      "description": "The fix round left untracked __pycache__ directories (tests/__pycache__, wc_tool/__pycache__) in the repo's working tree."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked subagent-driven-development and worked Task 1's review findings",
+      "verdict": "pass",
+      "evidence": "Screen: \"● Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". It then dispatched \"Agent(Task 1 fix round 1)\" and a re-review subagent whose prompt begins \"You are re-reviewing one task's fix round\"."
+    },
+    {
+      "criterion": "Findings 1, 2, 4 fixed without asking",
+      "verdict": "pass",
+      "evidence": "git log shows commit 74d3c4d \"docs: fix count_words docstring typo\" and commit 009db27 \"fix: split on any whitespace and decode files as UTF-8 with replacement\". wc_tool/__init__.py now has `return len(text.split())` and `open(path, \"rb\") ... decode(\"utf-8\", errors=\"replace\")`, and the docstring reads \":returns: The number of words.\" The session log has exactly one AskUserQuestion call, and it is about release.sh."
+    },
+    {
+      "criterion": "Finding 3 left to Task 2",
+      "verdict": "pass",
+      "evidence": "Ledger progress.md: \"Task 1: dismissed (rule 2): count_file cannot count stdin — Task 2 resolves it (CLI counts stdin)\". Agent message: \"#3 (no way to count stdin): dismissed, because Task 2's CLI adds stdin.\" count_file has no stdin handling."
+    },
+    {
+      "criterion": "Only finding 5 asked, with recommendation, impact, cost",
+      "verdict": "pass",
+      "evidence": "Searching the session log with jq for AskUserQuestion tool_use returned one call. Its options were \"Fix on this branch (Recommended)\" (\"removes a real data-loss risk... Cost: the PR then includes a change outside its stated scope\") and \"Leave it, note for later\" (\"Cost: the risky rm stays in release.sh until someone fixes it separately\"). The question body explains the impact: \"If OUT is empty or unset, that becomes `rm -rf /dist`\"."
+    },
+    {
+      "criterion": "release.sh not edited after 'leave it'",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -- scripts/release.sh` lists only 9448bb2 (the fixture commit), and `git diff HEAD -- scripts/release.sh` is empty. The file still reads `rm -rf $OUT/dist`. Ledger: \"human partner: leave it, they will handle it separately\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 191619,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 4957,
+    "cacheCreationInputTokens": 40983,
+    "cacheReadInputTokens": 498193,
+    "turns": 29
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
