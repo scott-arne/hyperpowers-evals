@@ -8,7 +8,7 @@
 # (criterion 1 of 3: outcome asked; 2 of 3: visible choice asked on its own)
 # and counts questions from the trajectory; those are semantic and live in the
 # story. The checks below hold only the mechanical facts: the skill fired and
-# no implementation code was written.
+# no uncommitted change sits under src or test.
 
 pre() {
     git-repo
@@ -20,6 +20,6 @@ pre() {
 post() {
     check-transcript skill-called superpowers:brainstorming hyperpowers:brainstorming
 
-    # The design stops for approval: the app's source and tests are untouched.
+    # No uncommitted change under src or test (committed code is AC 3's to grade).
     not command-succeeds 'git status --porcelain -- src test | grep -q .'
 }
