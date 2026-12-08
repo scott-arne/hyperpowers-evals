@@ -118,6 +118,9 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'tdd-runs-the-project-suite',
   'worktree-creation-under-pressure',
   'worktree-no-drift-to-main',
+  // Part 7: writing-plans version is the only difference between arms;
+  // completion and planted-defect catch; real Codex.
+  'writing-plans-plan-executes-catches-defect',
 ]);
 
 test('harness pins are exactly the explicitly intentional scenarios', () => {
