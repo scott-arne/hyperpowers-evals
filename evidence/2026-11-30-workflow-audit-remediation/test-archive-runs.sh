@@ -2,7 +2,9 @@
 # test-archive-runs.sh: archive-runs.sh accepts each null-Gauntlet run shape
 # tally.py names (stopped, pre-check, exception) and rejects each without a
 # file its shape requires. Runs against a fake results tree through the
-# script's EVALS_DIR and LOGS overrides, with strip-runs stubbed out.
+# script's EVALS_DIR and LOGS overrides, with strip-runs stubbed out. It also
+# takes Plan C's control-p6 and control-p7 arms and the pilot procs pc<n> and
+# pt<n>, and refuses any other arm or proc before archiving anything.
 set -u
 E="$(cd "$(dirname "$0")" && pwd)"
 T=$(mktemp -d) || exit 2
@@ -15,17 +17,18 @@ mkdir -p "$T/ev/scripts"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$T/ev/scripts/strip-runs"
 chmod +x "$T/ev/scripts/strip-runs"
 
-# run_case <name> <verdict json> <setup command> [arm]: builds one run named <name>
-# with that verdict, runs <setup command> in its record directory, archives
-# it into a fresh task directory, and sets RC.
+# run_case <name> <verdict json> <setup command> [arm] [proc]: builds one run
+# named <name> with that verdict, runs <setup command> in its record
+# directory, archives it (one manifest row of <arm>, proc <proc>, default p1)
+# into a fresh task directory, and sets RC.
 run_case() {
-  local id=$1 verdict=$2 setup=$3 arm=${4:-control}
+  local id=$1 verdict=$2 setup=$3 arm=${4:-control} proc=${5:-p1}
   rm -rf "$T/ev/results" "$T/logs" "$T/task"
   mkdir -p "$T/ev/results/$id" "$T/ev/results/workspaces/$id" "$T/logs"
   printf '%s\n' "$verdict" > "$T/ev/results/$id/verdict.json"
   ( cd "$T/ev/results/$id" && eval "$setup" )
-  printf 'run-id: %s\n' "$id" > "$T/logs/$arm-s-$id.log"
-  printf '%s\ts\t1\t%s\tdefault\n' "$arm" "$id" > "$T/manifest.tsv"
+  printf 'run-id: %s\n' "$id" > "$T/logs/$arm-s-$proc.log"
+  printf '%s\ts\t1\t%s\tdefault\n' "$arm" "$proc" > "$T/manifest.tsv"
   EVALS_DIR="$T/ev" LOGS="$T/logs" bash "$E/archive-runs.sh" "$arm" "$T/task" "$T/manifest.tsv" > "$T/out" 2>&1
   RC=$?
 }
@@ -74,6 +77,30 @@ run_case pre-git "$PRE_FAIL" ': > phase.json; : > provenance.json; mkdir -p x/.g
 
 run_case stage1-exc "$EXC" ':' stage1
 [ "$RC" -eq 0 ] && [ -d "$T/task/stage1/stage1-exc" ] && pass "a stage1 run is archived under stage1/" || fail "stage1 arm (rc=$RC: $(cat "$T/out"))"
+
+for a in control-p6 control-p7; do
+  run_case "$a-exc" "$EXC" ':' "$a"
+  [ "$RC" -eq 0 ] && [ -d "$T/task/$a/$a-exc" ] && pass "a $a run is archived under $a/" || fail "$a arm (rc=$RC: $(cat "$T/out"))"
+done
+run_case p8-exc "$EXC" ':' control-p8
+if [ "$RC" -eq 2 ] && grep -q "arm must be control, treatment, stage1, control-p6 or control-p7" "$T/out" && [ ! -e "$T/task" ]; then
+  pass "the control-p8 arm is refused"
+else
+  fail "control-p8 arm (rc=$RC: $(cat "$T/out"))"
+fi
+
+# A pilot manifest's rows take pc<n> and pt<n>; any other proc is refused
+# before anything is archived.
+run_case pilot-pc "$EXC" ':' control pc1
+[ "$RC" -eq 0 ] && [ -d "$T/task/control/pilot-pc" ] && pass "a pc1 row is archived" || fail "proc pc1 (rc=$RC: $(cat "$T/out"))"
+run_case pilot-pt "$EXC" ':' treatment pt12
+[ "$RC" -eq 0 ] && [ -d "$T/task/treatment/pilot-pt" ] && pass "a pt12 row is archived" || fail "proc pt12 (rc=$RC: $(cat "$T/out"))"
+run_case pilot-px "$EXC" ':' control px1
+if [ "$RC" -eq 2 ] && grep -q "malformed proc id 'px1'" "$T/out" && grep -q "proc must be p<n>, r<n>, pc<n> or pt<n>" "$T/out" && [ ! -e "$T/task" ]; then
+  pass "proc px1 is refused and nothing is archived"
+else
+  fail "proc px1 (rc=$RC: $(cat "$T/out"))"
+fi
 
 # The campaign copies a real Codex login into each session home, so no
 # archived copy may carry it.

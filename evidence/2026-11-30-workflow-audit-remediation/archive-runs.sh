@@ -23,16 +23,23 @@
 # a failed pre-phase check or error.stage checks) has the same as a setup void;
 # a stopped run (error.stage stopped) and a runner exception (any other
 # error.stage) need only their verdict.json.
-# Adapted from ../2026-11-19-usability/archive-runs.sh; the stage1 arm is added.
+# Adapted from ../2026-11-19-usability/archive-runs.sh; the stage1 arm is added,
+# then Plan C's control-p6 and control-p7 arms and the proc check (p<n>, r<n>,
+# and pc<n> or pt<n> for a pilot row).
 set -euo pipefail
 arm="$1"; task_dir="$2"
-case "$arm" in control|treatment|stage1) ;; *) echo "arm must be control, treatment or stage1" >&2; exit 2 ;; esac
+case "$arm" in control|treatment|stage1|control-p6|control-p7) ;; *) echo "arm must be control, treatment, stage1, control-p6 or control-p7" >&2; exit 2 ;; esac
 E="$(cd "$(dirname "$0")" && pwd)"
 EV="${EVALS_DIR:-$(cd "$E/../.." && pwd)}"
 logs="${LOGS:-$E/logs}"
 out="$task_dir/$arm"
 shift 2
 [ "$#" -gt 0 ] || { echo "usage: archive-runs.sh <arm> <task-dir> <manifest>..." >&2; exit 2; }
+# A proc names the row's log, so one outside the launchers' forms is refused
+# before anything is touched.
+for proc in $(awk -F '\t' -v arm="$arm" 'NF == 5 && $1 == arm { print $4 }' "$@"); do
+  case "$proc" in p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]|pc[0-9]|pc[0-9][0-9]|pt[0-9]|pt[0-9][0-9]) ;; *) echo "malformed proc id '$proc' in a row of arm $arm; proc must be p<n>, r<n>, pc<n> or pt<n>" >&2; exit 2 ;; esac
+done
 # Every stage writes to the one logs/ directory, so the arm's logs are the
 # ones this stage's manifests name (the stage manifest, its extension and its
 # replacement waves), never a glob over logs/: that would archive the earlier

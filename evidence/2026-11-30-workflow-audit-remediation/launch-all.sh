@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # launch-all.sh <manifest.tsv> [max-concurrent]
-# The 2026-11-30 workflow audit remediation campaign's launcher, copied from ../2026-11-19-usability/launch-all.sh with the stage1 arm and the cc pin row added.
+# The 2026-11-30 workflow audit remediation campaign's launcher, copied from ../2026-11-19-usability/launch-all.sh with the stage1 arm and the cc pin row added, then Plan C's control-p6 and control-p7 arms and the pilot procs pc<n> and pt<n>.
 # Validates every row of the manifest first, then runs every five-field row
 # (arm, scenario, repeat, proc, budget; budget is always `default` in this
 # campaign) through the launcher, at most N at a time (default 8), waits for
@@ -39,14 +39,14 @@ while IFS= read -r line || [ -n "$line" ]; do
   IFS=$'\t' read -r -a f <<< "$line"
   [ "${#f[@]}" -eq $((ntab + 1)) ] || { echo "malformed row '$line'" >&2; bad=1; continue; }
   case "${#f[@]}" in
-    2) case "${f[0]}" in harness|control|treatment|stage1|model|cc) continue ;; esac
+    2) case "${f[0]}" in harness|control|treatment|stage1|control-p6|control-p7|model|cc) continue ;; esac
        echo "malformed row '$line'" >&2; bad=1; continue ;;
     5) ;;
     *) echo "malformed row '$line'" >&2; bad=1; continue ;;
   esac
   arm="${f[0]}"; scen="${f[1]}"; rep="${f[2]}"; proc="${f[3]}"; budget="${f[4]}"
-  case "$arm" in control|treatment|stage1) ;; *) echo "malformed arm '$arm' in row '$line'" >&2; bad=1; continue ;; esac
-  case "$proc" in p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]) ;; *) echo "malformed proc id '$proc' in row $arm $scen" >&2; bad=1; continue ;; esac
+  case "$arm" in control|treatment|stage1|control-p6|control-p7) ;; *) echo "malformed arm '$arm' in row '$line'" >&2; bad=1; continue ;; esac
+  case "$proc" in p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]|pc[0-9]|pc[0-9][0-9]|pt[0-9]|pt[0-9][0-9]) ;; *) echo "malformed proc id '$proc' in row $arm $scen" >&2; bad=1; continue ;; esac
   # tally.py reads one run id per row and archive-runs.sh archives every run, so a campaign repeats nothing.
   case "$rep" in 1) ;; *) echo "malformed repeat '$rep' in row $arm $scen $proc (only 1 is supported)" >&2; bad=1; continue ;; esac
   case "$budget" in default) ;; *) echo "malformed budget '$budget' in row $arm $scen $proc" >&2; bad=1; continue ;; esac

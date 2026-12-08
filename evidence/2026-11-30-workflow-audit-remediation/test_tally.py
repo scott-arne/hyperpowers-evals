@@ -47,13 +47,17 @@ class Campaign:
         self.n = 0
 
     def run(self, arm: str, scen: str, proc: str, final: str | None = "pass", criteria: list[str] | None = None,
-            kind: str = "done", manifest: bool = True, stage: str | None = None) -> None:
+            kind: str = "done", manifest: bool = True, stage: str | None = None,
+            checks: list[dict[str, object]] | None = None, questions: int | None = None) -> None:
         """Write one run's log and record.
 
         :param kind: ``done``, ``setup-void``, ``grader-void``, ``null-gauntlet``
             or ``no-log``.
         :param stage: For ``null-gauntlet``, the ``error.stage`` quorum
             recorded, or None for a pre-check assertion failure (no error).
+        :param checks: For ``done``, the verdict's ``checks`` records.
+        :param questions: For ``done``, write a ``trajectory.json`` whose one
+            ``AskUserQuestion`` call holds this many questions; None writes none.
         """
         self.n += 1
         rid = f"run-{self.n}"
@@ -77,12 +81,20 @@ class Campaign:
             # src/runner/stopped.ts).
             verdict = {"schema": 1, "gauntlet": None, "final": "indeterminate",
                        "error": {"stage": stage, "message": "x"} if stage else None}
+        if kind == "done" and checks is not None:
+            verdict["checks"] = checks
         (d / "verdict.json").write_text(json.dumps(verdict))
         if kind == "done":
             r = d / "gauntlet-agent" / "results" / "g1"
             r.mkdir(parents=True)
             entries = [{"verdict": v} for v in (criteria or ["pass", "pass", "pass"])]
             (r / "result.json").write_text(json.dumps({"criteria": entries}))
+            if questions is not None:
+                call = {"tool_call_id": "t", "function_name": "AskUserQuestion",
+                        "arguments": {"questions": [{"question": f"q{i}?"} for i in range(questions)]}}
+                steps = [{"step_id": 1, "source": "user", "message": "go"},
+                         {"step_id": 2, "source": "agent", "tool_calls": [call]}]
+                (d / "trajectory.json").write_text(json.dumps({"schema_version": "ATIF-v1.7", "steps": steps}))
 
     def many(self, arm: str, scen: str, passes: int, n: int = 10, start: int = 1, **kw: object) -> None:
         for i in range(start, start + n):
@@ -882,6 +894,259 @@ class Ledger(unittest.TestCase):
         self.c.run("treatment", "s", "r1", final="pass", manifest=False)
         out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tgrader-void"], voids=True)
         self.assertEqual(out.stdout.strip(), "")
+
+
+def post(check: str, arg: str, passed: bool, phase: str = "post") -> dict[str, object]:
+    """One check record as quorum writes it into ``verdict.json``."""
+    return {"check": check, "args": [arg], "negated": False, "passed": passed, "detail": None, "phase": phase}
+
+
+class PlanCReadings(unittest.TestCase):
+    """The ``criterion:<i>/<n>`` and ``check:<verb>:<arg1>`` readings."""
+
+    CMD = "test -f src/pages/deploys.js && node --test"
+    CHECK_BARS: ClassVar[list[str]] = [f"y\trecord\tcheck:command-succeeds:{CMD}\t0/10"]
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_criterion_i_of_n_reads_the_ith_entry(self) -> None:
+        self.c.run("treatment", "x", "p1", final="fail", criteria=["fail", "pass", "fail"])
+        self.c.run("treatment", "x", "p2", final="pass", criteria=["pass", "fail", "pass"])
+        out = self.c.tally(["x\trecord\tcriterion:2/3\t0/10"])
+        self.assertIn("x\tcriterion:2/3\ttreatment 1/2\t", out.stdout)
+
+    def test_criterion_i_of_n_reads_indeterminate_for_a_list_of_another_length(self) -> None:
+        self.c.run("treatment", "x", "p1", criteria=["pass", "pass"])
+        out = self.c.tally(["x\trecord\tcriterion:2/3\t0/10"], voids=True)
+        self.assertEqual(out.stdout, "treatment\tx\tp1\tindeterminate (criterion:2/3)\n")
+
+    def test_check_reads_the_matching_post_record(self) -> None:
+        self.c.run("treatment", "y", "p1", final="fail", checks=[
+            post("command-succeeds", self.CMD, True), post("command-succeeds", "other", False),
+            post("command-succeeds", self.CMD, False, phase="pre")])
+        self.c.run("treatment", "y", "p2", final="pass", checks=[
+            post("command-succeeds", self.CMD, False), post("file-exists", self.CMD, True)])
+        out = self.c.tally(self.CHECK_BARS)
+        self.assertIn(f"y\tcheck:command-succeeds:{self.CMD}\ttreatment 1/2\t", out.stdout)
+
+    def test_check_reads_indeterminate_for_no_match_and_for_two(self) -> None:
+        self.c.run("treatment", "y", "p1", checks=[post("command-succeeds", "other", True)])
+        self.c.run("treatment", "y", "p2", checks=[post("command-succeeds", self.CMD, True),
+                                                   post("command-succeeds", self.CMD, True)])
+        out = self.c.tally(self.CHECK_BARS, voids=True)
+        reading = f"indeterminate (check:command-succeeds:{self.CMD})"
+        self.assertEqual(out.stdout, f"treatment\ty\tp1\t{reading}\ntreatment\ty\tp2\t{reading}\n")
+
+
+class PlanCBars(unittest.TestCase):
+    """The ``campaign`` margin, ``abs`` and ``median-le`` kinds."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def cell(self, bars: list[str], t: int, c: int | None) -> str:
+        self.c.many("treatment", "d", t)
+        if c is not None:
+            self.c.many("control", "d", c)
+        out = self.c.tally(bars)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return verdicts(out.stdout)["d"]
+
+    def test_campaign_margin_one_passes_at_control_minus_one(self) -> None:
+        self.assertEqual(self.cell(["d\tcampaign\tfinal\t1"], 8, 9), "pass")
+
+    def test_campaign_margin_one_is_inconclusive_at_control_minus_two(self) -> None:
+        self.assertEqual(self.cell(["d\tcampaign\tfinal\t1"], 7, 9), "inconclusive")
+
+    def test_abs_passes_at_its_threshold_whatever_control_reads(self) -> None:
+        self.assertEqual(self.cell(["d\tabs\tfinal\t8"], 8, 10), "pass")
+
+    def test_abs_one_short_is_inconclusive(self) -> None:
+        self.assertEqual(self.cell(["d\tabs\tfinal\t8"], 7, 0), "inconclusive")
+
+    def test_abs_two_short_fails(self) -> None:
+        self.assertEqual(self.cell(["d\tabs\tfinal\t8"], 6, 0), "fail")
+
+    def test_abs_needs_no_control_arm(self) -> None:
+        self.assertEqual(self.cell(["d\tabs\tfinal\t8"], 8, None), "pass")
+
+    def questions(self, arm: str, counts: list[int]) -> None:
+        for i, q in enumerate(counts, 1):
+            self.c.run(arm, "m", f"p{i}", questions=q)
+
+    def test_median_le_passes_at_equal_medians(self) -> None:
+        self.questions("treatment", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        self.questions("control", [10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+        out = self.c.tally(["m\tmedian-le\tquestions\t-"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout, "m\tquestions\ttreatment 5.5/10\tcontrol 5.5/10\tbar 5.5\tpass\n")
+
+    def test_median_le_fails_when_treatment_is_higher(self) -> None:
+        # The lower middle value would tie control at 2; the mean of the two is 2.5.
+        self.questions("treatment", [1, 1, 1, 1, 2, 3, 9, 9, 9, 9])
+        self.questions("control", [1, 1, 1, 1, 2, 2, 9, 9, 9, 9])
+        out = self.c.tally(["m\tmedian-le\tquestions\t-"])
+        self.assertEqual(out.stdout, "m\tquestions\ttreatment 2.5/10\tcontrol 2/10\tbar 2\tfail\n")
+
+    def test_malformed_plan_c_rows_are_refused(self) -> None:
+        self.c.run("treatment", "s", "p1")
+        for row in ("s\tmedian-le\tfinal\t-", "s\tabs\tquestions\t8", "s\tabs\tfinal\t-", "s\tcampaign\tfinal\tx",
+                    "s\tnew\tcriterion:4/3\t-", "s\tnew\tcriterion:0/3\t-", "s\tnew\tcheck:verb\t-",
+                    "s\tnew\tcheck::x\t-", "s\tmedian-le\tquestions\t3", "s\tcampaign\tquestions\t-"):
+            out = self.c.tally([row])
+            self.assertNotEqual(out.returncode, 0, row)
+            self.assertIn("malformed bars row", out.stderr, row)
+
+
+class PlanCScenario(unittest.TestCase):
+    """One scenario read three ways from one set of runs, with one cohort per manifest row."""
+
+    BARS: ClassVar[list[str]] = ["q\tabs\tcriterion:1/3\t8", "q\tabs\tcriterion:2/3\t8", "q\tmedian-le\tquestions\t-"]
+    GAP = "inconclusive (short: treatment indeterminate 1)"
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def fill(self, arm: str, c1: int, c2: int, qs: list[int], start: int = 1) -> None:
+        for i, q in enumerate(qs):
+            criteria = ["pass" if i < c1 else "fail", "pass" if i < c2 else "fail", "pass"]
+            self.c.run(arm, "q", f"p{start + i}", criteria=criteria, questions=q)
+
+    def broken_first(self, **kw: object) -> None:
+        """Treatment p1 as given, p2 to p10 passing both criteria, and a full control arm."""
+        self.c.run("treatment", "q", "p1", **kw)  # type: ignore[arg-type]
+        self.fill("treatment", 9, 9, [1, 1, 1, 1, 5, 5, 5, 5, 5], start=2)
+        self.fill("control", 3, 2, [3] * 10)
+
+    def lines(self, out: subprocess.CompletedProcess[str]) -> list[list[str]]:
+        return [line.split("\t") for line in out.stdout.splitlines()]
+
+    def test_three_bars_rows_print_three_lines(self) -> None:
+        self.fill("treatment", 9, 7, [1] * 10)
+        self.fill("control", 3, 2, [3] * 10)
+        out = self.c.tally(self.BARS)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout, "q\tcriterion:1/3\ttreatment 9/10\tcontrol 3/10\tbar 8\tpass\n"
+                                     "q\tcriterion:2/3\ttreatment 7/10\tcontrol 2/10\tbar 8\tinconclusive\n"
+                                     "q\tquestions\ttreatment 1/10\tcontrol 3/10\tbar 3\tpass\n")
+
+    def test_a_wrong_length_criteria_list_is_listed_once_and_gaps_every_row(self) -> None:
+        self.broken_first(criteria=["pass", "pass"], questions=9)
+        out = self.c.tally(self.BARS, voids=True)
+        self.assertEqual(out.stdout, "treatment\tq\tp1\tindeterminate (criterion:1/3, criterion:2/3)\n")
+        out = self.c.tally(self.BARS)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(out.stderr.count("treatment q p1: indeterminate with no re-run listed"), 1)
+        lines = self.lines(out)
+        self.assertEqual([f[1] for f in lines], ["criterion:1/3", "criterion:2/3", "questions"])
+        for f in lines:
+            self.assertTrue(f[2].endswith("/9"), f)
+            self.assertEqual(f[-1], self.GAP)
+
+    def test_an_indeterminate_replacement_is_read_by_every_row(self) -> None:
+        self.broken_first(criteria=["pass", "pass"], questions=9)
+        self.c.run("treatment", "q", "r1", manifest=False, criteria=["fail", "fail", "pass"], questions=0)
+        out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tindeterminate"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        # Read from p1, the questions median would be 5 (9 among the values); from r1 it is 3.
+        self.assertEqual([f[2] for f in self.lines(out)], ["treatment 9/10", "treatment 9/10", "treatment 3/10"])
+        out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tindeterminate"], voids=True)
+        self.assertEqual(out.stdout, "")
+
+    def test_a_run_without_a_trajectory_is_handled_through_its_questions_row(self) -> None:
+        self.broken_first(criteria=["fail", "fail", "pass"], questions=None)
+        out = self.c.tally(self.BARS, voids=True)
+        self.assertEqual(out.stdout, "treatment\tq\tp1\tindeterminate (questions)\n")
+        out = self.c.tally(self.BARS)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual([f[-1] for f in self.lines(out)], [self.GAP] * 3)
+        self.c.run("treatment", "q", "r1", manifest=False, criteria=["pass", "pass", "pass"], questions=0)
+        out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tindeterminate"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual([f[2] for f in self.lines(out)], ["treatment 10/10", "treatment 10/10", "treatment 3/10"])
+
+    def test_a_replacement_without_a_trajectory_either_leaves_only_questions_short(self) -> None:
+        # Indeterminate twice: the pass readings count the replacement as
+        # read, and there is no count to add, so only the questions cell is short.
+        self.broken_first(criteria=["fail", "fail", "pass"], questions=None)
+        self.c.run("treatment", "q", "r1", manifest=False, criteria=["pass", "fail", "pass"], questions=None)
+        out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tindeterminate"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("treatment q r1: no question count after its re-run", out.stderr)
+        lines = self.lines(out)
+        self.assertEqual([f[2] for f in lines], ["treatment 10/10", "treatment 9/10", "treatment 5/9"])
+        self.assertEqual(lines[2][-1], "inconclusive (short: treatment unread 1)")
+
+    def test_a_replacement_for_such_a_row_needs_the_indeterminate_reason(self) -> None:
+        self.broken_first(criteria=["pass", "pass", "pass"], questions=None)
+        self.c.run("treatment", "q", "r1", manifest=False, questions=0)
+        out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tgrader-void"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("does not match the run's record (indeterminate)", out.stderr)
+        self.assertIn("treatment\tq\tp1\tr1\tgrader-void", out.stderr)
+
+    def test_a_cell_of_nine_is_short_and_its_rows_inconclusive(self) -> None:
+        self.fill("treatment", 9, 9, [1] * 9)
+        self.fill("control", 0, 0, [5] * 10)
+        out = self.c.tally(self.BARS)
+        self.assertEqual([f[-1] for f in self.lines(out)], ["inconclusive (short: treatment 9)"] * 3)
+
+    def test_a_control_p6_row_is_read_as_control(self) -> None:
+        self.c.many("treatment", "d", 8)
+        self.c.many("control-p6", "d", 9)
+        out = self.c.tally(["d\tcampaign\tfinal\t1"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout, "d\tfinal\ttreatment 8/10\tcontrol 9/10\tbar 8\tpass\n")
+
+    def test_a_scenario_on_both_control_p6_and_control_p7_is_refused(self) -> None:
+        self.c.many("treatment", "d", 8)
+        self.c.many("control-p6", "d", 4, n=5)
+        self.c.many("control-p7", "d", 4, n=5, start=6)
+        for voids in (False, True):
+            out = self.c.tally(["d\tcampaign\tfinal\t-"], voids=voids)
+            self.assertNotEqual(out.returncode, 0)
+            self.assertIn("scenario d", out.stderr)
+            self.assertIn("control-p6, control-p7", out.stderr)
+            self.assertEqual(out.stdout, "")
+
+    def test_two_bars_rows_with_one_scenario_and_reading_are_refused(self) -> None:
+        self.fill("treatment", 9, 9, [1] * 10)
+        out = self.c.tally(["q\tabs\tcriterion:1/3\t8", "q\tcampaign\tcriterion:1/3\t-"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("bars row repeated", out.stderr)
+        self.assertEqual(out.stdout, "")
+
+
+class PlanBGolden(unittest.TestCase):
+    """The README's recipe over the committed Plan B archives still prints ``b-runs/tally.txt``."""
+
+    def test_the_committed_plan_b_archives_still_tally_to_tally_txt(self) -> None:
+        evidence = TALLY.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = [run for arm in ("control", "treatment") for run in sorted((evidence / "b-runs" / arm).glob("sdd-*"))]
+            self.assertEqual(len(runs), 41)
+            for run in runs:
+                (Path(tmp) / run.name).symlink_to(run)
+            env = {k: v for k, v in os.environ.items() if k != "USABILITY_TALLY_DIR"}
+            env["USABILITY_TALLY_RESULTS"] = tmp
+            for extra, want in (([], (evidence / "b-runs" / "tally.txt").read_text()), (["--voids"], "")):
+                out = subprocess.run([sys.executable, str(TALLY), "manifest-b.tsv", "bars-b.tsv", *extra],
+                                     cwd=evidence, env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertEqual(out.stdout, want)
 
 
 if __name__ == "__main__":

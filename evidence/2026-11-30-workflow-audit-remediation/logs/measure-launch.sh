@@ -7,8 +7,10 @@
 # the harness paths, and the host Claude Code at the manifest's cc row. budget is always
 # `default` (SLASH_COMMAND_TOOL_CHAR_BUDGET and INTERLOCK_PROBE_TRACE both
 # explicitly unset, the production listing budget with no interlock trace).
-# Writes logs/<arm>-<scenario>-<proc>.log (proc is p<n> for a manifest row or
-# r<n> for a replacement) with the pins, the budget, the Claude Code version
+# Writes logs/<arm>-<scenario>-<proc>.log (proc is p<n> for a manifest row,
+# r<n> for a replacement, or pc<n> or pt<n> for a pilot row on a control arm
+# or the treatment, so a pilot's log never takes a campaign row's name) with
+# the pins, the budget, the Claude Code version
 # before and after the run, the Codex CLI version and the codex-plugin-cc version the
 # live review seed would pick (likewise before and after), the time, the exact command, and quorum's output.
 # The last line is DONE only when quorum exited 0, 1, or 2 (a pass, a fail, or
@@ -23,7 +25,7 @@
 # worktree uses it to run scenarios that exist only on that branch. ARMS_DIR
 # names the directory holding the arm roots (default: the audit-eval cache);
 # the launcher's own test points it at scratch roots.
-# Adapted from ../../2026-11-19-usability/logs/measure-launch.sh; the evidence directory, the arms (control, treatment, stage1) and the Claude Code pin (the manifest's cc row, not a constant) differ.
+# Adapted from ../../2026-11-19-usability/logs/measure-launch.sh; the evidence directory, the arms (control, treatment, stage1, and Plan C's control-p6 and control-p7) and the Claude Code pin (the manifest's cc row, not a constant) differ.
 set -uo pipefail
 arm="$1"; scen="$2"; rep="$3"; proc="$4"; budget="$5"
 EV="${EVALS_ROOT:-/Users/johnss51/Development/agents/hyperpowers/evals}"
@@ -33,10 +35,10 @@ LOGS="${LOGS:-$E/logs}"
 HARNESS_PATHS="src scenarios coding-agents package.json bun.lock"
 GRADER_PIN=claude-opus-5-5
 case "$arm" in
-  control|treatment|stage1) root="${ARMS_DIR:-/Users/johnss51/.cache/hyperpowers/audit-eval/arms}/$arm" ;;
-  *) echo "arm must be control, treatment or stage1" >&2; exit 2 ;;
+  control|treatment|stage1|control-p6|control-p7) root="${ARMS_DIR:-/Users/johnss51/.cache/hyperpowers/audit-eval/arms}/$arm" ;;
+  *) echo "arm must be control, treatment, stage1, control-p6 or control-p7" >&2; exit 2 ;;
 esac
-case "$proc" in p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]) ;; *) echo "proc must be p<n> or r<n>" >&2; exit 2 ;; esac
+case "$proc" in p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]|pc[0-9]|pc[0-9][0-9]|pt[0-9]|pt[0-9][0-9]) ;; *) echo "proc must be p<n>, r<n>, pc<n> or pt<n>" >&2; exit 2 ;; esac
 case "$budget" in default) ;; *) echo "budget must be default" >&2; exit 2 ;; esac
 # A row's log is evidence: a relaunch must be a recorded replacement (r<n>),
 # never a silent overwrite of the preregistered trial's log.

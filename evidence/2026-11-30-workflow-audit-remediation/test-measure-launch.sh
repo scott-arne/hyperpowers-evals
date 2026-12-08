@@ -18,8 +18,8 @@ mkdir -p "$T/bin" "$T/logs"
 printf '%s\n' '#!/usr/bin/env bash' 'echo "9.9.9 (Claude Code)"' > "$T/bin/claude"
 chmod +x "$T/bin/claude"
 
-# launch <arm> <pin rows...>: writes the manifest, runs one row of <arm>,
-# and sets RC.
+# launch <arm> <pin rows...>: writes the manifest, runs one row of <arm>
+# (proc $PROC, default p1), and sets RC.
 launch() {
   local arm=$1; shift
   rm -f "$T/logs/"*
@@ -27,7 +27,7 @@ launch() {
   MANIFEST="$T/manifest.tsv" LOGS="$T/logs" PATH="$T/bin:$PATH" \
     HTTP_PROXY=dummy HTTPS_PROXY=dummy NO_PROXY=dummy \
     ANTHROPIC_MODEL=m GAUNTLET_AGENT_MODEL=claude-opus-5-5 \
-    bash "$E/logs/measure-launch.sh" "$arm" s 1 p1 default > "$T/out" 2>&1
+    bash "$E/logs/measure-launch.sh" "$arm" s 1 "${PROC:-p1}" default > "$T/out" 2>&1
   RC=$?
 }
 H=$(printf 'harness\tabc'); S1=$(printf 'stage1\tdef'); M=$(printf 'model\tm')
@@ -54,10 +54,44 @@ else
 fi
 
 launch stage2 "$H" "$S1" "$M" "$(printf 'cc\t9.9.9')"
-if [ "$RC" -eq 2 ] && grep -q "arm must be control, treatment or stage1" "$T/out"; then
+if [ "$RC" -eq 2 ] && grep -q "arm must be control, treatment, stage1, control-p6 or control-p7" "$T/out"; then
   pass "an unknown arm is refused"
 else
   fail "unknown arm (rc=$RC: $(cat "$T/out"))"
+fi
+
+# Plan C's control arms take their pins from rows of their own names; each
+# passes the arm check and stops at its root. control-p8 is no arm.
+for a in control-p6 control-p7; do
+  launch "$a" "$H" "$(printf '%s\tdef' "$a")" "$M" "$(printf 'cc\t9.9.9')"
+  if [ "$RC" -eq 1 ] && grep -q "$a root is not at def" "$T/out" && [ -z "$(ls "$T/logs")" ]; then
+    pass "the $a arm is accepted and stops at its root"
+  else
+    fail "$a arm (rc=$RC: $(cat "$T/out"))"
+  fi
+done
+launch control-p8 "$H" "$(printf 'control-p8\tdef')" "$M" "$(printf 'cc\t9.9.9')"
+if [ "$RC" -eq 2 ] && grep -q "arm must be control, treatment, stage1, control-p6 or control-p7" "$T/out"; then
+  pass "the control-p8 arm is refused"
+else
+  fail "control-p8 arm (rc=$RC: $(cat "$T/out"))"
+fi
+
+# Pilot rows take pc<n> (a control arm) and pt<n> (the treatment), so a
+# pilot's row log never takes a campaign row's name.
+for p in pc1 pt12; do
+  PROC=$p launch stage1 "$H" "$S1" "$M" "$(printf 'cc\t9.9.9')"
+  if [ "$RC" -eq 1 ] && grep -q "stage1 root is not at def" "$T/out"; then
+    pass "proc $p is accepted"
+  else
+    fail "proc $p (rc=$RC: $(cat "$T/out"))"
+  fi
+done
+PROC=px1 launch stage1 "$H" "$S1" "$M" "$(printf 'cc\t9.9.9')"
+if [ "$RC" -eq 2 ] && grep -q "proc must be p<n>, r<n>, pc<n> or pt<n>" "$T/out"; then
+  pass "proc px1 is refused"
+else
+  fail "proc px1 (rc=$RC: $(cat "$T/out"))"
 fi
 
 # EVALS_ROOT moves the evals clone the launcher reads: with MANIFEST and LOGS

@@ -23,49 +23,80 @@ only when its ``error.stage`` is ``setup``; quorum's other null-Gauntlet
 records (a pre-check failure or crash, a stopped run, a runner exception)
 left no Gauntlet reading and are grader voids. A fourth
 ``grader-void`` replacement for one arm and scenario is refused (the evals
-void rule) and that cell's cap is spent. A run's reading comes from
-``results/<run-id>/``: the composed ``final`` of ``verdict.json``, or, for a
-scenario read on ``criterion1``, the first two criteria of the
-Gauntlet-Agent's ``result.json`` (the 2026-10-03 clean-harness reading). An
-indeterminate whose replacement is also indeterminate counts as not passing.
+void rule) and that cell's cap is spent.
+
+A run's readings come from ``results/<run-id>/``, one per bars row of its
+scenario, all from the one run: ``final``, the composed ``final`` of
+``verdict.json``; ``criterion1``, the first two criteria of the
+Gauntlet-Agent's ``result.json`` (the 2026-10-03 clean-harness reading);
+``criterion:<i>/<n>``, entry ``<i>``'s verdict in a ``criteria`` list of
+exactly ``<n>`` entries; ``check:<verb>:<arg1>``, the one ``post``-phase
+check record of that verb whose first argument is ``<arg1>``; and
+``questions``, the run's question count (``question_count.py``). Void
+detection comes first and is the same for every reading. When any of the
+scenario's readings is indeterminate (a criteria list of another length, no
+or two matching check records, no ``trajectory.json``, an indeterminate
+``final``), the whole run is indeterminate for every row of its scenario: it
+is replaced once, with reason ``indeterminate``, and the replacement is read
+for every row, so no measure mixes an original run with its replacement. A
+run that is indeterminate again counts as not passing on its pass readings;
+a question count it still lacks leaves its ``questions`` cell short.
 
 A row whose chain ends in a void or a first indeterminate with no replacement
-listed is unresolved: its cell prints ``short (treatment void N)`` (or
+listed is unresolved: its cells print ``short (treatment void N)`` (or
 ``indeterminate N``, or the control arm) and every other cell still prints,
 then the tally exits 1. A refused ledger row also makes it exit 1. A bad
 ledger row (malformed, a repeated origin, a replacement named by two
 origins, a reason that does not match the record), a loop, a repeated
-manifest row and a bad comm row stop it before it prints.
+manifest row, a scenario with rows on two control arms and a bad comm row
+stop it before it prints.
 
 ``--voids`` prints one line per manifest row whose chain ends in a void or a
 first indeterminate with no replacement listed (arm, scenario, last proc,
-reading), and nothing once every one has a replacement; the campaign tasks
-launch replacements until it prints nothing. A grader void after its cell's
-cap is spent reads ``void (cap spent)``: no replacement can be listed for it,
-and the cell is reported as short.
+reading; an indeterminate names the readings that came back indeterminate),
+and nothing once every one has a replacement; the campaign tasks launch
+replacements until it prints nothing. A grader void after its cell's cap is
+spent reads ``void (cap spent)``: no replacement can be listed for it, and
+the cell is reported as short.
 
 Every cell must be a full cohort before it is judged: a manifest row repeated
 is an error; a scenario's treatment arm must hold 10 or 20 rows, and for a
-``new`` or ``campaign`` scenario its control arm the same number; ``record``
-and ``new-record`` read no control arm (they compare against the bars row's
-record); an ``attribution`` cell needs exactly 20 rows in both treatment and
-``stage1``; a comm cell must hold 10 or 20 standing rows. A cell that is not
-full prints ``short`` and is never a pass.
+``new``, ``campaign`` or ``median-le`` row its control arm the same number;
+``record`` and ``new-record`` read no control arm (they compare against the
+bars row's record), nor does ``abs``; an ``attribution`` cell needs exactly
+20 rows in both treatment and ``stage1``; a comm cell must hold 10 or 20
+standing rows. A cell that is not full prints ``short`` and is never a pass.
+The ``control-p6`` and ``control-p7`` arms are each read as the control arm;
+one scenario may have rows on only one control arm.
 
-``bars-*.tsv`` rows: scenario, kind, reading (``final`` or ``criterion1``,
-or ``handread`` for a ``comm`` row), control of record (``P/N`` for
-``new-record``, ``record`` and ``comm``; ``-`` otherwise). ``new`` is a
+``bars-*.tsv`` rows: scenario, kind, reading (any of the above but
+``questions``; ``questions`` for ``median-le``, which takes no other; or
+``handread`` for a ``comm`` row), argument (``P/N``, the control of record,
+for ``new-record``, ``record`` and ``comm``; the margin for ``campaign``,
+``-`` meaning 2; the threshold for ``abs``; ``-`` otherwise). ``new`` is a
 new-behavior scenario read against this campaign's control arm and
 ``new-record`` one read against its control of record; ``record`` and
-``campaign`` are regressions read against the record or the control arm;
-``attribution`` reads the treatment arm against the ``stage1`` arm, 20
-sessions each, under A5's table; ``comm`` gives a micro-test scenario's
-control of record, against which its hand-read treatment cell is judged. A
-record over a different number of sessions is scaled to this campaign's
-count. A measure of 20 sessions short of its bar fails. The comm hand-read
+``campaign`` are regressions read against the record or the control arm
+(treatment at least control minus the margin); ``abs`` passes at the
+threshold whatever control reads; ``median-le`` passes when treatment's
+median question count is at most control's (an even count's median is the
+mean of the middle two); ``attribution`` reads the treatment arm against the
+``stage1`` arm, 20 sessions each, under A5's table; ``comm`` gives a
+micro-test scenario's control of record, against which its hand-read
+treatment cell is judged. A record over a different number of sessions is
+scaled to this campaign's count, and so are a margin and a threshold (they
+are per 10 sessions). A measure of 20 sessions short of its bar fails. A
+scenario may have several bars rows, one per reading. The comm hand-read
 rows: arm, scenario, rep (``N``, or ``NrK`` for a replacement standing in
 for rep N), clean (``yes``/``no``), tells; each rep once per arm and
 scenario.
+
+A scenario with one bars row, of a Plan B kind (``campaign`` with margin
+``-``) and read on ``final`` or ``criterion1``, prints the Plan B line, so
+the committed tallies reproduce. Every other bars row prints ``scenario,
+reading, treatment t/n, control c/cn, bar <value>, verdict``, where a
+``median-le`` row's t and c are the two medians and its bar is control's
+median, and a short cell's verdict reads ``inconclusive (short: ...)``.
 
 ``USABILITY_TALLY_DIR`` and ``USABILITY_TALLY_RESULTS`` replace this file's
 directory and the evals ``results/`` directory (the tests' seam).
@@ -77,9 +108,13 @@ import json
 import math
 import os
 import re
+import statistics
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
+
+from question_count import question_count
 
 E = Path(os.environ.get("USABILITY_TALLY_DIR") or Path(__file__).resolve().parent)
 RESULTS = Path(os.environ.get("USABILITY_TALLY_RESULTS") or E.parent.parent / "results")
@@ -88,8 +123,18 @@ REASONS = ("grader-void", "setup-void", "indeterminate")
 # "void" alone is a launch that left no record to say which kind it was.
 VOIDS = ("void", "setup-void", "grader-void")
 FULL = (10, 20)
-KINDS = ("new", "new-record", "record", "campaign", "attribution", "comm")
+KINDS = ("new", "new-record", "record", "campaign", "abs", "median-le", "attribution", "comm")
 RECORD_KINDS = ("new-record", "record", "comm")
+# A scenario read once, by one of these kinds and readings, prints the Plan B
+# line, so the committed Plan B tally reproduces byte for byte.
+PLAN_B_KINDS = ("new", "new-record", "record", "campaign", "attribution")
+PLAN_B_READINGS = ("final", "criterion1")
+CONTROL_ARMS = ("control", "control-p6", "control-p7")
+CRITERION = re.compile(r"criterion:([1-9]\d*)/([1-9]\d*)")
+CHECK = re.compile(r"check:([a-z][a-z0-9-]*):(.+)")
+# A campaign margin when the bars row gives "-": today's rule.
+DEFAULT_MARGIN = 2
+Values = dict[str, str | int]
 # A5: the candidate passes at 9 of 20; below that, Stage 1 at least 4 above
 # it says text added since Stage 1 caused the drop.
 ATTRIBUTION_BAR = 9
@@ -137,17 +182,76 @@ def criterion_one(result: dict[str, Any] | None) -> str:
     return "indeterminate"
 
 
-def reading(rid: str, how: str) -> str:
-    """One run's reading.
+def criterion_at(result: dict[str, Any] | None, i: int, n: int) -> str:
+    """Read entry ``i`` of a criteria list that must hold exactly ``n`` entries.
+
+    :param result: The run's parsed ``result.json``, or None.
+    :param i: The 1-based entry.
+    :param n: The list length the scenario's story defines.
+    :returns: ``pass``, ``fail`` or ``indeterminate``.
+    """
+    entries = (result or {}).get("criteria")
+    if not isinstance(entries, list) or len(entries) != n:
+        return "indeterminate"
+    entry = entries[i - 1]
+    verdict = entry.get("verdict") if isinstance(entry, dict) else None
+    return verdict if verdict in ("pass", "fail") else "indeterminate"
+
+
+def check_record(verdict: dict[str, Any], verb: str, arg: str) -> str:
+    """Read the one post-phase check record of ``verb`` whose first argument is ``arg``.
+
+    :param verdict: The run's parsed ``verdict.json``.
+    :param verb: The check verb, e.g. ``command-succeeds``.
+    :param arg: The record's ``args[0]``, matched exactly.
+    :returns: ``pass`` or ``fail`` from its ``passed``; ``indeterminate`` when
+        no record or more than one matches.
+    """
+    records = [c for c in verdict.get("checks") or [] if isinstance(c, dict) and c.get("phase") == "post"
+               and c.get("check") == verb and isinstance(c.get("args"), list) and c["args"][:1] == [arg]]
+    if len(records) != 1:
+        return "indeterminate"
+    passed = records[0].get("passed")
+    return "pass" if passed is True else "fail" if passed is False else "indeterminate"
+
+
+def read_one(how: str, rid: str, verdict: dict[str, Any], result: dict[str, Any] | None) -> str | int:
+    """One reading of a run that is not void.
+
+    :param how: The bars row's reading.
+    :param rid: The run id.
+    :param verdict: The run's parsed ``verdict.json``.
+    :param result: The run's parsed ``result.json``, or None.
+    :returns: ``pass``, ``fail`` or ``indeterminate``; for ``questions``, the
+        count, or ``indeterminate`` when the run has no ``trajectory.json``.
+    """
+    if how == "questions":
+        count = question_count(RESULTS / rid)
+        return "indeterminate" if count is None else count
+    if how == "criterion1":
+        return criterion_one(result)
+    m = CRITERION.fullmatch(how)
+    if m:
+        return criterion_at(result, int(m.group(1)), int(m.group(2)))
+    m = CHECK.fullmatch(how)
+    if m:
+        return check_record(verdict, m.group(1), m.group(2))
+    final = verdict.get("final")
+    return str(final) if final in ("pass", "fail") else "indeterminate"
+
+
+def reading(rid: str, hows: list[str]) -> tuple[str, Values]:
+    """One run's readings, after void detection.
 
     :param rid: The run id.
-    :param how: ``final`` or ``criterion1``.
-    :returns: ``pass``, ``fail``, ``indeterminate``, ``setup-void``,
-        ``grader-void``, or ``void`` when there is no ``verdict.json``.
+    :param hows: The readings its scenario's bars rows name.
+    :returns: (the run's state, its value per reading). The state is
+        ``setup-void``, ``grader-void`` or ``void`` (no ``verdict.json``),
+        with no values; ``indeterminate`` when any reading is; else ``read``.
     """
     verdict_path = RESULTS / rid / "verdict.json"
     if not verdict_path.exists():
-        return "void"
+        return "void", {}
     verdict = json.loads(verdict_path.read_text())
     gauntlet = verdict.get("gauntlet")
     if gauntlet is None:
@@ -159,25 +263,31 @@ def reading(rid: str, how: str) -> str:
         # agent already ran, so it is a grader void, never a setup void.
         error = verdict.get("error")
         stage = error.get("stage") if isinstance(error, dict) else None
-        return "setup-void" if stage == "setup" else "grader-void"
+        return ("setup-void" if stage == "setup" else "grader-void"), {}
     results = sorted((RESULTS / rid / "gauntlet-agent" / "results").glob("*/result.json"))
     # A grader (transport) void: the Gauntlet ran but wrote no result, so its
     # nested record has a null run_id (and status "investigate").
     if gauntlet.get("run_id") is None and not results:
-        return "grader-void"
-    if how == "criterion1":
-        return criterion_one(json.loads(results[0].read_text()) if results else None)
-    final = verdict.get("final")
-    return str(final) if final in ("pass", "fail") else "indeterminate"
+        return "grader-void", {}
+    # Parsed only for a criteria reading, so a final reading reads what it did before.
+    wants_result = any(h == "criterion1" or CRITERION.fullmatch(h) for h in hows)
+    result = json.loads(results[0].read_text()) if results and wants_result else None
+    values: Values = {how: read_one(how, rid, verdict, result) for how in hows}
+    return ("indeterminate" if "indeterminate" in values.values() else "read"), values
 
 
-def proc_reading(arm: str, scen: str, proc: str, how: str) -> str:
-    """One proc's reading, from its launch log and run record.
+def proc_reading(arm: str, scen: str, proc: str, hows: list[str]) -> tuple[str, Values]:
+    """One proc's readings, from its launch log and run record.
 
     :returns: As :func:`reading`; ``void`` when the launch did not finish.
     """
     rid = run_id(E / "logs" / f"{arm}-{scen}-{proc}.log")
-    return reading(rid, how) if rid else "void"
+    return reading(rid, hows) if rid else ("void", {})
+
+
+def indeterminate_readings(values: Values) -> str:
+    """The readings that came back indeterminate, in bars order."""
+    return ", ".join(how for how, value in values.items() if value == "indeterminate")
 
 
 Ledger = dict[tuple[str, str, str], tuple[str, str]]
@@ -228,36 +338,39 @@ def load_replacements(path: Path) -> tuple[Ledger, set[tuple[str, str]], int]:
     return repl, {cell for cell, used in caps.items() if used >= GRADER_VOID_CAP}, refused
 
 
-def check_reasons(repl: Ledger, bar: dict[str, list[str]]) -> None:
+def check_reasons(repl: Ledger, hows: dict[str, list[str]]) -> None:
     """Refuse a ledger row whose reason does not match its original run.
 
     A misfiled grader void would otherwise escape the cap. Rows for a
     scenario outside this bars file belong to another stage and are left to
     that stage's tally, which knows how to read them.
 
+    :param repl: The replacement ledger.
+    :param hows: The readings each scenario's bars rows name.
     :raises SystemExit: On the first mismatched row.
     """
     for (arm, scen, orig), (new, reason) in repl.items():
-        if scen not in bar:
+        if scen not in hows:
             continue
-        got = proc_reading(arm, scen, orig, bar[scen][2])
+        state, values = proc_reading(arm, scen, orig, hows[scen])
+        got = ", ".join(str(v) for v in values.values()) if state == "read" else state
         if got == reason or (got == "void" and reason == "grader-void"):
             continue
         sys.exit(f"replacement reason does not match the run's record ({got}): "
                  f"{chr(9).join((arm, scen, orig, new, reason))}")
 
 
-def resolve(arm: str, scen: str, proc: str, how: str, repl: Ledger) -> tuple[str, str]:
-    """Follow one manifest row's replacement chain to the reading that counts.
+def resolve(arm: str, scen: str, proc: str, hows: list[str], repl: Ledger) -> tuple[str, str, Values]:
+    """Follow one manifest row's replacement chain to the run that counts.
 
     :param arm: The arm.
     :param scen: The scenario.
     :param proc: The row's proc id.
-    :param how: ``final`` or ``criterion1``.
+    :param hows: The readings the scenario's bars rows name.
     :param repl: Replacement proc and reason keyed by (arm, scenario, original proc).
-    :returns: (the reading, the last proc). ``pass`` or ``fail`` counts; a
-        void kind or ``indeterminate`` means the chain ends without a
-        replacement it still needs.
+    :returns: (the state, the last proc, its values). ``read`` counts its
+        values; a void kind or ``indeterminate`` means the chain ends without
+        a replacement it still needs.
     :raises SystemExit: When the chain revisits a proc.
     """
     seen: set[str] = set()
@@ -266,40 +379,61 @@ def resolve(arm: str, scen: str, proc: str, how: str, repl: Ledger) -> tuple[str
         if proc in seen:
             sys.exit(f"{arm} {scen}: replacement chain loops at {proc}")
         seen.add(proc)
-        got = proc_reading(arm, scen, proc, how)
-        if got in ("pass", "fail"):
-            return got, proc
-        if got == "indeterminate" and seen_indeterminate:
-            return "fail", proc
+        state, values = proc_reading(arm, scen, proc, hows)
+        if state == "read":
+            return state, proc, values
+        if state == "indeterminate" and seen_indeterminate:
+            # Indeterminate twice counts as not passing; a question count
+            # cannot be made up, so a missing one stays indeterminate.
+            return "read", proc, {h: "fail" if v == "indeterminate" and h != "questions" else v
+                                  for h, v in values.items()}
         nxt = repl.get((arm, scen, proc))
         if nxt is None:
-            return got, proc
-        seen_indeterminate = seen_indeterminate or got == "indeterminate"
+            return state, proc, values
+        seen_indeterminate = seen_indeterminate or state == "indeterminate"
         proc = nxt[0]
 
 
-def judge(kind: str, t: int, n: int, c: float) -> str:
+def judge(kind: str, t: int, n: int, c: float, arg: float = DEFAULT_MARGIN) -> str:
     """Apply the spec's bars.
 
-    :param kind: ``new`` or ``new-record``, or a regression kind (``record``,
-        ``campaign``).
+    :param kind: ``new`` or ``new-record``, ``abs``, or a regression kind
+        (``record``, ``campaign``).
     :param t: Treatment passes.
     :param n: Sessions per arm (10, or 20 combined).
     :param c: Control passes (the campaign arm, or the record scaled to n).
+    :param arg: Per 10 sessions, a regression's margin below control, or the
+        ``abs`` threshold.
     :returns: ``pass``, ``inconclusive`` or ``fail``.
     """
+    scale = 1 if n <= 10 else 2
     if kind in ("new", "new-record"):
         floor, margin = (8, 3) if n <= 10 else (16, 6)
         short = math.ceil(max(floor - t, margin - (t - c)))
+    elif kind == "abs":
+        short = math.ceil(arg * scale - t)
     else:
-        slack = 2 if n <= 10 else 4
-        short = math.ceil((c - slack) - t)
+        short = math.ceil((c - arg * scale) - t)
     if short <= 0:
         return "pass"
     if n > 10:
         # The spec's tables: an extended measure short of its extended bar fails.
         return "fail"
     return "inconclusive" if short == 1 else "fail"
+
+
+def bar_value(kind: str, n: int, c: float, arg: float = DEFAULT_MARGIN) -> float:
+    """The pass count treatment must reach under :func:`judge`, for the printed line.
+
+    :returns: The bar, at least 0.
+    """
+    scale = 1 if n <= 10 else 2
+    if kind in ("new", "new-record"):
+        floor, margin = (8, 3) if n <= 10 else (16, 6)
+        return max(floor, c + margin)
+    if kind == "abs":
+        return arg * scale
+    return max(c - arg * scale, 0)
 
 
 def attribute(t: int, s: int) -> str:
@@ -317,33 +451,60 @@ def attribute(t: int, s: int) -> str:
     return "text" if s - t >= ATTRIBUTION_GAP else "drift"
 
 
-def load_bars(path: Path) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """The bars file, split into quorum scenarios and comm scenarios.
+def pass_reading(how: str) -> bool:
+    """Whether ``how`` is a reading that comes back ``pass`` or ``fail``."""
+    m = CRITERION.fullmatch(how)
+    return how in PLAN_B_READINGS or bool(m and int(m.group(1)) <= int(m.group(2))) or bool(CHECK.fullmatch(how))
+
+
+BarsRow = tuple[str, str, str, str]
+
+
+def load_bars(path: Path) -> tuple[list[BarsRow], dict[str, list[str]]]:
+    """The bars file, split into quorum rows and comm scenarios.
 
     :param path: The bars TSV.
-    :returns: (the quorum scenarios' rows, the comm rows), each keyed by scenario.
+    :returns: (the quorum rows as (scenario, kind, reading, argument), in file
+        order; the comm rows keyed by scenario).
     :raises SystemExit: On a row that is not four fields, an unknown kind, a
         reading its kind does not take, a record kind without a ``P/N`` record
-        of at most N, another kind with a record, or a scenario named twice.
+        of at most N, a ``campaign`` margin or ``abs`` threshold that is not a
+        whole number, another kind with an argument, or a scenario named twice
+        with one reading.
     """
-    quorum: dict[str, list[str]] = {}
+    quorum: list[BarsRow] = []
+    seen: set[tuple[str, str]] = set()
     comm: dict[str, list[str]] = {}
     for row in read_tsv(path):
         good = len(row) == 4 and row[1] in KINDS
         if good:
-            kind, reading, record = row[1], row[2], row[3]
-            good = reading == "handread" if kind == "comm" else reading in ("final", "criterion1")
-            if kind in RECORD_KINDS:
-                m = re.fullmatch(r"(\d+)/([1-9]\d*)", record)
-                good = good and m is not None and int(m.group(1)) <= int(m.group(2))
+            kind, how, arg = row[1], row[2], row[3]
+            if kind == "comm":
+                good = how == "handread"
+            elif kind == "median-le":
+                good = how == "questions"
             else:
-                good = good and record == "-"
+                good = pass_reading(how)
+            if kind in RECORD_KINDS:
+                m = re.fullmatch(r"(\d+)/([1-9]\d*)", arg)
+                good = good and m is not None and int(m.group(1)) <= int(m.group(2))
+            elif kind == "campaign":
+                good = good and (arg == "-" or re.fullmatch(r"\d+", arg) is not None)
+            elif kind == "abs":
+                good = good and re.fullmatch(r"\d+", arg) is not None
+            else:
+                good = good and arg == "-"
         if not good:
-            sys.exit(f"malformed bars row in {path} (scenario, kind, reading, record): {chr(9).join(row)}")
-        target = comm if row[1] == "comm" else quorum
-        if row[0] in target:
-            sys.exit(f"bars row repeated in {path}: {row[0]}")
-        target[row[0]] = row
+            sys.exit(f"malformed bars row in {path} (scenario, kind, reading, argument): {chr(9).join(row)}")
+        if row[1] == "comm":
+            if row[0] in comm:
+                sys.exit(f"bars row repeated in {path}: {row[0]}")
+            comm[row[0]] = row
+            continue
+        if (row[0], row[2]) in seen:
+            sys.exit(f"bars row repeated in {path}: {row[0]} {row[2]}")
+        seen.add((row[0], row[2]))
+        quorum.append((row[0], row[1], row[2], row[3]))
     return quorum, comm
 
 
@@ -387,8 +548,25 @@ def manifest_rows(manifest: Path) -> list[list[str]]:
     return rows
 
 
+def check_control_arms(rows: list[list[str]], manifest: Path) -> None:
+    """Refuse a scenario whose rows sit on more than one control arm.
+
+    Each control arm is read as the scenario's control, so two would be
+    counted as one cell of mixed pins.
+
+    :raises SystemExit: Naming the first such scenario.
+    """
+    arms: dict[str, set[str]] = {}
+    for row in rows:
+        if row[0] in CONTROL_ARMS:
+            arms.setdefault(row[1], set()).add(row[0])
+    for scen, names in sorted(arms.items()):
+        if len(names) > 1:
+            sys.exit(f"scenario {scen} in {manifest} has rows on more than one control arm ({', '.join(sorted(names))})")
+
+
 def main(argv: list[str]) -> int:
-    """Print one line per scenario, then one per comm cell; or, with
+    """Print one line per bars row, then one per comm cell; or, with
     ``--voids``, the rows that still need a replacement.
 
     :param argv: manifest, bars, and optionally ``--comm FILE``; or ``--voids``
@@ -396,7 +574,8 @@ def main(argv: list[str]) -> int:
     :returns: 0, or 1 when a row is unresolved or a ledger row was refused
         (after everything else has printed).
     :raises SystemExit: On a bad ledger, a replacement loop, a repeated
-        manifest row, a manifest scenario with no bars row or a bad comm row.
+        manifest row, a manifest scenario with no bars row, a scenario on two
+        control arms or a bad comm row.
     """
     voids = "--voids" in argv
     argv = [a for a in argv if a != "--voids"]
@@ -407,12 +586,16 @@ def main(argv: list[str]) -> int:
         return 2
     manifest, bars = Path(argv[0]), Path(argv[1])
     repl, spent, problems = load_replacements(E / "replacements.tsv")
-    bar, comm_bar = load_bars(bars)
+    bar_rows, comm_bar = load_bars(bars)
+    hows: dict[str, list[str]] = {}
+    for scen, _kind, how, _arg in bar_rows:
+        hows.setdefault(scen, []).append(how)
     rows = manifest_rows(manifest)
-    missing = sorted({row[1] for row in rows} - bar.keys())
+    missing = sorted({row[1] for row in rows} - hows.keys())
     if missing:
         sys.exit(f"scenario {', '.join(missing)} in {manifest} has no row in {bars}")
-    check_reasons(repl, bar)
+    check_control_arms(rows, manifest)
+    check_reasons(repl, hows)
     comm = comm_rows(Path(argv[argv.index("--comm") + 1])) if "--comm" in argv else None
     if comm is not None:
         read = {row[1] for row in comm if row[0] == "treatment"}
@@ -426,76 +609,120 @@ def main(argv: list[str]) -> int:
         sys.exit(f"{bars} has comm rows ({', '.join(sorted(comm_bar))}); pass the hand-read file with --comm")
     if voids:
         for arm, scen, _rep, proc, _budget in rows:
-            got, last = resolve(arm, scen, proc, bar[scen][2], repl)
+            got, last, values = resolve(arm, scen, proc, hows[scen], repl)
             if got in ("grader-void", "void") and (arm, scen) in spent:
                 print(f"{arm}\t{scen}\t{last}\tvoid (cap spent)")
             elif got in VOIDS:
                 print(f"{arm}\t{scen}\t{last}\tvoid")
             elif got == "indeterminate":
-                print(f"{arm}\t{scen}\t{last}\t{got}")
+                print(f"{arm}\t{scen}\t{last}\t{got} ({indeterminate_readings(values)})")
         return 1 if problems else 0
-    counts: dict[tuple[str, str], list[int]] = {}
-    unresolved: dict[tuple[str, str], dict[str, int]] = {}
+    # Keyed (scenario, reading, arm): pass and total for a pass reading, the
+    # counts for ``questions``, and the rows not yet counted.
+    counts: dict[tuple[str, str, str], list[int]] = {}
+    numbers: dict[tuple[str, str, str], list[int]] = {}
+    unresolved: dict[tuple[str, str, str], dict[str, int]] = {}
     for arm, scen, _rep, proc, _budget in rows:
-        got, last = resolve(arm, scen, proc, bar[scen][2], repl)
+        got, last, values = resolve(arm, scen, proc, hows[scen], repl)
+        cell_arm = "control" if arm in CONTROL_ARMS else arm
         if got in VOIDS or got == "indeterminate":
-            # Fail closed for this cell only: it cannot be judged until the
-            # row is replaced, but the other cells' readings still stand.
+            # Fail closed for this scenario's cells only: they cannot be
+            # judged until the row is replaced, but the other cells' readings
+            # still stand. Every reading waits, so no measure mixes the
+            # original run with its replacement.
             problems += 1
             what = "void" if got in VOIDS else "indeterminate"
-            gap = unresolved.setdefault((scen, arm), {})
-            gap[what] = gap.get(what, 0) + 1
+            for how in hows[scen]:
+                gap = unresolved.setdefault((scen, how, cell_arm), {})
+                gap[what] = gap.get(what, 0) + 1
             if what == "indeterminate":
-                print(f"{arm} {scen} {last}: indeterminate with no re-run listed", file=sys.stderr)
+                print(f"{arm} {scen} {last}: indeterminate with no re-run listed ({indeterminate_readings(values)})",
+                      file=sys.stderr)
             else:
                 cap = " (grader-void cap spent)" if got in ("grader-void", "void") and (arm, scen) in spent else ""
                 print(f"{arm} {scen} {last}: void with no replacement listed{cap}", file=sys.stderr)
             continue
-        cell = counts.setdefault((scen, arm), [0, 0])
-        cell[0] += got == "pass"
-        cell[1] += 1
-
-    def gaps(scen: str, arm: str) -> str:
-        return ", ".join(f"{what} {k}" for what, k in sorted(unresolved.get((scen, arm), {}).items()))
-
-    for scen, row in bar.items():
-        kind, record = row[1], row[3]
-        t, n = counts.get((scen, "treatment"), [0, 0])
-        if kind == "attribution":
-            s, sn = counts.get((scen, "stage1"), [0, 0])
-            if gaps(scen, "treatment"):
-                verdict = f"short (treatment {gaps(scen, 'treatment')})"
-            elif n != 20:
-                verdict = f"short (treatment {n})"
-            elif t >= ATTRIBUTION_BAR:
-                # A5: a complete candidate at its bar releases whatever Stage 1 reads.
-                verdict = attribute(t, s)
-            elif gaps(scen, "stage1"):
-                verdict = f"short (stage1 {gaps(scen, 'stage1')})"
-            elif sn != 20:
-                verdict = f"short (stage1 {sn})"
+        for how, value in values.items():
+            key = (scen, how, cell_arm)
+            if isinstance(value, int):
+                numbers.setdefault(key, []).append(value)
+            elif how == "questions":
+                # Indeterminate again after its re-run: no count to add, so the cell stays short.
+                gap = unresolved.setdefault(key, {})
+                gap["unread"] = gap.get("unread", 0) + 1
+                print(f"{arm} {scen} {last}: no question count after its re-run", file=sys.stderr)
             else:
-                verdict = attribute(t, s)
-            print(f"{scen}\ttreatment {t}/{n}\tstage1 {s}/{sn}\t{verdict}")
+                cell = counts.setdefault(key, [0, 0])
+                cell[0] += value == "pass"
+                cell[1] += 1
+
+    def gaps(scen: str, how: str, arm: str) -> str:
+        return ", ".join(f"{what} {k}" for what, k in sorted(unresolved.get((scen, how, arm), {}).items()))
+
+    def median(values: list[int]) -> str:
+        return f"{statistics.median(values):g}" if values else "-"
+
+    rows_per_scen = Counter(scen for scen, _kind, _how, _arg in bar_rows)
+    for scen, kind, how, arg in bar_rows:
+        plan_b = (rows_per_scen[scen] == 1 and kind in PLAN_B_KINDS and how in PLAN_B_READINGS
+                  and (kind != "campaign" or arg == "-"))
+        t, n = counts.get((scen, how, "treatment"), [0, 0])
+        # Why the cell is not full, or None when it is.
+        short: str | None = None
+        # The Plan B line's column between the arms and the verdict.
+        plan_b_extra: list[str] = []
+        if kind == "median-le":
+            tv, cv = numbers.get((scen, how, "treatment"), []), numbers.get((scen, how, "control"), [])
+            n, cn = len(tv), len(cv)
+            if gaps(scen, how, "treatment"):
+                short = f"treatment {gaps(scen, how, 'treatment')}"
+            elif gaps(scen, how, "control"):
+                short = f"control {gaps(scen, how, 'control')}"
+            elif n not in FULL:
+                short = f"treatment {n}"
+            elif cn != n:
+                short = f"control {cn}"
+            verdict = "pass" if tv and cv and statistics.median(tv) <= statistics.median(cv) else "fail"
+            left, right, bar = f"treatment {median(tv)}/{n}", f"control {median(cv)}/{cn}", median(cv)
+        elif kind == "attribution":
+            s, sn = counts.get((scen, how, "stage1"), [0, 0])
+            if gaps(scen, how, "treatment"):
+                short = f"treatment {gaps(scen, how, 'treatment')}"
+            elif n != 20:
+                short = f"treatment {n}"
+            elif t < ATTRIBUTION_BAR:
+                # A5: a complete candidate at its bar releases whatever Stage 1 reads.
+                if gaps(scen, how, "stage1"):
+                    short = f"stage1 {gaps(scen, how, 'stage1')}"
+                elif sn != 20:
+                    short = f"stage1 {sn}"
+            verdict = attribute(t, s)
+            left, right, bar = f"treatment {t}/{n}", f"stage1 {s}/{sn}", f"{ATTRIBUTION_BAR}"
+        else:
+            cp, cn = counts.get((scen, how, "control"), [0, 0])
+            reads_control = kind in ("new", "campaign")
+            per_ten = float(DEFAULT_MARGIN if arg == "-" else arg) if kind in ("campaign", "abs") else DEFAULT_MARGIN
+            if kind in ("record", "new-record"):
+                rp, rn = (int(x) for x in arg.split("/"))
+                c = rp * n / rn if n else 0.0
+            else:
+                c = float(cp)
+            if gaps(scen, how, "treatment"):
+                short = f"treatment {gaps(scen, how, 'treatment')}"
+            elif reads_control and gaps(scen, how, "control"):
+                short = f"control {gaps(scen, how, 'control')}"
+            elif n not in FULL:
+                short = f"treatment {n}"
+            elif reads_control and cn != n:
+                short = f"control {cn}"
+            verdict = judge(kind, t, n, c, per_ten)
+            left, right, bar = f"treatment {t}/{n}", f"control {cp}/{cn}", f"{bar_value(kind, n, c, per_ten):g}"
+            plan_b_extra = [f"bar-control {c:g}"]
+        if plan_b:
+            print("\t".join([scen, left, right, *plan_b_extra, f"short ({short})" if short else verdict]))
             continue
-        cp, cn = counts.get((scen, "control"), [0, 0])
-        reads_record = kind in ("record", "new-record")
-        if reads_record:
-            rp, rn = (int(x) for x in record.split("/"))
-            c = rp * n / rn if n else 0.0
-        else:
-            c = float(cp)
-        if gaps(scen, "treatment"):
-            verdict = f"short (treatment {gaps(scen, 'treatment')})"
-        elif not reads_record and gaps(scen, "control"):
-            verdict = f"short (control {gaps(scen, 'control')})"
-        elif n not in FULL:
-            verdict = f"short (treatment {n})"
-        elif not reads_record and cn != n:
-            verdict = f"short (control {cn})"
-        else:
-            verdict = judge(kind, t, n, c)
-        print(f"{scen}\ttreatment {t}/{n}\tcontrol {cp}/{cn}\tbar-control {c:g}\t{verdict}")
+        verdict = f"inconclusive (short: {short})" if short else verdict
+        print(f"{scen}\t{how}\t{left}\t{right}\tbar {bar}\t{verdict}")
     if comm is not None:
         cells: dict[tuple[str, str], list[int]] = {}
         for arm, scen, _rep, flag, _tells in comm:
