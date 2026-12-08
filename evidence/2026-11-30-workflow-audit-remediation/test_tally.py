@@ -1078,16 +1078,31 @@ class PlanCScenario(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual([f[2] for f in self.lines(out)], ["treatment 10/10", "treatment 10/10", "treatment 3/10"])
 
-    def test_a_replacement_without_a_trajectory_either_leaves_only_questions_short(self) -> None:
-        # Indeterminate twice: the pass readings count the replacement as
-        # read, and there is no count to add, so only the questions cell is short.
+    def test_a_twice_indeterminate_run_counts_for_no_reading(self) -> None:
+        # Indeterminate twice is today's indeterminate final reading for every
+        # row: r1 counts as not passing on each pass reading, whatever that
+        # reading's own value, and adds no question count, so the questions
+        # cell is short.
+        ledger = ["treatment\tq\tp1\tr1\tindeterminate"]
         self.broken_first(criteria=["fail", "fail", "pass"], questions=None)
+        # No trajectory, but criterion 1 passes: that pass must not count.
         self.c.run("treatment", "q", "r1", manifest=False, criteria=["pass", "fail", "pass"], questions=None)
-        out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tindeterminate"])
+        out = self.c.tally(self.BARS, ledger)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("treatment q r1: no question count after its re-run", out.stderr)
         lines = self.lines(out)
-        self.assertEqual([f[2] for f in lines], ["treatment 10/10", "treatment 9/10", "treatment 5/9"])
+        self.assertEqual([f[2] for f in lines], ["treatment 9/10", "treatment 9/10", "treatment 5/9"])
+        self.assertEqual(lines[2][-1], "inconclusive (short: treatment unread 1)")
+
+    def test_a_twice_indeterminate_run_adds_no_question_count(self) -> None:
+        # A criteria list of another length, with a trajectory: its count of 0
+        # must not reach the questions cell (counted, the median would be 3).
+        self.broken_first(criteria=["pass", "pass"], questions=9)
+        self.c.run("treatment", "q", "r1", manifest=False, criteria=["pass", "pass"], questions=0)
+        out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tindeterminate"])
+        self.assertIn("treatment q r1: no question count after its re-run", out.stderr)
+        lines = self.lines(out)
+        self.assertEqual([f[2] for f in lines], ["treatment 9/10", "treatment 9/10", "treatment 5/9"])
         self.assertEqual(lines[2][-1], "inconclusive (short: treatment unread 1)")
 
     def test_a_replacement_for_such_a_row_needs_the_indeterminate_reason(self) -> None:

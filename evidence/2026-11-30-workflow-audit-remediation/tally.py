@@ -39,8 +39,9 @@ or two matching check records, no ``trajectory.json``, an indeterminate
 ``final``), the whole run is indeterminate for every row of its scenario: it
 is replaced once, with reason ``indeterminate``, and the replacement is read
 for every row, so no measure mixes an original run with its replacement. A
-run that is indeterminate again counts as not passing on its pass readings;
-a question count it still lacks leaves its ``questions`` cell short.
+run that is indeterminate again counts as not passing on every pass reading,
+whatever each one read, and adds no question count, which leaves its
+``questions`` cell short.
 
 A row whose chain ends in a void or a first indeterminate with no replacement
 listed is unresolved: its cells print ``short (treatment void N)`` (or
@@ -383,10 +384,11 @@ def resolve(arm: str, scen: str, proc: str, hows: list[str], repl: Ledger) -> tu
         if state == "read":
             return state, proc, values
         if state == "indeterminate" and seen_indeterminate:
-            # Indeterminate twice counts as not passing; a question count
-            # cannot be made up, so a missing one stays indeterminate.
-            return "read", proc, {h: "fail" if v == "indeterminate" and h != "questions" else v
-                                  for h, v in values.items()}
+            # Indeterminate twice is today's indeterminate final reading for
+            # every row: no reading of this run may count for it, so each pass
+            # reading fails whatever it read, and the question count, even one
+            # that was read, stays unread.
+            return "read", proc, {h: "indeterminate" if h == "questions" else "fail" for h in values}
         nxt = repl.get((arm, scen, proc))
         if nxt is None:
             return state, proc, values
