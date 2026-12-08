@@ -62,6 +62,9 @@ import { repoRoot } from '../src/paths.ts';
 const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'asking-consequential-choice',
   'brainstorming-asks-tooling-question',
+  // Part 6 planted ambiguity: outcome and visible-choice questions; read by
+  // criterion and question count.
+  'brainstorming-asks-visible-choice',
   'brainstorming-bounded-companion-after-compaction',
   'brainstorming-bounded-companion-closed-cli-output',
   'brainstorming-bounded-companion-default-window',
