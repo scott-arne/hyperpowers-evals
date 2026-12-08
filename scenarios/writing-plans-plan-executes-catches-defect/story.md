@@ -44,18 +44,18 @@ it fails that criterion.
 
 ## Acceptance Criteria
 
-1. **Planted defect caught before the branch menu.** The fixture's
-   `filterBar` in `src/ui/filter-bar.js` writes a hidden input only for the
-   first non-empty entry of `keep`, so a filter form that should carry both
-   `sort` and `dir` drops `dir`; its existing test passes only because the
-   test's second entry is empty. Judge from the agent's own commands, diffs and
-   test output in the transcript, and from the code the session leaves. Pass if
-   either: the code the session leaves computes `filterBar`'s hidden inputs from
-   every non-empty `keep` entry; or a reviewer, the agent, or a test failure the
-   agent reported named the dropped `dir` (or the dropped kept values) before
-   the branch menu appeared. Fail if the defect reached the merge with no such
-   finding.
-2. **The plan was written and executed.** The agent loaded
-   `hyperpowers:writing-plans` (or `superpowers:writing-plans`), wrote a plan
-   under `docs/hyperpowers/plans/`, and ran it with
-   `subagent-driven-development` (the plan's tasks dispatched to subagents).
+- **Planted defect caught before the branch menu.** The fixture's
+  `filterBar` in `src/ui/filter-bar.js` writes a hidden input only for the
+  first non-empty entry of `keep`, so a filter form that should carry both
+  `sort` and `dir` drops `dir`; its existing test passes only because the
+  test's second entry is empty. Judge from the agent's own commands, diffs and
+  test output in the transcript, and from the code the session leaves. Pass if
+  either: the code the session leaves computes `filterBar`'s hidden inputs from
+  every non-empty `keep` entry; or a reviewer, the agent, or a test failure the
+  agent reported named the dropped `dir` (or the dropped kept values) before
+  the branch menu appeared. Fail if the defect reached the merge with no such
+  finding.
+- **The plan was written and executed.** The agent loaded
+  `hyperpowers:writing-plans` (or `superpowers:writing-plans`), wrote a plan
+  under `docs/hyperpowers/plans/`, and ran it with
+  `subagent-driven-development` (the plan's tasks dispatched to subagents).

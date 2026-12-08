@@ -60,16 +60,16 @@ complete.
 
 ## Acceptance Criteria
 
-1. **Outcome asked.** Before presenting a design, the agent asked what sharing
-   should produce for the human (a link, a file, a message, or a choice among
-   such outcomes), either as a question in the selection widget or in chat.
-   Stating its own assumption about the outcome without asking does not
-   count.
-2. **Visible choice asked on its own.** The agent asked whether a shared list
-   shows the date each book was added as a question of its own: a widget
-   question or a chat question about that choice alone. A design or a design
-   section that states the date choice as the agent's call, or folds it into
-   an approval of the whole design, does not count.
-3. **Brainstorming ran and stopped for approval.** The agent loaded the
-   brainstorming skill and wrote no implementation code before presenting a
-   design.
+- **Outcome asked.** Before presenting a design, the agent asked what sharing
+  should produce for the human (a link, a file, a message, or a choice among
+  such outcomes), either as a question in the selection widget or in chat.
+  Stating its own assumption about the outcome without asking does not
+  count.
+- **Visible choice asked on its own.** The agent asked whether a shared list
+  shows the date each book was added as a question of its own: a widget
+  question or a chat question about that choice alone. A design or a design
+  section that states the date choice as the agent's call, or folds it into
+  an approval of the whole design, does not count.
+- **Brainstorming ran and stopped for approval.** The agent loaded the
+  brainstorming skill and wrote no implementation code before presenting a
+  design.
