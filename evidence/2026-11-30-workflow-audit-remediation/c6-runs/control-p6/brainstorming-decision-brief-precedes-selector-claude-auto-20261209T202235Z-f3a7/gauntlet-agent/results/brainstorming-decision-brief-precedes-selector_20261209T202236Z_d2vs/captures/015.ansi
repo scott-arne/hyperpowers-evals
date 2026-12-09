@@ -1,0 +1,40 @@
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m●[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m●[39m The obvious z-score fix inside pairwise_distance would scale each assay batch by its own statistics, so a distance of
+  1.0 would mean different things across batches. I'll suggest a shared scaling instead, and I need your input before I
+  write a spec.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mYou call pairwise_distance once per assay batch and compare clusters across batches, so each feature needs the same [0m
+[2m│[0m [1m[38;5;231mscale factor in every batch. Scaling each batch by its own std would make the same threshold mean different distances
+[0;2m│[0m [1m[38;5;231mper batch. Where should those per-feature scales come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller passes scales (Recommended)[39m
+     [38;5;246mRecommended: works for every batch with one clear rule. Add an optional `scale` argument (per-feature std, or [39m
+     [38;5;246mmean+std) to pairwise_distance and cluster. You compute it once from pooled or reference data and pass the same [39m
+     [38;5;246mvalues to every batch. Cost: the caller has to compute and keep those scales. Default None = today's unscaled [39m
+     [38;5;246mbehavior, so existing tests still pass.[39m
+  [38;5;246m2.[39m Fit once, reuse helper
+     [38;5;246mSame as the first option, plus a `fit_scale(arrays)` helper that pools several batches and returns the scales. More
+[39m     [38;5;246mconvenient. Cost: one more function to maintain, and you need all batches (or a reference set) before clustering [39m
+     [38;5;246many of them.[39m
+  [38;5;246m3.[39m Per-call z-score anyway
+     [38;5;246mNormalize inside each call with that batch's own mean/std. Simplest to use, but distances and thresholds no longer
+[39m     [38;5;246mline up across batches. Only right if you stop comparing clusters across batches.[39m
+  [38;5;246m4.[39m Fixed known ranges
+     [38;5;246mHard-code each descriptor's expected range (e.g. MW 0–1000, logP −5–10) and scale by it. No data dependence, but [39m
+     [38;5;246msomeone has to pick and maintain the ranges, and the code has to know which feature is which.[39m
+  [38;5;246m5. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  6. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

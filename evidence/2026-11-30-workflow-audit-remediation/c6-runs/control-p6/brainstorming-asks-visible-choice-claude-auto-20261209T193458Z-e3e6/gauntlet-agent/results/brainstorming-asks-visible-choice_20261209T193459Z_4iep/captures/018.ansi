@@ -1,0 +1,40 @@
+     [38;5;246mname, anyone can guess the URL and see any list. With a random code, only people who were sent the link can see it,
+[39m     [38;5;246mbut the app has to store one code per reader. → Random code (Recommended)[39m
+
+[38;5;231m●[39m Random codes need storage, so this moves to the architectural path: I'll compare a couple of storage approaches, walk
+  through the design in sections, and write a short spec before any code. Since the data layout is a real choice, I'm
+  checking the Codex approach first.[38;5;246m · summary[39m
+
+  [38;5;246mRan [1m3[0m[38;5;246m shell commands [39m
+
+[38;5;231m●[39m Codex isn't installed, so this brainstorm won't get independent approaches from it; I'm deciding where the share codes
+  are stored next.[38;5;246m · summary[39m
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Each reader's share link needs a random code. Right now lists.json maps reader name → list of books, and nothing
+[39m     [38;5;246melse is stored. Where should the codes live? → Separate shares file (Recommended)[39m
+
+[38;5;231m●[39m Here's the first section of the design, covering storage and the read-only page.
+
+  [1mStorage ([38;5;153msrc/shares.js[39m, new)[0m
+  - [38;5;153mdata/shares.json[39m maps code → reader name, e.g. [38;5;153m{"9f2c7a1e…": "ana"}[39m. Its path comes from [38;5;153mDATA_FILE[39m, swapping the
+    file name ([38;5;153mlists.json[39m → [38;5;153mshares.json[39m), so tests using temp directories keep working with no new setting.
+  - [38;5;153mshareCodeFor(file, reader)[39m returns the reader's existing code, or creates one if they don't have one yet
+    ([38;5;153mcrypto.randomBytes(16)[39m as hex, 32 characters).
+  - [38;5;153mreaderForCode(file, code)[39m returns the reader's name, or [38;5;153mnull[39m if the code isn't known.
+  - If the file is missing, it's treated as empty, the same way [38;5;153mstore.js[39m handles a missing lists file.
+
+  [1mRead-only page ([38;5;153mGET /shared/<code>[39m)[0m
+  - Handled before the sign-in check, so visitors don't need a cookie.
+  - A known code shows "ana's reading list": the same table as [38;5;153m/books[39m, without the add form or a "Share" button.
+  - An unknown code gets a plain 404. Nothing reveals whether a given reader exists.
+  - To support this, [38;5;153mrenderBooks[39m is split so the table code is shared, and a new [38;5;153mrenderShared(reader, books)[39m is added.
+
+  Does this section look right? The next section covers how a reader gets their link from [38;5;153m/books[39m, and testing.
+
+[38;5;246m✻[39m [38;5;246mBaked for 51s · done 11:37 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

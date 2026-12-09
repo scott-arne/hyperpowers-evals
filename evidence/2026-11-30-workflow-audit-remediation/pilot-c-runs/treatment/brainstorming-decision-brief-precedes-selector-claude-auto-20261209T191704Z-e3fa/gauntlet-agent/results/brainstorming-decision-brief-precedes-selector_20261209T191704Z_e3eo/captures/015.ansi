@@ -1,0 +1,40 @@
+  - [1mB. Normalize inside each call.[0m No new input from you, and it's the smallest change. But it causes the cross-batch
+    mismatch above, and existing callers silently get different distances.
+  - [1mC. Do both: an optional [38;5;153mscale[39m, and if it's missing, normalize with the batch's own statistics.[0m Convenient, but it
+    makes B's mismatch the default.
+
+  [1mDesign if you pick A:[0m
+  - [38;5;153mscale[39m is a 1-D array of length [38;5;153mn_features[39m. Each feature is divided by its scale before the distance is computed.
+    Dividing is enough, because subtracting the mean doesn't change Euclidean distances.
+  - It raises [38;5;153mValueError[39m if the length doesn't match the number of features, or if any scale is zero or negative. A
+    constant feature in the reference set would otherwise divide by zero.
+  - I'll add a small helper, [38;5;153mdescriptor_scale(reference)[39m, that returns each feature's standard deviation and replaces
+    zeros with 1. You'd call it on the pooled data.
+  - Tests in [38;5;153mtests/test_distance.py[39m:
+    - a feature with a large scale stops dominating once scaled;
+    - the same scale gives the same distances for the same molecules in two different batches;
+    - leaving [38;5;153mscale[39m out matches the current output;
+    - bad scales raise errors.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scaling [39m[49m
+
+[2m│[0m [1m[38;5;231mHow should pairwise_distance normalize descriptors? You call it separately per assay batch and compare clusters across
+[0;2m│[0m [1m[38;5;231mbatches. If each call scales by its own batch's statistics, the same molecule gets different coordinates in each [0m
+[2m│[0m [1m[38;5;231mbatch and a fixed cluster threshold means a different distance in each batch, so cross-batch cluster comparisons [0m
+[2m│[0m [1m[38;5;231mbecome unreliable.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared scale (Recommended)[39m
+     [38;5;246mRecommended because it keeps batches comparable: you compute per-feature scales once (e.g. pooled std via a new [39m
+     [38;5;246mdescriptor_scale helper) and pass the same values to every batch. Omitting it keeps current behaviour. Cost: you [39m
+     [38;5;246mmust compute and store the reference scale.[39m
+  [38;5;246m2.[39m Per-batch, always
+     [38;5;246mNormalize inside each call with that batch's own std. No extra input, smallest change. Cost: clusters and [39m
+     [38;5;246mthresholds are no longer comparable across batches, and existing callers' distances change silently.[39m
+  [38;5;246m3.[39m Optional, per-batch default
+     [38;5;246mAccept a scale if given, otherwise fall back to the batch's own std. Convenient. Cost: the non-comparable behaviour
+[39m     [38;5;246mbecomes the default, which is easy to hit by accident.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

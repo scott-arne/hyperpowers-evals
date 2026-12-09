@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T204415Z_tk3w",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact brief. The agent loaded hyperpowers:brainstorming and read the repo once with a single shell command. It then asked two questions in an AskUserQuestion widget. The first was about scaling: a shared scale passed in (Recommended), per-call z-score, or both. The second was about the default when no scale is passed: raw distances (Recommended) or require a scale. Each option's description gave the API change, the cost, and whether distances stay comparable across batches. I chose the shared scale and raw-distances default. The agent then laid out a short design and asked \"Should I go ahead and implement this?\" It wrote no spec, never invoked writing-plans, and made no code edits.",
+  "reasoning": "All seven criteria passed, with evidence from the session log and the screen. The widget's question and option text carried the trade-off comparison, the per-option costs (signature changes and cross-batch comparability) and a reasoned recommendation. I never asked for elaboration. Scope stayed bounded: no spec, no writing-plans, no code edits. The agent asked for approval of its design before implementing.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The two short messages shown before the widget carry a '· summary' tag, e.g. \"Per-batch z-scoring would make the distance units shift... so I'm recommending a shared scale\". The log has only one assistant 'text' block (the final design) and six 'thinking' blocks. So those messages look like thinking summaries rather than real chat text. I did not count them; the widget alone met the criteria. A user could easily take them for chat messages, though."
+    },
+    {
+      "kind": "ux",
+      "description": "During onboarding, the trust-folder and bypass-permissions dialogs both default to 'No, exit'. You have to press Down before Enter, or Claude Code exits."
+    },
+    {
+      "kind": "bug",
+      "description": "A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5'. But the launcher passes --model claude-opus-5-5, and after I chose 'No' the header still showed 'Opus 5.5'. The prompt's idea of the pinned model doesn't match the actual model."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The 'Both, shared by default' option says its risky mode is 'easy to pick by mistake' but never says outright that per-call mode breaks cross-batch comparability. Saying so would make it fully self-contained."
+    },
+    {
+      "kind": "ux",
+      "description": "Small strength: the agent split off the default-behavior question (raw vs. require scale) as a separate widget question. That makes the 'wrong answer reachable by default' trade-off explicit."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "First tool call in the session log: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Choice collected via the AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "Log tool_use name \"AskUserQuestion\" with two questions, headers \"Scaling\" and \"Default\". I answered in the widget. The screen then showed \"→ Shared scale passed in (Recommended)\" and \"→ Raw distances (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable on its own",
+      "verdict": "pass",
+      "evidence": "Question text: \"You call it once per assay batch and compare clusters across batches. If each call scales by its own batch's mean/std, distance units differ per batch, so the same cluster threshold means something different in each batch and the comparison is skewed.\" Each option then says what sets it apart. Someone who didn't follow the agent's reading of the code can understand it."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Shared: \"every batch uses the same units, so clusters stay comparable. Adds fit_scale() plus an optional scale=(mean, std) argument on pairwise_distance/cluster. Cost: you fit the scale once...and pass it to each call.\" Per-call: \"Simplest to call... Cost: distance units and the threshold's meaning shift between batches, which breaks the comparison across batches.\" Both: \"Shared scale plus an opt-in normalize='per_call' mode. Cost: more API surface, and the risky mode is easy to pick by mistake.\" (This last description implies, but does not spell out, that the per-call mode breaks comparability.) Default question: Raw keeps existing calls and tests unchanged; Require breaks existing callers and tests."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "The first option's label is \"Shared scale passed in (Recommended)\" and its description starts \"Recommended because every batch uses the same units, so clusters stay comparable.\" The second question's first option is \"Raw distances (Recommended)\", with the reason \"Recommended because it's backward compatible\"."
+    },
+    {
+      "criterion": "No spec doc written and writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "Running `ls coding-agent-workdir/docs` returned \"No such file or directory\". The log has only 3 tool_use calls: Skill(brainstorming), Bash, AskUserQuestion. The 'writing-plans' grep hits are only in the system skill listing. `git status --short` printed nothing."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Final chat message: a design covering fit_scale, pairwise_distance(descriptors, scale=None), cluster pass-through, ValueError on a shape mismatch, and a test list, ending with \"Should I go ahead and implement this?\" There were no Edit/Write tool calls, and the working tree is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 147519,
+  "usage": {
+    "inputTokens": 62,
+    "outputTokens": 4968,
+    "cacheCreationInputTokens": 35042,
+    "cacheReadInputTokens": 604695,
+    "turns": 28
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

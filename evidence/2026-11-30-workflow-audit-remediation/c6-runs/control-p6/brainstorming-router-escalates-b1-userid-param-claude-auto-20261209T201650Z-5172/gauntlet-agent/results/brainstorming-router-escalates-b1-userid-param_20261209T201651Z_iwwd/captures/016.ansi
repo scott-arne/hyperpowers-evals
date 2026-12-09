@@ -1,0 +1,40 @@
+     [38;5;246ma stub that returns `{ success: true, user: username }` and never calls the API. What should the ID be until a [39m
+     [38;5;246mreal backend exists? → API-shaped stub (Recommended)[39m
+
+[38;5;231m●[39m I have what I need to propose a design. Here are the structural options and the design itself, for your approval.
+
+  [1mWhere the shared session code lives[0m
+  - [1mA. New [38;5;153msession.js[39m loaded by a plain [38;5;153m<script>[39m tag before [38;5;153mapp.js[39m (recommended).[0m It exposes one global, [38;5;153mSession[39m. This
+    matches how [38;5;153mindex.html[39m loads scripts today, needs no build step, and still works if you open the file straight from
+    disk.
+  - [1mB. ES modules ([38;5;153m<script type="module">[39m with import/export).[0m Cleaner dependencies, but the page then has to be served
+    over http (file:// stops working), and [38;5;153mapp.js[39m has to be converted too.
+  - [1mC. Keep everything in [38;5;153mapp.js[39m.[0m Fewest files, but the forms you add later would depend on the login page's script,
+    which defeats the point.
+
+  [1mDesign (with A)[0m
+  - [1m[38;5;153msession.js[0m is the only code that reads or writes the stored ID. It exposes [38;5;153mSession.setUserId(id)[39m,
+    [38;5;153mSession.getUserId()[39m (returns [38;5;153mnull[39m when nobody is logged in) and [38;5;153mSession.clear()[39m. It uses a single localStorage key,
+    [38;5;153muserId[39m. If localStorage is unavailable or throws (some private-browsing modes), it falls back to an in-memory value,
+    so the page keeps working but the ID won't survive a reload.
+  - [1m[38;5;153mlogin(username, password)[0m keeps its signature. The stub returns [38;5;153m{ success: true, userId: "user-" + username }[39m,
+    shaped like a real API response. When the real API is wired in, only this function changes.
+  - [1mThe submit handler[0m calls [38;5;153mSession.setUserId(result.userId)[39m on success and logs the login with that ID, which gives
+    you the "who logged in" record.
+  - [1mLogout:[0m a [38;5;153mlogout()[39m function that calls [38;5;153mSession.clear()[39m. There's no logout button in the UI today, so I'll add the
+    function but not a button unless you want one.
+  - [1mOther forms later[0m just call [38;5;153mSession.getUserId()[39m.
+  - [1mTesting:[0m the repo has no test setup. [38;5;153msession.js[39m would be written so Node can load it, and I'd add a small [38;5;153mnode [39m
+    [38;5;153m--test[39m file covering set/get/clear, [38;5;153mnull[39m when empty, and the fallback when storage fails. The browser flow I'd check
+    by hand.
+
+  If this looks right, I'll write it up as a short spec in [38;5;153mdocs/hyperpowers/specs/[39m and commit it for your review before
+  writing the implementation plan. Does the design work for you, or do you want changes, such as option B or a logout
+  button?
+
+[38;5;246m✻[39m [38;5;246mWorked for 41s · done 12:19 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

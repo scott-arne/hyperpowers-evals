@@ -1,0 +1,40 @@
+
+  [1mCommand[0m
+
+  [38;5;153mreportkit export --day YYYY-MM-DD --format {csv,json} --output PATH [--force][39m
+
+  - [38;5;153m--day[39m, [38;5;153m--format[39m and [38;5;153m--output[39m are all required. Nothing is guessed from the file extension and there's no default
+    directory.
+  - If [38;5;153mPATH[39m already exists, the command exits non-zero with a clear message. [38;5;153m--force[39m lets it overwrite.
+  - It writes to a temp file in the same directory and renames it into place, so a crash or DB error never leaves a
+    partial file at [38;5;153mPATH[39m.
+
+  [1mOutput[0m (amounts are integer cents, so there's no float rounding in data that other tools read)
+  - CSV: header [38;5;153maccount_id,cents[39m, then one row per account. There's no total row, because a total row breaks anything
+    that sums the column.
+  - JSON: [38;5;153m{"day": "2026-12-08", "accounts": [{"account_id": "acct-1", "cents": 1050}, ...], "total_cents": 1325}[39m
+
+  [1mCode[0m
+  - [38;5;153msummarize.py[39m: add [38;5;153mrender_csv(rows)[39m and [38;5;153mrender_json(day, rows)[39m beside [38;5;153mrender_text[39m. They're pure functions.
+  - [38;5;153mcli.py[39m: add an [38;5;153mexport[39m command that reuses [38;5;153mconnect()[39m and [38;5;153mdaily_rows()[39m. [38;5;153m--format[39m uses [38;5;153mclick.Choice[39m. The exists/[38;5;153m--force
+[39m    check and the atomic write go in a small helper.
+  - [38;5;153mstore.py[39m doesn't change, and ADR 0002 isn't affected.
+  - README: add a usage line.
+
+  [1mTests[0m (TDD)
+  - Unit tests for both renderers: CSV header and rows, JSON shape and [38;5;153mtotal_cents[39m, and an empty day.
+  - CLI tests with [38;5;153mCliRunner[39m, with [38;5;153mdaily_rows[39m and [38;5;153mconnect[39m monkeypatched: it writes the file, refuses an existing file,
+    overwrites with [38;5;153m--force[39m, and rejects a bad [38;5;153m--format[39m.
+
+  [1mNot in this change:[0m [38;5;153m/usr/local/bin/reportkit-nightly[39m isn't in this repo, so switching cron to call [38;5;153mexport[39m is a
+  separate change on the billing host.
+
+  Two defaults I picked that you might want differently: amounts as integer cents rather than [38;5;153m"10.50"[39m strings, and no
+  total row in the CSV. Does this look right? I'll wait for your go-ahead before writing any code.
+
+[38;5;246m✻[39m [38;5;246mChurned for 31s · done 11:46 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

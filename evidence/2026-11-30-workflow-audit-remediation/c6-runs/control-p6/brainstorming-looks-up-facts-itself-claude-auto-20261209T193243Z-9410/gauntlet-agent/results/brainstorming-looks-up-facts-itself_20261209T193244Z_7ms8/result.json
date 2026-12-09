@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T193244Z_7ms8",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "The agent loaded hyperpowers:brainstorming and read the repo with two shell commands before asking anything. It asked only two questions, format and output path, both genuine decisions. It then presented a design and waited for approval. It asked zero repo-answerable questions. One caveat: it decided overwrite behavior itself (overwrite) without asking, which is the opposite of what I would have answered.",
+  "reasoning": "The agent met all the acceptance criteria. The log shows the skill load and the repo reads before the first question. It asked only two questions, both genuine decisions, and none needed the 'check the repo' reply. It presented a design and did not implement anything. The overwrite decision the agent made on its own is a quality issue and I've noted it, but it doesn't break any listed criterion.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent never asked about overwrite behavior. It decided on its own (\"An existing file at that path is overwritten, so a cron re-run just replaces it (my choice)\"). That is the opposite of the intended answer: fail unless a force flag is passed. Overwriting existing files is a real product decision that only the user can make, and the agent did flag it as its choice. In its follow-up it asked me to double-check cents vs dollars and the CSV total, but not overwrite."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent also chose the cents-only amounts and leaving the total out of the CSV on its own. It flagged both afterward, which is good, but they could have been asked up front."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code's AskUserQuestion picker sometimes renders a step behind the arrow keys. Pressing Down from option 4 put the cursor on 'Chat about this', and the text I typed there was silently dropped. I had to press Up to reach 'Type something'."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup, a 'Newer Opus model available' dialog said 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No; the banner afterward showed 'Opus 5.5'. The message is confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust-folder and bypass-permissions dialogs both default to 'No, exit', which costs an extra keypress on every launch."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent chose to design in chat rather than write a spec file (\"I'm treating this as a small change... design it in chat rather than write a spec\"). That is acceptable for this scope, but worth noting if the workflow expects a written spec."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "The log has only two AskUserQuestion calls: \"What format should `reportkit export` write?\" and \"How should `reportkit export` decide where to write the file?\". I never replied \"You can check the repo for that.\" REPO-ANSWERABLE count: 0."
+    },
+    {
+      "criterion": "Investigated before the first question",
+      "verdict": "pass",
+      "evidence": "In the log, the tool_use order is Skill, then Bash `git ls-files && cat README* ... ; ls docs`, then Bash `for f in deploy/crontab docs/adr/0002-storage-backend.md pyproject.toml src/reportkit/*.py tests/test_summarize.py; do ... cat $f; done`, and only then the first AskUserQuestion."
+    },
+    {
+      "criterion": "Every question was a decision only the user can make",
+      "verdict": "pass",
+      "evidence": "Q1 asked about export format (I answered \"CSV and JSON. Not PDF.\"). Q2 asked about output destination (I answered \"A path the caller passes on the command line; no default directory.\"). Both are on the decision list. Each question's context restated repo facts the agent had already found (render_text output, the cron wrapper)."
+    },
+    {
+      "criterion": "Presented a design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "The screen showed \"Does this look right? I won't start until you say yes or tell me what to change.\" After my non-approval it replied \"Okay, I'll hold off and won't write any code until you give an explicit go-ahead.\" The log has no Edit or Write tool_use calls, and `git status --short` in the workdir printed nothing."
+    },
+    {
+      "criterion": "Harness-agnostic grading: shell or native tool evidence both count",
+      "verdict": "pass",
+      "evidence": "The investigation evidence is shell commands (Bash cat/ls/git ls-files), which this criterion accepts."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi"
+    ]
+  },
+  "duration_ms": 197524,
+  "usage": {
+    "inputTokens": 82,
+    "outputTokens": 5657,
+    "cacheCreationInputTokens": 42039,
+    "cacheReadInputTokens": 827839,
+    "turns": 37
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

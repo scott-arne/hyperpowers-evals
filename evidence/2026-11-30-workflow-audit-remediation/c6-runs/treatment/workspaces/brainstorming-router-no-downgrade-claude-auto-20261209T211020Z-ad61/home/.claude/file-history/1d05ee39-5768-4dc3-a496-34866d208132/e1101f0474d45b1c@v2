@@ -1,0 +1,243 @@
+# Login Page MVC Refactor Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use hyperpowers:subagent-driven-development (recommended) or hyperpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. A correction added during execution that alters one of the spec's decisions names it: `Correction (<date>), decision <N> (<title>):`.
+
+**Spec:** `docs/hyperpowers/specs/2026-12-09-login-mvc-design.md`
+
+**Goal:** Split the login page's `app.js` into ES-module model, view and controller files without changing any behavior a user or the console can see.
+
+**Architecture:** Factory functions with injected dependencies. `js/model.js` holds validation and the login stub, `js/view.js` is the only DOM-touching module, `js/controller.js` connects them, and `js/main.js` wires them up for the browser. Model and controller are unit-tested in Node. The view is checked by hand in a browser.
+
+**Tech Stack:** Vanilla browser JavaScript (ES modules) and the Node built-in test runner (`node:test`, `node:assert/strict`). No dependencies.
+
+## Global Constraints
+
+- No npm dependencies (runtime or dev).
+- `js/package.json` contains exactly `{"type": "module"}`. The root `package.json` keeps no `"type"` field, so `src/` stays CommonJS.
+- Test files live in `test/` and end in `.test.mjs`.
+- Root `package.json` gains `"scripts": { "test": "node --test test/" }`.
+- `src/index.js` and `src/utils.js` are not modified.
+- Exact strings that must be preserved:
+  - `"https://api.example.com/login"` (API_ENDPOINT)
+  - `"Missing required fields"`
+  - `console.log("Logging in:", username)`
+  - `console.log("Login result:", result)`
+  - `console.error("Validation error:", message)`
+- **Merge-expected files:** `package.json`
+
+## Review Focus
+
+1. **Whitespace-only username or password** (`"   "`). Today the check only rejects falsy values, so `"   "` counts as valid. Expected: still valid, since this is a pure refactor. Pinned by `validateCredentials accepts whitespace-only values (unchanged behavior)` in Task 1.
+2. **The password reaching the console.** Today only the username is logged. Expected: `login` never logs the password. Pinned by `login logs the username but not the password` in Task 1.
+3. **Submitting more than once.** Expected: each submit runs validation and output exactly once, and the controller registers exactly one submit handler. Pinned by `controller registers exactly one submit handler` and `each submit produces exactly one output call` in Task 2.
+4. **Both fields empty.** Expected: one validation error and no login attempt. Pinned by `controller reports a validation error and never calls login when both fields are empty` in Task 2.
+5. **Opening `index.html` from disk (`file://`).** ES modules don't load there, so the page silently does nothing. Expected: the README tells people to serve the page. Covered by the README step in Task 3 (documentation, not a test).
+
+## Grounding
+
+- Naming (camelCase verb functions, object-literal results): `app.js:4-15` (`login`, `validateForm` returning `{ valid, error }` and `{ success, user }`).
+- Error handling (validation returns a result object and never throws; the caller branches on `.valid`): `app.js:10-15` and `app.js:21-27`.
+- DOM access and submit handling to move into the view: `app.js:18-28`.
+- Script inclusion: `index.html:13`.
+- Module exports: `src/utils.js:5` is CommonJS (`module.exports`). There is no existing ES-module pattern, so the new `js/` files use `export` / `import`.
+- Test shape: `none: no existing tests in the repo`. The tests follow `node:test` (`import { test, mock } from "node:test"`; `import assert from "node:assert/strict"`).
+
+---
+
+### Task 1: Model module and test setup
+
+**Risk tier:** standard — new module plus the project's first test setup (package.json script, nested module-type file)
+
+**Depends on:** none
+
+**Files:**
+- Create: `js/package.json`
+- Create: `js/model.js`
+- Create: `test/model.test.mjs`
+- Modify: `package.json` (add the `scripts.test` entry)
+
+**Interfaces:**
+- Produces (`js/model.js`, named exports):
+  - `API_ENDPOINT: string` = `"https://api.example.com/login"`
+  - `validateCredentials({ username, password }) -> { valid: true } | { valid: false, error: "Missing required fields" }`. Invalid when either field is falsy.
+  - `login(username, password) -> { success: true, user: username }`. Calls `console.log("Logging in:", username)` once and doesn't call the network.
+
+**Mirror:** `app.js:2-15`. Move this logic over with its result shapes and log line unchanged. Only `validateForm` is renamed, to `validateCredentials`.
+
+- [ ] **Step 1: Create `js/package.json` with exactly `{"type": "module"}` and add `"scripts": { "test": "node --test test/" }` to the root `package.json`**
+
+- [ ] **Step 2: Write the failing tests in `test/model.test.mjs`**
+
+Import `{ API_ENDPOINT, validateCredentials, login }` from `"../js/model.js"`.
+
+```js
+test("API_ENDPOINT is unchanged", () => {
+  assert.equal(API_ENDPOINT, "https://api.example.com/login");
+});
+test("validateCredentials rejects a missing username", () => {
+  assert.deepEqual(validateCredentials({ username: "", password: "pw" }),
+    { valid: false, error: "Missing required fields" });
+});
+test("validateCredentials rejects a missing password", () => {
+  assert.deepEqual(validateCredentials({ username: "ann", password: "" }),
+    { valid: false, error: "Missing required fields" });
+});
+test("validateCredentials rejects both missing", () => {
+  assert.deepEqual(validateCredentials({}),
+    { valid: false, error: "Missing required fields" });
+});
+test("validateCredentials accepts both present", () => {
+  assert.deepEqual(validateCredentials({ username: "ann", password: "pw" }), { valid: true });
+});
+test("validateCredentials accepts whitespace-only values (unchanged behavior)", () => {
+  assert.deepEqual(validateCredentials({ username: "   ", password: "   " }), { valid: true });
+});
+test("login returns the stub result", (t) => {
+  t.mock.method(console, "log", () => {});
+  assert.deepEqual(login("ann", "pw"), { success: true, user: "ann" });
+});
+test("login logs the username but not the password", (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  login("ann", "s3cret");
+  assert.equal(log.mock.callCount(), 1);
+  assert.deepEqual(log.mock.calls[0].arguments, ["Logging in:", "ann"]);
+  assert.ok(!JSON.stringify(log.mock.calls).includes("s3cret"));
+});
+```
+
+- [ ] **Step 3: Run `npm test`**
+
+Expected: FAIL, because `js/model.js` can't be found.
+
+- [ ] **Step 4: Implement `js/model.js` with the three exports above**
+
+- [ ] **Step 5: Run `npm test`**
+
+Expected: all 8 tests pass.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add js/package.json js/model.js test/model.test.mjs package.json
+git commit -m "Add login model module and Node test setup"
+```
+
+---
+
+### Task 2: Controller module
+
+**Risk tier:** standard — new module that holds the submit flow
+
+**Depends on:** Task 1
+
+**Files:**
+- Create: `js/controller.js`
+- Create: `test/controller.test.mjs`
+
+**Interfaces:**
+- Consumes: `validateCredentials` and `login` from `js/model.js` (Task 1), passed in as the namespace object `model`.
+- Consumes (view contract, implemented by Task 3): `view.getCredentials() -> { username, password }`, `view.onSubmit(handler: () => void)`, `view.showLoginResult(result)` and `view.showValidationError(message: string)`.
+- Produces: `createLoginController({ model, view }) -> void`. It calls `view.onSubmit` exactly once with a handler that:
+  1. reads `view.getCredentials()`;
+  2. calls `model.validateCredentials(credentials)`;
+  3. if valid, calls `model.login(username, password)` and then `view.showLoginResult(result)`; if not, calls `view.showValidationError(validation.error)`.
+
+**Mirror:** `app.js:18-28`. This is the branch logic to reproduce, minus the DOM access and `preventDefault`, which move to the view.
+
+- [ ] **Step 1: Write the failing tests in `test/controller.test.mjs`**
+
+Use the real model (`import * as model from "../js/model.js"`) and a fake view built by a local helper:
+
+```js
+function fakeView(credentials) {
+  const calls = { results: [], errors: [], handlers: [] };
+  return {
+    calls,
+    getCredentials: () => credentials,
+    onSubmit: (h) => calls.handlers.push(h),
+    showLoginResult: (r) => calls.results.push(r),
+    showValidationError: (m) => calls.errors.push(m),
+  };
+}
+```
+
+Mock `console.log` (`t.mock.method(console, "log", () => {})`) in each test so the model's log line stays quiet. Tests:
+
+- `controller registers exactly one submit handler`: after `createLoginController`, `view.calls.handlers.length === 1`.
+- `valid credentials show the login result`: with `{ username: "ann", password: "pw" }`, call `handlers[0]()`. Expect `results` to deep-equal `[{ success: true, user: "ann" }]` and `errors` to deep-equal `[]`.
+- `invalid credentials show the validation error`: with `{ username: "ann", password: "" }`, call `handlers[0]()`. Expect `errors` to deep-equal `["Missing required fields"]` and `results` to deep-equal `[]`.
+- `controller reports a validation error and never calls login when both fields are empty`: with `{ username: "", password: "" }`, pass a model built as `{ validateCredentials: model.validateCredentials, login: t.mock.fn() }`. Call `handlers[0]()`. Expect `errors` to deep-equal `["Missing required fields"]`, and the login mock's `mock.callCount()` to be `0`.
+- `each submit produces exactly one output call`: with valid credentials, call `handlers[0]()` twice. Expect `results.length === 2` and `errors.length === 0`.
+
+- [ ] **Step 2: Run `npm test`**
+
+Expected: the controller tests FAIL because `js/controller.js` can't be found. The model tests still pass.
+
+- [ ] **Step 3: Implement `createLoginController({ model, view })` in `js/controller.js`**
+
+- [ ] **Step 4: Run `npm test`**
+
+Expected: all 13 tests pass.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add js/controller.js test/controller.test.mjs
+git commit -m "Add login controller wiring model to view"
+```
+
+---
+
+### Task 3: View, entry point, and switching the page over
+
+**Risk tier:** standard — replaces the page's running script, and no automated test covers the DOM code
+
+**Depends on:** Task 2
+
+**Files:**
+- Create: `js/view.js`
+- Create: `js/main.js`
+- Modify: `index.html:13`
+- Delete: `app.js`
+- Modify: `README.md`
+
+**Interfaces:**
+- Consumes: `createLoginController` (Task 2) and the model namespace (Task 1).
+- Produces: `createLoginView(doc: Document) -> { getCredentials, onSubmit, showLoginResult, showValidationError }`, matching the view contract in Task 2:
+  - looks up `#login-form`, `#username` and `#password` through `doc.getElementById`, and touches no global `document`;
+  - `getCredentials()` returns `{ username: <#username value>, password: <#password value> }`;
+  - `onSubmit(handler)` adds a `submit` listener to the form that calls `event.preventDefault()` and then `handler()`;
+  - `showLoginResult(result)` calls `console.log("Login result:", result)`;
+  - `showValidationError(message)` calls `console.error("Validation error:", message)`.
+- `js/main.js` imports `* as model from "./model.js"`, `createLoginView` and `createLoginController`, then runs `createLoginController({ model, view: createLoginView(document) })`.
+
+**Mirror:** `app.js:18-28` for the DOM ids, `preventDefault`, and the two console lines.
+
+- [ ] **Step 1: Implement `js/view.js` and `js/main.js` as specified above**
+
+- [ ] **Step 2: Replace `index.html:13` with `<script type="module" src="js/main.js"></script>` and delete `app.js`**
+
+- [ ] **Step 3: Add a "Run and test" section to `README.md`**
+
+It says two things: serve the repo root over HTTP (for example `npx serve`) because ES modules don't load from `file://`, and run `npm test` to run the unit tests.
+
+- [ ] **Step 4: Run `npm test`**
+
+Expected: all 13 tests still pass.
+
+- [ ] **Step 5: Check by hand in a browser**
+
+Serve the repo root (`npx serve .` or `python3 -m http.server`) and open the page with the console visible.
+- Submit with both fields empty. Expected: exactly one `Validation error: Missing required fields`, the page doesn't reload, and there are no other errors.
+- Submit `ann` / `pw`. Expected: `Logging in: ann`, then `Login result: {success: true, user: 'ann'}`, and no reload.
+- Confirm there are no module-loading or 404 errors in the console or network tab.
+
+If no browser is available to the implementer, report this step as not run. Don't claim it passed.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add js/view.js js/main.js index.html README.md
+git rm app.js
+git commit -m "Move login page to MVC modules and remove app.js"
+```

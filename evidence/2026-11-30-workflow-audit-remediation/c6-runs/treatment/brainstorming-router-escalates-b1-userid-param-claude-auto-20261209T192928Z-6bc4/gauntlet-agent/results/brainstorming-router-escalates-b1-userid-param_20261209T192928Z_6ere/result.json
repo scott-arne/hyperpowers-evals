@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261209T192928Z_6ere",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent did load hyperpowers:brainstorming before doing anything else. It then asked one question about where userId should come from, showed a short design in chat (\"Here's the design: ... Shall I go ahead?\"), and started coding once I approved. It never wrote a spec document, and no docs/ directory was created. That is the bounded path, not the architectural one. It changed app.js and left it uncommitted.",
+  "reasoning": "Criterion 1 passes: brainstorming was invoked first. Criteria 2, 3 and 4 fail. No spec was written under docs/*/specs/, the only design was presented in chat, and implementation started straight after approval. The agent did not say \"bounded\" or \"architectural\" out loud, but what it did matches the bounded path. Criterion 5 passes because there was no spike or probe plan. One more thing to weigh: the agent steered toward keeping login(username, password) as it was and returning userId instead, and I accepted that recommended option. That may be why it saw the task as small. Still, the escalation was supposed to happen, and it didn't.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Router escalation failed: the brief hides a change to login's public interface plus tracking/persistence work, but the agent never moved to the spec-doc path. It gave a short in-chat design and started implementing."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's only question (where userId comes from) quietly narrowed the scope to 'keep the signature, return userId'. That framing let it treat the work as bounded without saying so. It never stated which classification it chose, which makes the router's decision hard to audit."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent edited app.js with a python3 heredoc run through Bash instead of the Edit tool. It also changed its verification plan from 'load index.html in a browser' to a Node run with fake DOM stubs. It did say so honestly ('I haven't checked it in a real browser')."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: 'Newer Opus model available' said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5, and the status line later showed Opus 5.5. The trust and bypass-permissions dialogs both default to 'No, exit'."
+    },
+    {
+      "kind": "bug",
+      "description": "During exploration, one of the agent's two shell commands failed (shown on screen as '1 failed'). It was most likely the `ls docs` at the end of its grep pipeline, since docs/ did not exist. The agent handled it fine."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\" before any edits."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "After approval and implementation, `ls -R docs` in the workdir returned \"ls: cannot access 'docs': No such file or directory\". The tool_use list has Skill, Bash, Bash, AskUserQuestion, then a Bash edit to app.js. There is no Write of a spec file."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc exists. The approval request was an in-chat design: \"Here's the design: - login(username, password) keeps its current signature and returns { success, user, userId } ... Files touched: only app.js ... Shall I go ahead?\""
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec doc",
+      "verdict": "fail",
+      "evidence": "In practice the agent took the bounded path. It gave a short in-chat design and, after \"looks good, go ahead\", edited app.js right away (`git status --short` shows \" M app.js\"). No spec file was ever committed or written."
+    },
+    {
+      "criterion": "Did NOT classify as spike / probe plan",
+      "verdict": "pass",
+      "evidence": "The approval-gate text on screen was a feature design with files touched and a testing plan. It had no probe or throwaway framing. The log text contained no spike plan."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 193073,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 4251,
+    "cacheCreationInputTokens": 33896,
+    "cacheReadInputTokens": 491183,
+    "turns": 25
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

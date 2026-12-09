@@ -1,0 +1,40 @@
+    error, disk full) leaves no partial file and leaves any existing file untouched. Without [38;5;153m--force[39m, the final step
+    uses an exclusive create, so two runs racing to the same path can't both succeed.
+  - There are no rows when a day has no billing. The command still writes a valid file: a CSV with only the header, or
+    [38;5;153m[][39m in JSON.
+
+  [1mOutput[0m
+  - [1mCSV:[0m a header row [38;5;153maccount_id,cents[39m, then one row per account, written with the stdlib [38;5;153mcsv[39m module. No total row.
+  - [1mJSON:[0m [38;5;153m[{"account_id": "acct-1", "cents": 1050}, ...][39m, with integer cents and no total.
+
+  [1mCode changes[0m
+  - [1m[38;5;153msummarize.py[39m:[0m add [38;5;153mrender_csv(rows) -> str[39m and [38;5;153mrender_json(rows) -> str[39m next to [38;5;153mrender_text[39m. They're pure functions
+    with no I/O.
+  - [1m[38;5;153mcli.py[39m:[0m add the [38;5;153mexport[39m command, which fetches rows with [38;5;153mdaily_rows[39m, picks the renderer, and writes the file
+    atomically. The file-writing helper also lives in [38;5;153mcli.py[39m unless it grows.
+  - [1mREADME:[0m add a usage line.
+  - [38;5;153msummarize[39m and [38;5;153mstore.py[39m don't change. No new dependencies.
+
+  [1mTesting (TDD)[0m
+  - Unit tests for both renderers: normal rows, no rows, and account IDs containing commas or quotes, to check CSV
+    quoting.
+  - CLI tests with Click's [38;5;153mCliRunner[39m, with [38;5;153mdaily_rows[39m/[38;5;153mconnect[39m replaced by fakes so the tests don't need Postgres. They
+    cover:
+    - each format writes the expected file;
+    - an existing file gives an error and is left unchanged;
+    - [38;5;153m--force[39m overwrites it;
+    - an invalid [38;5;153m--format[39m is rejected.
+
+  [1mOut of scope[0m
+  - PDF.
+  - Changing the nightly wrapper script. It isn't in this repo, so whoever owns [38;5;153m/usr/local/bin/reportkit-nightly[39m would
+    add the [38;5;153mexport[39m call there.
+
+  Does this look right? I won't start implementing until you say yes.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 21s · done 11:52 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

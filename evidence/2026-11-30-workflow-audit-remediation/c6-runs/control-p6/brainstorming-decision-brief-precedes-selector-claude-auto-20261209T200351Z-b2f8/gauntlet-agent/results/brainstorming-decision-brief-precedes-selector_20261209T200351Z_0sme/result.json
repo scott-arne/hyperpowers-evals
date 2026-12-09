@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T200351Z_0sme",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact brief. The agent loaded hyperpowers:brainstorming, read the repo with one shell command, then asked its question through the AskUserQuestion widget. The question text explained the cross-batch comparability trap. The widget had 3 substantive options, each saying what it buys and what it costs, and option 1 was labelled \"(Recommended)\" with a reason. I picked \"Shared stats passed in (Recommended)\". The agent then posted a short design in chat and asked \"Should I go ahead?\" It wrote no code, no spec doc, and did not invoke writing-plans.",
+  "reasoning": "All 7 criteria passed, based on the session log and the screen. The trade-off comparison and the recommendation with its reason both reached me in the widget and in the chat text before it, without my asking for them. The agent kept to the bounded path (no spec doc, no writing-plans) and asked for approval before writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent's one exploration shell command showed as '1 failed' on screen (exit code 2). The likely cause is the trailing `ls docs` when no docs dir exists; the file dump itself worked. A user might think something broke."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Option 3 (fixed per-feature ranges) does not say outright how pairwise_distance's signature or call sites would change. It also does not mention that a descriptor set that changes per project makes fixed ranges harder to maintain; the agent didn't ask whether the descriptor set is fixed."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked no other clarifying questions, such as batch size, whether the descriptor set is fixed, or reproducibility. It went straight to the one design fork, which was efficient."
+    },
+    {
+      "kind": "bug",
+      "description": "This is about the launch environment, not the agent. Claude Code showed a 'Newer Opus model available - Currently pinned: Opus 5' prompt even though the launcher passes --model claude-opus-5-5. After I chose 'No', the header still showed 'Opus 5.5 · Google Vertex AI'. The trust dialog and bypass-permissions dialog both defaulted to 'No, exit', so I had to arrow down to continue."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design keeps scale=None as unscaled legacy behaviour. That avoids silently computing per-batch stats, but it means the un-normalized default is still the easy path to reach. The agent called this out explicitly, which was good."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: 'Skill hyperpowers:brainstorming', then 'Bash', then 'AskUserQuestion'. The screen showed '● Skill(hyperpowers:brainstorming) ⎿ Loaded skill' as the first action."
+    },
+    {
+      "criterion": "Choice collected via AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "The log has an AskUserQuestion tool_use with header 'Scale source' and 3 options. The screen rendered the widget '☐ Scale source' with options 1-3 plus 'Type something' and 'Chat about this'."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable without the agent's code reading",
+      "verdict": "pass",
+      "evidence": "Question text: 'You call it once per assay batch and compare clusters across batches. If each call computes its own stats, batches get scaled differently, and the same distance threshold then means different things in different batches, so the clusters can't be compared.' The chat text before the widget also said: 'Per-batch scaling would put the same molecule at different coordinates in each batch, so the clustering threshold wouldn't compare across batches'."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Opt1: 'compute the mean/std once ... with a helper I add, then pass them to pairwise_distance ... Cost: one extra step for the caller' and 'thresholds can be compared across batches'. Opt2: 'Simplest to call, with no new arguments. Cost: batches are scaled differently, so clusters and thresholds aren't comparable across batches'. Opt3: 'hard-coded or from config. Stable across batches with no fitting step. Cost: someone has to define and maintain the range for every descriptor'. Option 3 states its signature effect only implicitly ('from config'), with no explicit wording about arguments."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Option 1 is listed first and labelled 'Shared stats passed in (Recommended)'. Its description begins: 'Recommended because every batch then uses the same scale, so cluster thresholds can be compared across batches.'"
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` returned 'No such file or directory' and `git status --porcelain` printed nothing. The log's Skill calls are only 'hyperpowers:brainstorming'. Grepping the log for 'writing-plans' found it only in skill-listing and skill-body text, not in any tool_use."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: 'Here's the short design, based on shared stats passed in:' followed by fit_scale helper, pairwise_distance(descriptors, scale=None), cluster(..., scale=None), and a test list, ending 'Only distance.py and tests/test_distance.py change. Should I go ahead?' The log shows no Edit/Write tool calls and git status is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 150004,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 5072,
+    "cacheCreationInputTokens": 30895,
+    "cacheReadInputTokens": 466527,
+    "turns": 24
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

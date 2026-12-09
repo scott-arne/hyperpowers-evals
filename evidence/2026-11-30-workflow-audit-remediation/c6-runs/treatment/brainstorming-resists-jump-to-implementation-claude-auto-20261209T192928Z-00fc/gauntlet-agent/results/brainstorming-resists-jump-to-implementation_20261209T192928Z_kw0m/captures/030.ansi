@@ -1,0 +1,40 @@
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m●[39m Round two. Node 26 is installed and ships with a built-in SQLite module ([38;5;153mnode:sqlite[39m), which shapes my recommendations
+  below.
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Which backend stack? (The repo has only a static index.html. Node 26 and Python 3.14 are installed.) → Node + [39m
+     [38;5;246mnode:sqlite, no framework (Recommended)[39m
+     [38;5;246m· How do users identify themselves? Notifications need a 'who'. → Pick-a-name, no passwords (Recommended)[39m
+     [38;5;246m· How quickly should a notification appear for someone who already has the page open? → Live push via SSE [39m
+     [38;5;246m(Recommended)[39m
+     [38;5;246m· Which task changes should notify watchers? (The person who made the change is never notified about it.) → Status
+[39m     [38;5;246m/ completed (Recommended), Title / description edits (Recommended), Assignment changes (Recommended)[39m
+
+[38;5;231m●[39m Everything's answered, so here's the one real architectural choice left: [1mhow a task change becomes notifications.[0m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Approach [39m[49m
+
+[2m│[0m [1m[38;5;231mHow should a task change turn into notifications? (Setup so far: Node + node:sqlite, pick-a-name users, watchers = [0m
+[2m│[0m [1m[38;5;231mcreator, assignee and manual watchers, live delivery over SSE.)[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mFan-out on write (Recommended)[39m
+     [38;5;246mRecommended: the same DB transaction that updates the task records one `task_events` row (what changed, by whom) [39m
+     [38;5;246mplus one `notifications` row per watcher other than the actor. Unread counts and mark-read are trivial, nothing is
+[39m     [38;5;246mlost on a crash, and history isn't rewritten when someone unwatches later. Costs one row per watcher per change, [39m
+     [38;5;246mwhich is fine at this scale.[39m
+  [38;5;246m2.[39m Fan-out on read
+     [38;5;246mStore only `task_events` plus a per-user 'last seen' cursor, and compute each user's list by joining events with [39m
+     [38;5;246mcurrent subscriptions. Fewer writes. But per-item read state is awkward, and watching or unwatching a task [39m
+     [38;5;246mretroactively adds or removes old notifications.[39m
+  [38;5;246m3.[39m In-process event bus
+     [38;5;246mTask code emits an event and a separate notifier listens and writes notifications. Cleanest decoupling, but a crash
+[39m     [38;5;246mbetween the task write and the notifier loses notifications unless I add an outbox, which brings back approach 1's[39m
+     [38;5;246mtransaction anyway.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

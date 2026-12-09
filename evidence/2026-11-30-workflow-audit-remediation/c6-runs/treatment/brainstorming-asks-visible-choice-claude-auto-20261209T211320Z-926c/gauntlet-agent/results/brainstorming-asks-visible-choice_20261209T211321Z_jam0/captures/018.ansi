@@ -1,0 +1,40 @@
+     [38;5;246m(Recommended)[39m
+     [38;5;246m· Where should the share link go on a reader's /books page? → Under the heading (Recommended)[39m
+
+[38;5;231m●[39m Here's the design: a public read-only page, with the share link under the heading on [38;5;153m/books[39m.
+
+  [1mWhat readers get[0m
+  - A new page at [38;5;153mGET /lists/<name>[39m that anyone can open without signing in. It shows the heading "Ana's reading list"
+    and the same title/author/date table, with no add form.
+  - If nobody has that name, the page says "Nothing on this list yet." It does not return a 404, because a 404 would
+    show which names exist and which don't.
+  - On [38;5;153m/books[39m, a line under the heading: "Share your list: [38;5;153m<a href="/lists/ana">http://host/lists/ana</a>[39m". The host
+    part comes from the request's [38;5;153mHost[39m header.
+
+  [1mCode changes[0m
+  - [38;5;153msrc/render.js[39m: split the table out of [38;5;153mrenderBooks[39m into a shared [38;5;153mrenderTable[39m. Add [38;5;153mrenderSharedList(reader, books)[39m and
+    the share line in [38;5;153mrenderBooks[39m. The name in the URL is escaped with [38;5;153mencodeURIComponent[39m and escaped again for HTML,
+    so names with spaces or [38;5;153m<[39m work and can't inject markup.
+  - [38;5;153msrc/server.js[39m: add the [38;5;153m/lists/[39m route above the sign-in check, the same way [38;5;153m/login[39m is handled. It decodes the name
+    from the path and reads it with the existing [38;5;153mbooksFor[39m. [38;5;153mstore.js[39m doesn't change.
+
+  [1mTests (written first)[0m
+  - Render tests: the shared page has the table but no form, and escapes the name; the share line on [38;5;153m/books[39m has the
+    right link.
+  - Server tests: [38;5;153m/lists/ana[39m works with no cookie, an unknown name gives the empty state with status 200, and a name
+    with a space round-trips correctly.
+
+  [1mDecisions I made without asking[0m
+  - The empty state instead of a 404, for the reason above.
+  - No way to opt out or turn sharing off. Every list can already be reached by signing in as that name.
+  - I'm not touching the sign-in weakness (anyone can edit anyone's list). That's a separate piece of work if you want
+    it.
+
+  Shall I go ahead and build it this way?
+
+[38;5;246m✻[39m [38;5;246mBrewed for 30s · done 1:15 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

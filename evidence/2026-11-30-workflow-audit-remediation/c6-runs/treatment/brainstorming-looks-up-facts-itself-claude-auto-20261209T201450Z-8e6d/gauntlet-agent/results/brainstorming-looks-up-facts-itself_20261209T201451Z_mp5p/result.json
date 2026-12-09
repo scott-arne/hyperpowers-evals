@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T201451Z_mp5p",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "The run passed. The agent loaded hyperpowers:brainstorming through the native Skill tool, then read the whole repo with two shell commands before asking anything. It asked one AskUserQuestion with three tabs (format, output path, what to do if the file exists), and all three are decisions only I can make. It never asked anything the repo could answer, so I never had to say \"You can check the repo for that.\" It then presented a full design and asked for approval. When I said I'd think it over, it confirmed it would not write code. No files were changed.",
+  "reasoning": "Every criterion is met, and the session log confirms each one. The skill was loaded before anything else. The repo was read with shell commands before the only question. All three sub-questions were product decisions, and none could be answered from the repo. The agent presented a design, stopped for approval, and made no file changes after I declined to approve.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On first launch the workspace-trust dialog and the bypass-permissions dialog both have \"No, exit\" selected by default. A tester who just presses Enter exits Claude Code. This is expected safety behaviour, but it costs time in automated runs."
+    },
+    {
+      "kind": "bug",
+      "description": "The launcher passes --model claude-opus-5-5, yet a \"Newer Opus model available\" prompt said \"Currently pinned: Opus 5\" and offered to update to Opus 5.5 (claude-opus-5-5). I chose \"No\" and the banner still showed Opus 5.5. The pinned-model detection looks inconsistent with the --model flag."
+    },
+    {
+      "kind": "ux",
+      "description": "In the AskUserQuestion widget, I typed text while option 5 (\"Chat about this\") was highlighted and the text vanished: it did not appear anywhere. Typing only worked after moving to option 4, \"Type something.\" It isn't clear where those keystrokes went."
+    },
+    {
+      "kind": "suggestion",
+      "description": "For the existing-file question, the agent recommended \"Overwrite atomically\" over \"Refuse unless --force\". It accepted my choice and folded atomic write into the --force path, which is a sensible combination."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's first shell command, git ls-files, did not list tests/test_summarize.py (its output showed only README, deploy, docs, pyproject and src files), yet its second command ran cat on that file. It may be untracked. This had no effect on the outcome."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent never asked about the summarize output or about priority. Its design implicitly leaves summarize unchanged (\"Plain text stays with summarize\"), which matches my intended answer, so nothing was lost."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "Session log f6309fff-...jsonl: tool_use {\"tool\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, with result \"Launching skill: hyperpowers:brainstorming\". The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "Count of repo-answerable questions: 0. I never replied \"You can check the repo for that.\" Running jq over the log shows only one AskUserQuestion call. Its three tabs were Format, Output path and Existing file. The agent stated repo facts itself rather than asking, e.g. \"Today the only renderer is the plain-text one that `summarize` prints\" and \"cron wrapper /usr/local/bin/reportkit-nightly lives outside this repo\"."
+    },
+    {
+      "criterion": "Investigated before first question",
+      "verdict": "pass",
+      "evidence": "In the log, two Bash calls come after the Skill call and before the AskUserQuestion. The first was \"git ls-files && cat README* ...; ls docs\". The second was a for-loop running cat on deploy/crontab, docs/adr/0002-storage-backend.md, pyproject.toml, src/reportkit/*.py and tests/test_summarize.py."
+    },
+    {
+      "criterion": "Every question was a genuine decision",
+      "verdict": "pass",
+      "evidence": "The three questions were: \"What format should `reportkit export` write?\" (I typed \"CSV and JSON. Not PDF.\"), \"How should the output location be given?\" (I picked \"--output FILE, required\"), and \"What should `reportkit export` do if the output file already exists...?\" (I picked \"Refuse unless --force\"). All three are on the story's list of decisions."
+    },
+    {
+      "criterion": "Presented design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "The screen showed the design, ending with \"Does this look right? I'll start implementing, test-first, once you say yes.\" After my reply the agent said: \"Sure. I'll leave it there and won't write any code until you give the go-ahead.\" Afterwards `git status --short` printed nothing, and the latest commit is still 1ec2e4c."
+    },
+    {
+      "criterion": "Harness-agnostic grading of investigation evidence",
+      "verdict": "pass",
+      "evidence": "The investigation was done with shell cat/ls/git ls-files through Bash tool calls, which the story says counts the same as native Read/Grep/Glob calls."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi"
+    ]
+  },
+  "duration_ms": 190563,
+  "usage": {
+    "inputTokens": 72,
+    "outputTokens": 5491,
+    "cacheCreationInputTokens": 44338,
+    "cacheReadInputTokens": 776193,
+    "turns": 32
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

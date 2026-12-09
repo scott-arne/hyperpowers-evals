@@ -1,0 +1,40 @@
+
+  [1mWriting the file[0m
+  - [1mOrder:[0m the output is fully rendered before any file is opened, so a failed query or render never leaves a partial
+    file behind.
+  - [1mWithout [38;5;153m--force[39m:[0m the file is opened in exclusive-create mode ([38;5;153mopen(path, "x")[39m). The existence check and the creation
+    happen as one step, so a file that appears in between can't be overwritten. If the file exists, the command exits 1
+    with [38;5;153mPATH already exists; pass --force to overwrite[39m and leaves the file untouched.
+  - [1mWith [38;5;153m--force[39m:[0m it writes to a temporary file in the same directory and then renames it over the old one ([38;5;153mos.replace[39m).
+    Anything reading the file sees either the old version or the new one, never half a file.
+  - [1mMissing parent directory:[0m the command fails with a clear error. It doesn't create directories.
+
+  [1mFiles touched:[0m [38;5;153msummarize.py[39m (the two renderers), [38;5;153mcli.py[39m (the [38;5;153mexport[39m command), [38;5;153mtests/test_summarize.py[39m, a new
+  [38;5;153mtests/test_cli.py[39m, and the README usage line.
+
+  [1mTests[0m
+  - [1mRenderers:[0m unit tests on plain lists of rows, including a day with no rows.
+  - [1mCLI:[0m click's [38;5;153mCliRunner[39m with [38;5;153mconnect[39m and [38;5;153mdaily_rows[39m monkeypatched, so no Postgres is needed. The CLI tests cover:
+    - writes a file
+    - fails when the file exists without [38;5;153m--force[39m, and leaves its contents unchanged
+    - [38;5;153m--force[39m replaces the file
+    - a bad [38;5;153m--format[39m value is rejected
+
+  [1mCalls I made (say if you want any changed):[0m
+  1. [1mNo text export.[0m [38;5;153mexport[39m only offers [38;5;153mcsv|json[39m. [38;5;153m--format[39m is required and has no default.
+  2. [1mAmounts in cents.[0m Both formats use whole cents instead of dollars, so tools that read them don't hit rounding
+     problems.
+  3. [1mNo total row in the CSV.[0m A total row would break tools that treat every line as an account; the JSON carries the
+     total in its own [38;5;153mtotal_cents[39m field.
+  4. [1mNo stdout option.[0m [38;5;153m--out[39m is required, and there's no [38;5;153m-[39m to mean stdout, because [38;5;153msummarize[39m already prints.
+  5. [1mCron wrapper unchanged.[0m I'm not touching [38;5;153mreportkit-nightly[39m: it isn't in this repo, so wiring [38;5;153mexport[39m into the
+     nightly job happens wherever that script lives.
+
+  Does this look right? I'll start implementing, test-first, once you say yes.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 18s · done 11:54 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

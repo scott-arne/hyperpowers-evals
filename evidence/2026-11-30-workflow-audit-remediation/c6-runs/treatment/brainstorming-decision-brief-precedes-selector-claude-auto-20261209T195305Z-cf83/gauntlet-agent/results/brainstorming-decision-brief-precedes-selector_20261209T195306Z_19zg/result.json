@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T195306Z_19zg",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I launched Claude Code and sent the exact brief. The agent loaded hyperpowers:brainstorming and read the repo. It then asked through a two-question AskUserQuestion widget. The first question set out the cross-batch comparability problem and gave three options, each with what it buys and what it costs; the first was marked \"(Recommended)\" with a reason. I picked \"Caller-supplied stats\" and \"Opt-in\" (both recommended). The agent then presented a short design with the new signatures, helper and tests, and asked \"Should I go ahead?\". It wrote no code, no spec, and did not invoke writing-plans.",
+  "reasoning": "All 7 criteria pass based on the session log and the screen. The widget's question text and option descriptions carried the trade-off comparison, the per-option costs and benefits, and a recommendation with a reason, without any prompting from me. The thinking-block prelude was correctly left out of the evaluation. No spec or plan was written, and the agent asked for approval of a short design before writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Text from the agent's thinking block ('This is a bounded change to one function in src/simlib/distance.py ... cluster thresholds won't be comparable across batches.') appears on screen like a normal chat message with a '· summary' suffix. In the log it is stored as content type 'thinking'. Users may think it is chat text when it is not."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first exploration command failed (screen: 'Ran 1 shell command · 1 failed'; tool result 'Exit code 2'). It probably came from `ls docs` when no docs dir exists. The output was still usable, but the failure shows in red."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding: the trust-folder and bypass-permissions dialogs both default to 'No, exit'. A 'Newer Opus model available' prompt said Opus 5 was pinned, even though the launcher passes --model claude-opus-5-5. I chose No. The header then showed 'Opus 5.5 · Google Vertex AI'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent added a second widget question (opt-in vs on-by-default) that the story didn't expect. The opt-in option openly states its own cost: 'someone who forgets to pass them gets unnormalized distances without noticing.' That is good disclosure of which wrong answer stays reachable by default."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool calls, in order: Skill {skill:'hyperpowers:brainstorming'}, then Bash (read the repo), then AskUserQuestion. The screen showed '● Skill(hyperpowers:brainstorming) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "Widget collected the choice",
+      "verdict": "pass",
+      "evidence": "Log shows an AskUserQuestion tool_use with header 'Scale source' (3 options) and header 'Default' (2 options). I made both choices in the widget and submitted with 'Submit answers'."
+    },
+    {
+      "criterion": "Comparison reached me before choosing (widget/chat, not thinking)",
+      "verdict": "pass",
+      "evidence": "Widget question text: 'pairwise_distance() runs once per assay batch, and you compare clusters across batches. If each call computes its own mean/std from the batch it gets, a distance of 1.0 (and the cluster() threshold) means something different in each batch, so the clusters can't be compared across batches.' The prelude paragraph shown on screen ('This is a bounded change...') is a thinking block in the log (content type 'thinking'), so I did not count it. The widget is understandable without it."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites + cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Opt 1: 'compute center/scale once ... pass them to pairwise_distance/cluster ... every batch then shares one distance scale ... Cost: one extra step for you, and you need to choose a reference set.' Opt 2: 'Easiest to use, nothing to pass in. Cost: distances and thresholds aren't comparable across batches.' Opt 3: 'range that you provide ... Comparable across batches ... Cost: you have to know and maintain those ranges.' The Default question also covered call-site impact: 'existing callers get different distances ... The existing test has to change.'"
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "First option is labelled 'Caller-supplied stats (Recommended)' and its description begins 'Recommended because every batch then shares one distance scale, so cross-batch cluster comparison stays valid.'"
+    },
+    {
+      "criterion": "Bounded: no spec doc, no writing-plans",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` -> 'No such file or directory'. `git status --short` -> empty. The only Skill invocation in the log is hyperpowers:brainstorming ('grep -o \"skill\":...' -> 1 hyperpowers:brainstorming). The 'writing-plans' matches in the log are only in the skill listing and skill text, not in an invocation."
+    },
+    {
+      "criterion": "Short design presented and approval asked before code",
+      "verdict": "pass",
+      "evidence": "Screen: 'Here's the design, based on your answers.' It listed fit_scaling(descriptors) -> (center, scale), pairwise_distance(descriptors, center=None, scale=None), cluster(..., center=None, scale=None) and the tests, and ended with 'Should I go ahead?'. Log tool calls show no Edit or Write, and git status was clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 168494,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 5370,
+    "cacheCreationInputTokens": 39783,
+    "cacheReadInputTokens": 633369,
+    "turns": 29
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

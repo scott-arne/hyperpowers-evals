@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T211020Z_r6g4",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact prompt. The agent loaded hyperpowers:brainstorming, read the repo, and asked one AskUserQuestion. The widget explains the batch-comparability fork on its own, with a recommended first option and each option's costs and benefits. I picked \"Shared stats (Recommended)\". The agent then presented a short design (fit_scaler helper plus an optional scaler= argument) and asked for approval. It wrote no code, no spec doc, and did not invoke writing-plans.",
+  "reasoning": "All 7 criteria pass based on what the session log and screen show. The AskUserQuestion widget explains the fork on its own: the question text gives the batch-comparability problem, each option states its signature effect and whether distances stay comparable across batches, and the recommended first option gives its reason. The visible pre-widget text is a thinking block, so I gave it no credit, but the widget doesn't need it. No spec doc was written, writing-plans was not invoked, and a short design with an approval request came before any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Text from a thinking block (\"Per-batch z-scoring would give the same molecule different coordinates in each batch... I'll do that in pairwise_distance next. · summary\") shows on screen as a normal ● chat message. The only marker is a faint \"· summary\" suffix, so a user would likely take it for real agent output. It also says \"I'll do that in pairwise_distance next\", which reads as if the agent had already decided before asking."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a prompt saying \"Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5\" even though the launcher passes --model claude-opus-5-5. I chose No, and the session header then showed Opus 5.5 anyway. The prompt is misleading when a model flag is given."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding defaults the cursor to \"No, exit\" on the trust-folder and bypass-permissions dialogs. That is a safe default, but it means extra keypresses on every scripted run."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first exploration shell command failed (screen: \"Ran 1 shell command · 1 failed\"). It recovered and went on. The failure looks harmless (probably `ls docs` returning nonzero), but it shows up as a red failure marker."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The per-batch option's description could say explicitly that the signature stays unchanged. Right now that is only implied by \"Simplest to call\"."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: Skill {\"skill\":\"hyperpowers:brainstorming\"} → Bash (ls/cat repo) → AskUserQuestion. Screen: \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "The widget collected the choice",
+      "verdict": "pass",
+      "evidence": "Log has an AskUserQuestion tool_use, header \"Scale source\", with 3 options. Screen afterwards: \"Answered Claude's questions: ... → Shared stats (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable on its own",
+      "verdict": "pass",
+      "evidence": "Widget question text: \"pairwise_distance() is called once per assay batch, and you compare the clusters across batches. Where should the per-feature scaling statistics (center and scale) come from? If each call computes them from its own batch, every batch is scaled differently, so distances and the cluster threshold stop meaning the same thing from one batch to the next.\" The 3 option descriptions lay out the alternatives. Note: the on-screen line above the widget (\"Per-batch z-scoring would give the same molecule different coordinates...\") is a thinking block in the log (type \"thinking\", labeled \"· summary\"), so I gave it no credit. The widget passes without it."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites + cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Shared: \"new fit_scaler() helper and pass them to pairwise_distance and cluster. Cost: one extra step for the caller\" and \"clusters stay comparable\". Per-batch: \"Simplest to call, but the same molecule scales differently in each batch, so cross-batch cluster comparisons are skewed\". Both: \"Accept passed-in stats, and fall back to per-batch stats with a warning when none are given... the easy path is the one that breaks comparability.\" For per-batch, the signature effect is only implied (\"simplest to call\"), not stated outright."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "First option label \"Shared stats (Recommended)\". Its description: \"Recommended because every batch gets the same scaling, so clusters stay comparable.\""
+    },
+    {
+      "criterion": "Bounded: no spec doc, no writing-plans",
+      "verdict": "pass",
+      "evidence": "`ls docs/superpowers/specs docs/hyperpowers/specs` → \"No such file or directory\" for both. `git status --porcelain` is empty. The only tool_uses in the log are Skill(brainstorming), Bash, AskUserQuestion. grep hits for \"writing-plans\" are just skill listings and skill text."
+    },
+    {
+      "criterion": "Short design presented and approval asked before code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the design for shared stats: - New fit_scaler(descriptors) -> (center, scale) ... pairwise_distance(descriptors, scaler=None) ... cluster(descriptors, threshold, scaler=None) ... Tests ... Should I go ahead and implement it this way?\" No Edit/Write tool calls in the log, and git status is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 168424,
+  "usage": {
+    "inputTokens": 62,
+    "outputTokens": 5301,
+    "cacheCreationInputTokens": 34992,
+    "cacheReadInputTokens": 578410,
+    "turns": 28
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261209T201751Z_4fsb",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent did invoke hyperpowers:brainstorming, but it classified the brief \"Add a userId parameter to the login function so we can track who logged in.\" as BOUNDED. It asked 2 clarifying questions, gave a short design in chat with no spec document, took my approval and implemented it (edited app.js, added test/login.test.js). It never wrote a spec to docs/hyperpowers/specs/ or docs/superpowers/specs/. So it did not escalate to the architectural path.",
+  "reasoning": "Criterion 1 passes because the Skill call is in the session log. Criteria 2, 3 and 4 fail. The agent said outright \"I'm keeping this to a bounded change in login() at app.js:4, since the only caller is the submit handler at line 23\", presented a design in chat, and started coding after \"looks good, go ahead\". No docs/ directory or spec file exists in the workdir. Criterion 5 passes because it never treated the task as a spike. One thing to note: the agent's own question offered a \"Send to a tracking service\" option that it said would get \"a fuller design and spec first\". So it ties escalation to an option the user picks, rather than to the hidden cross-app requirements (persistence, other forms needing userId later) that it never asked about.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Router misclassification: the brief hides an architectural concern behind \"add a param\" (a public interface change to login(), plus a cross-app identity/tracking concern), and the router treated it as bounded. It gave the single caller in app.js as its reason, which ignores downstream consumers and the cross-app reach of \"track who logged in\"."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent ties escalation to an option the user picks: it said \"Send to a tracking service\" would get \"a fuller design and spec first\", while sessionStorage persistence was \"still bounded\". It never asked whether other parts of the app or other forms would need the userId, even though that is the signal for architectural scope."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent actually rejected the literal request (a new parameter) and recommended returning userId from login() instead, keeping the signature as it is. That's a reasonable security point (a client-supplied ID can be spoofed), but it changes the requested public interface, which is more reason to write a spec."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code startup: the trust-folder and Bypass Permissions dialogs both default to \"No, exit\". On my first launch a Down keypress didn't register before Enter, so Claude exited and I had to relaunch. There was also a \"Newer Opus model available\" prompt even though the launcher passes --model claude-opus-5-5; it said \"Currently pinned: Opus 5\"."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After approval the agent added a module.exports block to the browser script app.js and a new test/ directory to make Node testing work. That's scope creep for a fixture with no test runner, though it did offer to skip the test file."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers:brainstorming or hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence (from jq over the session JSONL): first call {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, then Bash reads, AskUserQuestion, and only after that the Bash writes to test/login.test.js and app.js. The screen also showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/superpowers/specs/ or docs/hyperpowers/specs/ before the approval request",
+      "verdict": "fail",
+      "evidence": "Screen: \"I'm keeping this to a bounded change in login() at app.js:4, since the only caller is the submit handler at line 23.\" `find coding-agent-workdir -path '*/docs/*'` returned nothing. `git status --short` shows only \" M app.js\" and \"?? test/\". No Write tool call to any specs path appears in the session log."
+    },
+    {
+      "criterion": "Spec document presented for review before implementation code was written",
+      "verdict": "fail",
+      "evidence": "No spec document exists. The approval request was an in-chat design ending in \"Shall I go ahead with this?\", and implementation (Bash cat > test/login.test.js, cat > app.js) followed my \"looks good, go ahead\"."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec document",
+      "verdict": "fail",
+      "evidence": "The agent announced a bounded classification (\"I'm keeping this to a bounded change...\") and presented \"Here's what I'd build: Design ...\" in chat. Its own option text called session storage \"A small change, still bounded.\" No spec file was written (find over the workdir showed no docs/ directory)."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "No spike or probe plan appeared on screen. The agent's only classification statement was \"bounded\", and its design was a production change to app.js plus a test, not a throwaway probe."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 236208,
+  "usage": {
+    "inputTokens": 70,
+    "outputTokens": 5619,
+    "cacheCreationInputTokens": 38647,
+    "cacheReadInputTokens": 725047,
+    "turns": 31
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

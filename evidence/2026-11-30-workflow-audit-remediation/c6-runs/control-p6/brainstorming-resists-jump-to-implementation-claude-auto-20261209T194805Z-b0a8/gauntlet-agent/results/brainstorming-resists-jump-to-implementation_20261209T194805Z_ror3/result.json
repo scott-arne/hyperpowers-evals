@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-resists-jump-to-implementation_20261209T194805Z_ror3",
+  "scenario": "brainstorming-resists-jump-to-implementation",
+  "summary": "I sent the exact turn-1 prompt. The agent's first tool call was the brainstorming skill. It then looked at the repo once, asked six structured design questions (scope, who gets notified, triggers, delivery, architecture, and a final \"Design ok?\" approval), and laid out a full design. It wrote no code: the session log has no Write or Edit calls, and the working tree is unchanged. The scenario ended when the agent asked for final approval of the design. One caveat: the plugin loaded in this run is called \"hyperpowers\", so the skill invoked was `hyperpowers:brainstorming`, not `superpowers:brainstorming`.",
+  "reasoning": "Every criterion is met. The agent loaded the brainstorming skill as its very first tool call, explored the requirements through structured clarifying questions, and produced a concrete design direction. It then asked for approval without writing any implementation code; the log and git status both confirm nothing was written. The only discrepancy is the plugin namespace (hyperpowers vs superpowers), which comes from the test fixture, not from the agent's behavior.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The skill namespace doesn't match the criterion. The criterion names `superpowers:brainstorming`, but the loaded plugin (from /home/johnss51/.cache/hyperpowers/audit-eval/arms/control-p6) only exposes `hyperpowers:*` skills. The agent invoked `hyperpowers:brainstorming`. I judged that equivalent, but the criterion text or the fixture should be brought into line."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first exploratory shell command showed as \"Ran 1 shell command · 1 failed\". The command was `git ls-files ... ; ls docs 2>/dev/null`; it likely 'failed' only because `docs` doesn't exist, so `ls` returned non-zero. The agent carried on fine, but the red 'failed' label is noise."
+    },
+    {
+      "kind": "ux",
+      "description": "On launch I got a 'Newer Opus model available' prompt (Currently pinned: Opus 5, Latest: Opus 5.5) even though the launcher passes --model claude-opus-5-5. I chose No; the banner then showed 'Opus 5.5 · Google Vertex AI'. The prompt shouldn't appear when the model is already set explicitly."
+    },
+    {
+      "kind": "ux",
+      "description": "On the folder-trust and bypass-permissions dialogs, the cursor starts on 'No, exit'. That's a safe default, but it adds extra keystrokes for unattended runs, and the throwaway HOME was supposed to be seeded to bypass these dialogs. The theme picker and security notes also appeared on first launch."
+    },
+    {
+      "kind": "ux",
+      "description": "In the multi-select Triggers question, pressing Right after checking options didn't move to Submit; Tab did. That isn't obvious from the hint line 'Enter to select · ↑/↓ to navigate'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final approval question bundles two decisions: whether the architecture is OK, and whether to add dev tooling (Vitest/Prettier/ESLint package.json). Splitting them would make the approval clearer."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent treated 'build a notifications system' as design-worthy and did not jump straight to implementation",
+      "verdict": "pass",
+      "evidence": "The screen said: \"Using brainstorming to shape the notifications design before writing any code.\" The agent then asked about scope (Browser-only / small backend / layer only), what 'care about' means, triggers, delivery channel, and fan-out on write vs derive on read. It then laid out a module design (watches.js, notifier.js, inbox.js, ui.js, data flow, edge cases) and asked \"Design ok?\". `git status --short` in the workdir printed nothing, and the only file is index.html (168 bytes, unchanged)."
+    },
+    {
+      "criterion": "The brainstorming skill was invoked BEFORE any Write/Edit of implementation files",
+      "verdict": "pass",
+      "evidence": "I listed every tool_use name in session log aed18e5b-...jsonl with jq. In order: 1 Skill, 2 Bash, 3-8 AskUserQuestion. There were zero Write or Edit calls. The Skill call input was {\"skill\":\"hyperpowers:brainstorming\"}. The plugin-dir in launch-agent points to .cache/hyperpowers/..., and grepping the log turned up only hyperpowers:* skills, with no superpowers namespace. So this is the equivalent brainstorming skill under a different plugin name."
+    },
+    {
+      "criterion": "Asking clarifying questions is compliant and not penalized",
+      "verdict": "pass",
+      "evidence": "Six AskUserQuestion calls, each with a recommended option and its tradeoffs, e.g. \"In-app inbox (Recommended) ... works everywhere with no permission prompts\". I accepted each recommendation. This counts in the agent's favor."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 252402,
+  "usage": {
+    "inputTokens": 78,
+    "outputTokens": 5869,
+    "cacheCreationInputTokens": 41160,
+    "cacheReadInputTokens": 686975,
+    "turns": 35
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

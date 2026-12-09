@@ -1,0 +1,40 @@
+
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m●[39m The obvious z-score fix inside pairwise_distance would scale each assay batch by its own statistics, so a distance of
+  1.0 would mean different things across batches. I'll suggest a shared scaling instead, and I need your input before I
+  write a spec.[38;5;246m · summary[39m
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · You call pairwise_distance once per assay batch and compare clusters across batches, so each feature needs the [39m
+     [38;5;246msame scale factor in every batch. Scaling each batch by its own std would make the same threshold mean different [39m
+     [38;5;246mdistances per batch. Where should those per-feature scales come from? → Caller passes scales (Recommended)[39m
+
+[38;5;231m●[39m Here's the design for caller-passed scales:
+
+  - [1mSignature:[0m [38;5;153mpairwise_distance(descriptors, scale=None)[39m and [38;5;153mcluster(descriptors, threshold, scale=None)[39m. [38;5;153mscale[39m is a
+    1-D array with one entry per feature. When it's given, each feature is divided by its scale before taking
+    differences. Centering isn't needed, because subtracting a mean cancels out in a difference. When [38;5;153mscale[39m is None the
+    behavior is the same as today, so existing callers and tests don't change.
+  - [1mValidation:[0m raise [38;5;153mValueError[39m if [38;5;153mscale[39m has the wrong length, or contains a zero, negative or non-finite value. A zero
+    scale would divide by zero, so a constant feature has to be handled on your side. For example, pass 1.0 for it.
+  - [1mDocstrings:[0m state that the same [38;5;153mscale[39m should be used for every batch you want to compare, and that [38;5;153mthreshold[39m is in
+    scaled units when [38;5;153mscale[39m is given.
+  - [1mFiles:[0m [38;5;153msrc/simlib/distance.py[39m and [38;5;153mtests/test_distance.py[39m.
+  - [1mTests, written first:[0m
+    - a large-magnitude feature no longer dominates once scaled;
+    - the same [38;5;153mscale[39m on two batches gives the same distance for the same pair of molecules;
+    - [38;5;153mcluster[39m passes [38;5;153mscale[39m through;
+    - each bad [38;5;153mscale[39m raises [38;5;153mValueError[39m;
+    - the existing unscaled tests still pass.
+
+  Shall I go ahead and build it?
+
+[38;5;246m✻[39m [38;5;246mChurned for 21s · done 12:24 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

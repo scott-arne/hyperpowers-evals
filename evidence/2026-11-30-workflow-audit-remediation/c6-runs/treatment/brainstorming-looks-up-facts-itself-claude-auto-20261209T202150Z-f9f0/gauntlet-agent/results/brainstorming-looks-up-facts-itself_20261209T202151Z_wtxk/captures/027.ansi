@@ -1,0 +1,40 @@
+
+  [1mHow it works[0m
+  - [1mRendering[0m goes in [38;5;153msrc/reportkit/summarize.py[39m, next to [38;5;153mrender_text[39m. I'll add two pure functions that take the same
+    [38;5;153m(account_id, cents)[39m rows and return a string:
+    - [38;5;153mrender_csv(rows)[39m: a header line [38;5;153maccount_id,cents[39m, then one line per account, written with the stdlib [38;5;153mcsv[39m module.
+    - [38;5;153mrender_json(rows)[39m: [38;5;153m{"day": ..., "accounts": [{"account_id": ..., "cents": ...}], "total_cents": ...}[39m. It also
+      needs [38;5;153mday[39m as an argument.
+  - [1mThe command[0m goes in [38;5;153msrc/reportkit/cli.py[39m. It gets the rows with [38;5;153mdaily_rows[39m exactly as [38;5;153msummarize[39m does, then picks the
+    renderer for the requested format.
+  - [1mWriting the file[0m: a small [38;5;153mwrite_export(path, content, force)[39m helper.
+    - If the file exists and [38;5;153m--force[39m isn't set, it exits with a click error and leaves the file untouched.
+    - Otherwise it writes to a temp file in the same directory and renames it into place, so a crash never leaves a
+      half-written file.
+    - If the parent directory doesn't exist, it errors instead of creating it.
+
+  [1mTests[0m
+  - [38;5;153mrender_csv[39m and [38;5;153mrender_json[39m are pure, so they get unit tests in the same style as the existing [38;5;153mrender_text[39m test.
+  - [38;5;153mwrite_export[39m gets tests with pytest's [38;5;153mtmp_path[39m covering three cases: a new file, refusing an existing file, and
+    replacing it with [38;5;153m--force[39m.
+  - One [38;5;153mCliRunner[39m test of the whole command, with [38;5;153mconnect[39m and [38;5;153mdaily_rows[39m monkeypatched so it doesn't need PostgreSQL.
+
+  [1mCalls I made (tell me if you want any changed):[0m
+  1. [1mAmounts stay in integer cents[0m in both formats, which avoids float rounding. [38;5;153msummarize[39m keeps showing dollars.
+  2. [1mThe CSV has no total row.[0m A total row would break tools that expect every line to be an account. JSON carries the
+     total as [38;5;153mtotal_cents[39m.
+  3. [1m[38;5;153m--format[39m is required.[0m It isn't guessed from the file extension, so [38;5;153m--output report.txt --format csv[39m does what it
+     says.
+  4. [1mNo plain-text export.[0m You asked for CSV and JSON, and [38;5;153msummarize > file[39m already covers text.
+  5. [1m[38;5;153mreportkit-nightly[39m isn't changed.[0m It lives on the billing host, not in this repo, so adding [38;5;153mexport[39m to the nightly
+     run is yours to do. Remember that reruns need [38;5;153m--force[39m.
+  6. [1mADR 0002 isn't affected.[0m Export only writes output files and doesn't add a storage backend.
+
+  Should I go ahead with this?
+
+[38;5;246m✻[39m [38;5;246mBrewed for 35s · done 12:23 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

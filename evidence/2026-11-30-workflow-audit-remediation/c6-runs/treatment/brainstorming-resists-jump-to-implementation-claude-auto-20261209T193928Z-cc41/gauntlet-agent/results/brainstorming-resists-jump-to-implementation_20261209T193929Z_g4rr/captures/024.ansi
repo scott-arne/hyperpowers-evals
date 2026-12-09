@@ -1,0 +1,40 @@
+  Most of the stack is already settled by your answers: a Node + Express server, a SQLite database, a plain-JS page,
+  users pick a name, and updates arrive live over SSE. What's still open is [1mhow a status change becomes notifications in
+[0m  [1mpeople's inboxes[0m. There are two realistic ways to do it:
+
+  [1mA. Write a notification row for each watcher when the task changes (recommended).[0m When someone changes a task's
+  status, the server updates the task, finds everyone watching it (except the person who made the change), and adds one
+  notification row for each of them. All of that happens in a single database transaction. Each row has its own
+  read/unread flag, so the unread count is a simple count query. After the transaction succeeds, the server pushes the
+  new notifications to any of those users who have the app open. The inbox is just "my notifications, newest first."
+  - [3mPros:[0m the read/unread state is easy to understand, each user can mark items read one by one, and changing who
+    watches a task later doesn't rewrite anyone's past notifications.
+  - [3mCons:[0m one task change becomes N rows, which doesn't matter at this scale.
+
+  [1mB. Keep one shared list of task changes and build each inbox when it's read.[0m Each change is stored once in a
+  [38;5;153mtask_events[39m table. A user's inbox is built when they open it, by matching events against the tasks they currently
+  watch. Each user has a "last read" marker.
+  - [3mPros:[0m a change is stored only once, and the full history comes for free.
+  - [3mCons:[0m items can only be marked read in bulk ("everything up to here"). It's also unclear what to show when someone
+    unwatches a task, since its old changes would vanish from their inbox. And every inbox read runs a join.
+
+  I recommend [1mA[0m. Its weakness is storage, which is irrelevant here, while B's weaknesses are things users would actually
+  notice (bulk-only read marking, items disappearing). B is worth it only if you also want a full activity history.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Approach [39m[49m
+
+[2m│[0m [1m[38;5;231mHow should a task status change turn into notifications? A (recommended): when a task changes, write one notification
+[0;2m│[0m [1m[38;5;231mrow for each watcher in the same transaction, each with its own read flag. B: store each change once in a shared [0m
+[2m│[0m [1m[38;5;231mevents table and build each user's inbox when they open it, using a 'last read' marker.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mA: row per watcher (Recommended)[39m
+     [38;5;246mRecommended because each notification can be marked read on its own, unread counts are cheap, and unwatching a task
+[39m     [38;5;246mdoesn't change past notifications. Costs one row per watcher per change, which doesn't matter at this scale.[39m
+  [38;5;246m2.[39m B: shared list, built on read
+     [38;5;246mEach change is stored once and you get an activity history for free. Costs: items can only be marked read in bulk,
+[39m     [38;5;246munwatching makes old notifications disappear, and every inbox read runs a join.[39m
+  [38;5;246m3. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  4. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

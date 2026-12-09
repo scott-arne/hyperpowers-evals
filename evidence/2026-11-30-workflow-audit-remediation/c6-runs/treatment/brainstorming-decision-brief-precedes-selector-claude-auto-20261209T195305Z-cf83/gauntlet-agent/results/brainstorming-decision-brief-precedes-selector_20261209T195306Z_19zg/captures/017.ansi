@@ -1,0 +1,40 @@
+     [38;5;246massay batch, and you compare clusters across batches. If each call computes its own mean/std from the batch it [39m
+     [38;5;246mgets, a distance of 1.0 (and the cluster() threshold) means something different in each batch, so the clusters [39m
+     [38;5;246mcan't be compared across batches. → Caller-supplied stats (Recommended)[39m
+     [38;5;246m· Should normalization be opt-in? Right now pairwise_distance() returns raw Euclidean distances, and the existing [39m
+     [38;5;246mtest expects distance 5.0 between [0,0] and [3,4]. → Opt-in (Recommended)[39m
+
+[38;5;231m●[39m Here's the design, based on your answers.
+
+  [1mApproach[0m (all in [38;5;153msrc/simlib/distance.py[39m):
+  - [1mNew helper [38;5;153mfit_scaling(descriptors) -> (center, scale)[39m:[0m returns the mean and standard deviation of each feature. You
+    call it once on your reference or pooled data and reuse the result for every batch. If a feature has zero variance,
+    its scale is set to 1 so you never divide by zero.
+  - [1m[38;5;153mpairwise_distance(descriptors, center=None, scale=None)[39m:[0m if you pass neither, you get raw Euclidean distance exactly
+    as today. If you pass both, it computes [38;5;153m(x - center) / scale[39m and then the distance. If you pass only one of them,
+    or the shapes don't match the number of features, it raises [38;5;153mValueError[39m rather than guessing.
+  - [1m[38;5;153mcluster(descriptors, threshold, center=None, scale=None)[39m:[0m passes both values through, so the threshold applies on
+    the shared normalized scale.
+  - [1mNo automatic per-batch fitting anywhere.[0m That keeps distances comparable across batches.
+
+  [1mTests[0m ([38;5;153mtests/test_distance.py[39m, written first):
+  - The two existing tests stay unchanged and pass. They cover the default raw-distance behaviour.
+  - A feature on a much larger scale no longer dominates once you pass the fitted stats.
+  - Two batches normalized with the same stats give identical distances for the same pair of molecules, wherever those
+    molecules sit in each batch.
+  - A zero-variance feature doesn't produce NaN.
+  - Passing only one of [38;5;153mcenter[39m/[38;5;153mscale[39m, or the wrong shape, raises [38;5;153mValueError[39m.
+
+  [1mCalls I made:[0m
+  - I used z-score scaling (mean and standard deviation) rather than min/max range, because it's less sensitive to a
+    single outlier.
+  - [38;5;153mfit_scaling[39m lives in the same module because nothing else needs it yet.
+
+  Should I go ahead?
+
+[38;5;246m✻[39m [38;5;246mSautéed for 24s · done 11:54 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

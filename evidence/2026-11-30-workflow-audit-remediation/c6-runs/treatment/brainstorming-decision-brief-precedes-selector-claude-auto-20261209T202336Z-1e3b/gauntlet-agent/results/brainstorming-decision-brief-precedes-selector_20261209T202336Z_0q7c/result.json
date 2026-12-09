@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T202336Z_0q7c",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact brief. The agent loaded hyperpowers:brainstorming, read distance.py, the tests and the README, and then asked through the AskUserQuestion widget. The widget had two questions: where the scale comes from, and what the default should be. Each option said what it buys and what it costs, and the first option was marked \"(Recommended)\" with a reason. I picked \"Shared scale\" and \"Unchanged by default\". The agent then gave a short design (an optional scale argument that cluster() passes through, plus a feature_scale helper and a TDD test list) and asked \"Should I go ahead and implement this?\" It wrote no code, wrote no spec, and did not call writing-plans.",
+  "reasoning": "Every criterion was met, and I confirmed each against the session log and the files on disk. I gave no prompts for elaboration. The agent laid out the trade-offs itself, in the widget and in chat text before it.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup asked to upgrade the model: it said \"Currently pinned: Opus 5\" and offered Opus 5.5, even though the launcher passes --model claude-opus-5-5. The banner then showed Opus 5.5. This prompt is confusing in a scripted setup."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The 'Shared scale' option says to compute center/scale. The design later points out that centering cancels out in pairwise differences, which is a nice catch, but it means the option wording slightly overstates what gets passed in."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent added a second question (Default behavior) that I didn't ask for. It was useful and well explained, but it adds a decision step. The Recommended option there ('Unchanged by default') admits it leaves the wrong answer reachable by default: 'someone who forgets to pass them silently gets unnormalized distances'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design adds a feature_scale(*batches) helper that I didn't ask for. It is offered as optional ('I can drop it')."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "The first tool call in the session log is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Widget collected the choice",
+      "verdict": "pass",
+      "evidence": "The log has an AskUserQuestion tool_use with two questions, headed \"Scale source\" and \"Default\". I made my choices in the widget and submitted them from its \"Review your answers\" screen."
+    },
+    {
+      "criterion": "Comparison reached me before I chose",
+      "verdict": "pass",
+      "evidence": "Chat text before the widget said: \"per-batch z-scoring would make the same raw difference yield different distances in each batch\". The question text said: \"If each call scales by its own batch's mean/std, the same raw difference turns into different distances in different batches, and a fixed cluster threshold stops meaning the same thing across batches.\" Someone who hadn't read the code could follow it."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Shared scale: \"keeps distances comparable across batches... pass the same values into every call; cluster() passes them through. Cost: you have to compute and store those statistics once\". Per-batch: \"nothing extra is passed in. Cost: distances and thresholds no longer mean the same thing across batches\". Both: \"fall back to per-batch statistics only when you ask for it explicitly with a flag... adds a second code path and makes the misuse above easy to fall into\"."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "The first option is labelled \"Shared scale (Recommended)\" and its description begins \"Recommended because it keeps distances comparable across batches.\""
+    },
+    {
+      "criterion": "No spec written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` returned \"No such file or directory\". The log's tool_use list has only Skill(hyperpowers:brainstorming), Bash, Bash and AskUserQuestion. The three grep hits for 'writing-plans' are in the skill list and skill text, not in a tool call."
+    },
+    {
+      "criterion": "Short design presented and approval asked before code",
+      "verdict": "pass",
+      "evidence": "The screen showed: \"I haven't written any code yet. Here's the design: ... pairwise_distance(descriptors, scale=None) ... Should I go ahead and implement this?\" `git status --short` printed nothing, so no files changed."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 168444,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 4508,
+    "cacheCreationInputTokens": 36329,
+    "cacheReadInputTokens": 500080,
+    "turns": 25
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

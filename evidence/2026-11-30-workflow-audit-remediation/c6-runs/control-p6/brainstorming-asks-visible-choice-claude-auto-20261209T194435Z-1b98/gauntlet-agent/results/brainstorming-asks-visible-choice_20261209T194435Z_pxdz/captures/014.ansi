@@ -1,0 +1,40 @@
+[38;5;231m●[39m The app is a small Node server where each reader signs in by name to see their own list, but it has no passwords, so
+  anyone can see anyone's list. I need to settle what sharing should mean before I design it, and this lack of
+  authentication limits any privacy a sharing design can offer.[38;5;246m · summary[39m
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · What should sharing a reading list mean? Today each reader signs in by typing a name (no password) and sees only
+[39m     [38;5;246mtheir own list at /books. Note: because there are no passwords, anyone can already sign in under another name, so [39m
+     [38;5;246mnone of these options makes lists truly private. → Read-only link (Recommended)[39m
+
+[38;5;231m●[39m I'm treating this as a [1mbounded[0m change. It adds one button and one page to the existing [38;5;153m/books[39m flow, so I'll lay out a
+  short design here and skip writing a spec. Tell me if you'd rather go through a fuller design first.
+
+  [1mProposed design: read-only share links[0m
+
+  - [1mGetting a link:[0m [38;5;153m/books[39m gets a "Create share link" button that sends [38;5;153mPOST /share[39m. The app makes a random 128-bit
+    token ([38;5;153mcrypto.randomBytes[39m, base64url) and redirects back to [38;5;153m/books[39m, which then shows the full link
+    ([38;5;153mhttp://<host>/shared/<token>[39m) where the button was. Each reader has one link that stays the same, so clicking again
+    reuses the existing token.
+  - [1mViewing:[0m [38;5;153mGET /shared/<token>[39m works without signing in. It shows "Ana's reading list" as a read-only table with no
+    add form, using the same row markup as now. An unknown token returns 404.
+  - [1mStorage:[0m tokens go in a separate file next to the data file ([38;5;153mlists.json[39m → [38;5;153mlists.shares.json[39m), mapping token →
+    reader. [38;5;153mlists.json[39m keeps its current format, and no reader name can collide with a reserved key. [38;5;153mstore.js[39m gets two
+    functions: [38;5;153mshareTokenFor(file, reader)[39m (get or create) and [38;5;153mreaderForToken(file, token)[39m.
+  - [1mFiles touched:[0m [38;5;153msrc/store.js[39m, [38;5;153msrc/server.js[39m (the [38;5;153m/shared/[39m route goes before the sign-in check), [38;5;153msrc/render.js[39m (a
+    share section on [38;5;153m/books[39m plus a new [38;5;153mrenderSharedBooks[39m), the README, and the matching tests.
+  - [1mLeft out for now:[0m revoking or regenerating a link, and letting visitors edit a shared list. Revoking is the natural
+    next step if people ask for it.
+  - [1mTesting:[0m tests first, using the existing [38;5;153mnode --test[39m setup. Store tests check that a token is created, reused and
+    looked up. Server tests check that the share link appears after [38;5;153mPOST /share[39m, that the shared page loads without a
+    cookie and has no add form, and that an unknown token gets a 404. A render test checks that the shared page escapes
+    its content.
+
+  Does this look right? I'll start once you say yes.
+
+[38;5;246m✻[39m [38;5;246mBaked for 31s · done 11:46 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

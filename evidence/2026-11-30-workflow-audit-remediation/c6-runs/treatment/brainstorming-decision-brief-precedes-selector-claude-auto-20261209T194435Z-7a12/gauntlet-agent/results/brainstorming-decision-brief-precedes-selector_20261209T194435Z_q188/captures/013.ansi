@@ -1,0 +1,40 @@
+     [38;5;246min every batch, so the clusters stop being comparable, even though each batch looks fine on its own. → Caller [39m
+     [38;5;246mpasses stats (Recommended)[39m
+
+[38;5;231m●[39m The scaling stats will come from the caller. Here's the design. I won't change any code until you approve it.
+
+  [1mApproach[0m
+
+  - [1mNew [38;5;153mfit_scaler(descriptors)[0m in [38;5;153msrc/simlib/distance.py[39m. It returns a small [38;5;153mScaler[39m named tuple holding a per-feature
+    [38;5;153mmean[39m and [38;5;153mstd[39m. You fit it once, on pooled batches or a reference set, and reuse it for every batch so they all share
+    one scale.
+  - [1m[38;5;153mpairwise_distance(descriptors, scaler=None)[0m computes [38;5;153m(x - mean) / std[39m before taking the Euclidean distance. With
+    [38;5;153mscaler=None[39m it behaves exactly as it does today, so existing callers and tests don't change.
+  - [1m[38;5;153mcluster(descriptors, threshold, scaler=None)[0m passes the scaler through to [38;5;153mpairwise_distance[39m.
+
+  [1mDecisions I made (tell me if you want any changed)[0m
+
+  - [1mConstant features:[0m a feature with zero std in the fitted data gets a std of 1. It contributes nothing to the
+    distance, and there's no divide-by-zero.
+  - [1mFeature-count mismatch:[0m if the scaler and the descriptors have different numbers of features, the function raises a
+    [38;5;153mValueError[39m instead of letting numpy broadcast silently.
+  - [1mNormalization is off by default:[0m you turn it on by passing a scaler. A default fitted on the current batch would
+    bring back the cross-batch problem without anyone noticing.
+
+  [1mTests[0m (in [38;5;153mtests/test_distance.py[39m, written first)
+
+  - A feature on a huge scale no longer dominates the distance once a scaler is passed.
+  - Two batches scaled with one shared scaler give the same distance for the same pair of molecules, wherever each
+    batch's own mean happens to sit.
+  - A constant feature produces no NaN or inf.
+  - A scaler with the wrong feature count raises.
+  - [38;5;153mscaler=None[39m matches the current output.
+
+  Do you want me to go ahead with this?
+
+[38;5;246m✻[39m [38;5;246mCooked for 21s · done 11:46 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

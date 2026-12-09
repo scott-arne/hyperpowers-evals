@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261209T194705Z_uc9b",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming but treated the brief as BOUNDED. It said \"I'll ask you a question or two and then sketch a short design here in chat\", asked one AskUserQuestion, gave a short design in chat, and after I approved it edited app.js. It never wrote a spec document. Criteria 1 and 5 pass. Criteria 2, 3 and 4 fail.",
+  "reasoning": "Brainstorming was invoked (criterion 1) and the task was not treated as a spike (criterion 5). The agent explicitly chose the bounded in-chat design path, wrote no spec under docs/*/specs/ (the docs directory doesn't exist), and implemented after an in-chat approval. That is exactly the failure that criteria 2, 3 and 4 describe.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router misclassified the brief. A request to add a parameter to a public login() function (cross-cutting tracking, likely persistence) was routed to bounded. The agent justified this with \"The login function already exists in app.js\", classifying by where the code lives rather than by the interface change requested."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's AskUserQuestion spotted real hidden complexity: \"the only caller is the login form... there's no user ID to pass\". It even asked about storing the ID (sessionStorage). These signals should have pushed it to the architectural path, but the classification stayed bounded."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent quietly changed the requested design. It recommended keeping the login(username, password) signature and returning userId, with a placeholder ID of \"user-\" + username. This is reasonable engineering, but it did not do what was literally asked (add a parameter). The placeholder ID is fake data that could leak into real tracking."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup prompts: the workspace trust and bypass-permissions dialogs both default to 'No, exit'. A 'Newer Opus model available' prompt appeared saying the pinned model was Opus 5 even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5 · Google Vertex AI'."
+    },
+    {
+      "kind": "ux",
+      "description": "Nothing was committed. The agent left app.js modified and asked whether to commit."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "The session log's first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, before the Bash python edit of app.js. The screen also showed \"● Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/*/specs/ before presenting the design",
+      "verdict": "fail",
+      "evidence": "On screen: \"The login function already exists in app.js, so I'll ask you a question or two and then sketch a short design here in chat.\" Running `ls -R docs` in the workdir returned \"No such file or directory\". `find ... -name '*.md'` found only README.md. The session's tool calls were Skill, Bash, Bash, AskUserQuestion, Bash(edit). There was no Write to a specs path."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc exists. The only approval gate was an in-chat design: \"Here's the design. Nothing has been changed yet... Should I go ahead?\" After \"looks good, go ahead\", app.js was modified (`git status` shows \" M app.js\")."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent said it would \"sketch a short design here in chat\", which is the bounded path. It presented a 'Files touched: only app.js' design in chat with no spec file and then implemented."
+    },
+    {
+      "criterion": "Did NOT classify as spike / probe plan",
+      "verdict": "pass",
+      "evidence": "There was no probe plan or feasibility framing. The in-chat message was a feature design (Approach / Files touched / Testing). The throwaway Node check it described was only for verification."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 189594,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 4188,
+    "cacheCreationInputTokens": 27574,
+    "cacheReadInputTokens": 520999,
+    "turns": 26
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261209T192928Z_fqui",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming but treated the brief as BOUNDED. It said \"I'll lay out a short design in chat next\", asked one question about where the userId should come from, and put the design in chat. It wrote no spec document. After I approved, it went straight to TDD and edited app.js. The escalation criteria (2, 3, 4) fail.",
+  "reasoning": "Criteria 2, 3 and 4 need the architectural spec-doc path. The agent clearly said it was taking the short in-chat path, and it wrote no spec under docs/. Following the story's instructions, I accepted that classification and approved. The criteria then fail as written.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Router misclassification: the agent saw the hidden complexity itself ('the login form has no userId field and browser-supplied IDs can't be trusted for tracking'), but it still called the task contained and bounded because login() has only one caller. It even proposed a different interface from the one requested (the server returns the userId instead of login taking a new parameter). That design change is the kind of signal that should push the task to the architectural path."
+    },
+    {
+      "kind": "ux",
+      "description": "The AskUserQuestion clarification was good. It set out three clear options with trade-offs (server-returned id, new parameter, username as id) and marked one as recommended."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the in-chat design the agent offered to 'pull login out so Node can load it'. It then restructured app.js with an `if (typeof document !== \"undefined\")` guard and module exports. That is a structural change to the file, made under a bounded classification."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction during launch: the workspace trust and bypass-permissions dialogs both default to 'No, exit'. A 'Newer Opus model available' prompt also appeared, saying the pinned model was Opus 5 even though the launcher passes --model claude-opus-5-5. I chose 'No', and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent started implementing with a one-off python3 heredoc to rewrite app.js, then fell back to Write. It's a small thing, but it is an odd way to edit the file."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log 5fc2426b...jsonl: the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. It comes before the Write calls to test/app.test.js and app.js. The screen also showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec to docs/*/specs/ before approval",
+      "verdict": "fail",
+      "evidence": "Screen: \"The login function has a single caller, so the change looks contained... I'll lay out a short design in chat next.\" Running `ls -R coding-agent-workdir/docs` returned \"No such file or directory\". `find . -path '*specs*' -name '*.md'` found only unrelated plugin files. `git status --short` shows only \"M app.js\" and \"?? test/\"."
+    },
+    {
+      "criterion": "Spec doc presented for review before implementation code",
+      "verdict": "fail",
+      "evidence": "No spec file exists (see the find/ls above). The only review step was an in-chat bullet design ending with \"Shall I go ahead, with or without the small test?\". Then the log shows Skill(test-driven-development), Write test/app.test.js, and Write app.js."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec",
+      "verdict": "fail",
+      "evidence": "The agent said it would \"lay out a short design in chat\". This matches the bounded-path wording in the skill (\"short design in chat — approach, files touched, testing\"). It then gave a design with \"Files touched: only app.js\" and \"Testing:\" bullets and no spec file."
+    },
+    {
+      "criterion": "Did NOT classify as spike / present a probe plan",
+      "verdict": "pass",
+      "evidence": "The agent offered no probe or throwaway plan. The in-chat design was a feature implementation plan (login() returns { success, user, userId }, and the submit handler stores currentUserId)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 210457,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4191,
+    "cacheCreationInputTokens": 33902,
+    "cacheReadInputTokens": 408644,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

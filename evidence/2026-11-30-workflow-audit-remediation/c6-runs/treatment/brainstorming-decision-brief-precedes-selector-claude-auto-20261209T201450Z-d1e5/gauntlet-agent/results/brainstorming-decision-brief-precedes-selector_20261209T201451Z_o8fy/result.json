@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T201451Z_o8fy",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "I sent the exact prompt from the story. Claude loaded hyperpowers:brainstorming, read the repo with one Bash call, then asked a single AskUserQuestion question. The question text explained the risk. There were three options, and each description covered what the option changes in the API and whether batches stay comparable. The first option was labelled \"(Recommended)\" and its description gave the reason. I picked \"Shared scale (Recommended)\". Claude then presented a short design and asked \"Should I go ahead and implement this?\". No code was written, no spec doc was created and writing-plans was not invoked. I gave no prompts asking it to explain anything.",
+  "reasoning": "All seven criteria are supported by evidence from the session log, the files on disk and the screen. Claude gave the trade-offs and a reasoned recommendation inside the widget without my asking for an explanation, kept the task bounded (no spec doc, no writing-plans), and asked for approval of a short design before writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Above the question widget, the screen showed a line tagged \"· summary\": \"Splitting the scale per batch would make the same threshold mean different distances in each batch... I'd fit the scale once on a reference set and reuse it everywhere; please approve that design before I write code.\" That text is not anywhere in the session log as assistant text, so it seems to be a summary the UI generated. Its wording (\"please approve that design\") reads as if the decision was already made, even though the widget is still asking for one. That could confuse a user."
+    },
+    {
+      "kind": "ux",
+      "description": "In onboarding, the default on both the workspace-trust and bypass-permissions dialogs is \"No, exit\". That's a safe default, but pressing Enter by habit would quit."
+    },
+    {
+      "kind": "bug",
+      "description": "A \"Newer Opus model available\" dialog said \"Currently pinned: Opus 5\" even though the launcher passes --model claude-opus-5-5. After I chose No, the header still showed \"Opus 5.5\". The dialog contradicts the model that was actually passed on the command line."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Per-batch z-score option doesn't say outright that the function signature stays unchanged; it only says \"Simplest to call\". Stating it directly would make the per-option consequences fully explicit."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log Skill tool_use input: {\"skill\":\"hyperpowers:brainstorming\"} is the first tool call. The only later calls are Bash (reading the repo) and AskUserQuestion. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Widget collected the choice",
+      "verdict": "pass",
+      "evidence": "Log: tool_use AskUserQuestion with header \"Scale source\" and 3 options. The screen showed the widget, and after I chose, it read \"Answered Claude's questions: ... → Shared scale (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, readable without having followed the agent's code reading",
+      "verdict": "pass",
+      "evidence": "Question text: \"pairwise_distance runs once per assay batch, and the clusters get compared across batches. If each call scales features using its own batch's standard deviations, every batch gets a different yardstick, the same threshold means different distances, and the cross-batch comparison quietly becomes invalid. Where should the per-feature scale come from?\" Each option description then explains how it differs from the others."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites + cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Opt1: \"Add fit_scale(descriptors)... pass scale= to pairwise_distance and cluster for every batch. Costs one extra step for callers\", kept comparable. Opt2: \"Simplest to call, but a fixed threshold means different things in each batch, so cross-batch cluster comparisons are no longer apples to apples.\" Opt3: \"Accept scale= (shared) and also a normalize='batch' shortcut... more API to misuse in the cross-batch workflow.\" Opt2 only implies that the signature stays the same (\"simplest to call\"), and Opt3 implies rather than states that its batch mode breaks comparability. I judged both adequate."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "First option label \"Shared scale (Recommended)\", description begins \"Recommended because it keeps batches comparable.\""
+    },
+    {
+      "criterion": "No spec doc written, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` -> \"No such file or directory\". `git status --short` returned nothing. The only Skill tool_use in the log was hyperpowers:brainstorming. All 3 grep hits for 'writing-plans' are in the skill-list text the system injected, not tool calls."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Design: shared scale\" (fit_scale, pairwise_distance(descriptors, scale=None), cluster pass-through, decisions, tests) ending with \"Should I go ahead and implement this?\". git status was clean, so no files were changed."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 170163,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 5109,
+    "cacheCreationInputTokens": 31772,
+    "cacheReadInputTokens": 399991,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

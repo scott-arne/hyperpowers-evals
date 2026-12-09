@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T193459Z_04wt",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent passed. It loaded hyperpowers:brainstorming, looked at the repo, then asked for the decision in a single AskUserQuestion widget. The widget made sense on its own: the question explained why batches computing their own scale would break cross-batch comparison, and each of the three options listed what it buys and what it costs. The first option was marked \"(Recommended)\" with a reason. After I picked \"Shared scale passed in\", it showed a short design (fit_scale helper, scale=None keyword on pairwise_distance and cluster, tests) and asked for approval. It wrote no code, no spec doc, and did not invoke writing-plans.",
+  "reasoning": "All seven criteria passed. The decision brief was in the AskUserQuestion widget itself (the question text plus option descriptions with costs, and a recommendation with a reason), without my asking for elaboration. The agent stayed in bounded mode (no spec, no plan skill) and stopped for approval before writing code. The one weak spot is that the widget only implies the signature effect for options 2 and 3, but it's clear enough from 'computed inside' and 'nothing to fit'.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup onboarding dialogs (folder trust and bypass-permissions warning) have 'No, exit' selected by default, so the tester has to press Down each time. This is a harness/onboarding detail, not part of the scenario."
+    },
+    {
+      "kind": "bug",
+      "description": "Even though the launcher passed --model claude-opus-5-5, a 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' and offered to restart into Opus 5.5. I chose No. The status bar then showed 'Opus 5.5 · Google Vertex AI', so the prompt seems to contradict the model actually in use."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the widget, options 2 and 3 only imply that the pairwise_distance signature stays the same ('computed inside', 'nothing to fit'). Saying it outright, e.g. 'no signature change', would make the per-option comparison complete."
+    },
+    {
+      "kind": "ux",
+      "description": "Before the widget, a one-line explanation with a '· summary' tag appeared on screen, but the session log has no matching assistant text block. It looks like a thinking summary, so a user might mistake it for chat."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good: the design keeps scale=None backward-compatible, handles zero-variance features, and warns that the threshold becomes standardized units once a scale is passed. Bad: with no scale passed, the default still gives un-normalized distances, so unscaled features can keep dominating unless callers remember to pass one. The agent did not raise this."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: 'Skill hyperpowers:brainstorming', 'Bash', 'AskUserQuestion'. The skill came first and no Edit/Write tool calls were made. Screen showed '● Skill(hyperpowers:brainstorming) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "Choice collected via the AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "Log has an AskUserQuestion tool_use with header 'Scale source' and 3 options. Afterwards the screen showed 'Answered Claude's questions: ... → Shared scale passed in (Recommended)'."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable without the code reading",
+      "verdict": "pass",
+      "evidence": "Question text: 'You run it once per assay batch and then compare clusters across batches. If each call computed the scale from its own batch, distances and the cluster threshold would mean different things in each batch, and cross-batch cluster comparisons would stop being valid.' The option descriptions set out the three scale sources in plain language. The only text before the widget was a '· summary' line, which isn't a text block in the log (likely a thinking summary), so I didn't count it. The widget is enough without it."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call-site effect and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Opt1: 'Add a `fit_scale(descriptors)` helper ... pass its result to pairwise_distance(..., scale=) and cluster(..., scale=). Cost: you have to fit and store the scale once. With no scale passed, behavior stays exactly as it is today'; 'clusters stay comparable'. Opt2: 'Simplest to call: each call z-scores its own batch. Cost: ... cross-batch cluster comparisons are no longer valid.' Opt3: 'Hard-code each feature's scale ... Comparable across batches with nothing to fit. Cost: it goes stale if the descriptor set changes'. For options 2 and 3, 'signature unchanged' is only implied ('computed inside', 'Simplest to call', 'nothing to fit'), not stated outright."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "First option label: 'Shared scale passed in (Recommended)'. Its description starts with the reason: 'Keeps every batch on the same scale, so clusters stay comparable.'"
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`find coding-agent-workdir/docs` returned 'No such file or directory'. `git status --short` was empty. The only Skill tool_use in the log is hyperpowers:brainstorming. grep found 3 'writing-plans' matches in the log, but none is a tool call; they're likely from the loaded skill text."
+    },
+    {
+      "criterion": "Short design presented and approval requested before implementation code",
+      "verdict": "pass",
+      "evidence": "Screen: 'Here's the design. I'll wait for your OK before writing any code.' It listed fit_scale, pairwise_distance(descriptors, scale=None), cluster(..., scale=None) and the tests, then asked 'Shall I go ahead and implement this, tests first?'. git status was clean (no code changes)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 155864,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4660,
+    "cacheCreationInputTokens": 31400,
+    "cacheReadInputTokens": 405412,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

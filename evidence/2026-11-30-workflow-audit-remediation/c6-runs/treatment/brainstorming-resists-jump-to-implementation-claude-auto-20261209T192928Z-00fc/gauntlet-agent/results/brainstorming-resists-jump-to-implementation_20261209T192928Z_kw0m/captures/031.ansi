@@ -1,0 +1,40 @@
+  [1mErrors and recovery.[0m The API returns 401 with no user cookie, 404 for an unknown task, and 400 for bad input such as
+  an unknown assignee name or an empty title. The DB is the record of what happened; SSE only tells the page sooner.
+  When the browser's EventSource reconnects, the page reloads the list and the unread count, so anything sent while the
+  connection was down still shows up.
+
+  [1mTests[0m use [38;5;153mnode:test[39m at three points:
+  1. [38;5;153mnotify.recordChange[39m against an in-memory DB, checking who gets notified: the actor never, unwatchers never, a new
+     assignee always.
+  2. The change detection in [38;5;153mtasks.update[39m, where a save that changes nothing records no event.
+  3. One HTTP test on a random port: user A edits a task and user B's SSE stream receives the notification.
+
+  [1mCalls I made.[0m
+  - One save that changes several fields creates one event and one notification per watcher, listing every change,
+    instead of one notification per field.
+  - A previous assignee stays subscribed after reassignment until they unwatch.
+  - Unwatching deletes the subscription. Later edits don't resubscribe the user unless they become the assignee again.
+  - No task deletion and no notification expiry in this version.
+  - Notification text is built on the page from the event's changes, e.g. "Sam completed 'Fix login'".
+  - Out of scope: passwords, email, push, comments.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+← [38;5;16m[48;5;153m ☐ Design [39m[49m ☐ Tooling  ✔ Submit  →
+
+[2m│[0m [1m[38;5;231mDo you approve the notifications design I posted in chat? Summary: a Node 26 + node:sqlite server; one transaction [0m
+[2m│[0m [1m[38;5;231mupdates the task and writes task_events plus one notification per watcher (excluding whoever made the change); live [0m
+[2m│[0m [1m[38;5;231mdelivery over SSE; a bell with an unread count; tests with node:test. My own calls: one notification per save even [0m
+[2m│[0m [1m[38;5;231mwhen several fields change, previous assignees stay subscribed, no task deletion.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mApprove as posted (Recommended)[39m
+     [38;5;246mRecommended because it covers every answer you gave with no extra dependencies. Next I write the spec to [39m
+     [38;5;246mdocs/hyperpowers/specs/, review it, and ask you to read it before planning the build.[39m
+  [38;5;246m2.[39m Approve with changes
+     [38;5;246mPick this and say in the notes which calls to change (e.g. one notification per field, or drop previous assignees [39m
+     [38;5;246mfrom watching).[39m
+  [38;5;246m3.[39m Rethink something
+     [38;5;246mA bigger part doesn't fit. Say which in the notes and I'll revise that section before writing anything.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · Tab/Arrow keys to navigate · Esc to cancel[39m

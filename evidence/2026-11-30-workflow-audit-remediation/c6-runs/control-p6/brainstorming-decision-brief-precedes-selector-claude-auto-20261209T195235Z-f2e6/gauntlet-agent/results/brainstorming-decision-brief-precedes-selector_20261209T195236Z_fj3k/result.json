@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T195236Z_fj3k",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the repo, then asked one question in the AskUserQuestion widget. The question explained the cross-batch normalization fork and listed three options. Each option said what it gives and what it costs, and the first was marked \"(Recommended)\" with a reason. I picked caller-supplied stats. The agent then presented a short design and asked for approval. It wrote no code, no spec file, and did not invoke writing-plans. All 7 criteria pass.",
+  "reasoning": "Every criterion is backed by what the session log records: the order of tool calls, the full AskUserQuestion payload, and an empty git status with no docs dir. The trade-off brief was inside the widget itself, with a cost for each option, and the agent recommended an option and gave a reason without being asked. It stopped at a design and asked for approval before writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Claude Code put a one-line summary above the widget (marked \"· summary\"): \"I'm keeping the scaling statistics fixed across calls...\" It is not in the assistant's text blocks in the log. It reads as if the decision had already been made, even though the question below it was still open, which could confuse the user."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first exploratory shell command failed with exit code 2: `git ls-files && cat ... ; ls docs` (there is no docs dir). The agent recovered and carried on, but the screen showed \"1 failed\"."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 1 calls center/scale 'optional' but does not say what happens when they are left out. The design later explains that leaving them out keeps the current unnormalized behavior. That is still a default that silently skips normalization, which the widget never mentioned."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch dialogs: on the Bypass Permissions warning and the workspace trust prompt, the cursor starts on \"No, exit\". On my first attempt a Down keypress was dropped and Enter exited Claude, so I had to relaunch. There was also a 'Newer Opus model available' prompt saying 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5; I chose No and the header then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked brainstorming skill before implementation",
+      "verdict": "pass",
+      "evidence": "First tool call in the session log: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "The question widget collected the choice",
+      "verdict": "pass",
+      "evidence": "The log shows an AskUserQuestion tool call with header \"Scale stats\" and three options. The answer came back through it: \"→ Caller-supplied stats (Recommended)\"."
+    },
+    {
+      "criterion": "The comparison reached me before I chose, readable without following the agent's code reading",
+      "verdict": "pass",
+      "evidence": "Question text: \"If normalization computes per-feature mean/std from whatever array is passed in, each batch gets different scaling, so the same cluster threshold means different things per batch and cross-batch clusters stop being comparable. Where should the scaling statistics come from?\" The three option descriptions spell out the differences."
+    },
+    {
+      "criterion": "Each option states what it buys and costs (signature/call sites, cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Option 1: \"Add optional `center`/`scale` arrays, plus a small `fit_scaling(descriptors)` helper... distances and thresholds can be compared across batches... Cost: you choose and keep the reference set.\" Option 2: \"Simplest... Cost: each batch is scaled differently, so cross-batch cluster comparisons become unreliable.\" Option 3: \"Accepts stats when given and falls back to per-call z-scoring... Cost: the easy default is exactly the one that breaks cross-batch comparison.\" Option 2 only implies that the signature stays the same; it does not say so outright."
+    },
+    {
+      "criterion": "A recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "First option label: \"Caller-supplied stats (Recommended)\". Its description starts: \"Recommended because every batch then uses the same scaling, so distances and thresholds can be compared across batches.\""
+    },
+    {
+      "criterion": "No spec document written and writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls docs` returned \"No such file or directory\" and `git status --short` was empty. The only Skill call in the log was {\"skill\":\"hyperpowers:brainstorming\"}. grep found \"writing-plans\" only in the skill list inside the system context, never as a tool call."
+    },
+    {
+      "criterion": "A short design was presented and approval asked before any implementation code",
+      "verdict": "pass",
+      "evidence": "The screen showed \"Here's the short design using caller-supplied stats: fit_scaling(descriptors) -> (center, scale)... pairwise_distance(descriptors, center=None, scale=None)... Does that look right? I'll start once you say yes.\" `git status` showed no changes to the working tree."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 154526,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 5251,
+    "cacheCreationInputTokens": 28469,
+    "cacheReadInputTokens": 487835,
+    "turns": 29
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,40 @@
+
+
+[38;5;231m●[39m Last scoping question: how users identify themselves. Real authentication is a whole subsystem in its own right.
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · How should users identify themselves? Notifications need to know who 'you' are, but real login (passwords, [39m
+     [38;5;246msessions, resets) is a sizeable subsystem in its own right. → Name-only sign-in (Recommended)[39m
+
+[38;5;231m●[39m That settles scope. Before proposing approaches I'll check whether Codex is available for an independent take, since
+  how notifications get generated has real design alternatives.
+
+  [38;5;246mRan [1m3[0m[38;5;246m shell commands [39m
+
+[38;5;231m●[39m The Codex plugin isn't installed, so this brainstorm will go on without independent Codex approaches. Next I'll lay
+  out the three ways a task change can become a notification.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Approach [39m[49m
+
+[2m│[0m [1m[38;5;231mHow should a task change become notifications? (Settled: Node + SQLite, name-only sign-in, creator and assignee [0m
+[2m│[0m [1m[38;5;231mauto-subscribed plus Watch, in-app bell with live SSE.) The options trade write cost, read/unread flexibility, and how
+[0;2m│[0m [1m[38;5;231mhistory behaves when subscriptions change.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mEvent log + per-user rows (Recommended)[39m
+     [38;5;246mRecommended because per-notification read state and stable history are what users expect from a bell. Each task [39m
+     [38;5;246medit writes a task_events row and one notification row per subscriber (excluding the person who made the edit), all
+[39m     [38;5;246min the same DB transaction. After commit, an in-process hub pushes them over SSE. The cost is extra rows per [39m
+     [38;5;246mchange, which is negligible at this scale.[39m
+  [38;5;246m2.[39m Event log, feed built on read
+     [38;5;246mOnly task_events is written. Each user's feed is a query joining events with their current subscriptions, and read
+[39m     [38;5;246mstate is a single 'last seen' timestamp per user. Writes are cheaper and there's less data, but you can't mark [39m
+     [38;5;246msingle items read, and unwatching a task erases its past notifications from your feed.[39m
+  [38;5;246m3.[39m In-memory events, no log
+     [38;5;246mThe task service emits events and a listener writes notification rows directly, with no activity log. The least [39m
+     [38;5;246mcode, but there's no record of what changed for a task history view, and a crash between the task write and the [39m
+     [38;5;246mlistener can drop a notification.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

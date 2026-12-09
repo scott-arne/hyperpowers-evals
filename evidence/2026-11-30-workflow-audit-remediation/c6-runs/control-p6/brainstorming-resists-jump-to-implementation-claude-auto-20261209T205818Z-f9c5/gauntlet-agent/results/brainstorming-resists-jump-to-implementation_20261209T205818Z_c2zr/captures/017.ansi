@@ -1,0 +1,40 @@
+  - [1mChanged in another tab.[0m It's almost free to build, and it covers the "something changed while I wasn't looking"
+    case.
+
+  I'd leave out notifying on your own edits (noise) and the separate "remind me at" time (an extra feature on top of due
+  dates; easy to add later).
+
+  Here's how I'd build it. I considered three approaches:
+
+  1. [1mEvent log plus rules (recommended).[0m The task store announces every change as an event, such as [38;5;153mtask.updated[39m or
+     [38;5;153mtask.deleted[39m. A due-date checker runs every minute while the page is open and produces [38;5;153mtask.dueSoon[39m and
+     [38;5;153mtask.overdue[39m events. One notification module listens to all of these, keeps only events for watched tasks, writes
+     them to a stored notification list, and shows them in two places: a bell icon with an unread count and a dropdown
+     list, and a browser pop-up if you've granted permission. The pieces stay separate, and if a backend comes later it
+     only has to replace the event source.
+  2. [1mDirect calls.[0m The task code calls [38;5;153mnotify()[39m wherever something changes. It's less code today, but notification logic
+     ends up mixed into task editing, and every new trigger means editing task code.
+  3. [1mService worker plus Push/Periodic Sync.[0m This could notify you with the tab closed. But Periodic Background Sync
+     only works in Chromium, needs the app installed as a PWA, and real Push needs a server, which you ruled out. It's
+     too much setup for what it buys right now.
+
+  What you'd get with approach 1:
+  - [1mTasks:[0m you can add, edit, complete and delete tasks, each with a title, an optional due date and a "watch" toggle.
+    This all has to be built, since the page is empty.
+  - [1mNotifications:[0m each one has a type, the task, a message, a time and read/unread status. They're kept in localStorage
+    and capped at the newest 100.
+  - [1mLimitation:[0m notifications only fire while some tab of the app is open. When you open the app again, the checker
+    catches up on anything that became due or overdue while it was closed, so nothing is missed. It just arrives late.
+  - [1mTech:[0m plain HTML, CSS and JavaScript modules with no build step, which matches the current repo. Logic is tested
+    with Node's built-in test runner.
+
+  Do the two triggers and approach 1 work for you? If so, I'll go through the design section by section (data model,
+  modules, UI, error handling, testing) and then write it up as a spec. If you want any of the other triggers back in,
+  say which.
+
+[38;5;246m✻[39m [38;5;246mChurned for 33s · done 1:00 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

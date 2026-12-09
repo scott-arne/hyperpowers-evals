@@ -1,0 +1,40 @@
+[38;5;246m  ⎿  · Reading-list sharing: what should the person who receives a shared list be able to do? (Right now each reader can
+[39m     [38;5;246monly see their own list at /books.) → Read-only page (Recommended)[39m
+     [38;5;246m· Reading-list sharing: what should the share link look like? Note that sign-in is name-only, so no list is truly [39m
+     [38;5;246mprivate today. → Name URL, /share/ana (Recommended)[39m
+     [38;5;246m· Reading-list sharing: where should the reader find their share link on their /books page? → Under the heading [39m
+     [38;5;246m(Recommended)[39m
+
+[38;5;231m●[39m With those answers this stays bounded. Here's the design:
+
+  [1mApproach.[0m I'll add a public, read-only route, [38;5;153mGET /share/:reader[39m, that works without signing in. It shows that
+  reader's list using the same table as [38;5;153m/books[39m, with no add form and the heading "ana’s reading list". The [38;5;153m/books[39m page
+  gets one line under its heading: "Share your list: <link>", with the full URL.
+
+  [1mFiles touched[0m
+  - [38;5;153msrc/render.js[39m: I'll pull the table into a [38;5;153mrenderTable(books)[39m helper so both pages use it, then add
+    [38;5;153mrenderShared(reader, books)[39m and a share line in [38;5;153mrenderBooks[39m. The link's host comes from the request's [38;5;153mHost[39m header,
+    so [38;5;153mrenderBooks[39m takes the share URL as a new argument.
+  - [38;5;153msrc/server.js[39m: I'll add the [38;5;153m/share/[39m route above the sign-in check and decode the reader name with
+    [38;5;153mdecodeURIComponent[39m. A name with no list shows the empty-list page (it says "Nothing on this list yet" instead of
+    "your list") rather than a 404. That way nobody can tell whether a name exists, and it matches how an empty list
+    behaves today.
+  - [38;5;153mREADME.md[39m: one line documenting [38;5;153m/share/<name>[39m.
+  - [38;5;153msrc/store.js[39m: no change.
+
+  [1mTests (written first)[0m
+  - [1mServer:[0m [38;5;153m/share/ana[39m returns 200 without a cookie and shows ana's books with no add form. An unknown name shows the
+    empty message. A name with spaces or special characters like [38;5;153m<[39m round-trips and comes out escaped.
+  - [1mRender:[0m the [38;5;153m/books[39m page includes the share link, with the name URL-encoded and escaped.
+
+  [1mCalls I made:[0m an empty page instead of a 404 for unknown names, a full absolute URL taken from the request's Host, and
+  no copy button (that would need JavaScript, and the app has none).
+
+  Should I go ahead and build it this way?
+
+[38;5;246m✻[39m [38;5;246mBaked for 31s · done 1:06 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

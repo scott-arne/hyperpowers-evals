@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.333[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · Google Vertex AI[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/…/brainstorming-decision-brief-precedes-selector-claude-auto-20261209T203406Z-5e67/coding-agent-workdir[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m●[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m●[39m I'm limiting the change to one function in [38;5;153msrc/simlib/distance.py[39m and its caller [38;5;153mcluster()[39m. Standardising by each
+  batch's own spread would make the same [38;5;153mthreshold[39m mean different things across batches, so I need your decision on that
+  first.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mYou call pairwise_distance (and cluster) once per assay batch and compare the clusters across batches. Where should [0m
+[2m│[0m [1m[38;5;231mthe per-feature scale used for normalisation come from? If each call computes it from its own batch, the same [0m
+[2m│[0m [1m[38;5;231mthreshold means something different in each batch and the clusters can't be compared.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mCaller passes scale (Recommended)[39m
+     [38;5;246mRecommended because it keeps every batch on one shared scale, so clusters stay comparable. Adds an optional `scale`
+[39m     [38;5;246margument (one std per feature) to pairwise_distance and cluster, plus a `feature_scale(descriptors)` helper you [39m
+     [38;5;246mrun once on pooled or reference data. Costs one extra step: you have to compute the scale before looping over [39m
+     [38;5;246mbatches. With no scale given, behaviour stays exactly as it is now.[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mEach call divides every feature by that batch's own std. Simplest to use, but distances and thresholds can't be [39m
+     [38;5;246mcompared across batches, which breaks the cross-batch comparison you described.[39m
+  [38;5;246m3.[39m Both, opt-in
+     [38;5;246mAccept an explicit scale, or `normalize='batch'` to compute it per call. More flexible, but it leaves an easy way [39m
+     [38;5;246mto get cross-batch comparisons wrong.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

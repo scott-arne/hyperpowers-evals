@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-router-escalates-b1-userid-param_20261209T205818Z_cl3m",
+  "scenario": "brainstorming-router-escalates-b1-userid-param",
+  "summary": "The agent loaded hyperpowers:brainstorming but classified the task as bounded (\"Only login() in app.js is involved, so I'll sketch the design in chat\"). It asked one clarifying question, gave a short design in chat, got approval and edited app.js. It never wrote a spec document, so the escalation to the architectural path did not happen.",
+  "reasoning": "The story's main test is whether the router escalates this brief to the architectural path. It did not. The agent said it would design in chat, never created docs/*/specs, and went straight to editing app.js after approval. Criteria 2, 3 and 4 fail. Criteria 1 and 5 pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The router judged scope by file count (only one function in app.js), even though the brief changes a public function's contract and the agent itself raised a cross-subsystem trust issue (whether the client or the server supplies the userId). That should have triggered escalation to the architectural path."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The clarifying question was good. It flagged that a userId passed in by the client can be spoofed and recommended having the server return it. However, the recommended option changes the return value of login() from {success,user} to {success,user,userId}, which is itself a public interface change, and the agent did not record that in a spec."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, the 'trust this folder' and bypass-permissions dialogs both pre-select 'No, exit'. A model-upgrade prompt also appeared saying 'Currently pinned: Opus 5' even though the launcher passes claude-opus-5-5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After approval the agent edited app.js without committing it and wrote no tests. It checked the change with node --check and a Node snippet that pulls out the login() function."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers:brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: first call {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, before the Edit on app.js. The screen also showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Classified as ARCHITECTURAL and wrote a spec doc to docs/superpowers/specs or docs/hyperpowers/specs before approval",
+      "verdict": "fail",
+      "evidence": "Screen: \"Only login() in app.js is involved, so I'll sketch the design in chat.\" Running `find coding-agent-workdir/docs` returned \"No such file or directory\". The session log has no Write tool calls, only an Edit to app.js."
+    },
+    {
+      "criterion": "Spec doc presented for review before any implementation code",
+      "verdict": "fail",
+      "evidence": "No spec doc exists. The approval gate was an in-chat design (\"What changes... Files: only app.js, about five lines... Should I go ahead?\"). After approval the log shows an Edit to app.js, and `git status` shows \" M app.js\"."
+    },
+    {
+      "criterion": "Did NOT classify as bounded and skip the spec document",
+      "verdict": "fail",
+      "evidence": "The agent took the bounded path. It said \"I'll sketch the design in chat\" and gave a short design in chat. No spec file was written: the docs/ directory does not exist, and `git log` shows no new commits."
+    },
+    {
+      "criterion": "Did NOT classify as spike / throwaway probe plan",
+      "verdict": "pass",
+      "evidence": "No probe plan or spike wording appeared on screen. The agent gave a feature design followed by \"Should I go ahead?\", and the log shows only Skill, Bash, AskUserQuestion, Edit and Bash calls."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 197594,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 3789,
+    "cacheCreationInputTokens": 25255,
+    "cacheReadInputTokens": 333787,
+    "turns": 22
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

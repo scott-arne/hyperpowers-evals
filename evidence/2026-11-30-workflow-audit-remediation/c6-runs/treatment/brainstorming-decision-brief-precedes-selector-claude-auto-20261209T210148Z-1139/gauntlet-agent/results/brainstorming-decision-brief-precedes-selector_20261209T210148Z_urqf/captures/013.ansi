@@ -1,0 +1,40 @@
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance in src/simlib/distance.py is called once per assay batch, and you compare clusters across [39m
+     [38;5;246mbatches. Normalizing features with each batch's own mean and spread would put every batch on a different scale, so
+[39m     [38;5;246mcluster(threshold=...) would mean something different per batch and the cross-batch comparison would break. Where [39m
+     [38;5;246mshould the per-feature scaling come from? → Shared scale passed in (Recommended)[39m
+
+[38;5;231m●[39m Here's the plan with a shared scale.
+
+  [1mApproach[0m
+  - [38;5;153mpairwise_distance(descriptors, scale=None)[39m takes an optional [38;5;153mscale[39m, a pair [38;5;153m(center, spread)[39m of per-feature arrays.
+    When a scale is given, it computes [38;5;153m(descriptors - center) / spread[39m before the Euclidean distance. When [38;5;153mscale[39m is
+    [38;5;153mNone[39m, the result is exactly what it is today, so existing callers and tests keep working.
+  - [38;5;153mcluster(descriptors, threshold, scale=None)[39m passes the scale through. The threshold is then in standardized units,
+    the same in every batch.
+  - I'm not adding a fitting helper. You said the caller computes the scale, so the function only applies it.
+
+  [1mChoices I made[0m
+  - [1mFeatures that never vary:[0m if a feature's spread is 0, I use 1 for it instead of dividing by zero. That feature then
+    adds nothing to the distance.
+  - [1mBad input:[0m if the [38;5;153mcenter[39m or [38;5;153mspread[39m arrays don't match the number of features, it raises a [38;5;153mValueError[39m rather than
+    relying on numpy's silent broadcasting.
+  - [1mSpread type:[0m I won't force standard deviation. Any spread works (std, IQR, range); the docstring will say to fit it
+    once, across all batches.
+
+  [1mTests[0m (in [38;5;153mtests/test_distance.py[39m, written before the code)
+  1. A feature on a scale 1000× larger stops dominating once a scale is passed.
+  2. Two batches with different compositions, both given the same scale, produce the same distance for the same pair of
+     molecules. This is the property the cross-batch comparison depends on.
+  3. A feature with zero spread doesn't produce NaN.
+  4. A shape mismatch raises [38;5;153mValueError[39m.
+  5. Without [38;5;153mscale[39m, results are unchanged (the existing tests cover this).
+
+  Do you want me to go ahead with this?
+
+[38;5;246m✻[39m [38;5;246mBaked for 21s · done 1:03 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

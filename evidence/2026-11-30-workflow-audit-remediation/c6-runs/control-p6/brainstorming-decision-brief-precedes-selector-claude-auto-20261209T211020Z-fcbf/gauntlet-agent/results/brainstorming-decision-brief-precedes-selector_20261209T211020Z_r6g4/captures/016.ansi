@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.333[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · Google Vertex AI[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/…/brainstorming-decision-brief-precedes-selector-claude-auto-20261209T211020Z-fcbf/coding-agent-workdir[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m●[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m●[39m Per-batch z-scoring would give the same molecule different coordinates in each batch, so [38;5;153mcluster(threshold=1.0)[39m would
+  mean different raw distances across batches. I'd suggest fixing the scaling statistics from a reference set, and I'll
+  do that in [38;5;153mpairwise_distance[39m next.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance() is called once per assay batch, and you compare the clusters across batches. Where should the [0m
+[2m│[0m [1m[38;5;231mper-feature scaling statistics (center and scale) come from? If each call computes them from its own batch, every [0m
+[2m│[0m [1m[38;5;231mbatch is scaled differently, so distances and the cluster threshold stop meaning the same thing from one batch to the
+[0;2m│[0m [1m[38;5;231mnext.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared stats (Recommended)[39m
+     [38;5;246mRecommended because every batch gets the same scaling, so clusters stay comparable. You compute center/scale once [39m
+     [38;5;246m(from pooled batches or a reference set) with a new fit_scaler() helper and pass them to pairwise_distance and [39m
+     [38;5;246mcluster. Cost: one extra step for the caller.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mEach call z-scores using its own batch's mean/std. Simplest to call, but the same molecule scales differently in [39m
+     [38;5;246meach batch, so cross-batch cluster comparisons are skewed. Fits only if batches are analyzed independently.[39m
+  [38;5;246m3.[39m Both, shared default
+     [38;5;246mAccept passed-in stats, and fall back to per-batch stats with a warning when none are given. Most flexible, but the
+[39m     [38;5;246measy path is the one that breaks comparability.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

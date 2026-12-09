@@ -1,0 +1,40 @@
+  and no tests or build tooling. I'm next deciding how the new model, view and controller files will load in the
+  browser, since that determines whether a build step is needed.[38;5;246m · summary[39m
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · I'm splitting app.js (the login page script) into separate model, view and controller files. Right now index.html
+[39m     [38;5;246mloads app.js with a plain <script> tag, and there's no bundler or test setup. How should the new modules load in [39m
+     [38;5;246mthe browser? → Native ES modules (Recommended)[39m
+
+[38;5;231m●[39m Native ES modules it is. Next question: what the view should show.
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Right now the login page gives no visible feedback: validation errors and login results only go to the browser [39m
+     [38;5;246mconsole. In the MVC split, the view module will own all output. Should the refactor keep that behavior exactly, or
+[39m     [38;5;246mshould the view also show messages on the page? → Pure refactor (Recommended)[39m
+
+[38;5;231m●[39m A pure refactor with ES modules. I'm leaving [38;5;153msrc/[39m (the unrelated Node [38;5;153mgreet[39m entry point) out of scope.
+
+  The remaining choice is how the three pieces connect:
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Wiring [39m[49m
+
+[2m│[0m [1m[38;5;231mHow should the login page's model, view and controller connect? (Model = validateForm + login stub. View = reading the
+[0;2m│[0m [1m[38;5;231mform fields and console output. Controller = the submit flow.)[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mController injects both (Recommended)[39m
+     [38;5;246mRecommended because it's the standard MVC shape, and model and controller become testable in Node with a fake view.
+[39m     [38;5;246mA small main.js builds model + view and passes both to createController(model, view). The view exposes [39m
+     [38;5;246mbindSubmit(handler), getCredentials(), showError(), showResult(). Model and view never reference each other. Cost:
+[39m     [38;5;246mone extra bootstrap file.[39m
+  [38;5;246m2.[39m View calls controller
+     [38;5;246mThe view attaches the submit listener and calls controller.handleLogin() directly. Fewer moving parts, but the view
+[39m     [38;5;246mnow depends on the controller, so the view can't be swapped or tested in isolation.[39m
+  [38;5;246m3.[39m Observer / events
+     [38;5;246mThe model emits events (e.g. 'loginSucceeded') and the view subscribes. This scales to apps with lots of shared [39m
+     [38;5;246mstate. For one form with no persistent state, it's indirection with nothing to gain.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

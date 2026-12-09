@@ -1,0 +1,40 @@
+  - [38;5;153mnotifier[39m: turns events into notification records.
+  - [38;5;153mnotificationStore[39m: the feed history and unread state.
+  - [38;5;153mosNotifier[39m: sends native browser alerts.
+  - [38;5;153mreminderScheduler[39m: checks due dates.
+
+  Each module can be tested on its own with Node's built-in test runner, which needs no dependencies.
+
+  [1mB. Add a framework such as Vite + React.[0m Rendering the UI would be nicer. The cost is a toolchain, [38;5;153mnode_modules[39m and a
+  build step, all for a page that is currently empty. That's more than this needs.
+
+  [1mC. One script file.[0m Fastest to write, but the parts become tangled and hard to test.
+
+  [1mDesign, section 1: architecture and data flow[0m
+
+  [38;5;153mUI action ──► taskStore.update() ──► emits {type, task, before, source:"local"}[39m
+  [38;5;153mother tab ──► storage event ─────► taskStore emits {…, source:"remote"}[39m
+  [38;5;153mtimer ─────► reminderScheduler ──► emits {type:"due-soon"/"overdue", task}[39m
+                         [38;5;153m│[39m
+                         [38;5;153m▼[39m
+            [38;5;153mnotifier: is task watched?  ──no──► drop[39m
+                         [38;5;153m│yes[39m
+                         [38;5;153m▼[39m
+            [38;5;153mnotificationStore.add(record)  → feed + unread badge[39m
+                         [38;5;153m│ source≠local[39m
+                         [38;5;153m▼[39m
+            [38;5;153mosNotifier.show() if permission granted and tab hidden[39m
+
+  - [1mTask model:[0m [38;5;153m{id, title, status: "todo"|"doing"|"done", dueAt?, updatedAt}[39m.
+  - [1mWatching:[0m you watch tasks explicitly with a toggle. New tasks you create are watched automatically.
+  - [1mNotification record:[0m [38;5;153m{id, taskId, kind, message, createdAt, read}[39m. The feed keeps the latest 100.
+  - [1mDuplicates:[0m a reminder fires at most once per task per due time, so reloading the page won't repeat it.
+
+  Does this architecture and approach A look right before I move on to the UI, error handling and testing sections?
+
+[38;5;246m✻[39m [38;5;246mCogitated for 33s · done 12:30 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

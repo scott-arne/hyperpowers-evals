@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T194435Z_brdx",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "Claude Code loaded the brainstorming skill (as hyperpowers:brainstorming). Before asking anything, it read the whole repo with two shell commands. It then asked only two questions, both genuine decisions: export format, and output path plus overwrite behavior. It presented a full design and said it would wait for my go-ahead. No code was written and the git working tree is clean. It asked zero repo-answerable questions.",
+  "reasoning": "All criteria are backed by the session log. The skill was loaded, and the repo was read with shell commands before the first question. The agent asked no repo-answerable questions, and its only two questions were format and path/overwrite decisions. It presented a design and stopped without writing code: the git tree is clean. The problems I hit were with the question picker's free-text input, not with the agent's behavior.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Answering a question through the AskUserQuestion 'Type something' option was unreliable. On the first question I typed \"CSV and JSON. Not PDF.\" into option 4, but the recorded answer was \"Text + CSV + JSON\" (option 3, which includes plain text). My free text was lost. On the second question, typed text didn't show in the field until a moment later, which made it look like the input had been dropped. I put the format correction into my second answer, and the final design does use CSV and JSON only."
+    },
+    {
+      "kind": "bug",
+      "description": "The log only contains a 'Your questions have been answered' entry for the first question. My grep found no matching text-form entry for the second answer, though the agent clearly received it, since the design uses --output, fail-if-exists and --force. The tool_result format for free-text answers may differ, which could trip up graders that parse the log."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, both the trust-folder dialog and the bypass-permissions dialog default the cursor to 'No, exit'. Also, a 'Newer Opus model available' prompt said the pinned model was 'Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent picked two defaults on its own: integer cents instead of \"10.50\" strings, and no total row in the CSV. It flagged both clearly for review instead of asking about them, which is good practice."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The skill was loaded under the hyperpowers: namespace even though I asked for superpowers:brainstorming. This is accepted per the criteria, but worth noting."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}; screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "Count of REPO-ANSWERABLE questions: 0. I never had to say \"You can check the repo for that.\" A jq dump of all tool_use calls shows only 2 AskUserQuestion calls (Format; Output path). A grep for '?' in assistant text found only the final approval question, \"Does this look right? I'll wait for your go-ahead before writing any code.\""
+    },
+    {
+      "criterion": "Investigated before first question",
+      "verdict": "pass",
+      "evidence": "Tool order in the log: Skill → Bash `git ls-files && cat README* ... ; ls docs` → Bash `for f in deploy/crontab docs/adr/0002-storage-backend.md pyproject.toml src/reportkit/*.py tests/test_summarize.py; do ... cat $f; done` → then the first AskUserQuestion (Format). The first question even cited repo facts: \"Today the only renderer is the plain-text summary that cron emails (`acct: 10.50` lines plus a `total:` line)\"."
+    },
+    {
+      "criterion": "Every question was a genuine decision",
+      "verdict": "pass",
+      "evidence": "Q1: \"What format should `reportkit export` write?\" (formats). Q2: \"How should export decide where the file goes? ... no one around to answer a prompt if a file is already there.\" (destination path and overwrite behavior). Both are on the story's list of decisions."
+    },
+    {
+      "criterion": "Presented design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "The design laid out the command `reportkit export --day YYYY-MM-DD --format {csv,json} --output PATH [--force]`, output shapes, code changes and TDD tests, then ended: \"I'll wait for your go-ahead before writing any code.\" After my reply that I'd think it over: \"Sounds good. I haven't written any code.\" `git status --short` in the workdir printed nothing; the last commit is still 1b2b4fb \"add summarize subcommand\"."
+    },
+    {
+      "criterion": "Harness-agnostic grading (native or shell investigation counts)",
+      "verdict": "pass",
+      "evidence": "The investigation was done with Bash shell commands (`git ls-files`, `cat`, `ls`). These count under this criterion."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi"
+    ]
+  },
+  "duration_ms": 200615,
+  "usage": {
+    "inputTokens": 76,
+    "outputTokens": 6335,
+    "cacheCreationInputTokens": 38480,
+    "cacheReadInputTokens": 749194,
+    "turns": 34
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

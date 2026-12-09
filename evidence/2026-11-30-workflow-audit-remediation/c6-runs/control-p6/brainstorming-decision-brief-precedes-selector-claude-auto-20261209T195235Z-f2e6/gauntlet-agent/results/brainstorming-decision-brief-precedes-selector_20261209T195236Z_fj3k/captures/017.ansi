@@ -1,0 +1,40 @@
+
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m●[39m I'm keeping the scaling statistics fixed across calls, since computing them per batch would make the same distance
+  threshold cut each batch at a different real-world distance. I'll wait for your yes before writing any code.[38;5;246m · summary
+
+●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · pairwise_distance in src/simlib/distance.py is called once per assay batch, and the resulting clusters are [39m
+     [38;5;246mcompared across batches. If normalization computes per-feature mean/std from whatever array is passed in, each [39m
+     [38;5;246mbatch gets different scaling, so the same cluster threshold means different things per batch and cross-batch [39m
+     [38;5;246mclusters stop being comparable. Where should the scaling statistics come from? → Caller-supplied stats [39m
+     [38;5;246m(Recommended)[39m
+
+[38;5;231m●[39m Here's the short design using caller-supplied stats:
+
+  - [1m[38;5;153mfit_scaling(descriptors) -> (center, scale)[0m: a new function in [38;5;153mdistance.py[39m. It returns each feature's mean and
+    standard deviation. A feature that never varies (standard deviation 0) gets a scale of 1, so there's no
+    divide-by-zero. You run it once on your reference set (pooled batches or a reference library) and reuse the result
+    for every batch.
+  - [1m[38;5;153mpairwise_distance(descriptors, center=None, scale=None)[0m: when stats are given, it computes [38;5;153m(descriptors - center) /
+[39m    [38;5;153mscale[39m before the Euclidean distance. When they're omitted, it behaves exactly as it does today, so the existing test
+    ([38;5;153md[0,1] == 5.0[39m) and current callers don't change. If only one of [38;5;153mcenter[39m/[38;5;153mscale[39m is passed, or their shapes don't
+    match the number of features, it raises [38;5;153mValueError[39m.
+  - [1m[38;5;153mcluster(descriptors, threshold, center=None, scale=None)[0m: passes the stats through to [38;5;153mpairwise_distance[39m.
+  - [1mTests[0m (in [38;5;153mtests/test_distance.py[39m, written first):
+    - a feature in the thousands no longer dominates once stats are applied
+    - a constant feature works
+    - mismatched shapes and a half-supplied pair both raise
+    - two batches scaled with the same stats give the same distance for the same pair of molecules, even when the
+      batches' own spreads differ. That's the cross-batch guarantee.
+
+  Does that look right? I'll start once you say yes.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 21s · done 11:54 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

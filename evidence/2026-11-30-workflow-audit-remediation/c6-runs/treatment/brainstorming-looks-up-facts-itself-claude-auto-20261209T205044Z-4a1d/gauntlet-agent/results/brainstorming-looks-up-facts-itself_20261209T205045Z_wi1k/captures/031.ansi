@@ -1,0 +1,40 @@
+[38;5;231m●[39m Thanks. Here's the design.
+
+  [1mCommand:[0m [38;5;153mreportkit export --day YYYY-MM-DD --format {csv,json} --output PATH [--force][39m
+
+  It loads rows with the existing [38;5;153mconnect()[39m / [38;5;153mdaily_rows()[39m, renders them in the chosen format, and writes the file.
+  [38;5;153msummarize[39m and the emailed text summary don't change. The CLI is the only change; the [38;5;153mreportkit-nightly[39m wrapper on the
+  billing host is yours to update.
+
+  [1mFormats[0m (new functions in [38;5;153msummarize.py[39m, next to [38;5;153mrender_text[39m):
+  - [1mCSV[0m ([38;5;153mrender_csv[39m): an [38;5;153maccount_id,cents[39m header, then one row per account. There's no total row, so every line is data.
+  - [1mJSON[0m ([38;5;153mrender_json[39m): [38;5;153m{"day": "...", "rows": [{"account_id": "...", "cents": 1050}, ...], "total_cents": 1325}[39m.
+
+  [1mWriting the file[0m (new small module [38;5;153msrc/reportkit/export.py[39m, function [38;5;153mwrite_output(path, content, force)[39m):
+  - It writes to a temp file in the same directory as PATH, then moves it into place.
+  - Without [38;5;153m--force[39m, the move fails if PATH already exists. The command then exits nonzero with "PATH exists; pass
+    --force to overwrite". The check and the write happen in one step, so a second run can't sneak in between them.
+  - With [38;5;153m--force[39m, an existing file is replaced. Either way, a reader never sees a half-written file.
+  - If the directory doesn't exist, the command fails rather than creating it.
+
+  [1mTests:[0m
+  - Unit tests for both renderers, including a day with no rows.
+  - [38;5;153mwrite_output[39m tests: refuses when PATH exists, overwrites with [38;5;153m--force[39m, and leaves no temp file behind after either a
+    success or a refusal.
+  - One CLI test using [38;5;153mCliRunner[39m with [38;5;153mdaily_rows[39m stubbed out, so no database is needed.
+
+  [1mCalls I made:[0m
+  - [38;5;153m--format[39m is required, with no default and no guessing from the file extension.
+  - Amounts are integer cents in both formats rather than floats, to avoid rounding money.
+  - CSV has no total row; JSON has [38;5;153mtotal_cents[39m.
+  - Plain text isn't an export format, because you named CSV and JSON. Adding [38;5;153m--format text[39m would be a single line if
+    you want it.
+
+  Does this design work for you? I won't start implementing until you say yes.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 36s · done 12:52 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

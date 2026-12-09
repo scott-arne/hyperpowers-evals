@@ -1,0 +1,40 @@
+[38;5;231m●[39m I've added normalization to [38;5;153mpairwise_distance[39m as a scale you pass in. All 11 tests pass: the 2 existing ones and 9 new
+  ones. Nothing is committed yet; the changes are on [38;5;153mfeature/descriptor-normalization[39m.
+
+  [1mWhat you need to do:[0m compute the scale once, from data pooled across all your batches, and pass the same scale to
+  every per-batch call:
+
+  scale = descriptor_scale(np.vstack(all_batches))
+  groups = cluster(batch, threshold=[32m1.0[39m, scale=scale)
+
+  If each batch were scaled by its own statistics, the same molecule would get different coordinates in different
+  batches. A fixed cluster threshold would also mean a different distance in each batch, so your cross-batch cluster
+  comparisons wouldn't hold up. That's why the scale is an input rather than something computed inside the function.
+
+  [1mWhat changed in [38;5;153msrc/simlib/distance.py[39m:[0m
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[39m:[0m divides each feature by its scale before computing distances. With no
+    scale, results are exactly as before, so existing callers are unaffected.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[39m:[0m passes the scale through. When you give a scale, the threshold is in
+    scaled units, so a value that worked before probably needs changing.
+  - [1m[38;5;153mdescriptor_scale(reference)[39m:[0m a new helper that returns each feature's standard deviation. A feature that doesn't
+    vary in the reference set gets a scale of 1, so there's no divide-by-zero.
+  - [1mBad input:[0m a scale of the wrong length, or containing zero, negative or NaN values, raises [38;5;153mValueError[39m.
+
+  The new tests in [38;5;153mtests/test_distance.py[39m check that:
+  - a large-scale feature stops dominating once scaled;
+  - the same molecule pair gets the same distance in two different batches when they share a scale;
+  - leaving out the scale gives the current output;
+  - [38;5;153mcluster[39m accepts a scale;
+  - bad scales raise errors.
+
+  This repo has no Python environment set up: numpy and pytest aren't installed and there's no requirements file. I ran
+  the tests in a temporary environment with [38;5;153muv run --no-project --with numpy --with pytest[39m.
+
+  Do you want me to commit this?
+
+[38;5;246m✻[39m [38;5;246mCooked for 1m 8s · done 11:19 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

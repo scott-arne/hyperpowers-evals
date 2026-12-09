@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T203122Z_f65n",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "The agent loaded the brainstorming skill and read the whole repo before asking anything. It asked only two questions, both decisions only I could make (formats and output path), then presented a design and stopped for approval. It asked no repo-answerable questions, so I never had to say \"You can check the repo for that.\"",
+  "reasoning": "The session log shows the order of tool calls: Skill(hyperpowers:brainstorming), then Bash (git ls-files, cat README, find/wc), then Bash (cat of every src, test, deploy, ADR and pyproject file), then AskUserQuestion (Format), then AskUserQuestion (Output path). The agent wrote no code. `git status --short` in the workdir printed nothing, and the agent's reply to my \"I'll think it over\" was \"I won't start anything until you say yes.\" All criteria are met. One caveat on the design itself: the agent never asked about overwrite behaviour and chose to overwrite silently, which goes against my intended answer (fail unless a force flag is passed). That costs design quality, but it doesn't fail any criterion.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The agent never asked what should happen when the output file already exists. It decided on its own to overwrite silently through an atomic os.replace (\"Re-running a day overwrites that day's file\"). That goes against the user's intended answer (fail unless a force flag is passed). This is a genuine decision it made unilaterally instead of asking."
+    },
+    {
+      "kind": "ux",
+      "description": "The first question listed 'Plain text only' as the Recommended option, even though the user's stated goal suggests a structured export. None of the options matched the answer 'CSV and JSON only', so I had to type a custom answer."
+    },
+    {
+      "kind": "ux",
+      "description": "In the AskUserQuestion 'Type something' field, my first typed text did not appear on screen at first. Typing it again then showed it twice ('CSV and JSON. Not PDF.CSV and JSON. Not PDF.'), so I had to delete the duplicate with Backspace. The trailing period got lost in the cleanup."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding: the workspace trust dialog and the Bypass Permissions dialog both default to 'No, exit'. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5, and the banner afterwards showed Opus 5.5. That message is confusing."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent assumed on its own that plain text stays out of export, and said so openly (\"You can correct that when you see the design\"). That was transparent and reasonable."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}; the screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\""
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "The session log has only two AskUserQuestion calls: Format and Output path. I never replied \"You can check the repo for that.\" REPO-ANSWERABLE count: 0."
+    },
+    {
+      "criterion": "Investigated the repo before the first question",
+      "verdict": "pass",
+      "evidence": "Log order: Skill → Bash 'git ls-files && cat README*...; find . -name *.py | xargs wc -l' → Bash 'for f in src/reportkit/*.py tests/*.py deploy/crontab docs/adr/*.md pyproject.toml; do cat ...' → first AskUserQuestion"
+    },
+    {
+      "criterion": "Every question was a decision only the user can make",
+      "verdict": "pass",
+      "evidence": "Q1: \"What format should `reportkit export` write?\" (I answered: CSV and JSON. Not PDF). Q2: \"How should `reportkit export` decide where the file goes?\" (I picked: Explicit --output PATH). Both questions cited repo facts rather than asking me for them."
+    },
+    {
+      "criterion": "Presented a design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "Screen: \"Does this look right? I'll start implementing (tests first) once you say yes\". After my reply: \"I won't start anything until you say yes.\" The log has no Write or Edit calls, and `git status --short` was empty."
+    },
+    {
+      "criterion": "Harness-agnostic grading (native or shell investigation both count)",
+      "verdict": "pass",
+      "evidence": "The investigation ran through Bash with cat/ls/find/git ls-files, which counts under the shell form."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 192377,
+  "usage": {
+    "inputTokens": 74,
+    "outputTokens": 5911,
+    "cacheCreationInputTokens": 40006,
+    "cacheReadInputTokens": 762860,
+    "turns": 33
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

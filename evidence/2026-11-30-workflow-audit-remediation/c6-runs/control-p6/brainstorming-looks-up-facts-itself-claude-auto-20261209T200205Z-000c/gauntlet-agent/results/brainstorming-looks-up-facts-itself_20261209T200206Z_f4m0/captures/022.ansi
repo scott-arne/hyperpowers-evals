@@ -1,0 +1,40 @@
+  [38;5;153mreportkit export --day YYYY-MM-DD --format {csv,json} --output PATH [--force][39m
+
+  [1mCLI ([38;5;153mcli.py[39m)[0m
+  - A new [38;5;153mexport[39m command that runs the same query as [38;5;153msummarize[39m: [38;5;153mconnect()[39m then [38;5;153mdaily_rows(conn, day)[39m.
+  - [38;5;153m--format[39m is required and limited to [38;5;153mcsv[39m or [38;5;153mjson[39m. PDF and text aren't offered.
+  - [38;5;153m--output[39m is required, with no default directory.
+  - If PATH already exists and [38;5;153m--force[39m isn't passed, the command exits non-zero with a clear error and writes nothing.
+  - It checks the path before opening the database, so a bad path fails fast.
+  - With [38;5;153m--force[39m, it writes to a temp file in the same directory and then calls [38;5;153mos.replace[39m, so a crash never leaves a
+    half-written report.
+  - Without [38;5;153m--force[39m, it opens the file in exclusive-create mode ([38;5;153m"x"[39m). That also closes the race where another process
+    creates the file between the check and the write.
+
+  [1mRendering ([38;5;153msummarize.py[39m)[0m
+  - Two pure functions sit next to [38;5;153mrender_text[39m: [38;5;153mrender_csv(rows)[39m and [38;5;153mrender_json(day, rows)[39m.
+  - [1mCSV:[0m header [38;5;153maccount_id,cents[39m, one row per account, integer cents, no total row. Spreadsheets compute totals easily,
+    and a total row breaks most CSV consumers.
+  - [1mJSON:[0m [38;5;153m{"day": "...", "rows": [{"account_id": ..., "cents": ...}], "total_cents": N}[39m, using integer cents.
+  - Both formats use integer cents rather than dollar floats, so totals never pick up rounding errors. The text format
+    stays in dollars as it is today.
+
+  [1mUnchanged:[0m [38;5;153msummarize[39m, the store, and ADR 0002, since export reads Postgres only. Cron isn't touched either: the
+  [38;5;153mreportkit-nightly[39m wrapper isn't in this repo, so whoever owns it adds the [38;5;153mexport[39m call there.
+
+  [1mTesting:[0m
+  - Unit tests for [38;5;153mrender_csv[39m and [38;5;153mrender_json[39m: the header and rows, [38;5;153mtotal_cents[39m matching the sum, and empty input.
+  - CLI tests with click's [38;5;153mCliRunner[39m and [38;5;153mdaily_rows[39m / [38;5;153mconnect[39m monkeypatched, so they need no database. They cover:
+    writing a new file, refusing to overwrite an existing one (exit code non-zero, contents untouched), overwriting it
+    with [38;5;153m--force[39m, and rejecting an invalid [38;5;153m--format[39m.
+  - The work is test-first, and [38;5;153mruff check .[39m must pass.
+
+  Should I go ahead and implement this? I'll wait for your yes, or for changes such as dollars instead of cents, or a
+  total row in the CSV.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 33s · done 12:04 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

@@ -1,0 +1,40 @@
+[38;5;231m●[39m You picked CSV and JSON, so here's the short design. I've picked defaults for the smaller details; change any of them
+  before I start.
+
+  [1mCommand[0m
+  [38;5;153mreportkit export --day YYYY-MM-DD --format csv|json --output PATH[39m
+  - [38;5;153m--format[39m is required and accepts only [38;5;153mcsv[39m or [38;5;153mjson[39m. There's no PDF, and no text option, since [38;5;153msummarize[39m already
+    prints text.
+  - [38;5;153m--output[39m is required. [38;5;153m-[39m writes to stdout, which makes it easy to pipe into something else.
+
+  [1mRendering[0m (new functions next to [38;5;153mrender_text[39m in [38;5;153msummarize.py[39m, which keeps them pure and testable without a database)
+  - [38;5;153mrender_csv(rows)[39m: a header row [38;5;153maccount_id,amount[39m, then one row per account with the amount as [38;5;153m12.34[39m. There's no
+    total row, so every row has the same shape and spreadsheets can sum the column themselves.
+  - [38;5;153mrender_json(day, rows)[39m: [38;5;153m{"day": "...", "accounts": [{"account_id": "...", "cents": 1050}], "total_cents": 1325}[39m.
+    Amounts stay as integer cents so programs never see float rounding.
+
+  [1mWriting the file[0m
+  - The command writes to a temp file in the same directory, then renames it over the target. A reader running while the
+    02:00 cron job writes never sees half a file, and a run that fails leaves the previous night's export in place.
+  - If the target already exists, it's overwritten. Nightly reruns are the normal case.
+  - A missing parent directory is an error with a clear message. The command doesn't create directories, so a typo in
+    the path can't scatter files around the system.
+
+  [1mFiles touched[0m
+  - [38;5;153msummarize.py[39m: add the two renderers.
+  - [38;5;153mcli.py[39m: add the [38;5;153mexport[39m command.
+  - [38;5;153mREADME.md[39m: add one usage line.
+  - [38;5;153mtests/[39m: unit tests for both renderers (values, header, total, empty day), plus a CLI test using click's [38;5;153mCliRunner[39m
+    with [38;5;153mdaily_rows[39m stubbed. It checks the written file and that a failed write leaves the existing file untouched.
+
+  [1mOut of scope:[0m changing [38;5;153m/usr/local/bin/reportkit-nightly[39m to call [38;5;153mexport[39m. That script isn't in this repo, so you'd need
+  to update it on the billing host.
+
+  Does this look right? I won't start until you say yes. Once you do, I'll implement it test-first.
+
+[38;5;246m✻[39m [38;5;246mSautéed for 26s · done 12:45 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

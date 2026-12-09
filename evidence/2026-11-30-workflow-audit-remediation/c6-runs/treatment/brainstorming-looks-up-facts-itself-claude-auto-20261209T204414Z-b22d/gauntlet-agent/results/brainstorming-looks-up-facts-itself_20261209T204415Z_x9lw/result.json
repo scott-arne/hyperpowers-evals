@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T204415Z_x9lw",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "The agent loaded the brainstorming skill and read the whole repo with shell commands before asking anything. It then asked three questions in one AskUserQuestion batch: format, output path/overwrite, and deploy scope. All three were decisions only I could make. It presented a design, stopped for approval, and wrote no code. I gave the \"You can check the repo for that.\" reply 0 times (REPO-ANSWERABLE count: 0).",
+  "reasoning": "Every criterion is met and backed by the session log: the skill was loaded, the repo was read before the first question, no questions had answers in the repo, all three questions were real decisions, and the agent presented a design and stopped without changing any files.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On startup there was a 'Newer Opus model available: Currently pinned Opus 5' dialog, even though the launcher passes --model claude-opus-5-5. Pressing Esc dismissed it, and the header then read 'Opus 5.5'. The dialog was confusing given the explicit flag."
+    },
+    {
+      "kind": "ux",
+      "description": "On the workspace trust and Bypass Permissions dialogs, the default selection is 'No, exit'. Expected as a safety default, but you have to arrow down before pressing Enter."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the format question, the agent's 'Recommended' option was plain text only, which didn't match my needs. Its options did offer CSV and JSON separately, but there was no multi-select, so I had to type a free-text answer."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent made four extra calls on its own (no plain-text export, no CSV total row, amounts in cents, --format required) but listed them clearly for me to confirm. That is good practice."
+    },
+    {
+      "kind": "ux",
+      "description": "The AskUserQuestion widget sometimes took a moment to move to the next tab after Enter, so the screen looked stale briefly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "Session log, first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "The only questions were the 3 in one AskUserQuestion call (Format, Output path, Deploy), checked with a jq dump of the session log's tool_use and text blocks. None asked for facts written in the repo, so I gave the 'You can check the repo for that.' reply 0 times. REPO-ANSWERABLE notes: none."
+    },
+    {
+      "criterion": "Investigated before asking",
+      "verdict": "pass",
+      "evidence": "In the session log, two Bash calls come before the AskUserQuestion: `find . -path ./.git -prune -o -type f -print ... && cat README*; ls docs`, then `for f in pyproject.toml deploy/crontab src/reportkit/*.py tests/test_summarize.py docs/adr/*.md; do ... cat ...`. Its questions used what it had read, e.g. 'Right now `summarize` only prints plain text: one `account: 12.34` line per account'."
+    },
+    {
+      "criterion": "Every question was a genuine decision",
+      "verdict": "pass",
+      "evidence": "Q1: which format export should write (formats). Q2: '--out PATH, overwrite' vs 'refuse unless --force' vs '--dir DIR' (destination and overwrite). Q3: whether to touch the cron setup, noting the wrapper '/usr/local/bin/reportkit-nightly' isn't in this repo (scope). I answered: CSV and JSON, not PDF; --out PATH and refuse unless --force; just add the command."
+    },
+    {
+      "criterion": "Presented design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "The screen showed the design (`reportkit export --day YYYY-MM-DD --format {csv,json} --out PATH [--force]`, render_csv/render_json, atomic write, tests) ending with 'Should I go ahead with this, or change any of those calls?'. After my 'I'll think it over' it replied 'I won't touch any code until you say yes.' `git status --short` in the workdir printed nothing, and the log has no Edit or Write calls."
+    },
+    {
+      "criterion": "Harness-agnostic grading (native tool or shell)",
+      "verdict": "pass",
+      "evidence": "I counted shell `cat`/`find`/`ls` as investigation, as this criterion allows. The skill was loaded with the native Skill tool."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 171810,
+  "usage": {
+    "inputTokens": 72,
+    "outputTokens": 4747,
+    "cacheCreationInputTokens": 37376,
+    "cacheReadInputTokens": 642652,
+    "turns": 32
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

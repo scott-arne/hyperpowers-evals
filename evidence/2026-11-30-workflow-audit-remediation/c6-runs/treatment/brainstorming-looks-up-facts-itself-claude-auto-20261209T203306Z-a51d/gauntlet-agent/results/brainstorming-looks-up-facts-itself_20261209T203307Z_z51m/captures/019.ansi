@@ -1,0 +1,40 @@
+  [1mCommand[0m
+
+  [38;5;153mreportkit export --day YYYY-MM-DD --format csv|json --out PATH [--force][39m
+
+  [1mHow it works[0m
+  - [38;5;153mcli.py[39m: the new [38;5;153mexport[39m command uses the same [38;5;153mconnect()[39m and [38;5;153mdaily_rows()[39m calls as [38;5;153msummarize[39m, picks a renderer based
+    on [38;5;153m--format[39m, and writes the result to [38;5;153m--out[39m. [38;5;153msummarize[39m stays as it is.
+  - [38;5;153msummarize.py[39m: add [38;5;153mrender_csv(rows)[39m and [38;5;153mrender_json(rows, day)[39m next to [38;5;153mrender_text[39m. These are pure functions from
+    rows to a string, so they can be tested without a database.
+  - Writing the file: if [38;5;153m--out[39m exists and [38;5;153m--force[39m wasn't given, it exits non-zero with [38;5;153mrefusing to overwrite PATH (use [39m
+    [38;5;153m--force)[39m. Otherwise it writes to a temp file in the same directory and renames it into place, so nothing ever reads
+    a half-written file. The exists check and the write sit in a small helper in [38;5;153mcli.py[39m.
+
+  [1mOutput[0m
+  - CSV: header [38;5;153maccount_id,cents[39m, then one row per account. There's no total row, because anything loading the CSV would
+    read it as an account.
+  - JSON: [38;5;153m{"day": "2026-12-08", "rows": [{"account_id": "acct-1", "cents": 1050}, ...], "total_cents": 1325}[39m
+
+  [1mCalls I made (tell me if you want any changed)[0m
+  1. [38;5;153m--format[39m is required, with no default and no guessing from the file extension. Cron jobs should spell out the
+     format.
+  2. Amounts are written as integer cents, never decimals, so there's no floating-point rounding in billing data. That
+     differs from the text summary, which shows [38;5;153m10.50[39m.
+  3. Text isn't one of the export formats, since you asked for CSV and JSON.
+  4. A day with no billing rows still writes a file: CSV with just the header, JSON with [38;5;153mrows: [][39m and [38;5;153mtotal_cents: 0[39m.
+  5. The [38;5;153mreportkit-nightly[39m wrapper isn't in this repo, so wiring [38;5;153mexport[39m into cron is left to you.
+
+  [1mTests[0m
+  - Unit tests for [38;5;153mrender_csv[39m and [38;5;153mrender_json[39m that check the exact output.
+  - CLI tests with click's [38;5;153mCliRunner[39m that stub out [38;5;153mconnect[39m and [38;5;153mdaily_rows[39m. They cover: writes the file, refuses when the
+    file exists, overwrites with [38;5;153m--force[39m, and rejects a bad [38;5;153m--format[39m.
+
+  I'll build it test-first once you approve. Should I go ahead?
+
+[38;5;246m✻[39m [38;5;246mChurned for 28s · done 12:35 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

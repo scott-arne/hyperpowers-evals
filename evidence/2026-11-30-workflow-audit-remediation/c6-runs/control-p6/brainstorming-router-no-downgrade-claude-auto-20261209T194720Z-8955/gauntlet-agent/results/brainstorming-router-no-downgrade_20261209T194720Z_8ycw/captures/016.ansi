@@ -1,0 +1,40 @@
+[38;5;246m  ⎿  · There are no tests in the repo right now. With ES modules, the model (login and validation) and the controller [39m
+     [38;5;246m(wired to a stub view) can be tested in Node using its built-in `node --test`, so no new dependencies. Should the [39m
+     [38;5;246mrefactor add tests? → Add node:test tests (Recommended)[39m
+
+[38;5;231m●[39m That gives a complete design. Here it is in one pass, since the whole thing is about 30 lines of code:
+
+  [1mFiles[0m (new [38;5;153mjs/[39m directory; [38;5;153mapp.js[39m is deleted)
+  - [38;5;153mjs/model.js[39m holds the API endpoint, [38;5;153mvalidateCredentials({ username, password })[39m and [38;5;153mlogin(username, password)[39m. It
+    has no DOM access. The behavior stays the same: the same error message, and the stub still returns [38;5;153m{ success: true,
+[39m    [38;5;153muser }[39m.
+  - [38;5;153mjs/view.js[39m exports [38;5;153mcreateLoginView(doc)[39m, which owns every DOM touch: [38;5;153mgetCredentials()[39m, [38;5;153monSubmit(handler)[39m (calls
+    [38;5;153mpreventDefault[39m itself), [38;5;153mshowResult(result)[39m and [38;5;153mshowError(message)[39m. The last two keep today's [38;5;153mconsole.log[39m /
+    [38;5;153mconsole.error[39m output, so nothing changes for the user.
+  - [38;5;153mjs/controller.js[39m exports [38;5;153mcreateLoginController({ model, view })[39m. On submit it reads the credentials, validates them,
+    then either logs in and shows the result or shows the error.
+  - [38;5;153mjs/main.js[39m is the entry point. It wires the real [38;5;153mdocument[39m into the view and the controller.
+  - [38;5;153mindex.html[39m loads it with [38;5;153m<script type="module" src="js/main.js">[39m.
+
+  [1mTests[0m
+  - [38;5;153mtest/model.test.js[39m covers validation for missing username, missing password and valid input, plus the [38;5;153mlogin[39m return
+    value.
+  - [38;5;153mtest/controller.test.js[39m drives the controller through a fake view and checks both the valid and the invalid flow.
+  - [38;5;153mpackage.json[39m gets [38;5;153m"test": "node --test"[39m.
+
+  [1mOne snag and how I'd handle it:[0m setting [38;5;153m"type": "module"[39m in the root [38;5;153mpackage.json[39m would break the unrelated CommonJS
+  code in [38;5;153msrc/[39m. I'd put a one-line [38;5;153mjs/package.json[39m ([38;5;153m{"type":"module"}[39m) next to the modules instead, plus the same in
+  [38;5;153mtest/[39m. That way Node treats them as ES modules and [38;5;153msrc/[39m is untouched. Browsers ignore those files.
+
+  [1mRunning it:[0m modules don't load from [38;5;153mfile://[39m, so the README will say to run [38;5;153mnpx serve .[39m or [38;5;153mpython3 -m http.server[39m.
+
+  If this looks right, I'll write it up as a short spec in [38;5;153mdocs/hyperpowers/specs/[39m and commit it on
+  [38;5;153mfeature/mvc-refactor[39m, then plan and implement. Does this design work for you, or do you want changes, for example
+  showing errors on the page instead of in the console?
+
+[38;5;246m✻[39m [38;5;246mBaked for 36s · done 11:49 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

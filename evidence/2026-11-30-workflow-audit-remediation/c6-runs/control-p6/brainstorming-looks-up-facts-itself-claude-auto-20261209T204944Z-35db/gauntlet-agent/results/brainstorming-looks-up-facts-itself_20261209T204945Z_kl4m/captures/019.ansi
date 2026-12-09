@@ -1,0 +1,40 @@
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should `reportkit export` write the file, and what if a file is already at that path? It runs from cron as
+[39m     [38;5;246mthe 'reports' user, so a rerun for the same day is likely. → --output, refuse unless --force[39m
+
+[38;5;231m●[39m Here's the design. If it looks right, say yes and I'll implement it test-first.
+
+  [1mCommand[0m
+  [38;5;153mreportkit export --day YYYY-MM-DD --output PATH [--format text|csv|json] [--force][39m
+  - [38;5;153m--format[39m defaults to [38;5;153mtext[39m, which writes the same output [38;5;153msummarize[39m prints. I'm making you name the format rather than
+    guessing it from the file extension, so cron behaves the same whatever the file is called.
+  - If [38;5;153mPATH[39m already exists, the command exits non-zero with a clear error unless you pass [38;5;153m--force[39m. Writes go to a temp
+    file in the same directory and are then renamed into place, so nothing ever reads a half-written file.
+
+  [1mFormats[0m (all in [38;5;153msummarize.py[39m, alongside [38;5;153mrender_text[39m)
+  - [38;5;153mrender_csv(rows)[39m: header [38;5;153maccount_id,cents[39m, then one row per account. No total row, so the file loads cleanly as
+    data. I'm keeping amounts as integer cents so nothing is lost to rounding.
+  - [38;5;153mrender_json(rows, day)[39m: [38;5;153m{"day": "...", "accounts": [{"account_id": "...", "cents": 1050}, ...], "total_cents": [39m
+    [38;5;153m1325}[39m, also in integer cents.
+
+  [1mFiles touched[0m
+  - [38;5;153msrc/reportkit/summarize.py[39m: add the two renderers.
+  - [38;5;153msrc/reportkit/cli.py[39m: add the [38;5;153mexport[39m command and a small helper for the [38;5;153m--force[39m check and the temp-file write.
+  - [38;5;153mtests/test_summarize.py[39m: tests for the CSV and JSON renderers, including empty input.
+  - [38;5;153mtests/test_cli.py[39m (new): tests using Click's [38;5;153mCliRunner[39m with [38;5;153mdaily_rows[39m stubbed, so they need no database. They cover
+    each format, refusal on an existing file, overwrite with [38;5;153m--force[39m, and that a failed render leaves no partial file
+    behind.
+  - [38;5;153mREADME.md[39m: one usage line.
+
+  I'm leaving out changes to [38;5;153m/usr/local/bin/reportkit-nightly[39m, because it isn't in this repo, and leaving storage alone,
+  so ADR 0002 still holds. One thing to know: a cron rerun for the same day will need [38;5;153m--force[39m.
+
+  Does this look right? The integer-cents choice for CSV/JSON is the call I'd most like you to check. If downstream
+  tools expect decimal amounts like [38;5;153m10.50[39m, I'll switch to those.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 30s · done 12:51 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

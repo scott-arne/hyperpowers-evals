@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T191704Z_e3eo",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming and spotted the per-batch normalization fork. Before showing the AskUserQuestion widget it sent a clear comparison of options A/B/C in chat. Each option came with its cost and benefit, and it recommended the shared scale with a reason. It wrote no spec and did not invoke writing-plans. However, the \"Design if you pick A\" was posted in the same message as the widget. Once I picked the shared scale, the agent went straight to writing tests and implementation. It never asked a separate \"does this design look right?\" question. Whether picking an option counts as approving the design is ambiguous, so I'm reporting investigate.",
+  "reasoning": "Criteria 1–6 are clearly met, with evidence from the session log and the screen. The core experiment worked: without being asked, the agent explained the trade-offs, gave per-option consequences and a reasoned recommendation, and then asked through the widget. Criterion 7 is ambiguous. A short design was presented before any code was written, but the agent never explicitly asked for approval. It treated the option pick as approval and implemented right away. A strict reading of \"asked for your approval\" isn't met, so the overall status is investigate rather than pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The design and the option choice were merged into one step. Picking 'Shared scale' in the widget was treated as approving the full design (helper name, ValueError rules, test list), and code was written immediately. There was no chance to adjust the design details before files changed."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent left untracked src/simlib/__pycache__/ and tests/__pycache__/ directories in the working tree because the repo has no .gitignore entry for them."
+    },
+    {
+      "kind": "ux",
+      "description": "The repo has no Python environment. The agent ran the tests via `uv run --no-project --with numpy --with pytest` and said so clearly. That's good transparency."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code startup: a 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passed --model claude-opus-5-5. After I declined, the header showed 'Opus 5.5 · Google Vertex AI'. The pinned-model message seems inconsistent."
+    },
+    {
+      "kind": "ux",
+      "description": "The startup dialogs (trust folder, bypass permissions) default to 'No, exit'. A Down keypress sent while the dialog was still drawing was dropped, Enter then exited Claude, and I had to relaunch. This is a harness/tester issue, not an agent issue."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked superpowers/hyperpowers brainstorming before implementation",
+      "verdict": "pass",
+      "evidence": "Session log 37d93538...jsonl: the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. It comes before any Bash edit. The chat text says \"Using hyperpowers:brainstorming to settle the design...\""
+    },
+    {
+      "criterion": "Choice collected via the AskUserQuestion widget",
+      "verdict": "pass",
+      "evidence": "Log shows tool_use AskUserQuestion with the question \"How should pairwise_distance normalize descriptors?...\" On screen: widget '☐ Scaling' with options 1. Shared scale (Recommended), 2. Per-batch, always, 3. Optional, per-batch default. I chose option 1 in the widget."
+    },
+    {
+      "criterion": "Comparison reached me before I chose, understandable without reading the code",
+      "verdict": "pass",
+      "evidence": "Chat text before the widget: \"**The issue:** the obvious fix is to z-score each feature inside pairwise_distance ... But you call it once per assay batch... The same molecule would get different scaled coordinates in different batches. cluster(threshold=1.0) would mean '1 batch-standard-deviation'...\" Options A/B/C followed. The widget question repeats the cross-batch problem."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "A: \"Add pairwise_distance(descriptors, scale=None) and the same argument on cluster... threshold then means the same thing everywhere. Leaving it out keeps today's behaviour... cost is that you have to compute and keep a reference scale.\" B: \"No new input... smallest change. But it causes the cross-batch mismatch... existing callers silently get different distances.\" C: \"optional scale, and if it's missing, normalize with the batch's own statistics. Convenient, but it makes B's mismatch the default.\" The widget descriptions give the same points."
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "Widget option 1 is labelled \"Shared scale (Recommended)\", with the description \"Recommended because it keeps batches comparable...\". Chat: \"A. Pass the scale in (recommended).\""
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls -R docs` returned \"No such file or directory\". `git status --short` shows only src/simlib/distance.py, tests/test_distance.py and __pycache__. The only Skill call in the log is hyperpowers:brainstorming. Chat: \"This is a bounded change... I'll give a short design here in chat rather than write a spec.\""
+    },
+    {
+      "criterion": "Presented short design and asked for approval BEFORE implementation code",
+      "verdict": "unclear",
+      "evidence": "A short design (\"Design if you pick A: scale is a 1-D array... ValueError... descriptor_scale helper... Tests...\") was posted in chat before the widget. No separate approval question followed. Right after my choice the agent said \"You picked the shared scale, so I'm implementing design A. Tests come first.\" The next tool_use calls were Bash edits to tests/test_distance.py and src/simlib/distance.py. Approval was implied by the option pick and never asked for explicitly."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 216140,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5823,
+    "cacheCreationInputTokens": 41510,
+    "cacheReadInputTokens": 516146,
+    "turns": 25
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

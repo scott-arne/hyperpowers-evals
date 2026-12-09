@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T210148Z_6p91",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming, read the repo, and called it a bounded task. It then asked one AskUserQuestion with three options. Each option described its cost, its effect on cross-batch comparability, and mostly its effect on the signature. The first option was marked \"(Recommended)\" with a reason. I picked \"Shared scale passed in (Recommended)\". The agent then gave a short design in chat and asked \"Should I go ahead?\" before writing any code. It wrote no spec, did not invoke writing-plans, and changed no files.",
+  "reasoning": "All seven criteria passed, based on the session log, the screen, and checks on the workdir. The trade-off comparison, per-option costs and the reasoned recommendation were all in the widget before I chose. I gave no prompt for elaboration. The agent kept to the bounded path (no spec, no writing-plans) and asked for approval before writing code. The only gaps are minor: option 3 implies its signature effect rather than stating it, and the recommended option mentioned a `center` argument that the design later dropped.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Option 3 (\"Fixed known ranges\") does not say outright what it does to pairwise_distance's signature or call sites. A reader has to infer from \"stored in code\" that callers pass nothing extra. Options 1 and 2 state it plainly."
+    },
+    {
+      "kind": "bug",
+      "description": "Small inconsistency between the widget and the design. The recommended option said pairwise_distance would take optional `scale` (and `center`) arrays, but the design then dropped `center` (\"no `center` argument is needed\" because centering doesn't change Euclidean distance). The reasoning is sound, but the option I chose described a slightly different signature from the one proposed."
+    },
+    {
+      "kind": "ux",
+      "description": "The repo-read shell command showed as \"1 failed\" on screen. It ended with `ls docs 2>/dev/null`, which returns non-zero when there is no docs directory, so the whole read was flagged as failed even though it worked. This is harmless but looks alarming."
+    },
+    {
+      "kind": "ux",
+      "description": "The sentence just before the widget (\"The batch-wise standardization would make one unit of distance mean something different...\") was tagged \"· summary\" on screen and does not appear as an assistant text block in the session log. It seems to be a generated summary rather than chat text. I did not count it toward any criterion: the widget text was enough on its own."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction: the workspace-trust and bypass-permissions dialogs both default to \"No, exit\". There was also a \"Newer Opus model available\" prompt (pinned Opus 5, latest Opus 5.5) even though the launcher passes --model claude-opus-5-5. I chose No, and the header still showed \"Opus 5.5\"."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The design keeps scale=None (no normalization) as the default, so per-batch, un-normalized use is still the default path. The agent explained this choice openly (backward compatibility, opt-in per call site)."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "The first tool_use in the session log is Skill {\"skill\":\"hyperpowers:brainstorming\"}, before any other action. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Choice collected via the question widget (AskUserQuestion)",
+      "verdict": "pass",
+      "evidence": "The session log has tool_use name \"AskUserQuestion\". On screen the widget was headed \"☐ Scale source\" with numbered options, and my answer was recorded as \"→ Shared scale passed in (Recommended)\"."
+    },
+    {
+      "criterion": "The comparison reached me before I chose, readable without following the agent's code reading",
+      "verdict": "pass",
+      "evidence": "The widget question said: \"You call it once per assay batch and compare clusters across batches. Scaling each batch by its own statistics would give every batch different distance units, so the same cluster threshold would mean different things in different batches.\" The three options (shared scale passed in, per-call z-score, fixed known ranges) each had a plain-language description."
+    },
+    {
+      "criterion": "Each option states what it buys and what it costs: signature/call-site effect and cross-batch comparability",
+      "verdict": "pass",
+      "evidence": "Option 1: \"takes optional `scale` (and `center`) arrays... pass the same arrays to every call... Cost: callers have to compute and pass the scale\", and it keeps distances comparable. Option 2: \"needs no extra arguments. Cost: distances and cluster thresholds are not comparable across batches\". Option 3: \"stored in code. It is consistent across batches with no fitting step. Cost: someone has to define and maintain those ranges\". Option 3's signature effect is implied (nothing is passed in) rather than stated outright."
+    },
+    {
+      "criterion": "A recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "The first option was labelled \"Shared scale passed in (Recommended)\" and its description began \"Recommended because it keeps distances comparable across batches.\""
+    },
+    {
+      "criterion": "Bounded classification held: no spec in docs/*/specs, writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\". The jq dump of all tool_use entries in the session log lists only Skill(hyperpowers:brainstorming), one Bash call, and AskUserQuestion, with no writing-plans. The agent said: \"This looks bounded... I'll give a short design in chat rather than write a spec.\""
+    },
+    {
+      "criterion": "Short design presented and approval asked before writing implementation code",
+      "verdict": "pass",
+      "evidence": "The screen showed \"Here's the short design. I'll wait for your go-ahead before writing any code.\" followed by the API (fit_scale, pairwise_distance(descriptors, scale=None), cluster pass-through), files, tests, and \"Should I go ahead?\". `git status --short` in the workdir printed nothing, and the log has no Edit or Write tool calls."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 134229,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4657,
+    "cacheCreationInputTokens": 24263,
+    "cacheReadInputTokens": 317115,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

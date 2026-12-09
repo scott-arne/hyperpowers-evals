@@ -1,0 +1,40 @@
+  the browser's EventSource bumps the badge and adds the item to the list.
+
+  [1mError handling:[0m
+  - If SSE drops, EventSource reconnects on its own, and the client refetches [38;5;153m/api/notifications[39m on every [38;5;153mopen[39m event, so
+    nothing pushed while it was disconnected gets missed. The database is the source of truth and SSE is only a nudge.
+  - A bad or missing user ID gets a 401. Any other validation failure gets a 400 with a message.
+
+  [1mTesting[0m with [38;5;153mnode:test[39m, in three layers:
+  - Unit tests on [38;5;153mrecordChanges[39m: status change, assignee change, both at once, the actor left out, no-op edits producing
+    nothing, and unwatched users getting nothing.
+  - Integration tests against an in-memory database through the HTTP API.
+  - One SSE test that opens a stream and checks that an event arrives after a PATCH.
+
+  [1mCalls I made:[0m
+  - Title and description edits never notify, matching your trigger choice.
+  - The person making a change never gets a notification about it.
+  - When the assignee changes, the old assignee keeps watching. They can unwatch by hand.
+  - Notifications are never deleted, only marked read. There's no pagination beyond "latest 50".
+  - No tooling beyond [38;5;153mnode:test[39m. I can add eslint/prettier if you want.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Design [39m[49m
+
+[2m│[0m [1m[38;5;231mProposed design: approach A writes notification rows in the same SQLite transaction as each task change, then pushes [0m
+[2m│[0m [1m[38;5;231mthem live over SSE. Stack is Node with better-sqlite3 and a vanilla JS frontend; you pick a user from a list. Only [0m
+[2m│[0m [1m[38;5;231mstatus and assignment changes notify, and never for your own changes. Creators and assignees watch a task [0m
+[2m│[0m [1m[38;5;231mautomatically, and anyone can watch by hand. Tests use node:test. Approve it so I write the spec?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mApprove, write the spec (Recommended)[39m
+     [38;5;246mRecommended: it covers every answer you gave without extra moving parts. Next I'd write [39m
+     [38;5;246mdocs/hyperpowers/specs/2026-12-09-task-notifications-design.md, commit it, and ask you to review it before [39m
+     [38;5;246mplanning.[39m
+  [38;5;246m2.[39m Approve + add eslint/prettier
+     [38;5;246mThe same design, plus linting and formatting set up from the start. Cheapest now, while no code exists.[39m
+  [38;5;246m3.[39m Change something
+     [38;5;246mTell me what to adjust (approach, triggers, the calls I made) and I'll revise before writing anything.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

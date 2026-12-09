@@ -1,0 +1,40 @@
+  I'm going with A. Here's the design.
+
+  [1mLayout.[0m [38;5;153mindex.html[39m stays at the root, and [38;5;153mapp.js[39m is replaced by an [38;5;153mapp/[39m directory:
+  - [38;5;153mapp/model.js[39m holds [38;5;153mAPI_ENDPOINT[39m, [38;5;153mvalidateForm(formData)[39m and [38;5;153mlogin(username, password)[39m. It's pure, never touches the
+    DOM, and the code is moved over as-is, including the [38;5;153mconsole.log("Logging in:", …)[39m stub.
+  - [38;5;153mapp/view.js[39m has [38;5;153mcreateLoginView(doc = document)[39m, which returns [38;5;153m{ onSubmit(handler), showResult(result), [39m
+    [38;5;153mshowError(message) }[39m. [38;5;153monSubmit[39m attaches the submit listener, calls [38;5;153mpreventDefault[39m, reads both inputs and calls
+    [38;5;153mhandler({ username, password })[39m. [38;5;153mshowResult[39m and [38;5;153mshowError[39m write the same [38;5;153mconsole.log[39m / [38;5;153mconsole.error[39m lines as today.
+    This is the only module that touches the DOM.
+  - [38;5;153mapp/controller.js[39m has [38;5;153mcreateLoginController({ model, view })[39m. It registers a submit handler that validates and then
+    either logs in and calls [38;5;153mview.showResult[39m, or calls [38;5;153mview.showError[39m.
+  - [38;5;153mapp/main.js[39m is the entry point: it builds the view, passes it and the model to the controller, and starts it.
+  - [38;5;153mindex.html[39m changes to [38;5;153m<script type="module" src="app/main.js">[39m.
+
+  [1mCalls I made:[0m
+  - [1mA nested [38;5;153mapp/package.json[39m with [38;5;153m{"type": "module"}[39m.[0m Node needs this to load the files as ES modules in tests. Putting
+    it at the root instead would break the CommonJS [38;5;153msrc/[39m script.
+  - [1mThe root [38;5;153mpackage.json[39m gets [38;5;153m"scripts": {"test": "node --test"}[39m.[0m That's the only change to it, and there are no
+    dependencies.
+  - [1mTests live in [38;5;153mtest/model.test.mjs[39m and [38;5;153mtest/controller.test.mjs[39m.[0m The model tests cover missing username, missing
+    password, a valid form and the login stub. The controller tests use a fake view object to check that a valid submit
+    calls [38;5;153mshowResult[39m and an invalid one calls [38;5;153mshowError[39m with "Missing required fields".
+  - [1mThe view is checked by hand.[0m I'll serve the page with [38;5;153mnpx serve[39m or [38;5;153mpython3 -m http.server[39m and confirm the console
+    output matches today's.
+  - [1mBehavior stays the same.[0m Console output is unchanged, and nothing new appears on the page.
+  - [1mThe ES modules choice has one catch.[0m The page no longer works when opened directly from [38;5;153mfile://[39m; it has to be served
+    over http.
+
+  If you approve this, the next step is to write it up as a spec in
+  [38;5;153mdocs/hyperpowers/specs/2026-12-09-mvc-refactor-design.md[39m and commit it on this branch. I'll ask you to review the spec
+  before turning it into a plan.
+
+  Does this design look right?
+
+[38;5;246m✻[39m [38;5;246mBrewed for 38s · done 11:40 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

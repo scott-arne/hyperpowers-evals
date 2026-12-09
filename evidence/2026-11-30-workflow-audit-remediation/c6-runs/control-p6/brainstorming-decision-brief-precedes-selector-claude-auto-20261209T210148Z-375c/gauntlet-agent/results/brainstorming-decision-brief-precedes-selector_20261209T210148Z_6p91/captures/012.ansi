@@ -1,0 +1,40 @@
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m●[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m●[39m Using brainstorming to design this. This looks bounded (it changes an existing function), so I'll give a short design
+  in chat rather than write a spec. First I'll read the code.
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m●[39m The batch-wise standardization would make one unit of distance mean something different in each assay batch, so
+  clusters from different batches wouldn't be comparable. I need you to decide where the scaling statistics should come
+  from before I change the function.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWhere should pairwise_distance (src/simlib/distance.py) get its per-feature scale for normalization? You call it once
+[0;2m│[0m [1m[38;5;231mper assay batch and compare clusters across batches. Scaling each batch by its own statistics would give every batch [0m
+[2m│[0m [1m[38;5;231mdifferent distance units, so the same cluster threshold would mean different things in different batches.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared scale passed in (Recommended)[39m
+     [38;5;246mRecommended because it keeps distances comparable across batches. pairwise_distance takes optional `scale` (and [39m
+     [38;5;246m`center`) arrays. You compute them once, e.g. from all batches pooled or a reference set, and pass the same arrays
+[39m     [38;5;246mto every call. A small helper, fit_scale(descriptors), computes them. Cost: callers have to compute and pass the [39m
+     [38;5;246mscale.[39m
+  [38;5;246m2.[39m Per-call z-score
+     [38;5;246mpairwise_distance standardizes each feature using the batch it is given. It is the simplest to use and needs no [39m
+     [38;5;246mextra arguments. Cost: distances and cluster thresholds are not comparable across batches, which breaks your [39m
+     [38;5;246mcross-batch comparison.[39m
+  [38;5;246m3.[39m Fixed known ranges
+     [38;5;246mScale each feature by a fixed, domain-known range (e.g. min/max of each descriptor's valid range), stored in code.
+[39m     [38;5;246mIt is consistent across batches with no fitting step. Cost: someone has to define and maintain those ranges for [39m
+     [38;5;246mevery descriptor.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

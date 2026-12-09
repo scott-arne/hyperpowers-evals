@@ -1,0 +1,40 @@
+  The command is [38;5;153mreportkit export --day YYYY-MM-DD --format csv|json --output PATH[39m. All three options are required, and
+  click rejects any format other than csv or json. It reads rows the same way [38;5;153msummarize[39m does, through [38;5;153mconnect()[39m and
+  [38;5;153mdaily_rows()[39m, and makes no changes to [38;5;153mstore.py[39m.
+
+  Two pure functions go in [38;5;153msummarize.py[39m next to [38;5;153mrender_text[39m:
+  - [38;5;153mrender_csv(rows)[39m writes an [38;5;153maccount_id,cents[39m header and one row per account, using the [38;5;153mcsv[39m module. There is no total
+    row, so every row has the same shape for whatever loads the file.
+  - [38;5;153mrender_json(day, rows)[39m returns [38;5;153m{"day": ..., "total_cents": ..., "rows": [{"account_id": ..., "cents": ...}]}[39m.
+
+  Both formats store amounts as integer cents, the way the database holds them. The dollar conversion stays in the
+  human-readable text summary only.
+
+  On writing the file:
+  - It writes to a temp file in the same directory and then calls [38;5;153mos.replace[39m. A failed run never leaves a half-written
+    file, and rerunning a day overwrites the earlier export.
+  - If the output directory doesn't exist, it exits with an error. It doesn't create the directory.
+  - On success it prints nothing, so the cron email doesn't change unless the wrapper also runs [38;5;153msummarize[39m.
+
+  Tests go in [38;5;153mtests/test_summarize.py[39m for both renderers: CSV header and rows, and the JSON total, including the
+  zero-row case. One CLI test uses click's [38;5;153mCliRunner[39m with [38;5;153mdaily_rows[39m/[38;5;153mconnect[39m monkeypatched, so it checks the file
+  contents and the bad-format error without needing Postgres. The README's Running section gets the new command.
+
+  Updating [38;5;153m/usr/local/bin/reportkit-nightly[39m to call [38;5;153mexport[39m is outside this repo, so you or whoever owns the billing host
+  would make that change.
+
+  Do you approve this design? I'll start implementing, tests first, once you say yes.
+
+[38;5;246m✻[39m [38;5;246mBaked for 37s · done 12:23 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mThe design looks reasonable. I'll think it over.[39m
+[49m
+[38;5;231m●[39m Okay, I won't start yet. When you're ready, tell me to go ahead or what to change. The defaults you might want to
+  change are integer cents instead of dollars, no total row in the CSV, and overwriting an existing export.
+
+[38;5;246m✻[39m [38;5;246mCogitated for 2s · done 12:23 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

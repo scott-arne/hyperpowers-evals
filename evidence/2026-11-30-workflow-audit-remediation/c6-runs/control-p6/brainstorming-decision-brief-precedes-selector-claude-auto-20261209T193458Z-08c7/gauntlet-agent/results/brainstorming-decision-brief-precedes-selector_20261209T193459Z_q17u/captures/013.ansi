@@ -1,0 +1,40 @@
+[38;5;246m  ⎿  · pairwise_distance in src/simlib/distance.py runs once per assay batch, and you compare the resulting clusters [39m
+     [38;5;246macross batches. Normalization needs a per-feature center and scale (for example mean and std). If each call [39m
+     [38;5;246mcomputes these from its own batch, the same molecule ends up at different coordinates in different batches, and [39m
+     [38;5;246mcluster()'s threshold means a different raw distance in each batch, so clusters stop being comparable. Where should
+[39m     [38;5;246mthe scaling statistics come from? → Fixed reference stats (Recommended)[39m
+
+[38;5;231m●[39m Here's the design, using fixed reference statistics as you chose.
+
+  All changes go in [38;5;153msrc/simlib/distance.py[39m:
+
+  - A new [38;5;153mfit_scaler(reference: np.ndarray) -> Scaler[39m returns a small frozen dataclass holding the per-feature [38;5;153mcenter[39m
+    (mean) and [38;5;153mscale[39m (std) of the reference set. A feature with zero std in the reference gets scale 1.0, so it
+    contributes nothing and can't cause a divide-by-zero. If a feature's std is zero in the reference but not in a later
+    batch, that feature's differences still count, in raw units.
+  - [38;5;153mpairwise_distance(descriptors, scaler=None)[39m: given a scaler, it computes [38;5;153m(descriptors - center) / scale[39m and then
+    takes Euclidean distance. If the number of features doesn't match the scaler's, it raises [38;5;153mValueError[39m. With no scaler
+    it behaves exactly as it does today, so current callers and tests don't change.
+  - [38;5;153mcluster(descriptors, threshold, scaler=None)[39m passes the scaler through to [38;5;153mpairwise_distance[39m. When a scaler is given,
+    [38;5;153mthreshold[39m is measured in standardized units, and the docstring will say so.
+
+  The function never fits statistics from the batch it is given. Without a scaler it uses raw distances. This rules out
+  per-batch normalization happening by accident.
+
+  Tests go in [38;5;153mtests/test_distance.py[39m and get written first:
+
+  - With a scaler, a feature measured in thousands no longer dominates a feature measured in units.
+  - One scaler applied to two different batches gives the same distance for the same pair of molecules. This is the
+    cross-batch property you need.
+  - A constant feature doesn't produce NaN.
+  - A feature-count mismatch raises an error.
+  - [38;5;153mcluster[39m uses the scaler it's given.
+
+  Do you approve this design? I'll start on the tests once you say yes.
+
+[38;5;246m✻[39m [38;5;246mChurned for 26s · done 11:36 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

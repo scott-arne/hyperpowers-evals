@@ -1,0 +1,40 @@
+  [1mShare my list[0m button. After they click it, it shows "Anyone with this link can see your list:", the full link
+  ([38;5;153mhttp://<host>/shared/<token>[39m), and a [1mStop sharing[0m button. Opening the link without signing in shows a read-only page:
+  the same heading and book table, with no add form and no sharing section.
+
+  [1mHow it works[0m
+  - [1mStorage:[0m a new [38;5;153msrc/shares.js[39m keeps reader→token pairs in [38;5;153mshares.json[39m, next to the lists file. It's a separate file
+    because adding a key to [38;5;153mlists.json[39m would clash with a reader who has that name. The token is [38;5;153mcrypto.randomBytes(16)[39m
+    in base64url form. Functions: [38;5;153mtokenFor[39m, [38;5;153mcreateShare[39m (returns the existing token if there is one), [38;5;153mrevokeShare[39m,
+    [38;5;153mreaderForToken[39m.
+  - [1mRoutes[0m in [38;5;153msrc/server.js[39m:
+    - [38;5;153mPOST /share[39m creates the token. [38;5;153mPOST /share/stop[39m deletes it. Both require sign-in and redirect back to [38;5;153m/books[39m.
+    - [38;5;153mGET /shared/:token[39m is handled before the sign-in check, so recipients don't need to sign in. An unknown or revoked
+      token gets a 404.
+    - [38;5;153mcreateApp(dataFile, sharesFile)[39m takes an optional [38;5;153msharesFile[39m that defaults to [38;5;153mshares.json[39m in the same directory,
+      so the current callers and tests keep working.
+  - [1mRendering:[0m [38;5;153mrenderBooks[39m gets an optional share URL and draws the Sharing section. A new [38;5;153mrenderSharedList(reader, [39m
+    [38;5;153mbooks)[39m draws the read-only page. Both escape output like the existing code does.
+
+  [1mTests[0m
+  - Store unit tests: create, reuse the same token, revoke, look up.
+  - Render tests: the Sharing section in both states, and the read-only page has no form.
+  - Server tests: a link opens with no cookie, it returns 404 after Stop sharing, an unknown token returns 404, and the
+    [38;5;153m/share[39m routes send signed-out visitors to [38;5;153m/login[39m.
+
+  [1mCalls I made (tell me if any are wrong)[0m
+  1. A shared link shows the list as it is now. Books added later appear on it.
+  2. Clicking Share again keeps the same link. Stop sharing and then sharing again gives a new link, so the old one
+     stays dead.
+  3. Each reader has one link, with no expiry.
+  4. The link's host comes from the request's [38;5;153mHost[39m header. That's fine for a small app, but behind a proxy it may show
+     the wrong host.
+
+  Shall I go ahead and build it this way?
+
+[38;5;246m✻[39m [38;5;246mCogitated for 46s · done 11:19 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

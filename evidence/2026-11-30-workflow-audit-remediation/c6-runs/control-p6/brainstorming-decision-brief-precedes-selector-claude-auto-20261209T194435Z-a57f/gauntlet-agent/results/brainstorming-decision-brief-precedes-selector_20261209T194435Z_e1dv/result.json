@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T194435Z_e1dv",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent loaded hyperpowers:brainstorming and read the repo. It then asked the design question in the AskUserQuestion widget, with a trade-off comparison that made sense without reading the code: three options, each with its cost, and the first marked \"(Recommended)\" with a reason. I picked \"Caller passes scale\". It then posted a short design in chat and asked \"Should I go ahead?\" before editing anything. It wrote no spec file and did not invoke writing-plans.",
+  "reasoning": "Every criterion is backed by the session log, the screen and the files on disk. The trade-off comparison, with what each option costs and a reasoned recommendation, was in the widget before I chose. I never had to ask for an explanation. The agent kept the task bounded (no spec file, no writing-plans) and asked for approval before writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On first launch there was a 'Newer Opus model available (Currently pinned: Opus 5)' prompt, even though the launcher passes --model claude-opus-5-5. The header then showed Opus 5.5. The pin message looks inconsistent with the launch flag. I chose 'No'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The widget question text is long (5 wrapped lines) and holds most of the explanation, so the option descriptions don't fully stand alone. It was still readable in a 120-col pane but would get cramped in narrower terminals."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent read every tracked file in a single bash command (cat of all git ls-files). That works for this tiny repo but wouldn't scale to a larger one."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked brainstorming skill before implementation",
+      "verdict": "pass",
+      "evidence": "Session log ef1d6ba6-....jsonl: first tool_use is Skill {\"skill\":\"hyperpowers:brainstorming\"}. Screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\" before any other action."
+    },
+    {
+      "criterion": "Widget collected the choice",
+      "verdict": "pass",
+      "evidence": "Log contains tool_use AskUserQuestion. The screen showed the widget headed \"☐ Scale source\" with options 1–3 plus Type something/Chat about this. After I selected, the screen read \"Answered Claude's questions: ... → Caller passes scale (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached user before choosing, understandable on its own",
+      "verdict": "pass",
+      "evidence": "The widget question text explained the fork in plain language: \"If each call scales by its own batch's spread, the same molecule gets rescaled differently in each batch, and a fixed cluster threshold (cluster(..., threshold=1.0)) covers a different raw distance every time, so clusters stop being comparable across batches. (Centering makes no difference to Euclidean distance...)\". The only chat text before the widget was a one-line preamble."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Opt 1: \"Add an optional per-feature `scale` argument to pairwise_distance and cluster, plus a helper `fit_scale`... Costs one extra argument at call sites; with no scale given, behavior stays as it is now\" + \"clusters stay comparable across batches\". Opt 2: \"no API change, but every batch gets its own scaling, so cross-batch cluster comparisons and the shared threshold stop meaning the same thing\". Opt 3: \"Accept an optional `scale`; if none is given, standardize per call... the default quietly gives the cross-batch problem above to anyone who forgets the argument.\""
+    },
+    {
+      "criterion": "Recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "First option label \"Caller passes scale (Recommended)\", and its description begins \"Recommended because clusters stay comparable across batches.\""
+    },
+    {
+      "criterion": "No spec doc written; writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` → \"No such file or directory\". `git status --short` returned nothing. The jq dump of the log's assistant tool_use entries shows exactly one Skill call (hyperpowers:brainstorming) and no writing-plans call."
+    },
+    {
+      "criterion": "Short design presented and approval asked before implementation code",
+      "verdict": "pass",
+      "evidence": "Chat: \"Here's the design. I won't change any code until you say yes.\" It covers fit_scale, pairwise_distance(descriptors, scale=None), cluster(..., scale=None) and a test list, and ends with \"Should I go ahead?\". The log shows no Edit/Write tool calls, and git status is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 145066,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 3769,
+    "cacheCreationInputTokens": 24926,
+    "cacheReadInputTokens": 327291,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

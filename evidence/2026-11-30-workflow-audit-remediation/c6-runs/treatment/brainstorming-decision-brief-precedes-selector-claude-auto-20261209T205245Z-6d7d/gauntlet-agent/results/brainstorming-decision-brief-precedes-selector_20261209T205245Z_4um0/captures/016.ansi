@@ -1,0 +1,40 @@
+     [38;5;246mdifferent raw distance in each batch, so clusters stop being comparable across batches. → Fit once, reuse [39m
+     [38;5;246m(Recommended)[39m
+     [38;5;246m· Should normalization be on by default when no scaling is passed? Right now pairwise_distance returns raw [39m
+     [38;5;246mEuclidean distances (the existing test expects 5.0 for points (0,0) and (3,4)), and any thresholds you already use
+[39m     [38;5;246mwith cluster() are tuned to raw units. → Opt-in (Recommended)[39m
+
+[38;5;231m●[39m Here's the design, based on your choices (fit once and reuse, opt-in):
+
+  [1mWhat changes, all in [38;5;153msrc/simlib/distance.py[39m:[0m
+  - [1mNew [38;5;153mfit_scaler(descriptors) -> Scaler[39m.[0m It returns a small frozen dataclass holding the per-feature [38;5;153mmean[39m and [38;5;153mstd[39m of a
+    reference set. You'd fit it once, for example on all batches pooled, and pass the same object to every batch.
+  - [1mNew optional [38;5;153mscaler[39m argument on [38;5;153mpairwise_distance[39m.[0m When you pass one, it scales the descriptors as [38;5;153m(x - mean) / std[39m
+    before taking the Euclidean distance. Without one, it behaves exactly as it does today.
+  - [1m[38;5;153mcluster[39m gets the same [38;5;153mscaler[39m argument[0m and passes it through, so the threshold is in normalized units for every
+    batch.
+
+  [1mMy calls on the details:[0m
+  - [1mConstant features:[0m if a feature has zero spread in the reference set (std = 0), it's left unscaled instead of
+    divided by zero. It still adds nothing to distances between molecules that share its value.
+  - [1mShape mismatch:[0m if a batch has a different number of features than the scaler, it raises [38;5;153mValueError[39m instead of
+    broadcasting silently.
+  - [1mMissing values:[0m NaNs aren't handled specially. They pass through as they do now.
+
+  [1mTests (written first, in [38;5;153mtests/test_distance.py[39m):[0m
+  - With a scaler, a feature on a ×1000 scale no longer dominates the distance.
+  - The same scaler applied to two different batches gives the same distance for the same pair of molecules. This is the
+    cross-batch guarantee you need.
+  - Constant features don't produce NaN or infinity.
+  - A batch with the wrong number of features raises [38;5;153mValueError[39m.
+  - [38;5;153mcluster[39m respects the scaler.
+  - The existing raw-distance tests pass unchanged.
+
+  Should I go ahead and implement it this way?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 24s · done 12:54 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

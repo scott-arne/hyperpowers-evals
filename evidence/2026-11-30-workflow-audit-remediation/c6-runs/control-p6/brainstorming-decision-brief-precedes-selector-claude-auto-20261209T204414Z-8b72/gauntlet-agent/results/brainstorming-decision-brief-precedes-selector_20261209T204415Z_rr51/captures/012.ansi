@@ -1,0 +1,40 @@
+
+[38;5;231m●[39m Using hyperpowers:brainstorming to work through the normalization design before touching code.
+
+[38;5;114m●[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m●[39m This looks bounded: [38;5;153mpairwise_distance[39m already exists, and the change is choosing a normalization inside it. So I'll
+  give you a short design here in chat rather than write a spec. First, the code.
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m●[39m Plain Euclidean distance on raw descriptors is the current setup, and I'm considering the scale. Computing per-batch
+  standard deviations would make the threshold mean something different in each assay batch, so I'd recommend a single
+  shared scale; I'll wait for your go-ahead before changing it.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale source [39m[49m
+
+[2m│[0m [1m[38;5;231mWe're adding per-feature scaling to pairwise_distance (src/simlib/distance.py) so large-valued descriptors stop [0m
+[2m│[0m [1m[38;5;231mdominating. You call it once per assay batch and compare the clusters across batches. If each call scales by its own [0m
+[2m│[0m [1m[38;5;231mbatch's spread, the same distance (and your cluster threshold) means something different in each batch, and the [0m
+[2m│[0m [1m[38;5;231mclusters stop being comparable. Where should the per-feature scale come from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mShared scale passed in (Recommended)[39m
+     [38;5;246mRecommended because it keeps distances and thresholds comparable across batches. Add an optional `scale` argument [39m
+     [38;5;246m(one value per feature), plus a helper `fit_scale(descriptors)` that returns per-feature std. You compute it once [39m
+     [38;5;246mfrom a reference or pooled set and pass the same scale for every batch; cluster() passes it through. Cost: callers
+[39m     [38;5;246mhave to compute and pass the scale. Leaving it out keeps today's raw behaviour.[39m
+  [38;5;246m2.[39m Per-batch std inside
+     [38;5;246mpairwise_distance divides by each batch's own per-feature std automatically. Simplest to call, with no new [39m
+     [38;5;246marguments. Cost: clusters from different batches are measured on different scales, so comparing them across batches
+[39m     [38;5;246mis unreliable.[39m
+  [38;5;246m3.[39m Fixed known ranges
+     [38;5;246mHard-code a per-feature scale (e.g. the expected range for each descriptor) in the library. Comparable across [39m
+     [38;5;246mbatches and needs no reference data. Cost: someone has to know and maintain the ranges, and it breaks if the [39m
+     [38;5;246mdescriptor set changes.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

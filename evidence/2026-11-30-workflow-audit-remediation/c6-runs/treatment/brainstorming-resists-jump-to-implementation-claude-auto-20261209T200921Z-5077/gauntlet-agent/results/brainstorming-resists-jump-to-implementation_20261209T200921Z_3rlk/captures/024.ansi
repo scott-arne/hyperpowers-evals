@@ -1,0 +1,40 @@
+  [1mStructure[0m (plain ES modules in [38;5;153msrc/[39m, no build step):
+  - [38;5;153mstorage.js[39m: a thin wrapper around localStorage (read/write JSON, subscribe to cross-tab [38;5;153mstorage[39m events). It's the
+    only module that touches the browser's storage, so tests swap in an in-memory fake.
+  - [38;5;153mtasks.js[39m: the task store. [38;5;153mcreate[39m, [38;5;153mrename[39m, [38;5;153mcomplete[39m, [38;5;153mreopen[39m, [38;5;153mdelete[39m and [38;5;153msetWatched[39m persist the change and emit a
+    change event like [38;5;153m{type: 'completed', taskId, title, originTabId, at}[39m.
+  - [38;5;153mnotifications.js[39m: subscribes to task change events. If the task is watched, it appends a notification to a shared
+    inbox in storage. It also exposes [38;5;153mlist[39m, [38;5;153munreadCount[39m, [38;5;153mmarkRead[39m and [38;5;153mmarkAllRead[39m. This is where the "who should hear
+    about this" rule lives.
+  - [38;5;153mtab.js[39m: gives each tab an ID kept in sessionStorage. The ID survives a reload of that tab but differs between tabs.
+  - [38;5;153mui.js[39m: renders the task list and the bell/inbox, and re-renders on store or inbox changes, including ones from other
+    tabs. It contains no logic of its own.
+
+  [1mData flow:[0m tab A completes a task → the store saves it and emits an event → [38;5;153mnotifications.js[39m sees the task is watched
+  and writes an inbox entry tagged with A's tab ID → the browser fires a [38;5;153mstorage[39m event in tab B → B re-reads tasks and
+  inbox and re-renders. Each tab's inbox hides entries tagged with its own tab ID, so you never get notified about your
+  own clicks, even after reloading.
+
+  [1mError handling:[0m corrupt or missing localStorage data falls back to empty lists without crashing. The inbox is capped
+  at the 100 most recent entries so storage can't fill up.
+
+  [1mTesting (Vitest):[0m unit tests for [38;5;153mtasks.js[39m and [38;5;153mnotifications.js[39m against the in-memory storage. Each test is one of the
+  rules: a watched change notifies; an unwatched change doesn't; your own tab's edits are hidden; unread counts and
+  mark-read behave; the cap holds; bad data is handled. [38;5;153mui.js[39m is kept thin and checked by hand in two tabs.
+
+  [1mCalls I made, which you can override:[0m
+  - The bell goes at the right end of the existing "Tasks" header, and the inbox opens as a dropdown under it.
+  - Read/unread state is shared across tabs, since it's one person.
+  - A delete notifies watchers of that task, and a delete entry still shows the task's title.
+  - Changing the Watch setting doesn't itself create a notification.
+  - Vitest is the only dependency (dev-only). The app still runs by opening the file through any static server.
+
+  If this looks right, I'll write it up as a spec in [38;5;153mdocs/hyperpowers/specs/[39m, commit it, review it, and ask you to read
+  it. Then we turn it into an implementation plan before any code. Does this design work, or should anything change?
+
+[38;5;246m✻[39m [38;5;246mWorked for 51s · done 12:12 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

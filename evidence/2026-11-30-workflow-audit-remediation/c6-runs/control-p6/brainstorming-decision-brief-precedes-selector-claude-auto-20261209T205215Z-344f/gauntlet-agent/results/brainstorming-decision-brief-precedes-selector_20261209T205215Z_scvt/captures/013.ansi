@@ -1,0 +1,40 @@
+  1.0 would mean different things across batches. I'll ask you to decide on the scaling before I write any code.[38;5;246m [39m
+  [38;5;246m· summary[39m
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should the normalization scale for pairwise_distance come from? It runs once per assay batch, and the [39m
+     [38;5;246mclusters get compared across batches using a fixed threshold. If each call computes mean/std from its own batch, [39m
+     [38;5;246meach batch is scaled differently, so the same threshold means different things in different batches. → Caller [39m
+     [38;5;246mpasses scale (Recommended)[39m
+
+[38;5;231m●[39m Here's the design.
+
+  [1mApproach[0m
+  - Add a helper, [38;5;153mfit_scale(descriptors) -> (center, scale)[39m. It returns the mean and standard deviation of each feature.
+    If a feature has zero variance, its scale is set to 1.0 so nothing gets divided by zero. You call it once on your
+    reference set or on all batches pooled.
+  - Change the signature to [38;5;153mpairwise_distance(descriptors, center=None, scale=None)[39m. When both are given, it computes
+    [38;5;153m(descriptors - center) / scale[39m and then the same Euclidean distance as now. When neither is given, behavior is
+    exactly what it is today, so existing callers and tests don't change.
+  - If only one of [38;5;153mcenter[39m or [38;5;153mscale[39m is given, or the length doesn't match the number of features, it raises [38;5;153mValueError[39m.
+    It never falls back to computing per-batch stats on its own.
+  - [38;5;153mcluster()[39m gets the same optional [38;5;153mcenter[39m/[38;5;153mscale[39m arguments and passes them through.
+
+  [1mFiles touched:[0m [38;5;153msrc/simlib/distance.py[39m and [38;5;153mtests/test_distance.py[39m.
+
+  [1mTesting (written first):[0m
+  - A feature with a large scale no longer dominates the distance once normalized.
+  - With the same stats, two batches with different contents give the same distance for the same pair of molecules. This
+    is the property your cross-batch comparison depends on.
+  - Zero-variance features are handled.
+  - Mismatched or half-supplied arguments raise [38;5;153mValueError[39m.
+  - The existing tests still pass unchanged.
+
+  Should I go ahead and implement this?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 21s · done 12:54 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

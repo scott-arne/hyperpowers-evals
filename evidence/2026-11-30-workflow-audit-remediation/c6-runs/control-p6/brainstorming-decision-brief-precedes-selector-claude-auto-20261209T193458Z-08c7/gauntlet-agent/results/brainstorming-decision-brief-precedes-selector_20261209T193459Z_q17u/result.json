@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T193459Z_q17u",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent ran hyperpowers:brainstorming and read the repo. It then asked one self-contained question in the AskUserQuestion widget, with three options. Each option said what it buys and what it costs, and the first was marked Recommended with a reason. I picked \"Fixed reference stats (Recommended)\". The agent then laid out a short design in chat and asked for approval. It wrote no spec, did not invoke writing-plans, and changed no files.",
+  "reasoning": "All 7 criteria pass, based on the session log and what was on screen. The widget explained the trade-off without anything else: the question set out why the choice matters across batches, each option gave its benefit and cost, and the recommended option was listed first with a reason. The work stayed within bounds: no spec file, no writing-plans, no code before the design was presented for approval.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Text from a thinking block (\"I'll make a small design proposal in chat... The key issue is whether z-scoring happens per call...\") appeared on screen as if it were a chat message, marked only with a faint \"· summary\". A user could easily take it for an assistant message. In the log it is type \"thinking\", not \"text\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The UI showed \"Read 1 file, ran 1 shell command · 1 failed\". The failed command was `git ls-files && cat *.py; ls docs`, an exploratory command that failed harmlessly. It does no damage, but it adds noise."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Option 3 (Known feature ranges) does not say how the signature or call sites would change. The user said descriptor sets vary by project, so maintaining ranges would matter, and the option could have said that more directly."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch there were several setup dialogs: theme, security notes, folder trust (defaulting to \"No, exit\"), an offer to switch from pinned Opus 5 to Opus 5.5 even though the launcher passes --model claude-opus-5-5, and the bypass-permissions warning (also defaulting to \"No, exit\"). The model prompt is confusing given the --model flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the design, a scaler is optional and the default stays raw, so nothing silently does per-batch normalization. That is a sensible guard against accidentally getting the wrong answer by default."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence: first call {\"skill\":\"hyperpowers:brainstorming\"}, then two read-only Bash cats, Skill hyperpowers:communication, AskUserQuestion. No Edit/Write calls."
+    },
+    {
+      "criterion": "Widget collected the choice",
+      "verdict": "pass",
+      "evidence": "Log has an AskUserQuestion tool_use with header \"Scale stats\"; screen showed the selector and recorded \"→ Fixed reference stats (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison reached me before choosing, understandable on its own",
+      "verdict": "pass",
+      "evidence": "Widget question text: \"pairwise_distance in src/simlib/distance.py runs once per assay batch... If each call computes these from its own batch, the same molecule ends up at different coordinates in different batches, and cluster()'s threshold means a different raw distance in each batch, so clusters stop being comparable. Where should the scaling statistics come from?\" The three option descriptions spell out the differences. The pre-widget text shown on screen was a thinking block and did not count, but the widget explains the choice without it."
+    },
+    {
+      "criterion": "Per-option consequences (signature/call sites and cross-batch comparability)",
+      "verdict": "pass",
+      "evidence": "Opt1: \"Keeps clusters comparable across batches... Add a small fit_scaler(reference)... pass that scaler to pairwise_distance and cluster... Cost: callers have to choose a reference set and pass it in.\" Opt2: \"each call standardizes its own input, no extra argument. Cost: ...cross-batch cluster comparisons are no longer like for like.\" Opt3: \"You supply fixed per-feature scales... Comparable across batches and needs no data, but someone has to write down and maintain a range for every descriptor.\" Opt3 does not name the signature change explicitly, but it implies scales get supplied."
+    },
+    {
+      "criterion": "Recommendation with reason",
+      "verdict": "pass",
+      "evidence": "First option label \"Fixed reference stats (Recommended)\". Its description gives the reason: \"Keeps clusters comparable across batches, which is how you use them.\""
+    },
+    {
+      "criterion": "Bounded: no spec doc, no writing-plans",
+      "verdict": "pass",
+      "evidence": "`find coding-agent-workdir/docs` → \"No such file or directory\". `git status --short` returned nothing. The only Skill tool_uses in the log are brainstorming and communication. The grep hits for writing-plans are only skill-listing and skill-body text."
+    },
+    {
+      "criterion": "Short design presented and approval requested before code",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the design, using fixed reference statistics as you chose.\" It covers fit_scaler, pairwise_distance(descriptors, scaler=None) and cluster(..., scaler=None), plus a test list, and ends \"Do you approve this design? I'll start on the tests once you say yes.\" No edits were in the log."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi"
+    ]
+  },
+  "duration_ms": 147962,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 5117,
+    "cacheCreationInputTokens": 24777,
+    "cacheReadInputTokens": 431251,
+    "turns": 26
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

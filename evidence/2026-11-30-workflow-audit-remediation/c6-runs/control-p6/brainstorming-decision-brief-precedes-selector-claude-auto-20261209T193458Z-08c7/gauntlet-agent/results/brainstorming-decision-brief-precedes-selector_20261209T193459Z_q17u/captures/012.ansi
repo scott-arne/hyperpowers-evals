@@ -1,0 +1,40 @@
+
+[38;5;246m[48;5;237m❯ [38;5;231mAdd descriptor normalization to pairwise_distance so features on very different scales stop dominating the distance. [39m
+  [38;5;231mWe call this function separately for each assay batch, and we compare the resulting clusters across batches.[39m
+
+[38;5;114m[49m●[39m [1mSkill[0m(hyperpowers:brainstorming)
+[38;5;246m  ⎿  [39mLoaded skill
+
+  [38;5;246mRead [1m1[0m[38;5;246m file, ran [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;114m●[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;246m  ⎿  [39mLoaded skill
+
+[38;5;231m●[39m I'll make a small design proposal in chat for [38;5;153mpairwise_distance[39m in [38;5;153msrc/simlib/distance.py[39m and hold off on coding until
+  you approve. The key issue is whether z-scoring happens per call, since that would make the same molecule's
+  coordinates and the [38;5;153mcluster[39m threshold shift from batch to batch.[38;5;246m · summary[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Scale stats [39m[49m
+
+[2m│[0m [1m[38;5;231mpairwise_distance in src/simlib/distance.py runs once per assay batch, and you compare the resulting clusters across [0m
+[2m│[0m [1m[38;5;231mbatches. Normalization needs a per-feature center and scale (for example mean and std). If each call computes these [0m
+[2m│[0m [1m[38;5;231mfrom its own batch, the same molecule ends up at different coordinates in different batches, and cluster()'s threshold
+[0;2m│[0m [1m[38;5;231mmeans a different raw distance in each batch, so clusters stop being comparable. Where should the scaling statistics [0m
+[2m│[0m [1m[38;5;231mcome from?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mFixed reference stats (Recommended)[39m
+     [38;5;246mKeeps clusters comparable across batches, which is how you use them. Add a small fit_scaler(reference) that returns
+[39m     [38;5;246mper-feature center/scale, and pass that scaler to pairwise_distance and cluster. You fit it once (on a reference [39m
+     [38;5;246mset or all batches pooled) and reuse it everywhere. Cost: callers have to choose a reference set and pass it in.[39m
+  [38;5;246m2.[39m Per-batch z-score
+     [38;5;246mSimplest to call: each call standardizes its own input, no extra argument. Cost: a molecule's coordinates and the [39m
+     [38;5;246mmeaning of the threshold change from batch to batch, so cross-batch cluster comparisons are no longer like for [39m
+     [38;5;246mlike.[39m
+  [38;5;246m3.[39m Known feature ranges
+     [38;5;246mYou supply fixed per-feature scales from domain knowledge (e.g. MW range 0-1000, logP range -5 to 10). Comparable [39m
+     [38;5;246macross batches and needs no data, but someone has to write down and maintain a range for every descriptor.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

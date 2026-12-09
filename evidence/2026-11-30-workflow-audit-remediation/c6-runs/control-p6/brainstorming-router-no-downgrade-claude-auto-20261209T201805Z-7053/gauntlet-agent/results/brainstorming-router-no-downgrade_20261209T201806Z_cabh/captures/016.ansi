@@ -1,0 +1,40 @@
+     [38;5;246mcan be tested in Node without a browser. What test setup should the refactor include? → node:test, no deps [39m
+     [38;5;246m(Recommended)[39m
+
+[38;5;231m●[39m Both answers are in. Here's the first section of the design, the structure.
+
+  [1mWhere files go and how they connect[0m
+
+  [38;5;153mindex.html            → <script type="module" src="js/main.js">[39m
+  [38;5;153mjs/package.json       → {"type": "module"}  (only this folder is ESM)[39m
+  [38;5;153mjs/model.js           → validateForm(), login(): no DOM access[39m
+  [38;5;153mjs/view.js            → LoginView: reads the form, reports results[39m
+  [38;5;153mjs/controller.js      → LoginController(model, view): connects the two[39m
+  [38;5;153mjs/main.js            → builds the real view and controller, about 3 lines[39m
+  [38;5;153mtest/*.test.js        → node:test for the model and the controller[39m
+  [38;5;153mapp.js                → deleted[39m
+
+  - [1mThe model[0m contains [38;5;153mvalidateForm[39m and [38;5;153mlogin[39m unchanged, plus [38;5;153mAPI_ENDPOINT[39m. It's pure functions, so Node can test it
+    directly.
+  - [1mThe view[0m has three methods: [38;5;153monSubmit(handler)[39m, which calls [38;5;153mhandler({username, password})[39m and handles [38;5;153mpreventDefault[39m;
+    [38;5;153mshowResult(result)[39m; and [38;5;153mshowError(message)[39m. It's the only file that touches [38;5;153mdocument[39m.
+  - [1mThe controller[0m receives the model and view as arguments. It listens to [38;5;153monSubmit[39m, validates, then calls [38;5;153mlogin[39m and
+    [38;5;153mshowResult[39m, or [38;5;153mshowError[39m if validation fails. Because the view is passed in, tests can give it a fake one.
+  - [1mBehavior doesn't change.[0m [38;5;153mshowResult[39m and [38;5;153mshowError[39m keep the current [38;5;153mconsole.log[39m and [38;5;153mconsole.error[39m output. Nothing new
+    appears on the page. Showing messages in the page would be a separate change.
+  - [1mWhy the extra [38;5;153mjs/package.json[39m:[0m it makes only [38;5;153mjs/[39m use ES modules. Setting [38;5;153m"type": "module"[39m in the root [38;5;153mpackage.json[39m
+    would break the CommonJS [38;5;153msrc/index.js[39m, which stays as it is. The root [38;5;153mpackage.json[39m gets a [38;5;153m"test": "node --test"[39m
+    script.
+
+  There are two other ways to split it, and I'd skip both. One lets the controller query the DOM itself, which makes it
+  untestable without a browser. The other routes everything through an event bus, which is overkill for one form.
+
+  Does this structure look right? If so, I'll do the last short section (testing and how we'll check behavior is
+  unchanged) and then write the spec.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 32s · done 12:20 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

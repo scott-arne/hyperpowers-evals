@@ -1,0 +1,40 @@
+  - Pros: simplest to reason about and test. A task change and its notifications are saved together or not at all.
+    Reading the inbox is cheap.
+  - Cons: a task with many watchers means many rows per edit, which doesn't matter at this scale. Someone who starts
+    watching a task later doesn't see its earlier changes.
+
+  [1mB. Event log plus a separate fan-out step.[0m Every change is appended to a [38;5;153mtask_events[39m table. A separate worker loop
+  reads new events and creates the notifications.
+  - Pros: notification logic is decoupled from task writes, and the log gives you an audit trail for free.
+  - Cons: two moving parts, a lag and a cursor to manage. Overkill for one process with SQLite.
+
+  [1mC. Build the inbox when it's read.[0m Keep only the [38;5;153mtask_events[39m log. A user's inbox is "events on tasks I watch, newer
+  than my last-read marker", computed per request.
+  - Pros: no per-user rows, and watching a task immediately shows its recent history.
+  - Cons: per-item read/unread is awkward, the inbox query gets more complex, and "who did I watch, and when" has to be
+    tracked to avoid showing events from before you watched.
+
+  I recommend [1mA[0m. It's the least machinery that fully covers the agreed behaviour. If we ever want an activity history,
+  we can add a small [38;5;153mtask_events[39m table later without changing how the inbox works.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Approach [39m[49m
+
+[2m│[0m [1m[38;5;231mNotifications need a decision on when they're created. A: when a task is saved, write one notification row per watcher
+[0;2m│[0m [1m[38;5;231min the same transaction, then push over SSE. B: append to an event log and have a separate worker create [0m
+[2m│[0m [1m[38;5;231mnotifications. C: keep only an event log and compute each user's inbox when it's read. Which one?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mA: fan out on write (Recommended)[39m
+     [38;5;246mRecommended because it's the least machinery for this scope: the task change and its notifications commit together,
+[39m     [38;5;246mper-item read/unread is a simple column, and it's easy to test. The cost is one row per watcher per edit, which is[39m
+     [38;5;246mfine at this scale.[39m
+  [38;5;246m2.[39m B: event log + worker
+     [38;5;246mDecouples notifications from task writes and gives you an audit log. The cost is a second moving part, some lag, [39m
+     [38;5;246mand cursor bookkeeping.[39m
+  [38;5;246m3.[39m C: compute on read
+     [38;5;246mNo per-user rows, and new watchers see recent history. The cost is awkward per-item unread state and a more complex
+[39m     [38;5;246minbox query.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

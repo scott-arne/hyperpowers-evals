@@ -1,0 +1,40 @@
+
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should pairwise_distance get each feature's scale? This matters because you call it once per assay batch [39m
+     [38;5;246mand compare clusters across batches. If each call scales by its own batch's spread, the same molecule gets rescaled
+[39m     [38;5;246mdifferently in each batch, and a fixed cluster threshold (cluster(..., threshold=1.0)) covers a different raw [39m
+     [38;5;246mdistance every time, so clusters stop being comparable across batches. (Centering makes no difference to Euclidean
+[39m     [38;5;246mdistance; only the per-feature scale changes the result.) → Caller passes scale (Recommended)[39m
+
+[38;5;231m●[39m Here's the design. I won't change any code until you say yes.
+
+  [1mThe approach.[0m Everything stays in [38;5;153msrc/simlib/distance.py[39m:
+  - [1mNew [38;5;153mfit_scale(descriptors)[39m:[0m returns each feature's standard deviation as a vector of length [38;5;153mn_features[39m. If a feature
+    is constant (std is 0), its scale becomes 1 so we never divide by zero. You call it once on pooled or reference
+    data and keep the vector.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[39m:[0m if you pass [38;5;153mscale[39m, each feature is divided by its entry before the
+    distance is computed. If you don't, the result is the same as today. It raises [38;5;153mValueError[39m if [38;5;153mscale[39m has the wrong
+    length or contains a value that is zero, negative or not finite.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[39m:[0m passes [38;5;153mscale[39m through. With a fixed scale, the threshold measures the
+    same normalized distance in every batch.
+
+  There's no centering step, because subtracting a mean has no effect on Euclidean distance.
+
+  [1mTests,[0m added to [38;5;153mtests/test_distance.py[39m and written before the code:
+  - With a scale, a feature with a large spread no longer dominates.
+  - With no scale, the results match the current ones.
+  - Two batches scaled with the same [38;5;153mfit_scale[39m vector give the same distance for the same pair of molecules.
+  - A constant feature is handled without dividing by zero.
+  - A scale with the wrong length or a value of zero or less raises [38;5;153mValueError[39m.
+
+  Should I go ahead?
+
+[38;5;246m✻[39m [38;5;246mCogitated for 21s · done 11:46 AM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

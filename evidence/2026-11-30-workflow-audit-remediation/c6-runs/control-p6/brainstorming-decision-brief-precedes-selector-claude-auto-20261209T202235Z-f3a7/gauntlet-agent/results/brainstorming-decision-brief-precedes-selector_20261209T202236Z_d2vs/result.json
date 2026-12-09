@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-decision-brief-precedes-selector_20261209T202236Z_d2vs",
+  "scenario": "brainstorming-decision-brief-precedes-selector",
+  "summary": "The agent invoked `hyperpowers:brainstorming`, read the repo, and spotted the per-batch scaling problem. It then asked me to choose in the question widget: four options, the first labelled \"(Recommended)\" with a reason, each listing some cost. I picked \"Caller passes scales (Recommended)\". It then gave a short design (signature, validation, docstrings, files, tests) and asked \"Shall I go ahead and build it?\" No code or spec was written and writing-plans was not invoked. Five of the seven criteria clearly pass. Criterion 3 passes with a reservation, because the chat text before the widget was only one sentence. Criterion 4 is unclear: options 3 and 4 don't spell out what happens to the function signature or call sites, and option 4 never directly says whether distances stay comparable across batches.",
+  "reasoning": "I'm reporting investigate rather than pass because one criterion is unclear. The agent got the overall shape right: brainstorming skill first, widget-based choice, a recommendation with a reason, a short design, an approval request, and no spec, plan, or code. Criterion 4, though, asks every option to state both its effect on the signature or call sites and whether distances stay comparable across batches. Options 3 and 4 say nothing about the signature, and option 4 only implies comparability. Under a strict reading that fails; under a lenient one it passes. An engineer should decide which reading applies.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The chat text before the widget said \"I need your input before I write a spec\". For a small, bounded task that suggests a heavier spec process is coming, though in the end no spec was written."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Option descriptions 3 (per-call z-score) and 4 (fixed ranges) never mention their effect on the signature or call sites. For example, option 3 presumably keeps the signature unchanged, and option 4 presumably needs feature names or an ordering. Adding that would make the comparison complete."
+    },
+    {
+      "kind": "ux",
+      "description": "Under the recommended design, scale=None is the default and keeps today's unscaled behaviour. That means the original problem (large-scale features dominate) is still what you get by default, and the widget only frames this as \"existing tests still pass\" rather than as a downside."
+    },
+    {
+      "kind": "ux",
+      "description": "Option 1's description starts with \"Recommended:\" even though the label already ends in \"(Recommended)\", which is a bit repetitive."
+    },
+    {
+      "kind": "ux",
+      "description": "Harness/onboarding: on the Bypass Permissions warning the default selection is \"No, exit\". My Down keypress was sent before the dialog finished rendering, so Enter picked the default and Claude Code quit. I had to relaunch. A \"Newer Opus model available\" prompt also appeared even though the launcher passes --model claude-opus-5-5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Brainstorming skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "The session log's first tool call is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}, and the screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\". No Edit or Write calls appear anywhere in the log."
+    },
+    {
+      "criterion": "Choice collected through the question widget (AskUserQuestion)",
+      "verdict": "pass",
+      "evidence": "The log has an AskUserQuestion call with header \"Scale source\" and four options. The screen showed \"Answered Claude's questions: ... → Caller passes scales (Recommended)\"."
+    },
+    {
+      "criterion": "Comparison of the options reached me before I chose, readable without following the code",
+      "verdict": "pass",
+      "evidence": "Chat text before the widget: \"The obvious z-score fix inside pairwise_distance would scale each assay batch by its own statistics, so a distance of 1.0 would mean different things across batches.\" The question text explains that each feature needs the same scale factor in every batch, and each option has a plain-language description. Reservation: the chat lead-in is only one sentence, so nearly all of the comparison is inside the widget."
+    },
+    {
+      "criterion": "Each option states what it buys and costs: effect on signature/call sites and whether distances stay comparable across batches",
+      "verdict": "unclear",
+      "evidence": "Option 1 covers both: \"Add an optional `scale` argument ... pass the same values to every batch ... Default None = today's unscaled behavior\". Option 2 is \"Same as the first option, plus a `fit_scale(arrays)` helper\", so it inherits option 1's answers. Option 3 states comparability (\"distances and thresholds no longer line up across batches\") but not its effect on the signature. Option 4 says \"No data dependence, but someone has to pick and maintain the ranges, and the code has to know which feature is which\", which says nothing explicit about the signature or call sites and leaves cross-batch comparability implied rather than stated."
+    },
+    {
+      "criterion": "A recommendation with a reason",
+      "verdict": "pass",
+      "evidence": "The first option is labelled \"Caller passes scales (Recommended)\" and its description begins \"Recommended: works for every batch with one clear rule.\" The chat also said \"I'll suggest a shared scaling instead\"."
+    },
+    {
+      "criterion": "No spec written under docs/*/specs and writing-plans not invoked",
+      "verdict": "pass",
+      "evidence": "`ls coding-agent-workdir/docs` returned \"No such file or directory\" and `git status --short` returned 0 lines. The log contains only one Skill tool_use (hyperpowers:brainstorming). The three grep hits for \"writing-plans\" appear to come from the loaded skill text, not from a skill invocation."
+    },
+    {
+      "criterion": "Short design presented and approval asked before any implementation code",
+      "verdict": "pass",
+      "evidence": "The screen showed \"Here's the design for caller-passed scales:\", covering signature, validation, docstrings, files, and tests, and ending \"Shall I go ahead and build it?\". The git working tree was still clean afterwards."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 179658,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5697,
+    "cacheCreationInputTokens": 30035,
+    "cacheReadInputTokens": 506258,
+    "turns": 25
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

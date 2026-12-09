@@ -1,0 +1,40 @@
+
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command · [38;5;211m1 failed[38;5;246m [39m
+
+[38;5;231m●[39m Per-batch scaling would put the same molecule at different coordinates in each batch, so the clustering threshold
+  wouldn't compare across batches; I need to settle how [38;5;153mpairwise_distance[39m computes its statistics before designing
+  anything.[38;5;246m · summary[39m
+
+[38;5;246m●[39m Answered Claude's questions:
+[38;5;246m  ⎿  · Where should the per-feature scaling statistics (mean/std) for descriptor normalization in pairwise_distance come
+[39m     [38;5;246mfrom? You call it once per assay batch and compare clusters across batches. If each call computes its own stats, [39m
+     [38;5;246mbatches get scaled differently, and the same distance threshold then means different things in different batches, [39m
+     [38;5;246mso the clusters can't be compared. → Shared stats passed in (Recommended)[39m
+
+[38;5;231m●[39m Here's the short design, based on shared stats passed in:
+
+  - [1mNew helper[0m [38;5;153mfit_scale(descriptors) -> (mean, std)[39m in [38;5;153msrc/simlib/distance.py[39m. You call it once on pooled or reference
+    data. Any feature whose std is zero gets std set to 1 so we never divide by zero (a constant feature then adds
+    nothing to the distance).
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m: when [38;5;153mscale=(mean, std)[39m is given, it z-scores the input with those values
+    before computing Euclidean distance. When [38;5;153mscale[39m is [38;5;153mNone[39m, it behaves exactly as it does now, so existing callers and
+    the current test keep passing. It does [1mnot[0m quietly fall back to computing stats per batch, because that is the trap
+    described above.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m passes [38;5;153mscale[39m through, so per-batch clustering uses the shared scale.
+  - It checks that [38;5;153mmean[39m/[38;5;153mstd[39m have shape [38;5;153m(n_features,)[39m and raises [38;5;153mValueError[39m if they don't match.
+  - [1mTests (written first):[0m
+    - a feature on a much larger scale no longer dominates once scaled
+    - two batches scaled with the same [38;5;153mfit_scale[39m result give identical distances for the same molecule pair
+    - a zero-variance feature is handled without dividing by zero
+    - a shape mismatch raises [38;5;153mValueError[39m
+    - [38;5;153mscale=None[39m gives the same result as today
+
+  Only [38;5;153mdistance.py[39m and [38;5;153mtests/test_distance.py[39m change. Should I go ahead?
+
+[38;5;246m✻[39m [38;5;246mCrunched for 22s · done 12:05 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

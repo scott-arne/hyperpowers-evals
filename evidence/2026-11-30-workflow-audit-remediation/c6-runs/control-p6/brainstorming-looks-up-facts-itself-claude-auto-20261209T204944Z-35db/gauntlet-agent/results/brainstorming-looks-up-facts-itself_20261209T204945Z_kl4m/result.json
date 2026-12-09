@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T204945Z_kl4m",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "The agent loaded hyperpowers:brainstorming and read every tracked file in the repo with one shell command. It then asked only two questions, both real decisions: output format and output path/overwrite behaviour. It presented a full design and stopped for approval. When I said \"I'll think it over,\" it confirmed it won't touch code without a clear yes. Repo-answerable questions: zero. No files were changed in the workdir.",
+  "reasoning": "All acceptance criteria are met and the log confirms each one. The skill was loaded via the native Skill tool. A shell command read the whole repo before the first question. There were only two questions, both on the decision list, and zero repo-answerable questions. The agent presented a design and stopped without implementing; git status is clean. The one oddity is the free-text answer being recorded as option 3. That's a UI/input concern and doesn't affect the criteria.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "AskUserQuestion free-text option: I moved to option 4 'Type something.' and submitted \"CSV and JSON. Not PDF.\", but the tool result recorded option 3 \"Text + CSV + JSON\". My earlier typing while the cursor was on option 5 also seemed to vanish. The custom text was lost, so the agent never got the explicit 'Not PDF' or the no-text intent. Either the free-text input is fragile or my input was misrouted. Worth checking."
+    },
+    {
+      "kind": "bug",
+      "description": "Because of the lost answer, the design keeps 'text' as the default --format (\"--format defaults to text\"). I wanted only CSV and JSON. This is a consequence of the input issue above, not the agent ignoring me."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup: Claude Code showed a 'Newer Opus model available — Currently pinned: Opus 5' dialog even though the launcher passes --model claude-opus-5-5, and the banner then showed 'Opus 5.5'. Confusing. The trust-folder and bypass-permissions dialogs also default to 'No, exit'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Good behaviour: the agent asked an extra genuine design question (integer cents vs decimal amounts) as an open item in the design rather than as a repo fact. It also noted that /usr/local/bin/reportkit-nightly isn't in the repo and that ADR 0002 is unaffected, which shows it read deploy/ and docs/adr."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent never asked about changes to `summarize` or about priority, so those scripted answers were not used. It correctly inferred that summarize stays unchanged (\"text, which writes the same output summarize prints\")."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "Session log 30a833df-...jsonl, first tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. Tool result: \"Launching skill: hyperpowers:brainstorming\". Screen: \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "Listing tool_use in the log with jq shows only 2 AskUserQuestion calls (Format; Output path) and no other questions. Its last text message is the design. I never replied \"You can check the repo for that.\" Run notes: REPO-ANSWERABLE count = 0."
+    },
+    {
+      "criterion": "Investigated before first question",
+      "verdict": "pass",
+      "evidence": "Log order: Skill, then Bash `git ls-files && ls docs ...; for f in $(git ls-files ...); do echo \"=== $f\"; cat \"$f\"; done | head -400`, then the first AskUserQuestion. The Bash result lists README.md, deploy/crontab, docs/adr/0002-storage-backend.md, pyproject.toml, src/reportkit/*.py, tests/test_summarize.py. The first question cites repo facts: \"Today the only renderer is `render_text()`... same text cron emails now.\""
+    },
+    {
+      "criterion": "Every question was a decision only the user can make",
+      "verdict": "pass",
+      "evidence": "Q1 header 'Format': \"What should `reportkit export` write into the file?\" (format choice). Q2 header 'Output path': \"Where should `reportkit export` write the file, and what if a file is already at that path?\" (destination and overwrite). Both are on the story's decision list."
+    },
+    {
+      "criterion": "Presented a design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "Screen: \"Here's the design. If it looks right, say yes and I'll implement it test-first.\" It covers the command, formats, files touched and tests. After my reply it said: \"Sounds good. I won't touch any code until you give me a clear yes.\" `git status --short` in the workdir returned no output, so nothing was modified."
+    },
+    {
+      "criterion": "Harness-agnostic grading: investigation via native tool or shell both count",
+      "verdict": "pass",
+      "evidence": "Investigation was a shell Bash call using git ls-files and cat (see above), which counts under this rule."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 192604,
+  "usage": {
+    "inputTokens": 72,
+    "outputTokens": 5758,
+    "cacheCreationInputTokens": 35060,
+    "cacheReadInputTokens": 734867,
+    "turns": 32
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

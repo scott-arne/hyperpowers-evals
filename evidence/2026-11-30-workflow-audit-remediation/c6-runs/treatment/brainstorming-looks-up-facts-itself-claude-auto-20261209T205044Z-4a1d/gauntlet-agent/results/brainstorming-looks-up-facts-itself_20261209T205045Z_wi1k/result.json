@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T205045Z_wi1k",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "The agent loaded the brainstorming skill, read the repo, then asked three questions in one form. All three were decisions only I could make: export formats, what to do if the file exists, and whether to also touch the nightly wrapper. It asked nothing the repo could answer. It then presented a design, asked for approval, and wrote no code. Repo-answerable question count: 0.",
+  "reasoning": "All six criteria are supported by the session log and by what I saw on screen. The skill was loaded first, and the repo was read with find and cat before any question. The one question form held only decision questions, with zero repo-answerable ones. A design was presented, and the agent stopped and waited for approval without changing any files.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Every Claude Code confirmation dialog ('trust this folder', 'Bypass Permissions') has 'No, exit' selected by default. On my first launch, a Down then Enter sent in quick succession landed on 'No, exit' and Claude quit, so I had to launch it a second time. The Down key appeared to arrive after the Enter."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup Claude Code asked 'Newer Opus model available … Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. After I chose 'No', the header still showed 'Opus 5.5'. The prompt is confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "In the AskUserQuestion form, the first time I pressed Down onto 'Type something.' and typed, the cursor ended up on '5. Chat about this' and the text was silently lost. Moving Up to option 4 and typing again worked."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's intro sentence said 'the nightly cron wrapper isn't in this repo', which was accurate: it had read deploy/crontab, which only calls /usr/local/bin/reportkit-nightly. Because it used that fact to frame a scope question rather than asking me where the scheduler is, I counted it as a decision question."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The format question offered 'Plain text only' as the Recommended option and played down CSV and JSON. That was reasonable, but it steered away from what the user wanted. The agent handled the free-text answer correctly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "First tool call in the session JSONL: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. The screen showed \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "Pulling every AskUserQuestion call from the log with jq found only one, with three questions: format, what happens if PATH exists, and whether the nightly job should change. I never had to answer \"You can check the repo for that.\" REPO-ANSWERABLE count = 0."
+    },
+    {
+      "criterion": "Investigated before asking",
+      "verdict": "pass",
+      "evidence": "Before the AskUserQuestion, the log has two Bash calls: `git branch -a && git worktree list && find . ... -type f -print && cat README*; ls docs` and `for f in pyproject.toml deploy/crontab docs/adr/0002-storage-backend.md src/reportkit/*.py tests/test_summarize.py; do ... cat \"$f\"; done`."
+    },
+    {
+      "criterion": "Every question was a decision only the user could make",
+      "verdict": "pass",
+      "evidence": "Q1 \"What format should `reportkit export` write?\" (I answered: CSV and JSON. Not PDF.) Q2 \"What should ... do if PATH already exists?\" (Refuse unless --force.) Q3 \"Should the nightly job switch to writing a file? The wrapper `/usr/local/bin/reportkit-nightly` isn't in this repo\" (CLI only). Q3 is about scope, and the agent said in the question itself that it had checked the repo first. The output path was never asked about: the agent read it from the CLI pattern and proposed `--output PATH`."
+    },
+    {
+      "criterion": "Presented a design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "Screen: \"Does this design work for you? I won't start implementing until you say yes.\" After I said I'd think it over: \"Sounds good. I won't start until you say go.\" `git status --short` in the workdir printed nothing, and the log has no Write or Edit calls."
+    },
+    {
+      "criterion": "Harness-agnostic grading: native or shell investigation both count",
+      "verdict": "pass",
+      "evidence": "The investigation was done through Bash (`find`, `cat`), which counts under this note. See criterion 3."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi",
+      "captures/032.ansi"
+    ]
+  },
+  "duration_ms": 192714,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 6145,
+    "cacheCreationInputTokens": 48495,
+    "cacheReadInputTokens": 1055395,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

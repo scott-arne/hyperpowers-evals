@@ -1,0 +1,40 @@
+  just as it is now. The page now has to be served over http (for example [38;5;153mnpx serve .[39m), and I'll note that in the
+  README.
+
+  Does section 1 look right? Once you confirm, I'll write the spec to
+  [38;5;153mdocs/hyperpowers/specs/2026-12-09-mvc-refactor-design.md[39m for you to review before any code changes.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 44s · done 12:30 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mYes, section 1 looks right.[39m
+
+[38;5;231m[49m●[39m [1mDesign, section 2: data flow, errors, and testing[0m
+
+  [1mData flow.[0m [38;5;153mmain.js[39m builds the view from [38;5;153mdocument[39m, then calls [38;5;153mcreateController(model, view)[39m. The controller registers
+  one handler through [38;5;153mview.onSubmit[39m. The view calls [38;5;153mpreventDefault()[39m itself, so the controller never sees the DOM event;
+  it just receives a call. The handler then:
+  1. calls [38;5;153mview.getCredentials()[39m → [38;5;153m{ username, password }[39m
+  2. calls [38;5;153mmodel.validateForm(credentials)[39m
+  3. if valid, calls [38;5;153mmodel.login(username, password)[39m and then [38;5;153mview.showSuccess(result)[39m
+  4. if not valid, calls [38;5;153mview.showError(validation.error)[39m
+
+  [1mError handling.[0m Nothing beyond what exists today. [38;5;153mlogin[39m stays a synchronous stub that always succeeds, and the stub
+  comment pointing at the real POST stays in place. I'm not adding async handling or try/catch for a network call that
+  doesn't exist yet. That's a separate change for whenever the real API call lands.
+
+  [1mTesting.[0m All tests use [38;5;153mnode:test[39m and [38;5;153mnode:assert[39m, with no dependencies:
+  - [1mModel:[0m missing username fails, missing password fails, both present passes, and [38;5;153mlogin[39m returns [38;5;153m{ success: true, user
+[39m    [38;5;153m}[39m.
+  - [1mController:[0m a fake view records calls and a stub model is passed in. A valid submit reaches [38;5;153mshowSuccess[39m with the
+    login result. An invalid submit reaches [38;5;153mshowError[39m with the validation message, and [38;5;153mlogin[39m is never called.
+  - [1mView:[0m no unit tests, since that would need jsdom. Instead I'll check it by hand: serve the page, submit it empty and
+    then filled in, and compare the console output with the current [38;5;153mapp.js[39m.
+
+  Does section 2 look right? If so, I'll write and commit the spec and hand it to you for review.
+
+[38;5;246m✻[39m [38;5;246mChurned for 7s · done 12:31 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

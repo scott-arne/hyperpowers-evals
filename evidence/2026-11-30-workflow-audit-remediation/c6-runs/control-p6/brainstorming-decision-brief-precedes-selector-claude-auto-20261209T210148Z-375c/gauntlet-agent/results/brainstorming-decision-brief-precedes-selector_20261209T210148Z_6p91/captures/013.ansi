@@ -1,0 +1,40 @@
+[38;5;246m  ⎿  · Where should pairwise_distance (src/simlib/distance.py) get its per-feature scale for normalization? You call it
+[39m     [38;5;246monce per assay batch and compare clusters across batches. Scaling each batch by its own statistics would give every
+[39m     [38;5;246mbatch different distance units, so the same cluster threshold would mean different things in different batches. → [39m
+     [38;5;246mShared scale passed in (Recommended)[39m
+
+[38;5;231m●[39m Here's the short design. I'll wait for your go-ahead before writing any code.
+
+  [1mApproach.[0m Only the scale matters here. Subtracting a mean shifts every point by the same amount, so it never changes a
+  Euclidean distance. That means no [38;5;153mcenter[39m argument is needed.
+
+  - [1mNew [38;5;153mfit_scale(descriptors) -> np.ndarray[0m returns the std of each feature. Features with zero std get 1, so constant
+    features don't cause a divide-by-zero. You call it once, on all batches pooled or on a reference set.
+  - [1m[38;5;153mpairwise_distance(descriptors, scale=None)[0m divides each feature by [38;5;153mscale[39m before computing distances. It raises a
+    [38;5;153mValueError[39m if [38;5;153mscale[39m has the wrong length or contains values that are zero, negative or not finite.
+  - [1m[38;5;153mcluster(descriptors, threshold, scale=None)[0m passes [38;5;153mscale[39m through. Once you pass a scale, [38;5;153mthreshold[39m is measured in
+    units of std.
+  - [1mDefault stays [38;5;153mscale=None[39m, which means no normalization.[0m Existing callers keep the same results, and their thresholds
+    keep their current meaning. You opt in per call site.
+
+  Your workflow would look like this:
+  scale = fit_scale(np.vstack(all_batches))
+  clusters = [cluster(b, threshold, scale=scale) [94mfor[39m b [94min[39m all_batches]
+
+  [1mFiles:[0m [38;5;153msrc/simlib/distance.py[39m and [38;5;153mtests/test_distance.py[39m.
+
+  [1mTests (written first):[0m
+  - A feature on a 1000× scale no longer dominates the distance.
+  - Two batches with different spreads give identical distances when they share a scale.
+  - [38;5;153mfit_scale[39m handles constant features.
+  - A bad [38;5;153mscale[39m raises an error.
+  - Calls without [38;5;153mscale[39m give the same results as today.
+
+  Should I go ahead?
+
+[38;5;246m✻[39m [38;5;246mBrewed for 23s · done 1:03 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

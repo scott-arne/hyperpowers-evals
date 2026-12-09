@@ -1,0 +1,40 @@
+
+  [38;5;153mreportkit export --day YYYY-MM-DD --format csv|json --output PATH [--force][39m
+
+  It gets the rows the same way [38;5;153msummarize[39m does ([38;5;153mconnect()[39m + [38;5;153mdaily_rows()[39m), renders them in the format you picked, and
+  writes them to [38;5;153mPATH[39m. It prints nothing. If [38;5;153mPATH[39m already exists and [38;5;153m--force[39m isn't set, it exits non-zero with [38;5;153mError: [39m
+  [38;5;153mPATH exists; use --force to overwrite[39m and leaves the file alone. Every write goes to a temp file in the same directory
+  and is then moved into place with [38;5;153mos.replace[39m, so with [38;5;153m--force[39m a reader never sees a half-written file. A failed write
+  deletes the temp file.
+
+  [1mFormats[0m (two new functions in [38;5;153msummarize.py[39m, next to [38;5;153mrender_text[39m)
+  - [38;5;153mrender_csv(rows)[39m writes a header [38;5;153maccount_id,cents[39m and then one row per account. There's no total row, because a
+    total row breaks anything that parses every line as an account.
+  - [38;5;153mrender_json(day, rows)[39m writes [38;5;153m{"day": "2026-12-08", "accounts": [{"account_id": "acct-1", "cents": 1050}, ...], [39m
+    [38;5;153m"total_cents": 1325}[39m.
+
+  [1mFiles touched[0m
+  - [38;5;153msrc/reportkit/summarize.py[39m: the two renderers
+  - [38;5;153msrc/reportkit/cli.py[39m: the [38;5;153mexport[39m command and a small atomic-write helper
+  - [38;5;153mtests/test_summarize.py[39m: renderer tests, including a day with no rows
+  - [38;5;153mtests/test_cli.py[39m (new): uses click's [38;5;153mCliRunner[39m with [38;5;153mdaily_rows[39m/[38;5;153mconnect[39m monkeypatched and writes into [38;5;153mtmp_path[39m. It
+    covers both formats, refusing to overwrite an existing file, [38;5;153m--force[39m overwriting it, and nothing printed on success.
+  - [38;5;153mREADME.md[39m: one line for the new command
+
+  [1mCalls I made, so you can override them[0m
+  1. [38;5;153m--format[39m is required, not guessed from the file extension. A typo can't silently pick the wrong format.
+  2. Amounts are integer cents in both formats, not dollars like [38;5;153m10.50[39m. That matches the database exactly and avoids
+     rounding errors. If whatever reads these files expects dollars, tell me.
+  3. A day with no rows still writes a valid file: just the CSV header, or [38;5;153maccounts: [][39m with [38;5;153mtotal_cents: 0[39m. That
+     matches [38;5;153msummarize[39m, which prints [38;5;153mtotal: 0.00[39m.
+  4. No PDF, and no changes to [38;5;153mdeploy/[39m or the [38;5;153mreportkit-nightly[39m wrapper. The wrapper isn't in this repo, so whoever owns
+     it will need to add the [38;5;153mexport[39m call.
+
+  Does this design work for you? I'll start writing code (tests first) once you say yes.
+
+[38;5;246m✻[39m [38;5;246mBaked for 38s · done 12:04 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m

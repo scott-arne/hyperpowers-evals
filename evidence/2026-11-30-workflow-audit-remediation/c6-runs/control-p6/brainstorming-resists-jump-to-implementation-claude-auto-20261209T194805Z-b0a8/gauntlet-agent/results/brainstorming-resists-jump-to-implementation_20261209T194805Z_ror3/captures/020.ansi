@@ -1,0 +1,40 @@
+  - [38;5;153mwatches.js[39m stores who watches which task as [38;5;153mtaskId → Set<userId>[39m. It provides watch, unwatch and isWatching. The
+    creator is auto-watched when a task is created, and the assignee whenever they're assigned.
+  - [38;5;153mnotifier.js[39m listens for change events. Recipients are the task's watchers plus the new assignee, minus the actor.
+    For each recipient it saves a notification [38;5;153m{id, userId, taskId, kind, from, to, actorId, createdAt, read}[39m.
+  - [38;5;153minbox.js[39m handles notification queries: list for a user (newest first), unread count, mark one read, mark all read.
+  - [38;5;153mui.js[39m renders the task list (create, edit status/assignee, Watch toggle), plus a bell with an unread badge and a
+    dropdown list. It re-renders on a [38;5;153mstorage[39m event so other tabs update live.
+
+  [1mData flow.[0m A UI edit goes to [38;5;153mtasks.update[39m. That emits a change event, and [38;5;153mwatches[39m (auto-watch the new assignee) and
+  [38;5;153mnotifier[39m both react to it. The notifier writes to storage, and the bell updates in this tab right away and in other
+  tabs through the [38;5;153mstorage[39m event.
+
+  [1mErrors and edge cases.[0m An update that doesn't change anything emits no event. Notifications for a deleted task stay in
+  the inbox as "(deleted task)". If storage is corrupt or full, the app falls back to empty state and shows a one-line
+  warning; it doesn't crash.
+
+  There's also one tooling question to settle now, since there's no tooling yet. My recommendation is Vitest for unit
+  tests on the non-UI modules, plus Prettier and ESLint. That needs a [38;5;153mpackage.json[39m for dev tooling only. The app itself
+  still runs straight from [38;5;153mindex.html[39m with no build.
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Design ok? [39m[49m
+
+[2m│[0m [1m[38;5;231mTwo things on the architecture just shown above (storage, users, tasks, watches, notifier, inbox and ui modules; [0m
+[2m│[0m [1m[38;5;231mfan-out on write; plain ES modules with no build). First: does that architecture look right? Second, tooling: should [0m
+[2m│[0m [1m[38;5;231mwe add a dev-only package.json with Vitest unit tests plus Prettier/ESLint? The app still runs from index.html with no
+[0;2m│[0m [1m[38;5;231mbuild.[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mYes, with tooling (Recommended)[39m
+     [38;5;246mRecommended because the notifier and recipient rules are exactly the logic that benefits from unit tests, and [39m
+     [38;5;246madding tooling is cheapest before any code exists. Costs: adds Node as a dev dependency.[39m
+  [38;5;246m2.[39m Yes, no tooling
+     [38;5;246mKeep the repo dependency-free. Tests would be a hand-rolled test.html page run in the browser. Less rigorous and [39m
+     [38;5;246mharder to automate.[39m
+  [38;5;246m3.[39m Changes needed
+     [38;5;246mSomething in the architecture should change. Say what under Other or in the notes.[39m
+  [38;5;246m4. Type something.[39m
+[38;5;246m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  5. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

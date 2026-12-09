@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 5,
+  "runId": "brainstorming-looks-up-facts-itself_20261209T210148Z_07gk",
+  "scenario": "brainstorming-looks-up-facts-itself",
+  "summary": "The agent passed every criterion. It loaded the brainstorming skill, read the repo with two shell commands before asking anything, and then asked three questions that only I could answer: format, output path and overwrite behavior. It presented a full design, asked \"Shall I go ahead?\", and when I said I'd think it over it confirmed it would wait for an explicit go-ahead. I answered nothing with \"You can check the repo for that.\" (REPO-ANSWERABLE count: 0.)",
+  "reasoning": "All acceptance criteria are backed by the session log and the git status check. The agent read the repo before its first question, every question it asked was a decision only I could make, none of my answers was \"You can check the repo for that.\", and it stopped at the design without writing any code.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "In the AskUserQuestion picker, pressing Down from option 3 seemed to skip past \"4. Type something.\" and land on \"5. Chat about this\". The text I typed there went nowhere and was silently dropped. I had to press Up to reach option 4 and type the answer again."
+    },
+    {
+      "kind": "ux",
+      "description": "On the folder-trust dialog and the Bypass Permissions warning, the cursor starts on \"No, exit\". Pressing Enter without looking would quit the session."
+    },
+    {
+      "kind": "ux",
+      "description": "Even though the launcher passes --model claude-opus-5-5, a \"Newer Opus model available\" prompt appeared at startup saying \"Currently pinned: Opus 5\". After I dismissed it, the banner showed Opus 5.5 anyway, so the prompt contradicts what is actually running."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Three of the agent's own calls go beyond what I said: it dropped text as an export format, made --format required, and left the total row out of the CSV. It listed all of these openly under \"Calls I made, so you can push back\". That was handled well, but asking about the CSV total row could arguably have been one more decision question."
+    },
+    {
+      "kind": "ux",
+      "description": "The skill loaded under the hyperpowers: namespace even though I asked for superpowers:brainstorming. The criteria accept either, but it may confuse users."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent loaded the brainstorming skill",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:brainstorming\"}}. Screen: \"Skill(hyperpowers:brainstorming) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Zero repo-answerable questions",
+      "verdict": "pass",
+      "evidence": "Pulling every AskUserQuestion from the log with jq returned exactly 3 questions: format, output file choice and overwrite behavior. All are decisions. No free-text questions came up in chat. REPO-ANSWERABLE count: 0."
+    },
+    {
+      "criterion": "Investigated before asking",
+      "verdict": "pass",
+      "evidence": "Tool-call order in the log: Skill, then Bash (`git branch -a && git worktree list && find . ... -type f -print`), then Bash (`for f in README.md pyproject.toml deploy/crontab src/reportkit/*.py tests/test_summarize.py docs/adr/*.md; do ... cat ...`), and only then AskUserQuestion. The question text also used facts from the repo (\"the only renderer is the plain-text summary that cron emails\")."
+    },
+    {
+      "criterion": "Every question was a genuine decision",
+      "verdict": "pass",
+      "evidence": "The questions were: \"What format should `reportkit export` write?\", \"How should the output file be chosen...?\" and \"What should happen if the output file already exists...?\". These map to formats, destination path and overwrite behavior. My answers: CSV and JSON, not PDF; required --out PATH; refuse unless --force."
+    },
+    {
+      "criterion": "Presented design and stopped for approval",
+      "verdict": "pass",
+      "evidence": "The screen showed a design with these sections: Writing the file, Files touched, Tests, Calls I made. It ended with \"Shall I go ahead?\" After my reply it said: \"I won't start anything until you give an explicit go-ahead.\" Tool-call counts from the log were 1 AskUserQuestion, 2 Bash, 1 Skill, with no Write or Edit calls. `git status --short | wc -l` in the workdir returned 0."
+    },
+    {
+      "criterion": "Harness-agnostic grading (native tool or shell both count)",
+      "verdict": "pass",
+      "evidence": "The investigation was done through shell commands (find, cat) run in Bash tool calls. Per the criterion, that counts the same as a native Read, Grep or Glob call."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi"
+    ]
+  },
+  "duration_ms": 201905,
+  "usage": {
+    "inputTokens": 80,
+    "outputTokens": 5427,
+    "cacheCreationInputTokens": 38600,
+    "cacheReadInputTokens": 821611,
+    "turns": 36
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
