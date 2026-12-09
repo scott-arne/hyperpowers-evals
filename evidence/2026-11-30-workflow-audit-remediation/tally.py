@@ -652,6 +652,7 @@ def main(argv: list[str]) -> int:
                 # Indeterminate again after its re-run: no count to add, so the cell stays short.
                 gap = unresolved.setdefault(key, {})
                 gap["unread"] = gap.get("unread", 0) + 1
+                problems += 1
                 print(f"{arm} {scen} {last}: no question count after its re-run", file=sys.stderr)
             else:
                 cell = counts.setdefault(key, [0, 0])

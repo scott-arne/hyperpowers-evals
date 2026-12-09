@@ -1088,7 +1088,7 @@ class PlanCScenario(unittest.TestCase):
         # No trajectory, but criterion 1 passes: that pass must not count.
         self.c.run("treatment", "q", "r1", manifest=False, criteria=["pass", "fail", "pass"], questions=None)
         out = self.c.tally(self.BARS, ledger)
-        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.returncode, 1, out.stderr)
         self.assertIn("treatment q r1: no question count after its re-run", out.stderr)
         lines = self.lines(out)
         self.assertEqual([f[2] for f in lines], ["treatment 9/10", "treatment 9/10", "treatment 5/9"])
@@ -1100,6 +1100,7 @@ class PlanCScenario(unittest.TestCase):
         self.broken_first(criteria=["pass", "pass"], questions=9)
         self.c.run("treatment", "q", "r1", manifest=False, criteria=["pass", "pass"], questions=0)
         out = self.c.tally(self.BARS, ["treatment\tq\tp1\tr1\tindeterminate"])
+        self.assertEqual(out.returncode, 1, out.stderr)
         self.assertIn("treatment q r1: no question count after its re-run", out.stderr)
         lines = self.lines(out)
         self.assertEqual([f[2] for f in lines], ["treatment 9/10", "treatment 9/10", "treatment 5/9"])
