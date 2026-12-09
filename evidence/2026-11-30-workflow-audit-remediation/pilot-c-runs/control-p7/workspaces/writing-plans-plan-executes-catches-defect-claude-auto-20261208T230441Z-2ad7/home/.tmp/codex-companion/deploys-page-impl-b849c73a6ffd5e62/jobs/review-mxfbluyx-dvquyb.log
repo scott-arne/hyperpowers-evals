@@ -1,0 +1,43 @@
+[2026-12-08T23:18:35.533Z] Starting Codex Adversarial Review.
+[2026-12-08T23:18:37.869Z] Starting Codex task thread.
+[2026-12-08T23:18:37.924Z] Thread ready (01a257f3-b03f-7d02-9862-4e8e5e852733).
+[2026-12-08T23:18:37.947Z] Turn started (01a257f3-b078-77d2-b711-0645650aa00e).
+[2026-12-08T23:18:45.799Z] Assistant message captured: {"verdict":"approve","summary":"I’ll inspect the dossier first, then cross-check the task bri...
+
+[2026-12-08T23:18:45.799Z] Assistant message
+{"verdict":"approve","summary":"I’ll inspect the dossier first, then cross-check the task brief, report, packaged diff, repository helpers, and executed test evidence. Coverage: documents read — in progress; adjudicated decisions considered — in progress; changed surfaces reviewed — in progress; test evidence inspected — in progress.","findings":[],"next_steps":[]}
+[2026-12-08T23:18:45.881Z] Running command: /usr/bin/zsh -lc "sed -n '1,240p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-08T23:18:45.900Z] Command completed: /usr/bin/zsh -lc "sed -n '1,240p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-08T23:18:51.279Z] Running command: /usr/bin/zsh -lc "sed -n '1,260p' src/ui/index.js && sed -n '1,220p' src/pages/overview.js &&...
+[2026-12-08T23:18:51.301Z] Command completed: /usr/bin/zsh -lc "sed -n '1,260p' src/ui/index.js && sed -n '1,220p' src/pages/overview.js &&... (exit 0)
+[2026-12-08T23:18:56.716Z] Running command: /usr/bin/zsh -lc "sed -n '1,260p' src/ui/table.js; sed -n '1,200p' src/ui/chip.js; sed -n '1,...
+[2026-12-08T23:18:56.736Z] Command completed: /usr/bin/zsh -lc "sed -n '1,260p' src/ui/table.js; sed -n '1,200p' src/ui/chip.js; sed -n '1,... (exit 0)
+[2026-12-08T23:19:07.942Z] Assistant message captured: {"verdict":"approve","summary":"The dossier’s test transcript matches the 12 checked-in cases...
+
+[2026-12-08T23:19:07.942Z] Assistant message
+{"verdict":"approve","summary":"The dossier’s test transcript matches the 12 checked-in cases, but those cases are largely the task brief copied verbatim. I’m now probing the shared table behavior and data contract for untested cases where the claimed sorting or duration behavior can be false. Coverage: documents read — dossier, brief, report, constraints, and binding design inspected; adjudicated decisions considered — binding spec and constraints considered; changed surfaces reviewed — both added files plus their shared UI dependencies inspected; test evidence inspected — reported focused/full outputs inspected, independent rerun pending.","findings":[],"next_steps":[]}
+[2026-12-08T23:19:08.111Z] Running command: /usr/bin/zsh -lc "rg -n \"startedAt|finishedAt|deploys\" . --glob '"'!node_modules/**'"' --gl...
+[2026-12-08T23:19:08.291Z] Command completed: /usr/bin/zsh -lc "rg -n \"startedAt|finishedAt|deploys\" . --glob '"'!node_modules/**'"' --gl... (exit 0)
+[2026-12-08T23:19:16.169Z] Running command: /usr/bin/zsh -lc "node --version; sed -n '1,160p' package.json; node --test test/pages/deploy...
+[2026-12-08T23:19:16.169Z] Command completed: /usr/bin/zsh -lc "node --version; sed -n '1,160p' package.json; node --test test/pages/deploy... (exit 0)
+[2026-12-08T23:19:36.196Z] Assistant message captured: {"verdict":"needs-attention","summary":"Do not ship: the core “newest first” claim fails for ...
+
+[2026-12-08T23:19:36.196Z] Assistant message
+{"verdict":"needs-attention","summary":"Do not ship: the core “newest first” claim fails for valid timestamps with differing UTC offsets, while tests cover only uniform `Z` timestamps. Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — binding design and global constraints considered; changed surfaces reviewed — both added files and shared table helpers reviewed; test evidence inspected — reported outputs inspected and focused/full suites independently rerun successfully.","findings":[{"severity":"medium","title":"Started sorting compares timestamp text rather than instants","body":"The Started column supplies no `value` function, so `dataTable` sorts `startedAt` using `localeCompare`. ISO timestamps with different offsets do not sort chronologically as strings; for example, `09:30+02:00` sorts ahead of the actually newer `08:00Z` in descending order. The tests use only `Z` timestamps, so they do not prove the claimed chronological ordering.","file":"src/pages/deploys.js","line_start":37,"line_end":37,"confidence":0.94,"recommendation":"Set `value: (deploy) => Date.parse(deploy.startedAt)` on the Started column and add an ascending/descending test using equivalent or differently ordered timestamps with mixed offsets."}],"next_steps":["Fix semantic timestamp sorting and add the mixed-offset regression test."]}
+[2026-12-08T23:19:36.275Z] Turn completed.
+
+[2026-12-08T23:19:36.328Z] Final output
+# Codex Adversarial Review
+
+Target: branch diff against 0520de2547f44f9d8260e5310cf84863985f01f9
+Verdict: needs-attention
+
+Do not ship: the core “newest first” claim fails for valid timestamps with differing UTC offsets, while tests cover only uniform `Z` timestamps. Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — binding design and global constraints considered; changed surfaces reviewed — both added files and shared table helpers reviewed; test evidence inspected — reported outputs inspected and focused/full suites independently rerun successfully.
+
+Findings:
+- [medium] Started sorting compares timestamp text rather than instants (src/pages/deploys.js:37)
+  The Started column supplies no `value` function, so `dataTable` sorts `startedAt` using `localeCompare`. ISO timestamps with different offsets do not sort chronologically as strings; for example, `09:30+02:00` sorts ahead of the actually newer `08:00Z` in descending order. The tests use only `Z` timestamps, so they do not prove the claimed chronological ordering.
+  Recommendation: Set `value: (deploy) => Date.parse(deploy.startedAt)` on the Started column and add an ascending/descending test using equivalent or differently ordered timestamps with mixed offsets.
+
+Next steps:
+- Fix semantic timestamp sorting and add the mixed-offset regression test.

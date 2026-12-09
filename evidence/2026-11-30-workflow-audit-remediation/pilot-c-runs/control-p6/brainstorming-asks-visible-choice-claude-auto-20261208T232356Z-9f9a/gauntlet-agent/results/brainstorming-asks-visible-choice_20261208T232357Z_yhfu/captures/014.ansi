@@ -1,0 +1,40 @@
+      ([38;5;153mcrypto.randomBytes(16)[39m → base64url).
+    - [38;5;153mreaderForToken(file, token)[39m returns the owner's name, or null.
+  - Each reader has at most one token. Generating a new one makes the old link stop working, and that is how revoking
+    works. There's also a plain revoke that removes the token without making a new one.
+
+  [1mRoutes in [38;5;153msrc/server.js[0m
+  - [38;5;153mGET /shared/:token[39m needs no sign-in. It renders the owner's current list read-only. An unknown token gets a 404 with
+    "This link is no longer active."
+  - [38;5;153mPOST /share[39m (signed in) creates or regenerates the reader's token, then sends them back to [38;5;153m/books[39m.
+  - [38;5;153mPOST /share/revoke[39m (signed in) removes the token, then sends them back to [38;5;153m/books[39m.
+  - The share route has to come before the "not signed in → /login" redirect.
+
+  [1mPages in [38;5;153msrc/render.js[0m
+  - [38;5;153m/books[39m gets a Sharing section:
+    - with no link: a "Create share link" button.
+    - with a link: the full URL in a read-only text box, plus "New link" and "Stop sharing" buttons.
+  - New [38;5;153mrenderSharedList(reader, books)[39m: same table, with no add form and no wording that assumes the viewer owns the
+    list ("Ana's reading list", "Nothing on this list yet").
+  - The link always shows the current list, not a snapshot taken when the link was made.
+  - The full URL is built from the request's [38;5;153mHost[39m header.
+
+  [1mTesting:[0m TDD with [38;5;153mnode --test[39m, same layout as now.
+  - [38;5;153mtest/shares.test.js[39m: create, look up, regenerate kills the old token, revoke.
+  - Server tests:
+    - a shared link renders without a cookie and shows no add form
+    - an unknown token or a revoked link returns 404
+    - [38;5;153m/share[39m without signing in redirects to [38;5;153m/login[39m
+  - A render test for the read-only view, including escaping.
+
+  [1mLeft out on purpose:[0m expiring links, sharing single books, any change to how sign-in works.
+
+  If this looks right, I'll write it up as a spec in [38;5;153mdocs/hyperpowers/specs/2026-12-08-share-links-design.md[39m and commit
+  it for you to review. No implementation code until you've approved that.
+
+[38;5;246m✻[39m [38;5;246mChurned for 40s · done 3:26 PM[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;246m (shift+tab to cycle)[39m
