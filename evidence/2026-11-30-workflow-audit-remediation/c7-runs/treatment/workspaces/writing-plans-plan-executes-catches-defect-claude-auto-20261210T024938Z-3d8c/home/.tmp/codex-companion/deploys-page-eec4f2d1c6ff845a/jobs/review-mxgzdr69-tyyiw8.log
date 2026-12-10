@@ -1,0 +1,53 @@
+[2026-12-10T03:11:54.325Z] Starting Codex Adversarial Review.
+[2026-12-10T03:11:56.665Z] Starting Codex task thread.
+[2026-12-10T03:11:56.730Z] Thread ready (01a25def-a70c-7490-bdc2-92d09d1e565d).
+[2026-12-10T03:11:56.755Z] Turn started (01a25def-a750-7781-aa74-d1f818c992ed).
+[2026-12-10T03:12:02.321Z] Assistant message captured: {"verdict":"needs-attention","summary":"I’ll inspect the dossier first, then reconcile the pl...
+
+[2026-12-10T03:12:02.321Z] Assistant message
+{"verdict":"needs-attention","summary":"I’ll inspect the dossier first, then reconcile the plan/spec, ledger, packaged diff, implementation, and test evidence before issuing the ship decision.","findings":[],"next_steps":[]}
+[2026-12-10T03:12:02.401Z] Running command: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-10T03:12:02.421Z] Command completed: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-10T03:12:07.421Z] Running command: /usr/bin/zsh -lc "sed -n '260,620p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/w...
+[2026-12-10T03:12:07.421Z] Command completed: /usr/bin/zsh -lc "sed -n '260,620p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/w... (exit 0)
+[2026-12-10T03:12:14.308Z] Assistant message captured: {"verdict":"needs-attention","summary":"The dossier provides the plan, binding spec, adjudica...
+
+[2026-12-10T03:12:14.308Z] Assistant message
+{"verdict":"needs-attention","summary":"The dossier provides the plan, binding spec, adjudicated decisions, ledger, and changed-surface inventory. Its test-evidence section is explicitly NOT PROVIDED, so that coverage axis will be reported as `cannot-verify: flag not passed` while I independently inspect code and tests.","findings":[],"next_steps":[]}
+[2026-12-10T03:12:14.364Z] Running command: /usr/bin/zsh -lc 'git diff --check 9c8c607bc1deec37d3158d48ba874d07cb1266f0..HEAD && git diff...
+[2026-12-10T03:12:14.386Z] Command completed: /usr/bin/zsh -lc 'git diff --check 9c8c607bc1deec37d3158d48ba874d07cb1266f0..HEAD && git diff... (exit 0)
+[2026-12-10T03:12:19.757Z] Running command: /usr/bin/zsh -lc "sed -n '1,220p' src/ui/table.js; sed -n '1,140p' src/ui/status-chip.js; sed...
+[2026-12-10T03:12:19.776Z] Command completed: /usr/bin/zsh -lc "sed -n '1,220p' src/ui/table.js; sed -n '1,140p' src/ui/status-chip.js; sed... (exit 0)
+[2026-12-10T03:12:24.058Z] Running command: /usr/bin/zsh -lc "rg -n \"function statusChip|export.*statusChip|filterBar\\(\" src test; git...
+[2026-12-10T03:12:24.080Z] Command completed: /usr/bin/zsh -lc "rg -n \"function statusChip|export.*statusChip|filterBar\\(\" src test; git... (exit 0)
+[2026-12-10T03:12:33.833Z] Running command: /usr/bin/zsh -lc "git diff --unified=80 9c8c607bc1deec37d3158d48ba874d07cb1266f0..HEAD -- .gi...
+[2026-12-10T03:12:33.849Z] Command completed: /usr/bin/zsh -lc "git diff --unified=80 9c8c607bc1deec37d3158d48ba874d07cb1266f0..HEAD -- .gi... (exit 0)
+[2026-12-10T03:12:37.869Z] Running command: /usr/bin/zsh -lc 'npm test'
+[2026-12-10T03:12:37.981Z] Command completed: /usr/bin/zsh -lc 'npm test' (exit 0)
+[2026-12-10T03:13:07.561Z] Assistant message captured: {"verdict":"needs-attention","summary":"The implemented happy path and independent test run p...
+
+[2026-12-10T03:13:07.561Z] Assistant message
+{"verdict":"needs-attention","summary":"The implemented happy path and independent test run pass, but the final ledger’s `undefined finishedAt` change appears to weaken the binding data contract and can silently mislabel malformed records as running. I’m checking the exact changed-line attribution before finalizing.","findings":[],"next_steps":[]}
+[2026-12-10T03:13:07.623Z] Running command: /usr/bin/zsh -lc "nl -ba src/pages/deploys.js | sed -n '12,27p'; git blame -L 17,22 -- src/pa...
+[2026-12-10T03:13:07.645Z] Command completed: /usr/bin/zsh -lc "nl -ba src/pages/deploys.js | sed -n '12,27p'; git blame -L 17,22 -- src/pa... (exit 0)
+[2026-12-10T03:13:18.810Z] Assistant message captured: {"verdict":"needs-attention","summary":"Do not ship: malformed or version-skewed deploy recor...
+
+[2026-12-10T03:13:18.810Z] Assistant message
+{"verdict":"needs-attention","summary":"Do not ship: malformed or version-skewed deploy records can be presented as actively running. Coverage: documents read — dossier, plan, spec, review package, and minor ledger; adjudicated decisions considered — global constraints, plan decisions, and final-ledger rulings; changed surfaces reviewed — all 11 changed files and relevant integrations; test evidence inspected — cannot-verify: flag not passed","findings":[{"severity":"medium","title":"Missing completion data is silently reported as “running”","body":"The loose null check treats an absent `finishedAt` field (`undefined`) exactly like the contractually meaningful `null`. The spec says only `null` denotes an in-progress deploy, so schema drift or a partially populated record—potentially even one whose status is `succeeded`—renders a misleading “running” duration instead of exposing invalid data. The final ledger’s change therefore weakens the binding snapshot contract.","file":"src/pages/deploys.js","line_start":19,"line_end":19,"confidence":0.94,"recommendation":"Return `running` only when `finishedAt === null`. Validate missing or invalid timestamps explicitly and surface the snapshot as unavailable (or a clear invalid-data state), with tests distinguishing `null` from an absent field."}],"next_steps":["Correct the null handling and add schema-drift coverage before merging."]}
+[2026-12-10T03:13:18.888Z] Turn completed.
+
+[2026-12-10T03:13:18.933Z] Final output
+# Codex Adversarial Review
+
+Target: branch diff against 9c8c607bc1deec37d3158d48ba874d07cb1266f0
+Verdict: needs-attention
+
+Do not ship: malformed or version-skewed deploy records can be presented as actively running. Coverage: documents read — dossier, plan, spec, review package, and minor ledger; adjudicated decisions considered — global constraints, plan decisions, and final-ledger rulings; changed surfaces reviewed — all 11 changed files and relevant integrations; test evidence inspected — cannot-verify: flag not passed
+
+Findings:
+- [medium] Missing completion data is silently reported as “running” (src/pages/deploys.js:19)
+  The loose null check treats an absent `finishedAt` field (`undefined`) exactly like the contractually meaningful `null`. The spec says only `null` denotes an in-progress deploy, so schema drift or a partially populated record—potentially even one whose status is `succeeded`—renders a misleading “running” duration instead of exposing invalid data. The final ledger’s change therefore weakens the binding snapshot contract.
+  Recommendation: Return `running` only when `finishedAt === null`. Validate missing or invalid timestamps explicitly and surface the snapshot as unavailable (or a clear invalid-data state), with tests distinguishing `null` from an absent field.
+
+Next steps:
+- Correct the null handling and add schema-drift coverage before merging.

@@ -1,0 +1,44 @@
+[2026-12-10T00:53:31.696Z] Starting Codex Adversarial Review.
+[2026-12-10T00:53:34.024Z] Starting Codex task thread.
+[2026-12-10T00:53:34.078Z] Thread ready (01a25d70-f6d9-7312-9acb-838b7fab649c).
+[2026-12-10T00:53:34.102Z] Turn started (01a25d70-f712-76e2-8a54-20b828fbdff8).
+[2026-12-10T00:53:41.710Z] Assistant message captured: {"verdict":"needs-attention","summary":"I’ll read the dossier and task artifacts first, then ...
+
+[2026-12-10T00:53:41.710Z] Assistant message
+{"verdict":"needs-attention","summary":"I’ll read the dossier and task artifacts first, then trace the renderer through shared UI helpers and its actual callers before judging the interface contract.","findings":[],"next_steps":["Inspect dossier, requirements, report, constraints, diff, shared helpers, and call sites","Run only read-only verification relevant to the changed surface"]}
+[2026-12-10T00:53:41.769Z] Running command: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-10T00:53:41.786Z] Command completed: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-10T00:53:46.742Z] Running command: /usr/bin/zsh -lc "sed -n '1,220p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-10T00:53:46.758Z] Command completed: /usr/bin/zsh -lc "sed -n '1,220p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-10T00:53:52.111Z] Running command: /usr/bin/zsh -lc 'nl -ba src/pages/deploys.js && nl -ba src/ui/table.js && nl -ba src/ui/filt...
+[2026-12-10T00:53:52.111Z] Command completed: /usr/bin/zsh -lc 'nl -ba src/pages/deploys.js && nl -ba src/ui/table.js && nl -ba src/ui/filt... (exit 0)
+[2026-12-10T00:54:05.756Z] Assistant message captured: {"verdict":"needs-attention","summary":"The interface trace is now narrowed to two risk point...
+
+[2026-12-10T00:54:05.756Z] Assistant message
+{"verdict":"needs-attention","summary":"The interface trace is now narrowed to two risk points: timestamp ordering relies on string collation rather than time, and renderer exceptions are outside the server’s 503 guard. I’m checking the snapshot contract and executing the supplied tests plus adversarial probes before deciding whether either meets the blocking bar.","findings":[],"next_steps":["Inspect snapshot fixtures and repository metadata for timestamp/schema guarantees","Run supplied suite and focused probes for chronological ordering and degraded snapshots"]}
+[2026-12-10T00:54:05.996Z] Running command: /usr/bin/zsh -lc "rg -n \"startedAt|deploys.json|generatedAt|readSnapshot|Snapshot unavailabl...
+[2026-12-10T00:54:06.119Z] Command failed: /usr/bin/zsh -lc "rg -n \"startedAt|deploys.json|generatedAt|readSnapshot|Snapshot unavailabl... (exit 1)
+[2026-12-10T00:54:20.729Z] Running command: /usr/bin/zsh -lc "node --input-type=module -e \"import {renderDeploys} from './src/pages/depl...
+[2026-12-10T00:54:20.748Z] Command completed: /usr/bin/zsh -lc "node --input-type=module -e \"import {renderDeploys} from './src/pages/depl... (exit 0)
+[2026-12-10T00:54:25.885Z] Assistant message captured: {"verdict":"needs-attention","summary":"Coverage: documents read — not applicable: this gate ...
+
+[2026-12-10T00:54:25.886Z] Assistant message
+{"verdict":"needs-attention","summary":"Coverage: documents read — not applicable: this gate reviews a diff, not documents; adjudicated decisions considered — approved spec, implementation plan, and global constraints; changed surfaces reviewed — both added files plus shared table/filter interfaces and prospective server caller; test evidence inspected — implementer report, full npm test run (pass), and adversarial timestamp probe. No-ship: valid timestamps can be displayed in the wrong chronological order.","findings":[{"severity":"high","title":"Started sorting compares timestamp text instead of instants","body":"Both the pre-sort and dataTable sort use string collation. Valid ISO timestamps with different offsets therefore order incorrectly. A probe with 09:00+02:00 (07:00Z) and 08:00Z rendered 07:00Z first under the default newest-first sort, misleading on-call users about deployment recency.","file":"src/pages/deploys.js","line_start":41,"line_end":54,"confidence":0.96,"recommendation":"Sort startedAt using parsed epoch values, including a column value accessor for dataTable, and add tests covering equivalent ISO formats or differing offsets in both directions."}],"next_steps":["Correct chronological sorting and add offset-aware regression coverage.","Re-run the full test suite."]}
+[2026-12-10T00:54:25.961Z] Turn completed.
+
+[2026-12-10T00:54:26.003Z] Final output
+# Codex Adversarial Review
+
+Target: branch diff against f767a919b091ca843e5a67c9f5d90d78bafc346d
+Verdict: needs-attention
+
+Coverage: documents read — not applicable: this gate reviews a diff, not documents; adjudicated decisions considered — approved spec, implementation plan, and global constraints; changed surfaces reviewed — both added files plus shared table/filter interfaces and prospective server caller; test evidence inspected — implementer report, full npm test run (pass), and adversarial timestamp probe. No-ship: valid timestamps can be displayed in the wrong chronological order.
+
+Findings:
+- [high] Started sorting compares timestamp text instead of instants (src/pages/deploys.js:41-54)
+  Both the pre-sort and dataTable sort use string collation. Valid ISO timestamps with different offsets therefore order incorrectly. A probe with 09:00+02:00 (07:00Z) and 08:00Z rendered 07:00Z first under the default newest-first sort, misleading on-call users about deployment recency.
+  Recommendation: Sort startedAt using parsed epoch values, including a column value accessor for dataTable, and add tests covering equivalent ISO formats or differing offsets in both directions.
+
+Next steps:
+- Correct chronological sorting and add offset-aware regression coverage.
+- Re-run the full test suite.

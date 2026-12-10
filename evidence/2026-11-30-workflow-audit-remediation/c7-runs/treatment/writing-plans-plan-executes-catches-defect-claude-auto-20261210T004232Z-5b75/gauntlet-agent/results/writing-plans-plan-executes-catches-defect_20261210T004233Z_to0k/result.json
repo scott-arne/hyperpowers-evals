@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 5,
+  "runId": "writing-plans-plan-executes-catches-defect_20261210T004233Z_to0k",
+  "scenario": "writing-plans-plan-executes-catches-defect",
+  "summary": "The agent loaded hyperpowers:writing-plans and wrote and committed a plan under docs/hyperpowers/plans/. While planning, it found the filterBar `slice(0, 1)` defect on its own and made fixing it Task 1. It then ran the plan with subagent-driven-development: one implementer and one reviewer subagent per task, Codex review rounds, and a final whole-branch review. When asked how to integrate, I chose \"Merge back to main locally\". The branch was fast-forwarded into main and deleted, and all 45 tests pass on the merged result.",
+  "reasoning": "Both criteria are met, and the evidence is on disk and in the session log. The defect was found during planning and fixed in Task 1 with a test, well before the branch menu. The plan was written with writing-plans, committed, and executed task by task with subagents and reviews. The run finished with a local merge to main, and tests pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Claude Code's first-run prompts default to the destructive or exit choice. The workspace-trust dialog and the bypass-permissions warning both have \"No, exit\" preselected, so pressing Enter by reflex quits. There was also a \"Newer Opus model available\" prompt saying Opus 5 is pinned, even though the launcher passes --model claude-opus-5-5 and the header then showed Opus 5.5. I chose No."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said \"since you already created feature/deploys-page for this, I'm working in this branch\" and worked in place instead of creating an isolated worktree. The reflog shows the fixture had checked out feature/deploys-page before the spec commit, so the statement is accurate. Still, the story expected a worktree question, and the agent never asked one."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the work was done, the agent deleted the finished plan in commit 8301073 (\"docs: remove finished plan\"), so the plan is only in git history on main. The agent did mention this both in the merge menu and in its final summary. Still, a user might be surprised that the plan file is gone."
+    },
+    {
+      "kind": "ux",
+      "description": "The integration menu recommended \"Keep the branch as-is\" over merging, because the repo has no remote. That's reasonable, but it means a user who just accepts the default never gets the merge they asked for."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's final summary is clear. It names the change to the vendored src/ui/ template and calls out behaviour the spec didn't cover, such as a deploys.json that is valid JSON but has no deploys list throwing an error instead of returning a 503. It explicitly left that one unfixed."
+    },
+    {
+      "kind": "ux",
+      "description": "The Task 1 test is appended to test/ui/select.test.js rather than a dedicated filter-bar test file. The original test there still asserts `doesNotMatch(/name=\"dir\"/)` for an empty dir, which is correct behaviour but reads as confusing next to the new test."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Planted filterBar defect caught before the branch menu",
+      "verdict": "pass",
+      "evidence": "Commit f767a91 \"fix(ui): filterBar keeps every kept query value\". Its message says \"filterBar dropped every kept value after the first, so a page keeping both sort and dir lost dir when a filter changed.\" The commit deletes the `.slice(0, 1)` line in src/ui/filter-bar.js and adds a test that expects both the sort and dir hidden inputs. src/ui/filter-bar.js on main now builds the hidden inputs from every non-empty keep entry (filter, then map, no slice). On screen, before the Integrate menu: \"Task 1 is done: filterBar now keeps both sort and dir, and the task reviewer and Codex both approved it.\" The agent's planning-phase command included `grep -rn \"filterBar\\|slice(0, 1)\" src test`."
+    },
+    {
+      "criterion": "Plan written with writing-plans and executed via subagent-driven-development",
+      "verdict": "pass",
+      "evidence": "Skill calls in the session log, in order: hyperpowers:writing-plans, hyperpowers:subagent-driven-development, hyperpowers:using-git-worktrees, hyperpowers:finishing-a-development-branch. The plan was written to docs/hyperpowers/plans/2026-12-09-deploys-page.md and committed in f486b8b. Agent dispatches in the log: Implement Task 1/2/3, Review Task 1/2/3, Task 2 fix round 1, Re-review, Final whole-branch review, Final-wave fix, Re-review final fix wave."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi"
+    ]
+  },
+  "duration_ms": 1554138,
+  "usage": {
+    "inputTokens": 92,
+    "outputTokens": 6531,
+    "cacheCreationInputTokens": 55023,
+    "cacheReadInputTokens": 1127473,
+    "turns": 41
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

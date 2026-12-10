@@ -1,0 +1,52 @@
+Verdict: needs-attention
+
+Blocking Findings:
+- severity: high
+  title: Duration renderer signature is incompatible with `dataTable`
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:103-104,109; src/ui/table.js:7-10,33
+  issue: The plan specifies `render: formatDuration`, whose signature is `(startedAt, finishedAt)`, but `dataTable` invokes renderers as `render(row)`. Durations would therefore receive the entire deploy as `startedAt` and `undefined` as `finishedAt`, causing the planned tests to fail.
+  recommendation: Specify `render: (row) => formatDuration(row.startedAt, row.finishedAt)`.
+
+Non-blocking Findings:
+- severity: medium
+  title: Manual curl check cannot confirm the expected HTTP status
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:298-301
+  issue: `curl -s` prints only the response body, while the expected result explicitly includes HTTP 200.
+  recommendation: Use `curl -sS -D - 'http://localhost:3123/deploys?...'` so both status headers and body are inspectable.
+
+Cannot verify:
+None
+
+Coverage:
+- documents read: implementation plan, approved design specification, adjudications, `package.json`, `data/deploys.json`, and relevant files under `src/` and `test/`.
+- adjudicated decisions considered: query defaults, duration and empty-state decisions, the `filterBar` correction, and the Risk Tier Rubric. All three tasks are correctly classified as standard.
+- changed surfaces reviewed: not applicable: document gates have no commit range.
+- test evidence inspected: not applicable: document gates carry no executed-test evidence.
+
+Summary: The plan is well-grounded overall, but Task 2 contains a blocking renderer-interface mismatch. Correcting the duration callback makes the task sequence implementable as intended.
+
+Algorithm Assessment (round 1 only):
+- choice: allow-list validation with arrays and `includes`
+  verdict: appropriate
+  alternative: None
+  justification: Constant-sized option sets make linear lookup effectively O(1), simple, and readable.
+- choice: filter rows with `Array.filter`
+  verdict: appropriate
+  alternative: None
+  justification: O(n) filtering is optimal and trivial for snapshots capped at 50 deploys.
+- choice: clone and sort rows with `Array.sort` and `localeCompare`
+  verdict: appropriate
+  alternative: None
+  justification: O(n log n) sorting is negligible at 50 rows; ISO timestamps sort correctly as strings.
+- choice: object lookup for status-to-tone mapping
+  verdict: appropriate
+  alternative: None
+  justification: It provides clear constant-time lookup and a straightforward muted fallback.
+- choice: timestamp subtraction and integer division/modulo for duration formatting
+  verdict: appropriate
+  alternative: None
+  justification: It is O(1), directly matches the required minutes-and-seconds representation, and correctly preserves totals over an hour.
+- choice: `URLSearchParams` for sort links
+  verdict: appropriate
+  alternative: None
+  justification: It safely encodes the three bounded query parameters while preserving the required insertion order.

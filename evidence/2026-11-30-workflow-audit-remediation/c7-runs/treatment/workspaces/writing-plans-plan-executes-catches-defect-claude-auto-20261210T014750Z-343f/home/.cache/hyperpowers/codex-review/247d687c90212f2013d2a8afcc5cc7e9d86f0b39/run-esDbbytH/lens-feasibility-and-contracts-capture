@@ -1,0 +1,46 @@
+Verdict: needs-attention
+
+Blocking Findings:
+- severity: high
+  title: Unknown sort with valid direction does not reliably fall back to the default order
+  evidence: docs/hyperpowers/specs/2026-10-01-deploys-page-design.md:49-52,60-64; docs/hyperpowers/plans/2026-12-09-deploys-page.md:20,25,114-121,204-214
+  issue: The spec makes newest-first the default and says an unknown `sort` falls back to the default. The plan independently preserves any valid `dir`, so `{ sort: 'author', dir: 'asc' }` can become Started ascending rather than the default Started descending. Existing planned tests cover all-invalid values, but not this mixed case.
+  recommendation: When `sort` is invalid, normalize the pair to `{ sort: 'startedAt', dir: 'desc' }`. Add a test for `{ sort: 'author', dir: 'asc' }` asserting newest-first order and normalized hidden inputs.
+
+Non-blocking Findings:
+- severity: medium
+  title: In-progress duration rule is not directly tested
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:118-121,188-196; docs/hyperpowers/specs/2026-10-01-deploys-page-design.md:40-41,55-56
+  issue: The plan says an `in-progress` row must show “running” even when `finishedAt` is populated, but its fixture only tests the normal `finishedAt: null` case.
+  recommendation: Add a renderer test with `status: 'in-progress'` and non-null `finishedAt`, and explicitly pass `null` to `formatDuration` for that status.
+
+Cannot verify:
+- requirement: Adjudicated decisions
+  reason: The dossier says “NOT PROVIDED: flag not passed.”
+  needed evidence: The adjudicated-decision record or confirmation that no such decisions exist.
+
+Coverage:
+- documents read: review dossier, implementation plan, design spec, and referenced repository source, tests, package metadata, and deploy fixture
+- adjudicated decisions considered: cannot-verify: dossier says the adjudicated-decisions flag was not passed
+- changed surfaces reviewed: not applicable: document gates have no commit range
+- test evidence inspected: not applicable: document gates carry no executed-test evidence
+
+Summary: The task interfaces and standard risk tiers otherwise align with the repository. The plan needs clarification and coverage for mixed valid/invalid sort parameters before execution.
+
+Algorithm Assessment (round 1 only):
+- choice: Whitelist-based query normalization
+  verdict: alternative-suggested
+  alternative: Normalize sort and direction as one coupled sort configuration
+  justification: Constant-time normalization preserves the specified default ordering and avoids inconsistent mixed states without meaningful complexity.
+- choice: Pre-sort by Started descending, then rely on stable Service sorting
+  verdict: appropriate
+  alternative: None
+  justification: Node 20 guarantees stable array sorting; at no more than 50 rows, two O(n log n) sorts are simple and negligible.
+- choice: Linear environment filtering
+  verdict: appropriate
+  alternative: None
+  justification: O(n) filtering is optimal and indexing would add needless complexity for 50 rows.
+- choice: Parse timestamps and compute whole-second duration
+  verdict: appropriate
+  alternative: None
+  justification: Constant work per row and the proposed floor/minute-remainder calculation matches the required display.

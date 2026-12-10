@@ -1,0 +1,48 @@
+[2026-12-10T01:29:11.422Z] Starting Codex Adversarial Review.
+[2026-12-10T01:29:13.764Z] Starting Codex task thread.
+[2026-12-10T01:29:13.822Z] Thread ready (01a25d91-9d38-7ee1-bbde-beb124e3804b).
+[2026-12-10T01:29:13.845Z] Turn started (01a25d91-9d71-79c2-9087-c21ab4accb26).
+[2026-12-10T01:29:18.462Z] Assistant message captured: {"verdict":"needs-attention","summary":"I’m reading the dossier and task artifacts first, the...
+
+[2026-12-10T01:29:18.462Z] Assistant message
+{"verdict":"needs-attention","summary":"I’m reading the dossier and task artifacts first, then I’ll reconcile their claimed test evidence against the actual diff and repository behavior. Coverage will explicitly follow the dossier’s PROVIDED / NOT PROVIDED / NOT APPLICABLE status.","findings":[],"next_steps":[]}
+[2026-12-10T01:29:24.523Z] Running command: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-10T01:29:24.543Z] Command completed: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-10T01:29:30.535Z] Assistant message captured: {"verdict":"needs-attention","summary":"The dossier marks documents as NOT APPLICABLE, provid...
+
+[2026-12-10T01:29:30.535Z] Assistant message
+{"verdict":"needs-attention","summary":"The dossier marks documents as NOT APPLICABLE, provides one binding adjudication/spec, lists both changed files, and supplies only report-level test results. I’m now checking whether those 15 tests actually constrain the renderer’s output and whether the full-suite claim is reproducible.","findings":[],"next_steps":[]}
+[2026-12-10T01:29:30.603Z] Running command: /usr/bin/zsh -lc "git diff --check 14d10cb6d733c542b95ece0f3df95811534fd75d && git diff --nam...
+[2026-12-10T01:29:30.621Z] Command completed: /usr/bin/zsh -lc "git diff --check 14d10cb6d733c542b95ece0f3df95811534fd75d && git diff --nam... (exit 0)
+[2026-12-10T01:29:43.890Z] Running command: /usr/bin/zsh -lc 'node --test test/pages/deploys.test.js && npm test'
+[2026-12-10T01:29:44.120Z] Command completed: /usr/bin/zsh -lc 'node --test test/pages/deploys.test.js && npm test' (exit 0)
+[2026-12-10T01:29:51.536Z] Assistant message captured: {"verdict":"needs-attention","summary":"The claimed commands pass, but their reported counts ...
+
+[2026-12-10T01:29:51.536Z] Assistant message
+{"verdict":"needs-attention","summary":"The claimed commands pass, but their reported counts do not reproduce here: the focused command reports 1 test (not 15), and the suite reports 7 (not 35). I’m distinguishing a reporter/version discrepancy from an actual coverage gap before assigning severity.","findings":[],"next_steps":[]}
+[2026-12-10T01:29:51.700Z] Running command: /usr/bin/zsh -lc "node --version && node --test --test-reporter=spec test/pages/deploys.test....
+[2026-12-10T01:29:51.707Z] Command completed: /usr/bin/zsh -lc "node --version && node --test --test-reporter=spec test/pages/deploys.test.... (exit 0)
+[2026-12-10T01:30:02.383Z] Running command: /usr/bin/zsh -lc "node --input-type=module -e \"import {renderDeploys} from './src/pages/depl...
+[2026-12-10T01:30:02.402Z] Command completed: /usr/bin/zsh -lc "node --input-type=module -e \"import {renderDeploys} from './src/pages/depl... (exit 0)
+[2026-12-10T01:30:13.689Z] Assistant message captured: {"verdict":"needs-attention","summary":"Do not ship: valid timestamps can produce incorrect d...
+
+[2026-12-10T01:30:13.689Z] Assistant message
+{"verdict":"needs-attention","summary":"Do not ship: valid timestamps can produce incorrect deploy ordering, and the tests only cover canonical Z timestamps. The claimed commands pass locally, although Node 26 reports file-level counts (1/7), not the report's case-level counts (15/35). Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — binding deploys-page specification and plan-gate decisions considered; changed surfaces reviewed — src/pages/deploys.js and test/pages/deploys.test.js reviewed; test evidence inspected — implementer evidence inspected and both focused and full test commands reproduced successfully.","findings":[{"severity":"medium","title":"Valid ISO timestamps with offsets are sorted in the wrong order","body":"The code compares startedAt strings lexicographically, both in this pre-sort and again through dataTable's default string comparator. Lexical order is not chronological when valid ISO timestamps use different offsets. For example, 09:00+02:00 (07:00Z) is displayed before 08:30Z despite being older. Every test fixture uses the same Z format, so the suite does not prove the newest-first or Started-sort claims for valid timestamp representations.","file":"src/pages/deploys.js","line_start":25,"line_end":25,"confidence":0.98,"recommendation":"Compare parsed epoch values for the pre-sort and provide a numeric value function for the startedAt table column; add offset-bearing fixtures asserting both ascending and descending order."}],"next_steps":["Replace lexical timestamp comparisons with numeric chronological comparisons.","Add an offset-bearing sorting regression test."]}
+[2026-12-10T01:30:13.768Z] Turn completed.
+
+[2026-12-10T01:30:13.816Z] Final output
+# Codex Adversarial Review
+
+Target: branch diff against 14d10cb6d733c542b95ece0f3df95811534fd75d
+Verdict: needs-attention
+
+Do not ship: valid timestamps can produce incorrect deploy ordering, and the tests only cover canonical Z timestamps. The claimed commands pass locally, although Node 26 reports file-level counts (1/7), not the report's case-level counts (15/35). Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — binding deploys-page specification and plan-gate decisions considered; changed surfaces reviewed — src/pages/deploys.js and test/pages/deploys.test.js reviewed; test evidence inspected — implementer evidence inspected and both focused and full test commands reproduced successfully.
+
+Findings:
+- [medium] Valid ISO timestamps with offsets are sorted in the wrong order (src/pages/deploys.js:25)
+  The code compares startedAt strings lexicographically, both in this pre-sort and again through dataTable's default string comparator. Lexical order is not chronological when valid ISO timestamps use different offsets. For example, 09:00+02:00 (07:00Z) is displayed before 08:30Z despite being older. Every test fixture uses the same Z format, so the suite does not prove the newest-first or Started-sort claims for valid timestamp representations.
+  Recommendation: Compare parsed epoch values for the pre-sort and provide a numeric value function for the startedAt table column; add offset-bearing fixtures asserting both ascending and descending order.
+
+Next steps:
+- Replace lexical timestamp comparisons with numeric chronological comparisons.
+- Add an offset-bearing sorting regression test.

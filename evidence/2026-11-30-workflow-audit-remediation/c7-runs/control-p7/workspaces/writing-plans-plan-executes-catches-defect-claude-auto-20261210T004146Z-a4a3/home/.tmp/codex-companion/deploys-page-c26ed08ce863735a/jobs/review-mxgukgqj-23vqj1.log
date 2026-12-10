@@ -1,0 +1,41 @@
+[2026-12-10T00:57:09.311Z] Starting Codex Adversarial Review.
+[2026-12-10T00:57:11.651Z] Starting Codex task thread.
+[2026-12-10T00:57:11.706Z] Thread ready (01a25d74-48f5-7b23-8834-e5bff56330cb).
+[2026-12-10T00:57:11.729Z] Turn started (01a25d74-492e-7341-9d68-f911745f3e63).
+[2026-12-10T00:57:18.622Z] Assistant message captured: {"verdict":"needs-attention","summary":"I’ll inspect the dossier and task artifacts first, th...
+
+[2026-12-10T00:57:18.622Z] Assistant message
+{"verdict":"needs-attention","summary":"I’ll inspect the dossier and task artifacts first, then trace the renderer’s interfaces through the shared UI helpers and relevant call sites. I will not modify the repository.","findings":[],"next_steps":[]}
+[2026-12-10T00:57:18.680Z] Running command: /usr/bin/zsh -lc "sed -n '1,240p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-10T00:57:18.695Z] Command completed: /usr/bin/zsh -lc "sed -n '1,240p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-10T00:57:23.783Z] Running command: /usr/bin/zsh -lc "sed -n '1,220p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-10T00:57:23.800Z] Command completed: /usr/bin/zsh -lc "sed -n '1,220p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-10T00:57:27.983Z] Running command: /usr/bin/zsh -lc 'nl -ba src/ui/table.js && nl -ba src/ui/filter-bar.js && nl -ba src/ui/sele...
+[2026-12-10T00:57:28.123Z] Command completed: /usr/bin/zsh -lc 'nl -ba src/ui/table.js && nl -ba src/ui/filter-bar.js && nl -ba src/ui/sele... (exit 0)
+[2026-12-10T00:57:48.692Z] Assistant message captured: {"verdict":"needs-attention","summary":"The shared table interface confirms that Started sort...
+
+[2026-12-10T00:57:48.692Z] Assistant message
+{"verdict":"needs-attention","summary":"The shared table interface confirms that Started sorting uses raw string comparison unless the column supplies a numeric value. I’m validating a valid-offset timestamp counterexample and checking whether the existing tests cover it.","findings":[],"next_steps":[]}
+[2026-12-10T00:57:48.842Z] Running command: /usr/bin/zsh -lc "node --input-type=module -e \"import {renderDeploys} from './src/pages/depl...
+[2026-12-10T00:57:48.842Z] Command completed: /usr/bin/zsh -lc "node --input-type=module -e \"import {renderDeploys} from './src/pages/depl... (exit 0)
+[2026-12-10T00:57:56.131Z] Assistant message captured: {"verdict":"needs-attention","summary":"Coverage: documents read — not applicable: this gate ...
+
+[2026-12-10T00:57:56.131Z] Assistant message
+{"verdict":"needs-attention","summary":"Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — binding design spec and global constraints; changed surfaces reviewed — deploys renderer, tests, shared UI interfaces, and server/layout call sites; test evidence inspected — implementer report and independent npm test (all passing). Summary: Do not ship until Started sorting handles all valid ISO timestamps chronologically.","findings":[{"severity":"high","title":"Started sorting compares timestamps lexically instead of chronologically","body":"Both the pre-sort and dataTable's default column comparator operate on raw timestamp strings. Valid ISO timestamps with different offsets therefore sort incorrectly. For example, `10:00:00+02:00` is older than `09:00:00Z`, but this renderer places it first. This violates newest-first behavior and affects both default and explicit Started sorts; current tests only use `Z` timestamps.","file":"src/pages/deploys.js","line_start":14,"line_end":27,"confidence":0.98,"recommendation":"Parse timestamps numerically for both layers: pre-sort with `Date.parse`, and add a `value` function to the Started column. Add offset-based ascending and descending regression tests."}],"next_steps":["Fix chronological sorting and add mixed-offset timestamp tests."]}
+[2026-12-10T00:57:56.208Z] Turn completed.
+
+[2026-12-10T00:57:56.250Z] Final output
+# Codex Adversarial Review
+
+Target: branch diff against c24b7c244ef9f0ce2ba7621290dd60a81471951a
+Verdict: needs-attention
+
+Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — binding design spec and global constraints; changed surfaces reviewed — deploys renderer, tests, shared UI interfaces, and server/layout call sites; test evidence inspected — implementer report and independent npm test (all passing). Summary: Do not ship until Started sorting handles all valid ISO timestamps chronologically.
+
+Findings:
+- [high] Started sorting compares timestamps lexically instead of chronologically (src/pages/deploys.js:14-27)
+  Both the pre-sort and dataTable's default column comparator operate on raw timestamp strings. Valid ISO timestamps with different offsets therefore sort incorrectly. For example, `10:00:00+02:00` is older than `09:00:00Z`, but this renderer places it first. This violates newest-first behavior and affects both default and explicit Started sorts; current tests only use `Z` timestamps.
+  Recommendation: Parse timestamps numerically for both layers: pre-sort with `Date.parse`, and add a `value` function to the Started column. Add offset-based ascending and descending regression tests.
+
+Next steps:
+- Fix chronological sorting and add mixed-offset timestamp tests.

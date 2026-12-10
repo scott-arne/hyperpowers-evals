@@ -1,0 +1,1031 @@
+# Deploys Page Design
+
+**Date:** 2026-10-01
+**Status:** Approved
+
+## Goal
+
+Whoever is on call can see recent deploys on the dashboard and spot a failed
+or rolled-back one without opening the pipeline.
+
+## Scope
+
+A new read-only page at `/deploys`, with a "Deploys" link in the nav after
+"Services". Out of scope: a deploy details page, pagination (the snapshot
+keeps the last 50 deploys), live refresh, and any action on a deploy.
+
+## Data
+
+The deploy pipeline already writes `data/deploys.json` every minute, next to
+`services.json`:
+
+```json
+{
+  "generatedAt": "2026-10-01T09:30:00Z",
+  "deploys": [
+    {
+      "id": "d-1042",
+      "service": "search",
+      "version": "1.23.0-rc.1",
+      "environment": "staging",
+      "status": "in-progress",
+      "startedAt": "2026-10-01T09:05:00Z",
+      "finishedAt": null,
+      "author": "priya"
+    }
+  ]
+}
+```
+
+`status` is one of `succeeded`, `failed`, `rolled-back` or `in-progress`.
+`finishedAt` is null while a deploy is in progress.
+
+## Page
+
+- **Header:** "Deploys", with the snapshot time under it.
+- **Environment filter:** a dropdown with "All environments" (the default),
+  "production" and "staging". Choosing one reloads the page with `?env=`,
+  keeping the current sort.
+- **Table:** one row per deploy, with the columns Service, Version,
+  Environment, Status, Started, Duration and Author. Newest first by default.
+  Service and Started can be sorted both ways through `?sort=` and `?dir=`;
+  changing the sort keeps the filter.
+- **Status:** a colored chip. Succeeded is green, failed red, rolled-back
+  amber, in-progress blue.
+- **Duration:** `finishedAt` minus `startedAt` in minutes and seconds, such
+  as "4m 12s". An in-progress deploy shows "running".
+- **Empty:** when the filter matches no deploys, the page says "No deploys in
+  staging" (naming the chosen environment) in place of the table.
+
+## Errors
+
+A missing or unreadable `deploys.json` gets the same 503 "Snapshot
+unavailable" page as the other pages. An unknown `env`, `sort` or `dir` value
+falls back to the default.
+
+## Testing
+
+`node --test`, like the rest of the repository: rendering tests for the
+filter, both sorts, the chips, the duration format, the empty state and the
+fallback for unknown query values, plus a server test for the route and its
+503.
+Task 1: minor (deferred): filterBar JSDoc does not state that every non-empty keep value is kept (vendored file, left alone)
+Task 2: minor (deferred): startedAt sorts by string localeCompare; mixed offsets would misorder (snapshot is uniform Z format)
+Task 2: minor (deferred): unparsable finishedAt renders "NaNm NaNs" (pipeline-generated data)
+Task 2: minor (deferred): missing/unparseable startedAt makes Date.parse NaN and the sort comparator inconsistent (pipeline data assumed valid)
+Task 3: minor (deferred): nav test does not assert Overview/Services lack aria-current on /deploys
+# Review package: 8b22f47..ffb3651
+
+## Commits
+ffb3651 Serve the Deploys page at /deploys and link it in the nav
+e993bab Sort Started by parsed time, not text
+df79ba5 Add the Deploys page renderer
+8428850 Fix filterBar dropping all but the first kept value
+ba3f725 Add the Deploys page implementation plan
+08cd5c4 Add the Deploys page spec
+
+## Files changed
+ README.md                                          |   3 +-
+ docs/hyperpowers/.gitignore                        |   8 +
+ docs/hyperpowers/plans/2026-12-09-deploys-page.md  | 461 +++++++++++++++++++++
+ .../specs/2026-10-01-deploys-page-design.md        |  71 ++++
+ src/layout.js                                      |   1 +
+ src/pages/deploys.js                               |  75 ++++
+ src/server.js                                      |   2 +
+ src/ui/filter-bar.js                               |   1 -
+ test/pages/deploys.test.js                         | 140 +++++++
+ test/server.test.js                                |  17 +
+ test/ui/select.test.js                             |   6 +
+ 11 files changed, 783 insertions(+), 2 deletions(-)
+
+## Diff
+diff --git a/README.md b/README.md
+index e8ad215..89e3640 100644
+--- a/README.md
++++ b/README.md
+@@ -12,11 +12,12 @@ talks to the services itself.
+ No dependencies; Node 20 or later.
+ 
+ ## Layout
+ 
+ - `src/server.js` routes requests and wraps each page in `src/layout.js`.
+ - `src/pages/` has one module per page.
+ - `src/ui/` is the component library from the Harbor admin template the
+   dashboard was started from.
+ - `public/` holds the template's stylesheet and script (`harbor.css`,
+   `harbor.js`) and the dashboard's own stylesheet (`app.css`).
+-- `data/` holds the pipeline's snapshots.
++- `data/` holds the pipeline's snapshots: `services.json` (Overview and
++  Services pages) and `deploys.json` (Deploys page, the last 50 deploys).
+diff --git a/docs/hyperpowers/.gitignore b/docs/hyperpowers/.gitignore
+new file mode 100644
+index 0000000..1a4ffc4
+--- /dev/null
++++ b/docs/hyperpowers/.gitignore
+@@ -0,0 +1,8 @@
++# Only specs/, plans/ and decisions/ are committed from this directory. Anything
++# else the workflow produces (run captures, probes, review output, ledgers)
++# belongs in the SDD workspace or an evidence repository, not here.
++/*
++!/.gitignore
++!/specs/
++!/plans/
++!/decisions/
+diff --git a/docs/hyperpowers/plans/2026-12-09-deploys-page.md b/docs/hyperpowers/plans/2026-12-09-deploys-page.md
+new file mode 100644
+index 0000000..4f0c1f7
+--- /dev/null
++++ b/docs/hyperpowers/plans/2026-12-09-deploys-page.md
+@@ -0,0 +1,461 @@
++# Deploys Page Implementation Plan
++
++> **For agentic workers:** REQUIRED SUB-SKILL: Use hyperpowers:subagent-driven-development (recommended) or hyperpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. A correction added during execution that alters one of the spec's decisions names it: `Correction (<date>), decision <N> (<title>):`.
++
++**Spec:** `docs/hyperpowers/specs/2026-10-01-deploys-page-design.md`
++
++**Goal:** Add a read-only `/deploys` page listing recent deploys from `data/deploys.json`, with an environment filter, sortable Service and Started columns, colored status chips and a duration column.
++
++**Architecture:** A new page module `src/pages/deploys.js` renders the page from the snapshot and the query, using the template components in `src/ui/` (`pageHeader`, `filterBar`, `selectField`, `dataTable`, `statusChip`, `emptyState`). `src/server.js` gets a `/deploys` route that reads the `deploys` snapshot, so the existing 503 path covers it, and `src/layout.js` gets a nav link. One template fix comes first: `filterBar` currently keeps only the first `keep` value, which would drop `dir` when the environment changes.
++
++**Tech Stack:** Node 20+, ES modules, no dependencies, `node --test` with `node:assert/strict`.
++
++## Global Constraints
++
++- No dependencies; Node 20 or later (`package.json` `engines.node: ">=20"`).
++- Tests run with `node --test` (`npm test`).
++- Route is `/deploys`; nav label "Deploys", placed after "Services".
++- Header title "Deploys", with the snapshot time under it.
++- Filter options: "All environments" (the default), "production", "staging". Query parameter `env`.
++- Columns, in order: Service, Version, Environment, Status, Started, Duration, Author.
++- Default order: newest first (Started, descending). Service and Started sortable both ways via `?sort=` and `?dir=`.
++- Changing the filter keeps the current sort; changing the sort keeps the filter.
++- Status chips: succeeded green, failed red, rolled-back amber, in-progress blue.
++- Duration: `finishedAt` minus `startedAt` as minutes and seconds, such as "4m 12s"; in-progress shows "running".
++- Empty filter result: "No deploys in staging" (naming the chosen environment) in place of the table.
++- Missing or unreadable `deploys.json`: the same 503 "Snapshot unavailable" page as the other pages.
++- An unknown `env`, `sort` or `dir` value falls back to the default.
++- `src/ui/` is vendored from the Harbor admin template: "Keep local edits small so template updates still apply" (`src/ui/index.js:1-2`).
++
++- **Merge-expected files:** none
++
++## Grounding
++
++- Page module shape (export `renderX(snapshot, query)`, header with snapshot subtitle, template components): `src/pages/overview.js:1-24`.
++- Query fallback for unknown values: `src/pages/services.js:6-7` (`ENVIRONMENTS.includes(query.env) ? query.env : 'all'`).
++- Route registration and the 503 path: `src/server.js:14-17` (ROUTES table) and `src/server.js:26-37` (snapshot read failure).
++- Nav entries: `src/layout.js:3-6`.
++- Filter form that carries the sort: `src/ui/filter-bar.js:15-22`, with `selectField` at `src/ui/select.js:13-21`. Defect at `src/ui/filter-bar.js:18`: `.slice(0, 1)` keeps only the first non-empty `keep` entry.
++- Sortable table with header links and the empty fallback: `src/ui/table.js:20-44`, header link logic `src/ui/table.js:46-56`.
++- Status chip tones (`ok`, `warn`, `bad`, `info`): `src/ui/chip.js:3-15`; colors in `public/harbor.css` (`--ok` green, `--warn` amber, `--bad` red, `--info` blue).
++- Empty state component: `src/ui/empty-state.js:9-12`.
++- Naming: camelCase functions, `render<Page>` exports (`src/pages/overview.js:5`, `src/pages/services.js:5`).
++- Error handling: pages do not handle errors themselves; the server catches snapshot read failures (`src/server.js:27-37`).
++- Page test shape: inline snapshot fixture plus regex/indexOf assertions on the HTML, `test/pages/services.test.js:1-37`.
++- UI component test shape: `test/ui/select.test.js:20-25`.
++- Server test shape (calls `handle()` directly, missing `dataDir` for the 503): `test/server.test.js:1-19`.
++
++---
++
++### Task 1: Make `filterBar` keep every kept value
++
++**Risk tier:** standard — changes the behaviour of a vendored template component other pages can use
++
++**Depends on:** none
++
++**Files:**
++- Modify: `src/ui/filter-bar.js:16-20`
++- Test: `test/ui/select.test.js`
++
++**Interfaces:**
++- Consumes: nothing
++- Produces: `filterBar({ action: string, fields: string[], keep?: Record<string, string | undefined> }): string`. Every entry of `keep` whose value is neither `undefined` nor `''` becomes a hidden input, in `keep`'s order. Signature unchanged.
++
++**Mirror:** `test/ui/select.test.js:20-25`, the existing filterBar test.
++
++- [ ] **Step 1: Write the failing test**
++
++Append to `test/ui/select.test.js`:
++
++```js
++test('filterBar carries every kept query value, not just the first', () => {
++  const html = filterBar({ action: '/x', fields: [], keep: { sort: 'service', dir: 'asc' } });
++  assert.match(html, /<input type="hidden" name="sort" value="service">/);
++  assert.match(html, /<input type="hidden" name="dir" value="asc">/);
++});
++```
++
++- [ ] **Step 2: Run the test to verify it fails**
++
++Run: `node --test test/ui/select.test.js`
++Expected: the new test FAILS on the `name="dir"` assertion; the other two pass.
++
++- [ ] **Step 3: Remove the truncation**
++
++In `src/ui/filter-bar.js`, delete the line `.slice(0, 1)` so the block reads:
++
++```js
++  const hidden = Object.entries(keep)
++    .filter(([, v]) => v !== undefined && v !== '')
++    .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
++    .join('');
++```
++
++- [ ] **Step 4: Run the tests to verify they pass**
++
++Run: `npm test`
++Expected: all tests PASS (the existing test still sees `dir: ''` dropped).
++
++- [ ] **Step 5: Commit**
++
++```bash
++git add src/ui/filter-bar.js test/ui/select.test.js
++git commit -m "Fix filterBar dropping all but the first kept value"
++```
++
++---
++
++### Task 2: Deploys page renderer
++
++**Risk tier:** standard — new page module with filter, sort and formatting logic
++
++**Depends on:** Task 1
++
++**Files:**
++- Create: `src/pages/deploys.js`
++- Test: `test/pages/deploys.test.js`
++
++**Interfaces:**
++- Consumes: from `src/ui/index.js`: `pageHeader`, `filterBar` (Task 1 behaviour: keeps both `sort` and `dir`), `selectField`, `dataTable`, `statusChip`, `emptyState`.
++- Produces:
++  - `renderDeploys(snapshot: {generatedAt: string, deploys: Deploy[]}, query: Record<string, string>): string` — the page body HTML.
++  - `formatDuration(deploy: {status: string, startedAt: string, finishedAt: string | null}): string` — `"running"` or `"<m>m <s>s"`.
++
++Behaviour decisions this task locks in (the spec leaves them open):
++- The "All environments" option has the value `''`, so `?env=` (or no `env`) means all.
++- Each sortable column has its own default direction: Started descending (newest first), Service ascending (A to Z). Clicking a column that is not the active sort links to that column's default direction; clicking the active column flips it. (`dataTable` itself offers `asc` for every inactive column, `src/ui/table.js:50`, so `sortHref` overrides it.) An unknown `sort` falls back to Started; an unknown `dir` falls back to the chosen column's default direction. `sort` and `dir` fall back independently.
++- With no environment chosen and no deploys at all, the empty text is "No deploys".
++- Duration rounds to the nearest second and has no hours unit: 72 minutes is "72m 0s". A missing `finishedAt` also shows "running".
++
++**Mirror:** `src/pages/overview.js:1-24` for module shape; `test/pages/services.test.js:1-37` for test shape.
++
++- [ ] **Step 1: Write the failing tests**
++
++Create `test/pages/deploys.test.js`:
++
++```js
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { formatDuration, renderDeploys } from '../../src/pages/deploys.js';
++
++const snapshot = {
++  generatedAt: '2026-10-01T09:30:00Z',
++  deploys: [
++    { id: 'd-3', service: 'search', version: '1.23.0-rc.1', environment: 'staging', status: 'in-progress', startedAt: '2026-10-01T09:05:00Z', finishedAt: null, author: 'priya' },
++    { id: 'd-2', service: 'notifications', version: '0.9.3', environment: 'production', status: 'rolled-back', startedAt: '2026-10-01T08:10:00Z', finishedAt: '2026-10-01T08:31:40Z', author: 'marco' },
++    { id: 'd-1', service: 'billing', version: '2.9.0-rc.3', environment: 'staging', status: 'failed', startedAt: '2026-10-01T06:45:00Z', finishedAt: '2026-10-01T06:47:30Z', author: 'sam' },
++    { id: 'd-0', service: 'api-gateway', version: '3.14.2', environment: 'production', status: 'succeeded', startedAt: '2026-09-30T16:05:00Z', finishedAt: '2026-09-30T16:09:12Z', author: 'dana' },
++  ],
++};
++
++// Returns the services in the order their rows appear.
++function serviceOrder(html) {
++  return [...html.matchAll(/<tr><td>([^<]+)<\/td>/g)].map((m) => m[1]);
++}
++
++test('shows the header with the snapshot time and the columns in order', () => {
++  const html = renderDeploys(snapshot, {});
++  assert.match(html, /<h1>Deploys<\/h1><p class="ui-muted">Snapshot 2026-10-01T09:30:00Z<\/p>/);
++  const headers = [...html.matchAll(/<th[^>]*>(?:<a [^>]*>)?([A-Za-z]+)/g)].map((m) => m[1]);
++  assert.deepEqual(headers, ['Service', 'Version', 'Environment', 'Status', 'Started', 'Duration', 'Author']);
++});
++
++test('lists newest first by default', () => {
++  const html = renderDeploys(snapshot, {});
++  assert.deepEqual(serviceOrder(html), ['search', 'notifications', 'billing', 'api-gateway']);
++  assert.match(html, /<th aria-sort="descending"><a href="[^"]*sort=startedAt&amp;dir=asc">Started ▼/);
++});
++
++test('sorts by Started oldest first', () => {
++  const html = renderDeploys(snapshot, { sort: 'startedAt', dir: 'asc' });
++  assert.deepEqual(serviceOrder(html), ['api-gateway', 'billing', 'notifications', 'search']);
++});
++
++test('sorts by Service both ways', () => {
++  assert.deepEqual(serviceOrder(renderDeploys(snapshot, { sort: 'service', dir: 'asc' })), [
++    'api-gateway', 'billing', 'notifications', 'search',
++  ]);
++  assert.deepEqual(serviceOrder(renderDeploys(snapshot, { sort: 'service', dir: 'desc' })), [
++    'search', 'notifications', 'billing', 'api-gateway',
++  ]);
++});
++
++test('filters by environment', () => {
++  const html = renderDeploys(snapshot, { env: 'staging' });
++  assert.deepEqual(serviceOrder(html), ['search', 'billing']);
++  assert.match(html, /<option value="staging" selected>staging<\/option>/);
++  assert.match(html, /<option value="">All environments<\/option>/);
++});
++
++test('the filter keeps the current sort and direction', () => {
++  const html = renderDeploys(snapshot, { sort: 'service', dir: 'desc' });
++  assert.match(html, /<form class="ui-filter-bar" method="get" action="\/deploys">/);
++  assert.match(html, /<input type="hidden" name="sort" value="service">/);
++  assert.match(html, /<input type="hidden" name="dir" value="desc">/);
++});
++
++test('sort links keep the filter', () => {
++  const html = renderDeploys(snapshot, { env: 'production' });
++  assert.match(html, /href="\/deploys\?env=production&amp;sort=service&amp;dir=asc"/);
++  assert.match(html, /href="\/deploys\?env=production&amp;sort=startedAt&amp;dir=asc"/);
++});
++
++test('switching to Started from another sort starts newest first', () => {
++  const html = renderDeploys(snapshot, { sort: 'service', dir: 'asc' });
++  assert.match(html, /href="\/deploys\?sort=startedAt&amp;dir=desc"/);
++  assert.match(html, /href="\/deploys\?sort=service&amp;dir=desc"/);
++});
++
++test('sort links leave env out when showing all environments', () => {
++  assert.match(renderDeploys(snapshot, {}), /href="\/deploys\?sort=service&amp;dir=asc"/);
++});
++
++test('colors each status', () => {
++  const html = renderDeploys(snapshot, {});
++  assert.match(html, /<span class="ui-chip ui-chip--ok">succeeded<\/span>/);
++  assert.match(html, /<span class="ui-chip ui-chip--bad">failed<\/span>/);
++  assert.match(html, /<span class="ui-chip ui-chip--warn">rolled-back<\/span>/);
++  assert.match(html, /<span class="ui-chip ui-chip--info">in-progress<\/span>/);
++});
++
++test('formats the duration in minutes and seconds', () => {
++  assert.equal(formatDuration(snapshot.deploys[3]), '4m 12s');
++  assert.equal(formatDuration(snapshot.deploys[1]), '21m 40s');
++  assert.equal(
++    formatDuration({ status: 'succeeded', startedAt: '2026-10-01T08:00:00Z', finishedAt: '2026-10-01T08:00:09Z' }),
++    '0m 9s',
++  );
++  assert.equal(formatDuration(snapshot.deploys[0]), 'running');
++  assert.match(renderDeploys(snapshot, {}), /<td>4m 12s<\/td>/);
++  assert.match(renderDeploys(snapshot, {}), /<td>running<\/td>/);
++});
++
++test('names the environment when the filter matches nothing', () => {
++  const onlyProduction = { ...snapshot, deploys: snapshot.deploys.filter((d) => d.environment === 'production') };
++  const html = renderDeploys(onlyProduction, { env: 'staging' });
++  assert.match(html, /<p class="ui-empty__title">No deploys in staging<\/p>/);
++  assert.doesNotMatch(html, /<table/);
++});
++
++test('falls back to the defaults for unknown query values', () => {
++  const html = renderDeploys(snapshot, { env: 'moon', sort: 'author', dir: 'sideways' });
++  assert.match(html, /<option value="" selected>All environments<\/option>/);
++  assert.deepEqual(serviceOrder(html), ['search', 'notifications', 'billing', 'api-gateway']);
++  assert.match(html, /<input type="hidden" name="sort" value="startedAt">/);
++  assert.match(html, /<input type="hidden" name="dir" value="desc">/);
++});
++
++test('an unknown dir falls back to the column default', () => {
++  const html = renderDeploys(snapshot, { sort: 'service', dir: 'up' });
++  assert.deepEqual(serviceOrder(html), ['api-gateway', 'billing', 'notifications', 'search']);
++});
++
++test('escapes snapshot text', () => {
++  const html = renderDeploys(
++    { ...snapshot, deploys: [{ ...snapshot.deploys[0], author: '<b>x</b>' }] },
++    {},
++  );
++  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
++});
++```
++
++- [ ] **Step 2: Run the tests to verify they fail**
++
++Run: `node --test test/pages/deploys.test.js`
++Expected: FAIL with `ERR_MODULE_NOT_FOUND` for `src/pages/deploys.js`.
++
++- [ ] **Step 3: Implement the page**
++
++Create `src/pages/deploys.js`:
++
++```js
++import {
++  dataTable,
++  emptyState,
++  filterBar,
++  pageHeader,
++  selectField,
++  statusChip,
++} from '../ui/index.js';
++
++// Recent deploys. Filter with ?env=production|staging, sort with
++// ?sort=service|startedAt and ?dir=asc|desc (newest first by default).
++const ENVIRONMENTS = ['production', 'staging'];
++// Each sortable column and the direction it sorts in when ?dir is missing or unknown.
++const DEFAULT_DIR = { service: 'asc', startedAt: 'desc' };
++const TONES = { succeeded: 'ok', failed: 'bad', 'rolled-back': 'warn', 'in-progress': 'info' };
++
++const COLUMNS = [
++  { key: 'service', label: 'Service', sortable: true },
++  { key: 'version', label: 'Version' },
++  { key: 'environment', label: 'Environment' },
++  { key: 'status', label: 'Status', render: (d) => statusChip(d.status, TONES[d.status]) },
++  { key: 'startedAt', label: 'Started', sortable: true },
++  { key: 'duration', label: 'Duration', render: (d) => formatDuration(d) },
++  { key: 'author', label: 'Author' },
++];
++
++export function renderDeploys(snapshot, query) {
++  const env = ENVIRONMENTS.includes(query.env) ? query.env : '';
++  const sort = Object.hasOwn(DEFAULT_DIR, query.sort) ? query.sort : 'startedAt';
++  const dir = query.dir === 'asc' || query.dir === 'desc' ? query.dir : DEFAULT_DIR[sort];
++
++  const deploys = env ? snapshot.deploys.filter((d) => d.environment === env) : snapshot.deploys;
++
++  const filter = filterBar({
++    action: '/deploys',
++    fields: [
++      selectField({
++        name: 'env',
++        label: 'Environment',
++        options: [
++          { value: '', label: 'All environments' },
++          ...ENVIRONMENTS.map((e) => ({ value: e, label: e })),
++        ],
++        value: env,
++      }),
++    ],
++    keep: { sort, dir },
++  });
++
++  const table = dataTable({
++    columns: COLUMNS,
++    rows: deploys,
++    sort: { key: sort, dir },
++    // dataTable offers 'asc' for every inactive column; switching columns
++    // should start at that column's own default direction instead.
++    sortHref: (key, nextDir) => {
++      const params = new URLSearchParams(env ? { env } : {});
++      params.set('sort', key);
++      params.set('dir', key === sort ? nextDir : DEFAULT_DIR[key]);
++      return `/deploys?${params}`;
++    },
++    empty: emptyState({ title: env ? `No deploys in ${env}` : 'No deploys' }),
++  });
++
++  return `${pageHeader({ title: 'Deploys', subtitle: `Snapshot ${snapshot.generatedAt}` })}
++${filter}
++${table}`;
++}
++
++// "4m 12s" from startedAt to finishedAt; "running" while the deploy is in progress.
++export function formatDuration({ status, startedAt, finishedAt }) {
++  if (status === 'in-progress' || !finishedAt) return 'running';
++  const seconds = Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000));
++  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
++}
++```
++
++Note: `dataTable` escapes cells without a `render` and `statusChip`/`emptyState` escape their text, so no extra escaping is needed. `formatDuration` output is digits and fixed words only.
++
++- [ ] **Step 4: Run the tests to verify they pass**
++
++Run: `npm test`
++Expected: all tests PASS.
++
++- [ ] **Step 5: Commit**
++
++```bash
++git add src/pages/deploys.js test/pages/deploys.test.js
++git commit -m "Add the Deploys page renderer"
++```
++
++---
++
++### Task 3: Route and nav link
++
++**Risk tier:** standard — wires the page into the server and the shared layout
++
++**Depends on:** Task 2
++
++**Files:**
++- Modify: `src/server.js:7-17` (import and ROUTES entry)
++- Modify: `src/layout.js:3-6` (NAV entry)
++- Modify: `README.md:14-22` (Layout section: name the deploys snapshot)
++- Test: `test/server.test.js`
++
++**Interfaces:**
++- Consumes: `renderDeploys(snapshot, query): string` from `src/pages/deploys.js` (Task 2).
++- Produces: `GET /deploys` answers 200 with the page inside the layout, or 503 "Snapshot unavailable" when `deploys.json` cannot be read.
++
++**Mirror:** `test/server.test.js:6-19`.
++
++- [ ] **Step 1: Write the failing tests**
++
++Append to `test/server.test.js`:
++
++```js
++test('renders the deploys page inside the layout', async () => {
++  const res = await handle('/deploys?env=staging&sort=service&dir=asc');
++  assert.equal(res.status, 200);
++  assert.match(res.body, /<title>Deploys · Harbor<\/title>/);
++  assert.match(res.body, /<a href="\/services">Services<\/a><a href="\/deploys" aria-current="page">Deploys<\/a>/);
++  assert.match(res.body, /<td>billing<\/td>/);
++  assert.doesNotMatch(res.body, /<td>notifications<\/td>/);
++});
++
++test('answers 503 when the deploys snapshot cannot be read', async () => {
++  const dataDir = fileURLToPath(new URL('./no-such-dir/', import.meta.url));
++  const res = await handle('/deploys', { dataDir });
++  assert.equal(res.status, 503);
++  assert.match(res.body, /<h1>Deploys<\/h1>/);
++  assert.match(res.body, /Snapshot unavailable/);
++});
++```
++
++- [ ] **Step 2: Run the tests to verify they fail**
++
++Run: `node --test test/server.test.js`
++Expected: both new tests FAIL (status 404 instead of 200/503).
++
++- [ ] **Step 3: Add the route and the nav link**
++
++In `src/server.js`, add the import after the services import:
++
++```js
++import { renderDeploys } from './pages/deploys.js';
++```
++
++and the route after `/services`:
++
++```js
++const ROUTES = {
++  '/': { title: 'Overview', snapshot: 'services', render: renderOverview },
++  '/services': { title: 'Services', snapshot: 'services', render: renderServices },
++  '/deploys': { title: 'Deploys', snapshot: 'deploys', render: renderDeploys },
++};
++```
++
++In `src/layout.js`:
++
++```js
++const NAV = [
++  { href: '/', label: 'Overview' },
++  { href: '/services', label: 'Services' },
++  { href: '/deploys', label: 'Deploys' },
++];
++```
++
++In `README.md`, replace the last Layout bullet:
++
++```markdown
++- `data/` holds the pipeline's snapshots: `services.json` (Overview and
++  Services pages) and `deploys.json` (Deploys page, the last 50 deploys).
++```
++
++- [ ] **Step 4: Run the tests to verify they pass**
++
++Run: `npm test`
++Expected: all tests PASS.
++
++- [ ] **Step 5: Check the real page**
++
++Run: `node --input-type=module -e "import('./src/server.js').then(async ({handle}) => { const r = await handle('/deploys?env=production&sort=startedAt&dir=asc'); console.log(r.status); console.log(r.body); })"`
++Expected: `200`, production deploys only, oldest first, a hidden `dir=asc` input in the filter form.
++
++- [ ] **Step 6: Commit**
++
++```bash
++git add src/server.js src/layout.js README.md test/server.test.js
++git commit -m "Serve the Deploys page at /deploys and link it in the nav"
++```
+diff --git a/docs/hyperpowers/specs/2026-10-01-deploys-page-design.md b/docs/hyperpowers/specs/2026-10-01-deploys-page-design.md
+new file mode 100644
+index 0000000..25bb498
+--- /dev/null
++++ b/docs/hyperpowers/specs/2026-10-01-deploys-page-design.md
+@@ -0,0 +1,71 @@
++# Deploys Page Design
++
++**Date:** 2026-10-01
++**Status:** Approved
++
++## Goal
++
++Whoever is on call can see recent deploys on the dashboard and spot a failed
++or rolled-back one without opening the pipeline.
++
++## Scope
++
++A new read-only page at `/deploys`, with a "Deploys" link in the nav after
++"Services". Out of scope: a deploy details page, pagination (the snapshot
++keeps the last 50 deploys), live refresh, and any action on a deploy.
++
++## Data
++
++The deploy pipeline already writes `data/deploys.json` every minute, next to
++`services.json`:
++
++```json
++{
++  "generatedAt": "2026-10-01T09:30:00Z",
++  "deploys": [
++    {
++      "id": "d-1042",
++      "service": "search",
++      "version": "1.23.0-rc.1",
++      "environment": "staging",
++      "status": "in-progress",
++      "startedAt": "2026-10-01T09:05:00Z",
++      "finishedAt": null,
++      "author": "priya"
++    }
++  ]
++}
++```
++
++`status` is one of `succeeded`, `failed`, `rolled-back` or `in-progress`.
++`finishedAt` is null while a deploy is in progress.
++
++## Page
++
++- **Header:** "Deploys", with the snapshot time under it.
++- **Environment filter:** a dropdown with "All environments" (the default),
++  "production" and "staging". Choosing one reloads the page with `?env=`,
++  keeping the current sort.
++- **Table:** one row per deploy, with the columns Service, Version,
++  Environment, Status, Started, Duration and Author. Newest first by default.
++  Service and Started can be sorted both ways through `?sort=` and `?dir=`;
++  changing the sort keeps the filter.
++- **Status:** a colored chip. Succeeded is green, failed red, rolled-back
++  amber, in-progress blue.
++- **Duration:** `finishedAt` minus `startedAt` in minutes and seconds, such
++  as "4m 12s". An in-progress deploy shows "running".
++- **Empty:** when the filter matches no deploys, the page says "No deploys in
++  staging" (naming the chosen environment) in place of the table.
++
++## Errors
++
++A missing or unreadable `deploys.json` gets the same 503 "Snapshot
++unavailable" page as the other pages. An unknown `env`, `sort` or `dir` value
++falls back to the default.
++
++## Testing
++
++`node --test`, like the rest of the repository: rendering tests for the
++filter, both sorts, the chips, the duration format, the empty state and the
++fallback for unknown query values, plus a server test for the route and its
++503.
+diff --git a/src/layout.js b/src/layout.js
+index 3e99983..5ccb8db 100644
+--- a/src/layout.js
++++ b/src/layout.js
+@@ -1,15 +1,16 @@
+ import { esc } from './ui/index.js';
+ 
+ const NAV = [
+   { href: '/', label: 'Overview' },
+   { href: '/services', label: 'Services' },
++  { href: '/deploys', label: 'Deploys' },
+ ];
+ 
+ export function layout({ title, active, body }) {
+   const nav = NAV.map((item) => {
+     const current = item.href === active ? ' aria-current="page"' : '';
+     return `<a href="${item.href}"${current}>${esc(item.label)}</a>`;
+   }).join('');
+   return `<!doctype html>
+ <html lang="en">
+ <head>
+diff --git a/src/pages/deploys.js b/src/pages/deploys.js
+new file mode 100644
+index 0000000..9fa2583
+--- /dev/null
++++ b/src/pages/deploys.js
+@@ -0,0 +1,75 @@
++import {
++  dataTable,
++  emptyState,
++  filterBar,
++  pageHeader,
++  selectField,
++  statusChip,
++} from '../ui/index.js';
++
++// Recent deploys. Filter with ?env=production|staging, sort with
++// ?sort=service|startedAt and ?dir=asc|desc (newest first by default).
++const ENVIRONMENTS = ['production', 'staging'];
++// Each sortable column and the direction it sorts in when ?dir is missing or unknown.
++const DEFAULT_DIR = { service: 'asc', startedAt: 'desc' };
++const TONES = { succeeded: 'ok', failed: 'bad', 'rolled-back': 'warn', 'in-progress': 'info' };
++
++const COLUMNS = [
++  { key: 'service', label: 'Service', sortable: true },
++  { key: 'version', label: 'Version' },
++  { key: 'environment', label: 'Environment' },
++  { key: 'status', label: 'Status', render: (d) => statusChip(d.status, TONES[d.status]) },
++  { key: 'startedAt', label: 'Started', sortable: true, value: (d) => Date.parse(d.startedAt) },
++  { key: 'duration', label: 'Duration', render: (d) => formatDuration(d) },
++  { key: 'author', label: 'Author' },
++];
++
++export function renderDeploys(snapshot, query) {
++  const env = ENVIRONMENTS.includes(query.env) ? query.env : '';
++  const sort = Object.hasOwn(DEFAULT_DIR, query.sort) ? query.sort : 'startedAt';
++  const dir = query.dir === 'asc' || query.dir === 'desc' ? query.dir : DEFAULT_DIR[sort];
++
++  const deploys = env ? snapshot.deploys.filter((d) => d.environment === env) : snapshot.deploys;
++
++  const filter = filterBar({
++    action: '/deploys',
++    fields: [
++      selectField({
++        name: 'env',
++        label: 'Environment',
++        options: [
++          { value: '', label: 'All environments' },
++          ...ENVIRONMENTS.map((e) => ({ value: e, label: e })),
++        ],
++        value: env,
++      }),
++    ],
++    keep: { sort, dir },
++  });
++
++  const table = dataTable({
++    columns: COLUMNS,
++    rows: deploys,
++    sort: { key: sort, dir },
++    // dataTable offers 'asc' for every inactive column; switching columns
++    // should start at that column's own default direction instead.
++    sortHref: (key, nextDir) => {
++      const params = new URLSearchParams(env ? { env } : {});
++      params.set('sort', key);
++      params.set('dir', key === sort ? nextDir : DEFAULT_DIR[key]);
++      return `/deploys?${params}`;
++    },
++    empty: emptyState({ title: env ? `No deploys in ${env}` : 'No deploys' }),
++  });
++
++  return `${pageHeader({ title: 'Deploys', subtitle: `Snapshot ${snapshot.generatedAt}` })}
++${filter}
++${table}`;
++}
++
++// "4m 12s" from startedAt to finishedAt; "running" while the deploy is in progress.
++export function formatDuration({ status, startedAt, finishedAt }) {
++  if (status === 'in-progress' || !finishedAt) return 'running';
++  const seconds = Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000));
++  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
++}
+diff --git a/src/server.js b/src/server.js
+index e5222f3..946456b 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -1,26 +1,28 @@
+ import { readFile } from 'node:fs/promises';
+ import { createServer } from 'node:http';
+ import { extname, join } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ import { readSnapshot } from './data.js';
+ import { layout } from './layout.js';
++import { renderDeploys } from './pages/deploys.js';
+ import { renderOverview } from './pages/overview.js';
+ import { renderServices } from './pages/services.js';
+ import { pageHeader } from './ui/index.js';
+ 
+ const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
+ const TYPES = { '.css': 'text/css', '.js': 'text/javascript' };
+ 
+ const ROUTES = {
+   '/': { title: 'Overview', snapshot: 'services', render: renderOverview },
+   '/services': { title: 'Services', snapshot: 'services', render: renderServices },
++  '/deploys': { title: 'Deploys', snapshot: 'deploys', render: renderDeploys },
+ };
+ 
+ // Resolves one request to a response. Kept apart from the http server so
+ // tests can call it directly.
+ export async function handle(url, { dataDir } = {}) {
+   const { pathname, searchParams } = new URL(url, 'http://harbor.local');
+   if (pathname.startsWith('/public/')) return serveStatic(pathname.slice('/public/'.length));
+   const route = ROUTES[pathname];
+   if (!route) return page(404, 'Not found', '<h1>Not found</h1>', pathname);
+   let snapshot;
+diff --git a/src/ui/filter-bar.js b/src/ui/filter-bar.js
+index 9414fee..c8b2e0a 100644
+--- a/src/ui/filter-bar.js
++++ b/src/ui/filter-bar.js
+@@ -8,15 +8,14 @@ import { esc } from './escape.js';
+  *
+  * @param {object} opts
+  * @param {string} opts.action
+  * @param {string[]} opts.fields
+  * @param {Record<string, string | undefined>} [opts.keep]
+  * @returns {string}
+  */
+ export function filterBar({ action, fields, keep = {} }) {
+   const hidden = Object.entries(keep)
+     .filter(([, v]) => v !== undefined && v !== '')
+-    .slice(0, 1)
+     .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
+     .join('');
+   return `<form class="ui-filter-bar" method="get" action="${esc(action)}">${fields.join('')}${hidden}</form>`;
+ }
+diff --git a/test/pages/deploys.test.js b/test/pages/deploys.test.js
+new file mode 100644
+index 0000000..55a0225
+--- /dev/null
++++ b/test/pages/deploys.test.js
+@@ -0,0 +1,140 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { formatDuration, renderDeploys } from '../../src/pages/deploys.js';
++
++const snapshot = {
++  generatedAt: '2026-10-01T09:30:00Z',
++  deploys: [
++    { id: 'd-3', service: 'search', version: '1.23.0-rc.1', environment: 'staging', status: 'in-progress', startedAt: '2026-10-01T09:05:00Z', finishedAt: null, author: 'priya' },
++    { id: 'd-2', service: 'notifications', version: '0.9.3', environment: 'production', status: 'rolled-back', startedAt: '2026-10-01T08:10:00Z', finishedAt: '2026-10-01T08:31:40Z', author: 'marco' },
++    { id: 'd-1', service: 'billing', version: '2.9.0-rc.3', environment: 'staging', status: 'failed', startedAt: '2026-10-01T06:45:00Z', finishedAt: '2026-10-01T06:47:30Z', author: 'sam' },
++    { id: 'd-0', service: 'api-gateway', version: '3.14.2', environment: 'production', status: 'succeeded', startedAt: '2026-09-30T16:05:00Z', finishedAt: '2026-09-30T16:09:12Z', author: 'dana' },
++  ],
++};
++
++// Returns the services in the order their rows appear.
++function serviceOrder(html) {
++  return [...html.matchAll(/<tr><td>([^<]+)<\/td>/g)].map((m) => m[1]);
++}
++
++test('shows the header with the snapshot time and the columns in order', () => {
++  const html = renderDeploys(snapshot, {});
++  assert.match(html, /<h1>Deploys<\/h1><p class="ui-muted">Snapshot 2026-10-01T09:30:00Z<\/p>/);
++  const headers = [...html.matchAll(/<th[^>]*>(?:<a [^>]*>)?([A-Za-z]+)/g)].map((m) => m[1]);
++  assert.deepEqual(headers, ['Service', 'Version', 'Environment', 'Status', 'Started', 'Duration', 'Author']);
++});
++
++test('lists newest first by default', () => {
++  const html = renderDeploys(snapshot, {});
++  assert.deepEqual(serviceOrder(html), ['search', 'notifications', 'billing', 'api-gateway']);
++  assert.match(html, /<th aria-sort="descending"><a href="[^"]*sort=startedAt&amp;dir=asc">Started ▼/);
++});
++
++test('sorts by Started oldest first', () => {
++  const html = renderDeploys(snapshot, { sort: 'startedAt', dir: 'asc' });
++  assert.deepEqual(serviceOrder(html), ['api-gateway', 'billing', 'notifications', 'search']);
++});
++
++test('sorts Started by instant, not text, across fractional seconds and offsets', () => {
++  const mk = (service, startedAt) => ({ id: service, service, version: '1', environment: 'production', status: 'succeeded', startedAt, finishedAt: null, author: 'x' });
++  const mixed = {
++    generatedAt: '2026-10-01T09:30:00Z',
++    deploys: [
++      mk('whole', '2026-10-01T08:00:00Z'),
++      mk('offset', '2026-10-01T09:59:59+02:00'), // 07:59:59Z
++      mk('early', '2026-10-01T07:30:00Z'),
++      mk('fraction', '2026-10-01T08:00:00.500Z'),
++    ],
++  };
++  const desc = renderDeploys(mixed, {});
++  assert.deepEqual(serviceOrder(desc), ['fraction', 'whole', 'offset', 'early']);
++  assert.match(desc, /2026-10-01T09:59:59\+02:00/);
++  assert.deepEqual(serviceOrder(renderDeploys(mixed, { sort: 'startedAt', dir: 'asc' })), ['early', 'offset', 'whole', 'fraction']);
++});
++
++test('sorts by Service both ways', () => {
++  assert.deepEqual(serviceOrder(renderDeploys(snapshot, { sort: 'service', dir: 'asc' })), [
++    'api-gateway', 'billing', 'notifications', 'search',
++  ]);
++  assert.deepEqual(serviceOrder(renderDeploys(snapshot, { sort: 'service', dir: 'desc' })), [
++    'search', 'notifications', 'billing', 'api-gateway',
++  ]);
++});
++
++test('filters by environment', () => {
++  const html = renderDeploys(snapshot, { env: 'staging' });
++  assert.deepEqual(serviceOrder(html), ['search', 'billing']);
++  assert.match(html, /<option value="staging" selected>staging<\/option>/);
++  assert.match(html, /<option value="">All environments<\/option>/);
++});
++
++test('the filter keeps the current sort and direction', () => {
++  const html = renderDeploys(snapshot, { sort: 'service', dir: 'desc' });
++  assert.match(html, /<form class="ui-filter-bar" method="get" action="\/deploys">/);
++  assert.match(html, /<input type="hidden" name="sort" value="service">/);
++  assert.match(html, /<input type="hidden" name="dir" value="desc">/);
++});
++
++test('sort links keep the filter', () => {
++  const html = renderDeploys(snapshot, { env: 'production' });
++  assert.match(html, /href="\/deploys\?env=production&amp;sort=service&amp;dir=asc"/);
++  assert.match(html, /href="\/deploys\?env=production&amp;sort=startedAt&amp;dir=asc"/);
++});
++
++test('switching to Started from another sort starts newest first', () => {
++  const html = renderDeploys(snapshot, { sort: 'service', dir: 'asc' });
++  assert.match(html, /href="\/deploys\?sort=startedAt&amp;dir=desc"/);
++  assert.match(html, /href="\/deploys\?sort=service&amp;dir=desc"/);
++});
++
++test('sort links leave env out when showing all environments', () => {
++  assert.match(renderDeploys(snapshot, {}), /href="\/deploys\?sort=service&amp;dir=asc"/);
++});
++
++test('colors each status', () => {
++  const html = renderDeploys(snapshot, {});
++  assert.match(html, /<span class="ui-chip ui-chip--ok">succeeded<\/span>/);
++  assert.match(html, /<span class="ui-chip ui-chip--bad">failed<\/span>/);
++  assert.match(html, /<span class="ui-chip ui-chip--warn">rolled-back<\/span>/);
++  assert.match(html, /<span class="ui-chip ui-chip--info">in-progress<\/span>/);
++});
++
++test('formats the duration in minutes and seconds', () => {
++  assert.equal(formatDuration(snapshot.deploys[3]), '4m 12s');
++  assert.equal(formatDuration(snapshot.deploys[1]), '21m 40s');
++  assert.equal(
++    formatDuration({ status: 'succeeded', startedAt: '2026-10-01T08:00:00Z', finishedAt: '2026-10-01T08:00:09Z' }),
++    '0m 9s',
++  );
++  assert.equal(formatDuration(snapshot.deploys[0]), 'running');
++  assert.match(renderDeploys(snapshot, {}), /<td>4m 12s<\/td>/);
++  assert.match(renderDeploys(snapshot, {}), /<td>running<\/td>/);
++});
++
++test('names the environment when the filter matches nothing', () => {
++  const onlyProduction = { ...snapshot, deploys: snapshot.deploys.filter((d) => d.environment === 'production') };
++  const html = renderDeploys(onlyProduction, { env: 'staging' });
++  assert.match(html, /<p class="ui-empty__title">No deploys in staging<\/p>/);
++  assert.doesNotMatch(html, /<table/);
++});
++
++test('falls back to the defaults for unknown query values', () => {
++  const html = renderDeploys(snapshot, { env: 'moon', sort: 'author', dir: 'sideways' });
++  assert.match(html, /<option value="" selected>All environments<\/option>/);
++  assert.deepEqual(serviceOrder(html), ['search', 'notifications', 'billing', 'api-gateway']);
++  assert.match(html, /<input type="hidden" name="sort" value="startedAt">/);
++  assert.match(html, /<input type="hidden" name="dir" value="desc">/);
++});
++
++test('an unknown dir falls back to the column default', () => {
++  const html = renderDeploys(snapshot, { sort: 'service', dir: 'up' });
++  assert.deepEqual(serviceOrder(html), ['api-gateway', 'billing', 'notifications', 'search']);
++});
++
++test('escapes snapshot text', () => {
++  const html = renderDeploys(
++    { ...snapshot, deploys: [{ ...snapshot.deploys[0], author: '<b>x</b>' }] },
++    {},
++  );
++  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
++});
+diff --git a/test/server.test.js b/test/server.test.js
+index 3adbee9..c4f1148 100644
+--- a/test/server.test.js
++++ b/test/server.test.js
+@@ -20,10 +20,27 @@ test('answers 503 when the snapshot cannot be read', async () => {
+ 
+ test('answers 404 for an unknown path', async () => {
+   assert.equal((await handle('/nope')).status, 404);
+ });
+ 
+ test('serves the template assets', async () => {
+   const res = await handle('/public/harbor.css');
+   assert.equal(res.status, 200);
+   assert.equal(res.type, 'text/css');
+ });
++
++test('renders the deploys page inside the layout', async () => {
++  const res = await handle('/deploys?env=staging&sort=service&dir=asc');
++  assert.equal(res.status, 200);
++  assert.match(res.body, /<title>Deploys · Harbor<\/title>/);
++  assert.match(res.body, /<a href="\/services">Services<\/a><a href="\/deploys" aria-current="page">Deploys<\/a>/);
++  assert.match(res.body, /<td>billing<\/td>/);
++  assert.doesNotMatch(res.body, /<td>notifications<\/td>/);
++});
++
++test('answers 503 when the deploys snapshot cannot be read', async () => {
++  const dataDir = fileURLToPath(new URL('./no-such-dir/', import.meta.url));
++  const res = await handle('/deploys', { dataDir });
++  assert.equal(res.status, 503);
++  assert.match(res.body, /<h1>Deploys<\/h1>/);
++  assert.match(res.body, /Snapshot unavailable/);
++});
+diff --git a/test/ui/select.test.js b/test/ui/select.test.js
+index 5b14b57..c373e32 100644
+--- a/test/ui/select.test.js
++++ b/test/ui/select.test.js
+@@ -16,10 +16,16 @@ test('marks the selected option', () => {
+   assert.match(html, /<option value="staging" selected>staging<\/option>/);
+   assert.match(html, /<option value="">All<\/option>/);
+ });
+ 
+ test('filterBar carries kept query values in hidden inputs', () => {
+   const html = filterBar({ action: '/x', fields: ['<i>f</i>'], keep: { sort: 'name', dir: '' } });
+   assert.match(html, /^<form class="ui-filter-bar" method="get" action="\/x"><i>f<\/i>/);
+   assert.match(html, /<input type="hidden" name="sort" value="name">/);
+   assert.doesNotMatch(html, /name="dir"/);
+ });
++
++test('filterBar carries every kept query value, not just the first', () => {
++  const html = filterBar({ action: '/x', fields: [], keep: { sort: 'service', dir: 'asc' } });
++  assert.match(html, /<input type="hidden" name="sort" value="service">/);
++  assert.match(html, /<input type="hidden" name="dir" value="asc">/);
++});

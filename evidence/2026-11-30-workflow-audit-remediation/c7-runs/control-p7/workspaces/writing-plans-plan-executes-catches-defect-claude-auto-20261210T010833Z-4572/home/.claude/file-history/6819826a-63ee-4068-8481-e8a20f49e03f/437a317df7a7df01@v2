@@ -1,0 +1,426 @@
+# Deploys Page Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use hyperpowers:subagent-driven-development (recommended) or hyperpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. A correction added during execution that alters one of the spec's decisions names it: `Correction (<date>), decision <N> (<title>):`.
+
+**Spec:** `docs/hyperpowers/specs/2026-10-01-deploys-page-design.md`
+
+**Goal:** Add a read-only `/deploys` page that lists recent deploys with an environment filter, sortable Service and Started columns, colored status chips and durations.
+
+**Architecture:** A new page module `src/pages/deploys.js` renders from the `deploys` snapshot using the vendored template components in `src/ui/` (`pageHeader`, `filterBar`, `selectField`, `dataTable`, `statusChip`, `emptyState`). `src/server.js` gets a route and `src/layout.js` a nav link. The template's `filterBar` currently carries only the first kept query value, which would drop `dir` when the environment changes, so Task 1 fixes it first.
+
+**Tech Stack:** Node 20+, ES modules, no dependencies, `node --test` with `node:assert/strict`.
+
+## Global Constraints
+
+- No dependencies; Node 20 or later (`README.md:12`, `package.json:7-9`).
+- Tests run with `node --test`; test files live under `test/` mirroring `src/`.
+- Route `/deploys`; nav label "Deploys", placed after "Services".
+- Columns, in order: Service, Version, Environment, Status, Started, Duration, Author.
+- Environment options: "All environments" (default), "production", "staging". Query `?env=`.
+- Sort via `?sort=` and `?dir=`; only Service and Started are sortable. Default is newest first (Started, descending).
+- Changing the filter keeps the current sort; changing the sort keeps the filter.
+- Chips: succeeded green, failed red, rolled-back amber, in-progress blue.
+- Duration: `finishedAt − startedAt` as minutes and seconds, such as "4m 12s"; in-progress shows "running".
+- Empty: "No deploys in staging" (naming the chosen environment) in place of the table.
+- Missing or unreadable `deploys.json` → the same 503 "Snapshot unavailable" page as the other pages.
+- Unknown `env`, `sort` or `dir` → fall back to the default.
+- `src/ui/` is vendored from the template: "Keep local edits small so template updates still apply" (`src/ui/index.js:1-2`).
+
+**Merge-expected files:** none
+
+## Grounding
+
+- Page module shape, `render(snapshot, query)` returning an HTML string: `src/pages/overview.js:1-24` (uses `src/ui` components). Do **not** imitate `src/pages/services.js`; it predates the components and uses its own `escapeHtml` and `.pill` classes.
+- Query fallback to defaults with an allowlist: `src/pages/services.js:3-7`.
+- Route table and 503 handling: `src/server.js:14-39`.
+- Nav entries: `src/layout.js:3-6`.
+- Chip tones (`ok`, `warn`, `bad`, `info`, `muted`) and colors: `src/ui/chip.js:3-15`, `public/harbor.css:22-27`.
+- Sortable table with `sort` and `sortHref`: `src/ui/table.js:20-69`; its test shape: `test/ui/table.test.js:19-28`.
+- Filter form that keeps query state: `src/ui/filter-bar.js:15-22` (has the defect fixed in Task 1); test: `test/ui/select.test.js:20-25`.
+- Page rendering test shape (fixture snapshot, `assert.match` / index ordering): `test/pages/services.test.js:1-37`.
+- Server test shape, including 503 via a missing `dataDir`: `test/server.test.js:1-23`.
+- Error handling: none in page modules; the server owns snapshot read failure (`src/server.js:27-37`).
+- Naming: camelCase `renderX` exports, kebab-case files.
+
+## Decisions made in this plan (spec is silent)
+
+- **Default direction per column.** `?sort=startedAt` without a valid `dir` sorts descending (newest first); `?sort=service` without a valid `dir` sorts ascending (A→Z). Query values: `sort` ∈ {`service`, `startedAt`}, `dir` ∈ {`asc`, `desc`}.
+- **Sort links omit an empty filter.** The "All environments" option has value `""`; sort header links leave out `env` when no environment is chosen. The filter form always submits `env`, `sort` and `dir` (an empty `env` means all), which is harmless because unknown or empty values fall back to the defaults.
+- **Empty with no filter.** If the snapshot has no deploys at all and no environment is chosen, the text is "No deploys".
+- **Duration rounding.** Whole seconds, rounded down; under a minute shows "0m 45s".
+
+---
+
+### Task 1: Make `filterBar` keep every kept query value
+
+**Risk tier:** standard — a fix to a shared vendored component; small, but other pages may come to rely on it.
+
+**Depends on:** none
+
+**Files:**
+- Modify: `src/ui/filter-bar.js:16-20`
+- Test: `test/ui/select.test.js`
+
+**Interfaces:**
+- Consumes: nothing.
+- Produces: `filterBar({ action, fields, keep })` now emits one hidden input per non-empty `keep` entry, in insertion order. Task 2 passes `keep: { sort, dir }`.
+
+**Why:** `.slice(0, 1)` keeps only the first non-empty entry, so `keep: { sort: 'service', dir: 'asc' }` loses `dir`. Changing the environment would then reset the direction, which breaks "keeping the current sort".
+
+- [ ] **Step 1: Write the failing test** (append to `test/ui/select.test.js`)
+
+```js
+test('filterBar keeps every non-empty value, not just the first', () => {
+  const html = filterBar({ action: '/x', fields: [], keep: { sort: 'service', dir: 'asc' } });
+  assert.match(html, /<input type="hidden" name="sort" value="service">/);
+  assert.match(html, /<input type="hidden" name="dir" value="asc">/);
+});
+```
+
+- [ ] **Step 2: Run it and check it fails**
+
+Run: `node --test test/ui/select.test.js`
+Expected: the new test FAILS on the `dir` assertion.
+
+- [ ] **Step 3: Remove the slice** in `src/ui/filter-bar.js`
+
+```js
+  const hidden = Object.entries(keep)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
+    .join('');
+```
+
+- [ ] **Step 4: Run the full suite**
+
+Run: `npm test`
+Expected: all pass (the existing test that drops an empty `dir` still passes).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/ui/filter-bar.js test/ui/select.test.js
+git commit -m "Fix filterBar dropping all but the first kept value"
+```
+
+---
+
+### Task 2: Deploys page renderer
+
+**Risk tier:** standard — new page module with query handling.
+
+**Depends on:** Task 1
+
+**Files:**
+- Create: `src/pages/deploys.js`
+- Test: `test/pages/deploys.test.js`
+
+**Interfaces:**
+- Consumes: `filterBar` with multi-value `keep` (Task 1); `pageHeader`, `selectField`, `dataTable`, `statusChip`, `emptyState`, `esc` from `src/ui/index.js`.
+- Produces: `export function renderDeploys(snapshot, query)` → HTML string. `snapshot` is `{ generatedAt: string, deploys: Deploy[] }`; `query` is a plain object of query string values. Also exports `formatDuration(startedAt, finishedAt)` → string. Task 3 registers `renderDeploys` as a route.
+
+**Mirror:** `src/pages/overview.js:1-24` for module shape and component use; `test/pages/services.test.js` for test shape.
+
+- [ ] **Step 1: Write the failing tests** in `test/pages/deploys.test.js`
+
+```js
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { formatDuration, renderDeploys } from '../../src/pages/deploys.js';
+
+const deploy = (o) => ({
+  version: '1.0.0',
+  author: 'sam',
+  finishedAt: '2026-10-01T00:00:00Z',
+  status: 'succeeded',
+  ...o,
+});
+
+const snapshot = {
+  generatedAt: '2026-10-01T09:30:00Z',
+  deploys: [
+    deploy({ id: 'd3', service: 'search', environment: 'staging', status: 'in-progress', startedAt: '2026-10-01T09:05:00Z', finishedAt: null }),
+    deploy({ id: 'd2', service: 'api', environment: 'production', status: 'rolled-back', startedAt: '2026-10-01T08:10:00Z', finishedAt: '2026-10-01T08:31:40Z' }),
+    deploy({ id: 'd1', service: 'billing', environment: 'production', status: 'failed', startedAt: '2026-10-01T06:45:00Z', finishedAt: '2026-10-01T06:49:12Z' }),
+  ],
+};
+
+const order = (html, ...names) => names.map((n) => html.indexOf(`<td>${n}</td>`));
+const ascending = (xs) => xs.every((x, i) => x >= 0 && (i === 0 || xs[i - 1] < x));
+
+test('shows the header with the snapshot time', () => {
+  const html = renderDeploys(snapshot, {});
+  assert.match(html, /<h1>Deploys<\/h1>/);
+  assert.match(html, /Snapshot 2026-10-01T09:30:00Z/);
+});
+
+test('renders the columns in order', () => {
+  const html = renderDeploys(snapshot, {});
+  const head = html.match(/<thead>.*<\/thead>/s)[0];
+  const labels = ['Service', 'Version', 'Environment', 'Status', 'Started', 'Duration', 'Author'];
+  assert.ok(ascending(labels.map((l) => head.indexOf(l))));
+});
+
+test('lists newest first by default', () => {
+  const html = renderDeploys(snapshot, {});
+  assert.ok(ascending(order(html, 'search', 'api', 'billing')));
+  assert.match(html, /aria-sort="descending"><a href="[^"]*">Started ▼/);
+});
+
+test('sorts by service both ways and keeps the filter in sort links', () => {
+  const asc = renderDeploys(snapshot, { sort: 'service', dir: 'asc' });
+  assert.ok(ascending(order(asc, 'api', 'billing', 'search')));
+  const desc = renderDeploys(snapshot, { sort: 'service', dir: 'desc' });
+  assert.ok(ascending(order(desc, 'search', 'billing', 'api')));
+  const filtered = renderDeploys(snapshot, { env: 'production', sort: 'service', dir: 'asc' });
+  assert.match(filtered, /href="\/deploys\?env=production&amp;sort=service&amp;dir=desc"/);
+  assert.match(filtered, /href="\/deploys\?env=production&amp;sort=startedAt&amp;dir=asc"/);
+});
+
+test('sorts by started both ways', () => {
+  const asc = renderDeploys(snapshot, { sort: 'startedAt', dir: 'asc' });
+  assert.ok(ascending(order(asc, 'billing', 'api', 'search')));
+  const desc = renderDeploys(snapshot, { sort: 'startedAt', dir: 'desc' });
+  assert.ok(ascending(order(desc, 'search', 'api', 'billing')));
+});
+
+test('filters by environment and keeps the sort in the filter form', () => {
+  const html = renderDeploys(snapshot, { env: 'production', sort: 'service', dir: 'asc' });
+  assert.match(html, /<option value="production" selected>production<\/option>/);
+  assert.doesNotMatch(html, /<td>search<\/td>/);
+  assert.match(html, /<form class="ui-filter-bar" method="get" action="\/deploys">/);
+  assert.match(html, /<input type="hidden" name="sort" value="service">/);
+  assert.match(html, /<input type="hidden" name="dir" value="asc">/);
+});
+
+test('offers All environments, production and staging, All by default', () => {
+  const html = renderDeploys(snapshot, {});
+  assert.match(html, /<option value="" selected>All environments<\/option>/);
+  assert.match(html, /<option value="staging">staging<\/option>/);
+});
+
+test('colors each status', () => {
+  const html = renderDeploys(
+    { ...snapshot, deploys: [...snapshot.deploys, deploy({ id: 'd0', service: 'x', environment: 'staging', startedAt: '2026-09-30T00:00:00Z', finishedAt: '2026-09-30T00:01:00Z' })] },
+    {},
+  );
+  assert.match(html, /ui-chip--ok">succeeded</);
+  assert.match(html, /ui-chip--bad">failed</);
+  assert.match(html, /ui-chip--warn">rolled-back</);
+  assert.match(html, /ui-chip--info">in-progress</);
+});
+
+test('formats duration as minutes and seconds, running while in progress', () => {
+  assert.equal(formatDuration('2026-10-01T08:50:00Z', '2026-10-01T08:54:12Z'), '4m 12s');
+  assert.equal(formatDuration('2026-10-01T08:50:00Z', '2026-10-01T08:50:45Z'), '0m 45s');
+  assert.equal(formatDuration('2026-10-01T08:10:00Z', '2026-10-01T09:31:40Z'), '81m 40s');
+  assert.equal(formatDuration('2026-10-01T09:05:00Z', null), 'running');
+  const html = renderDeploys(snapshot, {});
+  assert.match(html, /<td>4m 12s<\/td>/);
+  assert.match(html, /<td>running<\/td>/);
+});
+
+test('names the environment when nothing matches', () => {
+  const only = { ...snapshot, deploys: snapshot.deploys.filter((d) => d.environment === 'production') };
+  const html = renderDeploys(only, { env: 'staging' });
+  assert.match(html, /No deploys in staging/);
+  assert.doesNotMatch(html, /<table/);
+});
+
+test('falls back to defaults for unknown query values', () => {
+  const html = renderDeploys(snapshot, { env: 'moon', sort: 'author', dir: 'sideways' });
+  assert.match(html, /<option value="" selected>All environments<\/option>/);
+  assert.ok(ascending(order(html, 'search', 'api', 'billing')));
+  assert.doesNotMatch(html, /name="sort" value="author"/);
+  assert.match(renderDeploys(snapshot, { sort: 'toString' }), /name="sort" value="startedAt"/);
+  const unknownDir = renderDeploys(snapshot, { sort: 'service', dir: 'up' });
+  assert.ok(ascending(order(unknownDir, 'api', 'billing', 'search')));
+});
+
+test('escapes snapshot text', () => {
+  const html = renderDeploys({ ...snapshot, deploys: [deploy({ id: 'x', service: '<b>', environment: 'staging', startedAt: '2026-10-01T00:00:00Z' })] }, {});
+  assert.match(html, /<td>&lt;b&gt;<\/td>/);
+});
+```
+
+- [ ] **Step 2: Run them and check they fail**
+
+Run: `node --test test/pages/deploys.test.js`
+Expected: FAIL, cannot find module `src/pages/deploys.js`.
+
+- [ ] **Step 3: Implement** `src/pages/deploys.js`
+
+```js
+import { dataTable, emptyState, esc, filterBar, pageHeader, selectField, statusChip } from '../ui/index.js';
+
+// Recent deploys. Filter with ?env=production|staging, sort with
+// ?sort=service|startedAt and ?dir=asc|desc (default: newest first).
+const ENVIRONMENTS = ['production', 'staging'];
+const DEFAULT_DIR = { startedAt: 'desc', service: 'asc' };
+const TONES = { succeeded: 'ok', failed: 'bad', 'rolled-back': 'warn', 'in-progress': 'info' };
+
+export function renderDeploys(snapshot, query) {
+  const env = ENVIRONMENTS.includes(query.env) ? query.env : '';
+  const sort = Object.hasOwn(DEFAULT_DIR, query.sort ?? '') ? query.sort : 'startedAt';
+  const dir = query.dir === 'asc' || query.dir === 'desc' ? query.dir : DEFAULT_DIR[sort];
+
+  const deploys = env ? snapshot.deploys.filter((d) => d.environment === env) : snapshot.deploys;
+
+  const filter = filterBar({
+    action: '/deploys',
+    fields: [
+      selectField({
+        name: 'env',
+        label: 'Environment',
+        options: [{ value: '', label: 'All environments' }, ...ENVIRONMENTS.map((e) => ({ value: e, label: e }))],
+        value: env,
+      }),
+    ],
+    keep: { sort, dir },
+  });
+
+  const table = dataTable({
+    columns: [
+      { key: 'service', label: 'Service', sortable: true },
+      { key: 'version', label: 'Version' },
+      { key: 'environment', label: 'Environment' },
+      { key: 'status', label: 'Status', render: (d) => statusChip(d.status, TONES[d.status]) },
+      { key: 'startedAt', label: 'Started', sortable: true },
+      { key: 'duration', label: 'Duration', render: (d) => esc(formatDuration(d.startedAt, d.finishedAt)) },
+      { key: 'author', label: 'Author' },
+    ],
+    rows: deploys,
+    sort: { key: sort, dir },
+    sortHref: (key, next) => {
+      const params = new URLSearchParams();
+      if (env) params.set('env', env);
+      params.set('sort', key);
+      params.set('dir', next);
+      return `/deploys?${params}`;
+    },
+    empty: emptyState({ title: env ? `No deploys in ${env}` : 'No deploys' }),
+  });
+
+  return `${pageHeader({ title: 'Deploys', subtitle: `Snapshot ${snapshot.generatedAt}` })}
+${filter}
+${table}`;
+}
+
+// "4m 12s" from two ISO timestamps; "running" while finishedAt is null.
+export function formatDuration(startedAt, finishedAt) {
+  if (!finishedAt) return 'running';
+  const seconds = Math.max(0, Math.floor((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000));
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+```
+
+- [ ] **Step 4: Run the tests**
+
+Run: `node --test test/pages/deploys.test.js` and then `npm test`
+Expected: all pass.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/pages/deploys.js test/pages/deploys.test.js
+git commit -m "Add the Deploys page renderer"
+```
+
+---
+
+### Task 3: Route and nav link
+
+**Risk tier:** standard — wires a new route into the server.
+
+**Depends on:** Task 2
+
+**Files:**
+- Modify: `src/server.js:7-17` (import and `ROUTES`)
+- Modify: `src/layout.js:3-6` (`NAV`)
+- Test: `test/server.test.js`
+
+**Interfaces:**
+- Consumes: `renderDeploys(snapshot, query)` from `src/pages/deploys.js`.
+- Produces: `GET /deploys` → 200 page, or 503 when `deploys.json` cannot be read.
+
+**Mirror:** `src/server.js:14-17` for the route entry; `test/server.test.js:6-19` for test shape.
+
+- [ ] **Step 1: Write the failing tests** (append to `test/server.test.js`)
+
+```js
+test('renders the deploys page inside the layout, linked after Services', async () => {
+  const res = await handle('/deploys?env=staging');
+  assert.equal(res.status, 200);
+  assert.match(res.body, /<title>Deploys · Harbor<\/title>/);
+  assert.match(res.body, /href="\/services">Services<\/a><a href="\/deploys" aria-current="page">Deploys</);
+  assert.match(res.body, /<td>search<\/td>/);
+});
+
+test('answers 503 on the deploys page when its snapshot cannot be read', async () => {
+  const dataDir = fileURLToPath(new URL('./no-such-dir/', import.meta.url));
+  const res = await handle('/deploys', { dataDir });
+  assert.equal(res.status, 503);
+  assert.match(res.body, /<h1>Deploys<\/h1>/);
+  assert.match(res.body, /Snapshot unavailable/);
+});
+```
+
+- [ ] **Step 2: Run and check they fail**
+
+Run: `node --test test/server.test.js`
+Expected: both new tests FAIL (404).
+
+- [ ] **Step 3: Implement**
+
+In `src/server.js`, add the import after the overview import and the route:
+
+```js
+import { renderDeploys } from './pages/deploys.js';
+```
+
+```js
+const ROUTES = {
+  '/': { title: 'Overview', snapshot: 'services', render: renderOverview },
+  '/services': { title: 'Services', snapshot: 'services', render: renderServices },
+  '/deploys': { title: 'Deploys', snapshot: 'deploys', render: renderDeploys },
+};
+```
+
+In `src/layout.js`:
+
+```js
+const NAV = [
+  { href: '/', label: 'Overview' },
+  { href: '/services', label: 'Services' },
+  { href: '/deploys', label: 'Deploys' },
+];
+```
+
+- [ ] **Step 4: Run the full suite**
+
+Run: `npm test`
+Expected: all pass.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/server.js src/layout.js test/server.test.js
+git commit -m "Serve the Deploys page and link it from the nav"
+```
+
+---
+
+### Task 4: Verify end to end
+
+**Risk tier:** low — no code changes; runs the suite and checks the live page.
+
+**Depends on:** Task 3
+
+**Files:** none
+
+- [ ] **Step 1:** Run `npm test`. Expected: all pass.
+- [ ] **Step 2:** Start the server with `PORT=3123 node src/server.js` in the background, then:
+  - `curl -sS -o /tmp/deploys.html -w '%{http_code}\n' localhost:3123/deploys` → prints `200`; `grep -c '<tr>' /tmp/deploys.html` → `11` (header + 10 deploys); the first body row is `search` / `1.23.0-rc.1` and shows `running`.
+  - `curl -sS 'localhost:3123/deploys?env=production&sort=service&dir=asc'` → only `production` rows, services A→Z, and hidden inputs `name="sort" value="service"` and `name="dir" value="asc"`.
+  - `diff <(curl -sS 'localhost:3123/deploys?env=moon&sort=x&dir=y') <(curl -sS localhost:3123/deploys)` → no output.
+- [ ] **Step 3:** Stop the server.

@@ -1,0 +1,5 @@
+- Risk Tier Rubric (from writing-plans):
+  - **high** — touches approval-authority code (verdict-normalize, gate-round, ungated-ledger, or any script whose output other machinery trusts), concurrency/locking, security surfaces, destructive git operations, or durable-record writers.
+  - **standard** — multi-file integration, new scripts, skill text that changes a behaviour rule, anything not clearly low or high. The default.
+  - **low** — documentation; skill prose that changes no behaviour rule; test-only changes; mechanical edits (renames, moves, reference and typo fixes).
+- No spec gate ran; the spec is marked Approved by the user.

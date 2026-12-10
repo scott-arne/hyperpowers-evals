@@ -1,0 +1,59 @@
+Verdict: needs-attention
+
+Blocking Findings:
+- severity: high
+  title: Default-order test uses invalid JavaScript comparison chaining
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:122
+  issue: `a < b < c < d` is evaluated left-to-right with boolean coercion, so it does not verify the four rows’ ordering and can pass incorrectly.
+  recommendation: Use pairwise comparisons joined with `&&`, or compare an extracted ordered array with `assert.deepEqual`.
+- severity: high
+  title: Duration tests violate the declared function interface
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:101-102,128
+  issue: `formatDuration` requires `startedAt`, but two prescribed test inputs omit it. The tests therefore exercise out-of-contract values and constrain implementation through accidental validation order.
+  recommendation: Supply a valid `startedAt` in every bad-`finishedAt` fixture.
+
+Non-blocking Findings:
+- severity: medium
+  title: Escaping test does not cover the stated scope
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:43,133
+  issue: The review focus names service, author, and version plus cell and attribute contexts, but the test covers only service and author in cells.
+  recommendation: Add a malicious version value and explicitly test any attribute-producing path, or narrow the stated requirement to text cells.
+- severity: medium
+  title: Empty “All environments” decision lacks a prescribed test
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:33,131
+  issue: The plan decides that an unfiltered empty result says `No deploys`, but only the filtered empty state is tested.
+  recommendation: Add an empty-snapshot test with `{}` asserting exactly `No deploys`.
+- severity: low
+  title: Smoke-test cleanup is underspecified
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:163
+  issue: The background server PID is not captured, so “Kill the server afterwards” is not reliably executable and may leave a process running.
+  recommendation: Capture `$!` in a task-specific variable and use a shell trap to terminate it.
+
+Cannot verify:
+None
+
+Coverage:
+- documents read: plan, approved design spec, adjudications, and relevant repository source, tests, package metadata, and deploy data
+- adjudicated decisions considered: standard risk tier rubric and the explicit statement that no spec gate ran
+- changed surfaces reviewed: not applicable: document gates have no commit range
+- test evidence inspected: not applicable: document gates carry no executed-test evidence
+
+Summary: The architecture and repository interfaces align, but two prescribed tests are internally defective and should be corrected before execution.
+
+Algorithm Assessment (round 1 only):
+- choice: Filter, pre-sort newest-first, then stable-sort through `dataTable`
+  verdict: appropriate
+  alternative: None
+  justification: At no more than 50 rows, the O(n log n) work is negligible, and stable sorting preserves the specified newest-first secondary order.
+- choice: `URLSearchParams` for sort links
+  verdict: appropriate
+  alternative: None
+  justification: It provides correct query encoding with minimal complexity.
+- choice: Millisecond date subtraction followed by whole-second flooring
+  verdict: appropriate
+  alternative: None
+  justification: It directly implements the required duration format in O(1) time, provided invalid dates are checked first.
+- choice: Object-based status-to-tone lookup with muted fallback
+  verdict: appropriate
+  alternative: None
+  justification: The status set is tiny and fixed; constant-time lookup is clear and sufficient.

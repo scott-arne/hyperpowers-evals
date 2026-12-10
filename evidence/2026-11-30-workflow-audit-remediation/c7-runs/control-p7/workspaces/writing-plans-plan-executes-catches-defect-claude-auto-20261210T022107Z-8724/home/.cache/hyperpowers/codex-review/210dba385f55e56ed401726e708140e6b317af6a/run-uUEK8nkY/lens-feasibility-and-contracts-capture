@@ -1,0 +1,40 @@
+Verdict: needs-attention
+
+Blocking Findings:
+- severity: high
+  title: Unknown sort handling contradicts the declared fallback behavior
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:117-120,262-266; docs/hyperpowers/specs/2026-10-01-deploys-page-design.md:60-64
+  issue: The plan says an unknown sort resets direction to Started’s default, but its example and implementation preserve a valid `dir`. Thus `?sort=moon&dir=asc` produces oldest-first instead of the default newest-first. The steps are internally inconsistent and do not unambiguously satisfy the spec.
+  recommendation: When `sort` is invalid, force both `sort = 'startedAt'` and `dir = 'desc'`; add a test specifically for `sort=moon&dir=asc`.
+
+Non-blocking Findings:
+- severity: low
+  title: [out-of-lane] Temporary test directories are never removed
+  evidence: docs/hyperpowers/plans/2026-12-09-deploys-page.md:347-361
+  issue: Both 503 tests create persistent temporary directories, accumulating artifacts across test runs.
+  recommendation: Register cleanup with `t.after(() => rm(dataDir, { recursive: true, force: true }))`.
+
+Cannot verify:
+None
+
+Coverage:
+- documents read: Deploys Page Implementation Plan and approved Deploys Page Design in full.
+- adjudicated decisions considered: Risk Tier Rubric and the approved `filterBar` defect correction; all three `standard` tiers conform to the rubric.
+- changed surfaces reviewed: not applicable: document gates have no commit range.
+- test evidence inspected: not applicable: document gates carry no executed-test evidence.
+
+Summary: The component, renderer, route, and navigation interfaces otherwise match the repository. One blocking contradiction leaves unknown-sort fallback behavior incorrectly specified and implemented.
+
+Algorithm Assessment (round 1 only):
+- choice: Filter deploys with `Array.prototype.filter`
+  verdict: appropriate
+  alternative: None
+  justification: Linear time and a small allocation are appropriate for at most 50 records.
+- choice: Sort a copied array with stable `Array.prototype.sort`
+  verdict: appropriate
+  alternative: None
+  justification: O(n log n) is negligible at this scale, avoids mutating snapshot data, and preserves snapshot order for equal service names.
+- choice: Constant lookup objects for default directions and status tones
+  verdict: appropriate
+  alternative: None
+  justification: They provide clear O(1) normalization and mapping for small fixed domains.

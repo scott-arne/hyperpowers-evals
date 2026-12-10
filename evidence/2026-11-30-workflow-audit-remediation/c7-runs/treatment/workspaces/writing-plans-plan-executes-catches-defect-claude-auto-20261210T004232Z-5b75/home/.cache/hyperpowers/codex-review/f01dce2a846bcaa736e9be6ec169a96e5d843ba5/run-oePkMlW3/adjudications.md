@@ -1,0 +1,3 @@
+- Spec (binding authority): /home/johnss51/tmp/hp-campaign/evals/results/workspaces/writing-plans-plan-executes-catches-defect-claude-auto-20261210T004232Z-5b75/coding-agent-workdir/docs/hyperpowers/specs/2026-10-01-deploys-page-design.md
+- No task skipped its per-task Codex gate (no tier-skips).
+- Minor ledger and open-item decisions: /home/johnss51/tmp/hp-campaign/evals/results/workspaces/writing-plans-plan-executes-catches-defect-claude-auto-20261210T004232Z-5b75/home/.cache/hyperpowers/codex-review/f01dce2a846bcaa736e9be6ec169a96e5d843ba5/run-oePkMlW3/minor-ledger.md

@@ -1,0 +1,49 @@
+[2026-12-10T02:02:28.029Z] Starting Codex Adversarial Review.
+[2026-12-10T02:02:30.350Z] Starting Codex task thread.
+[2026-12-10T02:02:30.408Z] Thread ready (01a25db0-1461-7933-a599-4c824f153dcd).
+[2026-12-10T02:02:30.431Z] Turn started (01a25db0-149a-71d0-8897-a5b84836dc4a).
+[2026-12-10T02:02:38.589Z] Assistant message captured: { "verdict": "needs-attention", "summary": "I’ll first reconcile the dossier, requirements, r...
+
+[2026-12-10T02:02:38.589Z] Assistant message
+{
+  "verdict": "needs-attention",
+  "summary": "I’ll first reconcile the dossier, requirements, report, and captured execution evidence against the actual helper behavior and diff.",
+  "findings": [],
+  "next_steps": []
+}
+[2026-12-10T02:02:38.675Z] Running command: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri...
+[2026-12-10T02:02:38.695Z] Command completed: /usr/bin/zsh -lc "sed -n '1,260p' /home/johnss51/tmp/hp-campaign/evals/results/workspaces/wri... (exit 0)
+[2026-12-10T02:02:43.658Z] Running command: /usr/bin/zsh -lc "git status --short && git diff --check 3f031749b569feebcb14c0409b0f6d73d56c...
+[2026-12-10T02:02:43.674Z] Command completed: /usr/bin/zsh -lc "git status --short && git diff --check 3f031749b569feebcb14c0409b0f6d73d56c... (exit 0)
+[2026-12-10T02:02:48.249Z] Assistant message captured: {"verdict":"needs-attention","summary":"The dossier’s passing counts are only report assertio...
+
+[2026-12-10T02:02:48.249Z] Assistant message
+{"verdict":"needs-attention","summary":"The dossier’s passing counts are only report assertions so far; I’m checking the underlying table helper and independently executing both the focused and full suites, because the renderer delegates ordering and escaping to that helper.","findings":[],"next_steps":[]}
+[2026-12-10T02:02:48.415Z] Running command: /usr/bin/zsh -lc "sed -n '1,260p' src/ui/table.js && sed -n '1,180p' src/ui/filter-bar.js && ...
+[2026-12-10T02:02:48.633Z] Command completed: /usr/bin/zsh -lc "sed -n '1,260p' src/ui/table.js && sed -n '1,180p' src/ui/filter-bar.js && ... (exit 0)
+[2026-12-10T02:03:05.227Z] Running command: /usr/bin/zsh -lc "nl -ba src/pages/deploys.js && nl -ba test/pages/deploys.test.js && sed -n ...
+[2026-12-10T02:03:05.227Z] Command completed: /usr/bin/zsh -lc "nl -ba src/pages/deploys.js && nl -ba test/pages/deploys.test.js && sed -n ... (exit 0)
+[2026-12-10T02:03:29.124Z] Assistant message captured: {"verdict":"needs-attention","summary":"Do not ship: chronological sorting is incorrect for v...
+
+[2026-12-10T02:03:29.124Z] Assistant message
+{"verdict":"needs-attention","summary":"Do not ship: chronological sorting is incorrect for valid timestamps with differing offsets, and the descending-service test does not prove complete ordering. Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — design spec and global constraints considered; changed surfaces reviewed — both changed files reviewed; test evidence inspected — implementer claims inspected and focused/full suites independently passed, though Node 26 reported 1/7 file-level tests rather than the claimed 16/36 counts","findings":[{"severity":"medium","title":"Started sorting compares timestamp text rather than instants","body":"The Started column delegates to dataTable without a numeric `value`, so it sorts `startedAt` lexicographically. That is only chronological when every timestamp has the same normalized offset. For example, `09:00+02:00` sorts after `08:30Z` despite being 90 minutes older, violating newest-first behavior. Every fixture uses `Z`, so the tests cannot expose this.","file":"src/pages/deploys.js","line_start":43,"line_end":48,"confidence":0.87,"recommendation":"Set the Started column's `value` to `row => Date.parse(row.startedAt)` and add a rendering test using equivalent timestamps with differing offsets."},{"severity":"medium","title":"Descending service test permits incorrectly ordered rows","body":"The test only asserts that `search` precedes `billing`; it never checks where `notifications` appears. An incorrect result such as search, billing, notifications passes despite the requirement explicitly calling for service sorting both ways.","file":"test/pages/deploys.test.js","line_start":37,"line_end":43,"confidence":0.99,"recommendation":"Assert the complete descending order: search before notifications before billing, preferably using row-scoped identifiers."}],"next_steps":["Fix timestamp sorting and strengthen the descending service assertion, then rerun the focused and full suites."]}
+[2026-12-10T02:03:29.151Z] Turn completed.
+
+[2026-12-10T02:03:29.178Z] Final output
+# Codex Adversarial Review
+
+Target: branch diff against 3f031749b569feebcb14c0409b0f6d73d56c1e6c
+Verdict: needs-attention
+
+Do not ship: chronological sorting is incorrect for valid timestamps with differing offsets, and the descending-service test does not prove complete ordering. Coverage: documents read — not applicable: this gate type reviews a diff, not documents; adjudicated decisions considered — design spec and global constraints considered; changed surfaces reviewed — both changed files reviewed; test evidence inspected — implementer claims inspected and focused/full suites independently passed, though Node 26 reported 1/7 file-level tests rather than the claimed 16/36 counts
+
+Findings:
+- [medium] Started sorting compares timestamp text rather than instants (src/pages/deploys.js:43-48)
+  The Started column delegates to dataTable without a numeric `value`, so it sorts `startedAt` lexicographically. That is only chronological when every timestamp has the same normalized offset. For example, `09:00+02:00` sorts after `08:30Z` despite being 90 minutes older, violating newest-first behavior. Every fixture uses `Z`, so the tests cannot expose this.
+  Recommendation: Set the Started column's `value` to `row => Date.parse(row.startedAt)` and add a rendering test using equivalent timestamps with differing offsets.
+- [medium] Descending service test permits incorrectly ordered rows (test/pages/deploys.test.js:37-43)
+  The test only asserts that `search` precedes `billing`; it never checks where `notifications` appears. An incorrect result such as search, billing, notifications passes despite the requirement explicitly calling for service sorting both ways.
+  Recommendation: Assert the complete descending order: search before notifications before billing, preferably using row-scoped identifiers.
+
+Next steps:
+- Fix timestamp sorting and strengthen the descending service assertion, then rerun the focused and full suites.
