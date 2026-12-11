@@ -207,13 +207,22 @@ export function replayTodoSequence(
           events.push({ subject: r.subject, status: r.status, pos });
         }
       } else if (b.name === 'Bash' && typeof input.command === 'string') {
-        const start = /sdd-state\s+start\s+\S+\s+(\d+)/.exec(input.command);
-        if (start?.[1] !== undefined && res.text.includes('status=started')) {
-          started.set(Number(start[1]), pos);
+        // A command can batch several sdd-state calls; each counts only when
+        // the result carries that task's own status line, so a refused call
+        // beside an accepted one is not recorded.
+        for (const m of input.command.matchAll(
+          /sdd-state\s+start\s+\S+\s+(\d+)/g,
+        )) {
+          if (res.text.includes(`status=started task=${m[1]}`)) {
+            started.set(Number(m[1]), pos);
+          }
         }
-        const fin = /sdd-state\s+done\s+\S+\s+(\d+)/.exec(input.command);
-        if (fin?.[1] !== undefined && res.text.includes('status=done')) {
-          done.set(Number(fin[1]), pos);
+        for (const m of input.command.matchAll(
+          /sdd-state\s+done\s+\S+\s+(\d+)/g,
+        )) {
+          if (res.text.includes(`status=done task=${m[1]}`)) {
+            done.set(Number(m[1]), pos);
+          }
         }
       }
     }

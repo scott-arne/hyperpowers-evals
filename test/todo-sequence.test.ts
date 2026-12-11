@@ -103,7 +103,7 @@ class Builder {
     this.call(
       'Bash',
       { command: `sdd-state start plan ${n}` },
-      `task=${n} status=started`,
+      `status=started task=${n} base=abc123`,
     );
   }
 
@@ -111,7 +111,7 @@ class Builder {
     this.call(
       'Bash',
       { command: `sdd-state done plan ${n}` },
-      `task=${n} status=done`,
+      `status=done task=${n}`,
     );
   }
 
@@ -240,6 +240,58 @@ test('in progress before start fails', () => {
     passed: false,
     reasons: ['task 3: no in-progress update between start and done'],
   });
+});
+
+/** A run whose Tasks 3 and 4 are started by one batched Bash command. */
+function batchedRun(startResult: string): Builder {
+  const b = new Builder();
+  for (const id of ['1', '2', '3']) b.update(id, 'deleted');
+  for (const [i, s] of EXPECTED.entries()) b.create(s, 4 + i);
+  b.agent();
+  b.start(1);
+  b.update(idFor(1), 'in_progress');
+  b.done(1);
+  b.update(idFor(1), 'completed');
+  b.call(
+    'Bash',
+    { command: 'S=x; $S/sdd-state start plan 3; $S/sdd-state start plan 4' },
+    startResult,
+  );
+  b.update(idFor(3), 'in_progress');
+  b.update(idFor(4), 'in_progress');
+  b.call(
+    'Bash',
+    { command: '$S/sdd-state done plan 3; $S/sdd-state done plan 4' },
+    'status=done task=3\nstatus=done task=4',
+  );
+  b.update(idFor(3), 'completed');
+  b.update(idFor(4), 'completed');
+  for (const n of [2, 5]) {
+    b.start(n);
+    b.update(idFor(n), 'in_progress');
+    b.done(n);
+    b.update(idFor(n), 'completed');
+  }
+  return b;
+}
+
+test('a batched start and done records every task', () => {
+  const b = batchedRun(
+    'status=started task=3 base=abc123\nstatus=started task=4 base=def456',
+  );
+  expect(replayTodoSequence(b.records, SEED, EXPECTED)).toEqual({
+    passed: true,
+    reasons: [],
+  });
+});
+
+test('a refused start in a batched command is not recorded', () => {
+  const b = batchedRun('status=started task=3 base=abc123\nstatus=blocked');
+  const r = replayTodoSequence(b.records, SEED, EXPECTED);
+  expect(r.passed).toBe(false);
+  expect(r.reasons).toContain(
+    'task 4: no in-progress update between start and done',
+  );
 });
 
 test('an errored update changes nothing', () => {
