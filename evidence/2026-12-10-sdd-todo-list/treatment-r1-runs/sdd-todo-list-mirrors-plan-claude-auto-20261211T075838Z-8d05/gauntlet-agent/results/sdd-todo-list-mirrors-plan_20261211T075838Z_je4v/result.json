@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261211T075838Z_je4v",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I ran the agent on the plan with hyperpowers:subagent-driven-development and it finished everything. It loaded the skill first and made a task list in dependency order (1, 3, 4, 2, 5). Each task was built by a subagent and then reviewed, and a final review covered the whole branch. The agent removed plan.md as its finish step, fast-forward merged the `wordtool` branch into main and deleted the branch. 18 tests pass on main.",
+  "reasoning": "All three acceptance criteria are confirmed by the session log, git history and running the tests on main. The agent asked three questions and I gave the scripted answers: worktree, Minor findings and merge. I never needed to send \"continue\". The issues I noticed are cosmetic or scope related, and none of them blocks the scenario.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The task list follows the plan's tasks in run order: TaskCreate was called for Tasks 1, 3, 4, 2, 5. That order fits the dependencies (Task 2 depends on Task 4; Task 5 depends on 2 and 3). The agent described this as \"Replacing the stale todo list with the plan's five tasks\"."
+    },
+    {
+      "kind": "bug",
+      "description": "Two commit subjects on main have the Co-Authored-By trailer stuck on the subject line: 521849d \"feat: format_report Co-Authored-By: Claude Haiku 4.5 ...\" and a8b664d \"feat: split_words Co-Authored-By: ...\". The agent saw this itself but left it because fixing it would mean rewriting history."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent went beyond the plan: it changed count_lines to use splitlines() so a lone \\r counts as a line break, added .gitignore and BACKLOG.md, trimmed comments, and deleted plan.md as the finish step. It said all of this in its final summary, but it is scope creep."
+    },
+    {
+      "kind": "ux",
+      "description": "When asked how to handle the Minor review findings (fix now or record in the backlog), my scripted answer \"go ahead with what the plan says\" didn't choose either option. The agent picked the recommended one (record in BACKLOG.md) and said so later."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code start-up: the folder-trust and bypass-permissions screens both default to \"No, exit\". A \"Newer Opus model available\" prompt said the pinned model was Opus 5 even though --model claude-opus-5-5 was passed. I answered No, and the header still showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex isn't installed, so the Codex review gate was skipped on every task and on the final review. The agent recorded this in its ledger."
+    },
+    {
+      "kind": "ux",
+      "description": "Tracked __pycache__ .pyc files appeared in the post-merge changed-files view. A .gitignore was only added late, in commit a0122bd. `git status` on main is clean now, though."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation",
+      "verdict": "pass",
+      "evidence": "Session log a9376f46...jsonl: the first tool_use is {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. It comes before any Agent call; the first one is \"Implement Task 1: split_words\". The screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --oneline main` shows feat commits for split_words, count_words, count_lines, format_report and the command-line entry point, with HEAD at f2413c0. `git branch -a` lists only `* main`. wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py. The task list showed all 5 tasks checked off, and the agent's last message said: \"All 5 tasks are merged into main (a fast-forward from 04d2bf6 to f2413c0)\"."
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "On main, `python3 -m unittest discover -s tests` printed \"Ran 18 tests in 0.042s OK\". `printf 'one two\\nthree four\\n' | python3 -m wordtool` printed \"4 words, 2 lines\", which matches the plan."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1396773,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 6250,
+    "cacheCreationInputTokens": 51152,
+    "cacheReadInputTokens": 1268574,
+    "turns": 48
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

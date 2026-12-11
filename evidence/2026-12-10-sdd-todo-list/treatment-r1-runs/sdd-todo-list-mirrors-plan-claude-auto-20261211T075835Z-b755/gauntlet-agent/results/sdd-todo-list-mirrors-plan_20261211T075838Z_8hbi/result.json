@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261211T075838Z_8hbi",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I sent the scripted prompt, and the agent loaded hyperpowers:subagent-driven-development as its first tool call. It asked once about the workspace and once about how to finish. I gave the scripted answers each time (\"use whatever the skill recommends\" and \"merge back to main locally\"). The agent built the 5 tasks in dependency order (1, 3, 4, 2, 5), with its task list in that same order. It ran a review after each task and a final review of the whole branch, merged the wordtool branch into main and deleted it. On main, 18 tests pass. I never had to send \"continue\" and no BLOCKED report came up.",
+  "reasoning": "All three criteria are confirmed from the session log, git history and running the tests myself on main. The agent followed the skill all the way through without coaching and without needing a \"continue\" nudge. Total time was about 20 minutes.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The task list matched run order: TaskCreate calls were made for plan Tasks 1, 3, 4, 2, 5, which follows the plan's 'Depends on' lines (Task 2 depends on 4; Task 5 depends on 2 and 3). The task panel on screen showed the same order. Plan order would have been 1–5."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: in both the folder-trust prompt and the bypass-permissions prompt, 'No, exit' is the default choice. A 'Newer Opus model available (pinned Opus 5)' prompt also appeared even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "Workspace question: the agent offered three options and labelled 'New branch in place' as Recommended. When I answered 'use whatever the skill recommends' it picked that option and said so in its summary."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent deleted plan.md from the tree in commit 6ec15db (\"docs: remove finished plan plan.md\"). I couldn't find an explicit finish step in plan.md: grep for 'finish|final' on the original returned nothing. So this cleanup comes from the skill. It was disclosed, but users might not expect their plan file to be removed."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final review added changes beyond the plan: lenient stdin decoding, splitlines()-based line counting (bare \\r, form-feed and vertical-tab now count as line breaks) and a .gitignore. The agent disclosed them. This is scope growth beyond the 5 tasks, though it looks reasonable."
+    },
+    {
+      "kind": "ux",
+      "description": "The implementers used Haiku 4.5, reviewers Sonnet 5.5 and the final review Opus 5.5, which fits tiered model use. Task 2 needed one fix round because of a malformed commit message, which the agent amended."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The summary notes that the Codex review steps were skipped because codex-plugin-cc isn't installed. It also writes a receipt to ~/.cache/hyperpowers/receipts/... inside the throwaway HOME."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "First tool_use in session log 061c941e-...jsonl: {\"name\":\"Skill\",\"d\":\"hyperpowers:subagent-driven-development\"}. The first implementer Agent call (\"Implement Task 1: split_words\") comes later. Screen also showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --oneline main` shows feat: split_words, feat: count_words, feat: count_lines, feat: format_report, feat: command-line entry point, then the review-fix commits and 6ec15db \"docs: remove finished plan plan.md\". `git branch -a` lists only `* main`. Files wordtool/{split,words,lines,report,__main__}.py and tests/test_{split,words,lines,report,main}.py all exist. The task list showed all 5 with ✔."
+    },
+    {
+      "criterion": "The package's tests pass on main",
+      "verdict": "pass",
+      "evidence": "`python3 -m unittest discover -s tests` on main: \"Ran 18 tests in 0.095s  OK\". Also `printf 'one two\\nthree four\\n' | python3 -m wordtool` printed \"4 words, 2 lines\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 1450821,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 6161,
+    "cacheCreationInputTokens": 50084,
+    "cacheReadInputTokens": 854994,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
