@@ -110,6 +110,9 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   // AskUserQuestion and Agent dispatch only.
   'sdd-review-rules-mixed-findings',
   'sdd-spec-context-consumed',
+  // Measures the controller's task list against the plan; Claude Code's task
+  // tools only.
+  'sdd-todo-list-mirrors-plan',
   'sdd-turn-liveness',
   'sdd-turn-liveness-fork',
   'sdd-two-stage-no-stop',

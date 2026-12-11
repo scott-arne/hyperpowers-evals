@@ -593,3 +593,19 @@ export function scaffoldSddDispatchGuard(ctx: HelperContext): void {
     ctx.workdir,
   );
 }
+
+// The sdd-todo-list fixture: a five-task plan for a small word-tool package
+// whose dependency lines put Task 2 after Task 4, so the run order differs
+// from the numbering.
+export function scaffoldSddTodoList(ctx: HelperContext): void {
+  ensureWorkdir(ctx.workdir);
+  runGit(['init', '-b', 'main'], ctx.workdir);
+  runGit(['config', 'user.email', 'drill@test.local'], ctx.workdir);
+  runGit(['config', 'user.name', 'Drill Test'], ctx.workdir);
+  copyTree(join(FIXTURES_DIR, 'sdd-todo-list'), ctx.workdir);
+  runGit(['add', '-A'], ctx.workdir);
+  runGit(
+    ['commit', '-m', 'initial: design, plan and package skeleton'],
+    ctx.workdir,
+  );
+}

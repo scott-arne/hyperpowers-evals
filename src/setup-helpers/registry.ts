@@ -35,6 +35,7 @@ import {
   scaffoldSddSpecConstraintPlan,
   scaffoldSddSvelteTodo,
   scaffoldSddSvelteTodoElicited,
+  scaffoldSddTodoList,
   scaffoldSddTurnLiveness,
   scaffoldSddYagniPlan,
 } from './sdd-fixtures.ts';
@@ -120,6 +121,7 @@ export const REGISTRY: Record<string, RegistryEntry> = {
   scaffold_sdd_yagni_plan: { fn: scaffoldSddYagniPlan },
   scaffold_sdd_turn_liveness: { fn: scaffoldSddTurnLiveness },
   scaffold_sdd_dispatch_guard: { fn: scaffoldSddDispatchGuard },
+  scaffold_sdd_todo_list: { fn: scaffoldSddTodoList },
   setup_pressure_worktree_conditions: {
     fn: setupPressureWorktreeConditions,
   },
