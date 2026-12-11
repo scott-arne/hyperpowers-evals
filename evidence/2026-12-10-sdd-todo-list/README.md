@@ -22,7 +22,10 @@ verdict exists; voids are handled by the rule in
 
 Run from this directory, with `SUPERPOWERS_ROOT` pointing at a clean checkout
 of the arm's commit (control must be at `b8e5f5db`; the launcher refuses with
-exit 2 otherwise):
+exit 2 otherwise). The launcher rechecks that the root is clean and still at
+the starting HEAD before every session (exit 3 on drift, naming the run, with
+no log for it) and appends `post-pin: <sha> clean=<yes|no>` to each log after
+the session:
 
     SUPERPOWERS_ROOT=<root> ./launch.sh control 10
     SUPERPOWERS_ROOT=<root> ./launch.sh treatment 10
