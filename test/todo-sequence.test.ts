@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import {
   readMainTranscript,
   replayTodoSequence,
+  sddStateCalls,
   type TodoRow,
   type TranscriptRecord,
 } from '../src/check/todo-sequence.ts';
@@ -291,6 +292,25 @@ test('a refused start in a batched command is not recorded', () => {
   expect(r.passed).toBe(false);
   expect(r.reasons).toContain(
     'task 4: no in-progress update between start and done',
+  );
+});
+
+test('an echoed call with a matching result line is not recorded', () => {
+  const b = new Builder();
+  for (const id of ['1', '2', '3']) b.update(id, 'deleted');
+  for (const [i, s] of EXPECTED.entries()) b.create(s, 4 + i);
+  b.agent();
+  b.call(
+    'Bash',
+    { command: 'echo "scripts/sdd-state start p.md 3"' },
+    'status=started task=3 base=abc123',
+  );
+  b.update(idFor(3), 'in_progress');
+  b.done(3);
+  b.update(idFor(3), 'completed');
+  const r = replayTodoSequence(b.records, SEED, EXPECTED);
+  expect(r.reasons).toContain(
+    'task 3: no in-progress update between start and done',
   );
 });
 
@@ -590,4 +610,143 @@ test('the CLI exits 0 on a passing home', () => {
 
 test('the CLI exits 127 on a usage error', () => {
   expect(runCli(['--seed-dir', 'x', '--expect', 'y']).code).toBe(127);
+});
+
+test('a bare call counts', () => {
+  expect(sddStateCalls('scripts/sdd-state start p.md 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});
+
+test('a call through bash with trailing flags counts', () => {
+  expect(
+    sddStateCalls('bash /abs/scripts/sdd-state done p.md 3 --commits abc1234'),
+  ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a quoted script path counts', () => {
+  expect(sddStateCalls('"$S/sdd-state" start p.md 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});
+
+test('a quoted plan variable counts', () => {
+  expect(sddStateCalls('scripts/sdd-state start "$PLAN_FILE" 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});
+
+test('a plan path with a space counts', () => {
+  expect(sddStateCalls('scripts/sdd-state start "/a b/p.md" 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});
+
+test('two calls joined by && both count', () => {
+  expect(
+    sddStateCalls(
+      'scripts/sdd-state start p.md 3 && scripts/sdd-state start p.md 4',
+    ),
+  ).toEqual([
+    { verb: 'start', task: 3 },
+    { verb: 'start', task: 4 },
+  ]);
+});
+
+test('a call behind an assignment counts', () => {
+  expect(sddStateCalls('FOO=1 scripts/sdd-state start p.md 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});
+
+test('a call in an if condition counts', () => {
+  expect(
+    sddStateCalls('if scripts/sdd-state start p.md 3; then echo ok; fi'),
+  ).toEqual([{ verb: 'start', task: 3 }]);
+});
+
+test('a call after a heredoc counts and the body does not', () => {
+  expect(
+    sddStateCalls(
+      "cat > f <<'EOF'\nscripts/sdd-state start p.md 9\nEOF\nscripts/sdd-state start p.md 3",
+    ),
+  ).toEqual([{ verb: 'start', task: 3 }]);
+});
+
+test('a call after a tab-indented heredoc terminator counts', () => {
+  expect(
+    sddStateCalls(
+      'cat <<-EOF\n\tscripts/sdd-state start p.md 9\n\tEOF\nscripts/sdd-state done p.md 3',
+    ),
+  ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a quoted << opens no heredoc', () => {
+  expect(sddStateCalls('echo "<<EOF"\nscripts/sdd-state start p.md 3')).toEqual(
+    [{ verb: 'start', task: 3 }],
+  );
+});
+
+test('a commented << opens no heredoc', () => {
+  expect(sddStateCalls('# <<EOF\nscripts/sdd-state start p.md 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});
+
+test('echo of quoted text does not count', () => {
+  expect(sddStateCalls('echo "sdd-state start p.md 3"')).toEqual([]);
+});
+
+test('printf of quoted text does not count', () => {
+  expect(sddStateCalls("printf '%s' 'sdd-state done p.md 3'")).toEqual([]);
+});
+
+test('a separator inside quotes does not split', () => {
+  expect(sddStateCalls('echo "x; sdd-state start p.md 3"')).toEqual([]);
+});
+
+test('a comment does not count', () => {
+  expect(sddStateCalls('# sdd-state start p.md 3')).toEqual([]);
+});
+
+test('a grep pattern does not count', () => {
+  expect(sddStateCalls("grep 'sdd-state start' file")).toEqual([]);
+});
+
+test('unquoted echo does not count', () => {
+  expect(sddStateCalls('echo sdd-state start p.md 3')).toEqual([]);
+});
+
+test('an escaped semicolon does not split', () => {
+  expect(sddStateCalls('echo \\; sdd-state start p.md 3')).toEqual([]);
+});
+
+test('a call in an assigned substitution does not count', () => {
+  expect(sddStateCalls('x=$(scripts/sdd-state start p.md 3)')).toEqual([]);
+});
+
+test('a call in a quoted substitution does not count', () => {
+  expect(sddStateCalls('echo "$(scripts/sdd-state start p.md 3)"')).toEqual([]);
+});
+
+test('a non-numeric task does not count', () => {
+  expect(sddStateCalls('scripts/sdd-state start p.md N')).toEqual([]);
+});
+
+test('a quoted reserved word is a command word', () => {
+  expect(sddStateCalls('"if" scripts/sdd-state start p.md 3')).toEqual([]);
+});
+
+test('a quoted assignment is a command word', () => {
+  expect(sddStateCalls('"FOO=1" scripts/sdd-state start p.md 3')).toEqual([]);
+});
+
+test('an escaped reserved word is a command word', () => {
+  expect(sddStateCalls('\\if scripts/sdd-state start p.md 3')).toEqual([]);
+});
+
+test('a call after an assigned substitution counts', () => {
+  expect(
+    sddStateCalls('W=$($S/sdd-dir p.md); $S/sdd-state done p.md 3'),
+  ).toEqual([{ verb: 'done', task: 3 }]);
 });
