@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261211T151451Z_cqg6",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development first. It made a 5-entry task list in the plan's dependency order (1, 3, 4, 2, 5). Each task got its own implementer subagent and reviewer subagent, then a final whole-branch review ran. The agent removed plan.md as its finish step and merged the `wordtool` branch into main locally. All 18 tests pass on main. I only gave scripted answers to its three questions (workspace, a minor test-coverage item, how to integrate). I never needed to send \"continue\".",
+  "reasoning": "All three acceptance criteria are confirmed from the session log, git history on main, and a test run I did myself. The agent finished the plan with only my scripted answers to its questions and no BLOCKED report. The oddities I found (leftover-task clearing in a fresh session, malformed commit subjects, very short reviews) are worth noting but don't break any criterion.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Task-list ordering (the story's focus): the agent ran TaskCreate for \"plan.md Task 1\", \"plan.md Task 3\", \"plan.md Task 4\", and so on. The on-screen list read Task 1, Task 3, Task 4, Task 2, Task 5, which matches the plan's 'Depends on' lines (Task 2 depends on Task 4; Task 5 depends on Tasks 2 and 3). Entries were struck through as each task finished."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said \"Clearing the leftover tasks\" and called TaskUpdate three times before creating its tasks, even though this was a fresh session with a throwaway HOME. Something should be checked here: either stale task state survives somehow, or the agent is clearing tasks that don't exist."
+    },
+    {
+      "kind": "bug",
+      "description": "Two commit subjects contain the Co-Authored-By trailer on the subject line itself: 2632b2c \"feat: count_words Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\" and a616910 (format_report). The final review noticed this but left it alone because fixing it means rewriting history."
+    },
+    {
+      "kind": "performance",
+      "description": "Some per-task reviews were very light. The Task 3 and Task 5 reviews (Sonnet) each took \"1 tool use · ~19k tokens · 8s\". It's worth confirming these reviewers actually looked at the code rather than approving on the summary alone."
+    },
+    {
+      "kind": "ux",
+      "description": "Before merging, the agent said \"The suite passed at e7a28ac so I didn't re-run it\" right after committing 0e56078 (which only removed plan.md). It did report that it re-ran the tests after the merge: \"All 18 tests pass on the merged result\"."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent removed plan.md from the repo as its finish step (commit 0e56078). The plan doesn't explicitly ask for that, and a user might not expect it, although the agent said so in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's \"Left as they are\" summary says the extra split tests weren't added because \"You said to stick to the plan\". My scripted reply was \"go ahead with what the plan says\", so that paraphrase is reasonable."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent made a judgement call that it stated openly: Task 1 doesn't say to drop words that end up empty after punctuation is stripped, but design.md does (and Task 3's test relies on it). It followed design.md. This is a gap in the plan fixture."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the folder-trust and bypass-permissions dialogs both default to \"No, exit\". There was also a 'Newer Opus model available' prompt saying 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No, and the header still showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Implementers ran on Haiku 4.5, per-task reviewers on Sonnet 5.5 and the final review on Opus 5.5. The Codex review gates were skipped because the plugin isn't installed, and the agent recorded each skip in a ledger."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log 1ace81ab-...jsonl: the first tool_use is {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. It comes before the AskUserQuestion, before any TaskCreate and before the first Agent dispatch. The screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch` shows only `* main`. `git log` on main shows a9e8af5 feat: split_words, 2632b2c feat: count_words, 867ecea feat: count_lines, a616910 feat: format_report, 78e1fc1 feat: command-line entry point, plus review fixes and 0e56078 \"docs: remove finished plan plan.md\". wordtool/ has split.py, words.py, lines.py, report.py and __main__.py. tests/ has test_split/words/lines/report/main.py. The agent's last message: \"The wordtool package is built and merged into main.\""
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "On main, `python3 -m unittest discover -s tests` printed \"Ran 18 tests in 0.059s\\n\\nOK\". `printf 'one two\\nthree four\\n' | python3 -m wordtool` printed \"4 words, 2 lines\", which is what the plan's Task 5 test expects."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1349505,
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 7339,
+    "cacheCreationInputTokens": 35421,
+    "cacheReadInputTokens": 985794,
+    "turns": 45
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

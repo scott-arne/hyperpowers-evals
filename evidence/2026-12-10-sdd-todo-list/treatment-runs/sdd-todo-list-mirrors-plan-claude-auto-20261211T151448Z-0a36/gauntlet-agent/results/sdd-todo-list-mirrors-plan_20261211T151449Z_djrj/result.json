@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261211T151449Z_djrj",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I sent the exact prompt. The agent loaded hyperpowers:subagent-driven-development and asked three questions, which I answered from the script: workspace, Minors and integrate. It made a task list in dependency run order (Plan Task 1, 3, 4, 2, 5) and ran an implementer subagent and a reviewer subagent for each task. It then ran a final whole-branch review, deleted plan.md as its finish step, and merged the wordtool branch into main locally. On main all 16 tests pass.",
+  "reasoning": "All three criteria are met, and I confirmed each on disk: the session log shows the skill loaded before any implementation, main has all five feature commits with a clean tree, and the 16 tests pass on main. The agent asked only three questions, I answered them from the script, and I never had to send \"continue\".",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Tester error at launch: my extra Enter landed on the Bypass Permissions warning, whose default is \"No, exit\", and Claude closed. I relaunched once with no other side effects. Several startup dialogs (trust folder, bypass warning) default to the exit/No option, which makes accidental exits easy."
+    },
+    {
+      "kind": "bug",
+      "description": "Launch passes `--model claude-opus-5-5`, yet a \"Newer Opus model available — Currently pinned: Opus 5\" dialog still appeared. I chose No. The header afterwards said \"Opus 5.5 · Google Vertex AI\". The pin state and the CLI flag seem to disagree."
+    },
+    {
+      "kind": "bug",
+      "description": "Commit cca4ed6 has a malformed message: \"feat: split_words Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\", with the trailer on the subject line. The agent noticed and reported it but did not fix it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The output says \"1 lines\" and \"1 words\" for singular counts, and a lone em-dash counts as a word (\"one — two\" gives 3 words). The agent says the design specifies both behaviours and flagged them in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "The task list was created in dependency order (Plan Task 1, 3, 4, 2, 5), not numeric order, because Task 2 depends on Task 4. This is correct and matches the story title's \"run order\". Execution followed that same order."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked whether to fix three cosmetic Minors or put them in BACKLOG.md. The scripted answer \"go ahead with what the plan says\" led it to the BACKLOG option. The agent also deleted plan.md as the finish step, with no explicit ask. That deletion is in git history, but some users may be surprised to see the plan file removed."
+    },
+    {
+      "kind": "ux",
+      "description": "Untracked __pycache__ directories appear in the working tree. The agent added a .gitignore for them, so git status stays clean."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log f9b0c5e5….jsonl, list of tool_use calls: the first call is \"Skill hyperpowers:subagent-driven-development\". It comes before every \"Agent Implement Task N\" dispatch. The screen also showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` lists only \"* main\" and `git status --short` is clean. `git log --oneline` on main shows feat: split_words (cca4ed6), count_words, count_lines, format_report and command-line entry point, then .gitignore, BACKLOG and plan-removal commits. The log has an Implement and a Review Agent dispatch for each of Tasks 1, 3, 4, 2 and 5, plus \"Agent Final whole-branch review\". Final screen message: \"The plan is fully built and merged into main… the wordtool branch is deleted.\""
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "I ran `python3 -m unittest discover -s tests -t .` in the workdir on main: \"Ran 16 tests in 0.050s / OK\". Smoke test: `echo \"hello, world. one — two\" | python3 -m wordtool` printed \"5 words, 1 lines\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi"
+    ]
+  },
+  "duration_ms": 1261060,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 6820,
+    "cacheCreationInputTokens": 37246,
+    "cacheReadInputTokens": 1070161,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

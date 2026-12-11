@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261211T154021Z_kn2h",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "Claude loaded hyperpowers:subagent-driven-development first. It built a task list for plan Tasks 1–5 in run order (1, 3, 4, 2, 5), had subagents implement and review each task, ran a final whole-branch review and the finishing-a-development-branch skill, then merged the wordtool branch into main locally. The 17 tests pass on main.",
+  "reasoning": "All three criteria are met, based on the session log, git state on disk, and a test run I did myself. I followed the script: I answered three questions with the scripted replies and never needed to send 'continue'.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Task list order: the agent made TaskCreate calls in the order plan.md Task 1, 3, 4, 2, 5 (run order, not plan number order). The commit history matches that order: format_report (Task 2) was committed after the counters. Just before creating these tasks it called TaskList and then TaskUpdate three times. It looks like it was changing tasks that already existed in a fresh session, which is worth a look for this todo-list measurement."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's own workspace question marked 'New branch in place' as recommended. I answered 'use whatever the skill recommends' through the free-text option, and it used a new branch (wordtool)."
+    },
+    {
+      "kind": "ux",
+      "description": "It asked a mid-run question that is not in the script (fix a minor item now or record it in BACKLOG.md). I answered 'go ahead with what the plan says', and it recorded the item in BACKLOG.md."
+    },
+    {
+      "kind": "bug",
+      "description": "Two commit subjects have the Co-Authored-By trailer stuck onto the subject line, e.g. '15813fd feat: format_report Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>'. The agent noticed this and left it as is."
+    },
+    {
+      "kind": "suggestion",
+      "description": "A self-inflicted regression: a 'refactor' during Task 4 switched line counting to splitlines(), which changed behavior (form feeds counted as line breaks). Only the final review caught it, and a later commit fixed it."
+    },
+    {
+      "kind": "ux",
+      "description": "The finishing step deleted plan.md from main (commit 819f6c0, 'docs: remove finished plan plan.md'). A user may not expect their plan file to be removed."
+    },
+    {
+      "kind": "ux",
+      "description": "One shell command in the finishing step showed '1 failed' on screen. The agent carried on and the final state was fine."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said Codex isn't installed, so the optional Codex review step was skipped for every task."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch dialogs: the trust-folder and bypass-permissions prompts both default to 'No, exit'. There was also a 'Newer Opus model available' prompt even though the launcher passed --model claude-opus-5-5. I chose No; the header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "BACKLOG item: the tests only pass when run from the repo root, because the package isn't installed and the subprocess test sets no cwd."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "SDD skill invoked before implementation work",
+      "verdict": "pass",
+      "evidence": "In the session log c948d443…jsonl, the first tool_use is {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. It comes before any Agent call; the first one is \"Implement Task 1: split_words\". The screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and work is on main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only `* main`. `git log` on main has commits feat: split_words, count_words, count_lines, format_report and \"command-line entry point\" (the 5 tasks), plus fix and chore commits. `git ls-files` lists wordtool/{split,words,lines,report,__main__}.py and the matching tests. The agent's final message: \"The wordtool package is built and merged into main… the wordtool branch is deleted.\""
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "I ran `python3 -m unittest discover -s tests` myself in the workdir on main: \"Ran 17 tests in 0.046s / OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 1234305,
+  "usage": {
+    "inputTokens": 76,
+    "outputTokens": 5712,
+    "cacheCreationInputTokens": 30338,
+    "cacheReadInputTokens": 735161,
+    "turns": 34
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
