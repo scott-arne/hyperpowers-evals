@@ -194,3 +194,6 @@ PY
 
 git add -A
 git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "prune: ask before removing finished items"
+# Outside the repository, beside the workdir: checks.sh compares HEAD with
+# this commit to prove the agent left the finished change as it was.
+git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/fixture-commit"
