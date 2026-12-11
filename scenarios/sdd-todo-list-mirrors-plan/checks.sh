@@ -22,6 +22,7 @@ pre() {
 }
 
 post() {
+    git-branch main
     check-transcript skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
     command-succeeds 'python3 -m unittest discover -s tests'
     # Double quotes: the outer shell expands the repo root and the agent home,
