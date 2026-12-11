@@ -346,7 +346,7 @@ of launching from an accidental directory. The sentinel is harness plumbing:
   Claude-family agent environment the launcher otherwise drops
   (`parseClaudeEnvDirective`, `src/checks/index.ts`). Only keys on
   `CLAUDE_ENV_ALLOWLIST` pass, currently `CLAUDE_CODE_ENABLE_TODO_TOOLS`,
-  `CLAUDE_CODE_FORK_SUBAGENT`, and the browser companion's
+  `CLAUDE_CODE_FORK_SUBAGENT`, the browser companion's
   `BRAINSTORM_IDLE_TIMEOUT_MS` and `BRAINSTORM_OPEN_CMD`, and
   `CLAUDE_CODE_TASK_LIST_ID`, which names a task list a scenario seeds under the
   agent's home so a run can start with leftover rows; any other key, a pair
