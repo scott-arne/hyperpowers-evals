@@ -63,6 +63,19 @@ In order:
    other `error.stage`) need only their `verdict.json`: either can be
    written before the first `phase.json`, and a transcript or Gauntlet files
    are kept when the run left them.
+5. Redact the dollar figures, then re-stage: `scripts/redact-costs
+   evidence/<campaign>` nulls every numeric cost key (`costUSD`,
+   `est_cost_usd` and the rest, in verdicts, token-usage files and
+   transcripts) and drops the dollar column from quorum log lines, then
+   `git add -u -- evidence/<campaign>` stages the result. It covers the
+   launcher logs a campaign writes beside its runs, which no archive step
+   touches. Never run it over `results/`, where `quorum costs` reads the
+   figures.
+6. Check the staged tree: `scripts/dollar-scan --staged -- evidence/<campaign>`
+   must print `hits: 0`. It prints paths, never values; a hit that
+   `redact-costs` did not remove is a dollar amount in some other shape, for a
+   person to remove or rule on. Before every push, run `scripts/dollar-scan
+   main origin/main` over the whole range and its commit messages.
 
 Commit ids cited in the evidence before 2026-09-16 may predate a history rewrite of the then-unpushed range (session key files removed); `history-rewrite-2026-09-16.tsv` maps old ids to new.
 

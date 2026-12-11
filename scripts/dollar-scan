@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Find dollar figures in what a commit or a push would publish.
+
+Usage:
+    dollar-scan --staged [[--] PATHSPEC...]   every staged file, whole
+    dollar-scan TIP NOT_REF                   every blob and commit message
+                                              TIP has and NOT_REF lacks
+
+Run it from inside the repository. It looks for the three shapes the
+2026-11-11 and 2026-11-29 history rewrites removed from evidence: the quorum
+log's dollar column ("7.5M $0.41"), a dollar amount with cents, and a cost
+key holding a number, plain or escaped inside a transcript line. Shell
+parameters such as "$1" in archived git hook samples carry no cents and do
+not match, which is what kept the old `grep '\\$[0-9]'` from ever passing.
+
+Prints "hits: N", then each kind with up to 20 paths, never a matched value.
+Exits 0 with no hit, 1 with any, 2 on a usage or git error.
+scripts/redact-costs loads COST_KEY and QUORUM_COLUMN from this file.
+"""
+
+import re
+import subprocess
+import sys
+
+COST_KEYS = (
+    "costUSD",
+    "totalCostUSD",
+    "lastCost",
+    "est_cost_usd",
+    "total_cost_usd",
+    "total_est_cost_usd",
+    "cost_usd",
+)
+# Group 1 is what redact-costs keeps.
+QUORUM_COLUMN = re.compile(rb"([0-9.]+[KM]) +\$[0-9]+\.[0-9]{2}")
+COST_KEY = re.compile(
+    rb'(\\*"(?:' + "|".join(COST_KEYS).encode() + rb')\\*"\s*:\s*)-?[0-9][0-9.eE+-]*'
+)
+PATTERNS = {
+    "quorum-column": QUORUM_COLUMN,
+    "dollar-amount": re.compile(rb"\$[0-9][0-9,]*\.[0-9]{2}\b"),
+    "cost-key": COST_KEY,
+}
+SHOWN_PATHS = 20
+
+
+class UsageError(Exception):
+    pass
+
+
+def git(*args, data=None):
+    proc = subprocess.run(["git", *args], check=False, input=data, capture_output=True)
+    if proc.returncode != 0:
+        raise UsageError(
+            f"git {' '.join(args)}: {proc.stderr.decode('utf-8', 'replace').strip()}"
+        )
+    return proc.stdout
+
+
+def staged_blobs(pathspec):
+    """Yield (blob id, path) for every staged file that is added or changed."""
+    raw = git(
+        "diff",
+        "--cached",
+        "--raw",
+        "-z",
+        "--no-abbrev",
+        "--diff-filter=ACMR",
+        "--",
+        *pathspec,
+    )
+    fields = raw.split(b"\0")
+    i = 0
+    while i < len(fields) - 1:
+        meta = fields[i].decode()
+        status = meta.split()[-1]
+        # A rename or copy carries the old path before the new one.
+        path = fields[i + 2] if status[0] in "RC" else fields[i + 1]
+        yield meta.split()[3], path.decode("utf-8", "replace")
+        i += 3 if status[0] in "RC" else 2
+
+
+def range_blobs(tip, not_ref):
+    """Yield (blob id, path) for every blob TIP has and NOT_REF lacks."""
+    listing = git("rev-list", "--objects", tip, "--not", not_ref).decode(
+        "utf-8", "replace"
+    )
+    paths = {}
+    for line in listing.splitlines():
+        sha, _, path = line.partition(" ")
+        paths.setdefault(sha, path)
+    if not paths:
+        return
+    kinds = git(
+        "cat-file",
+        "--batch-check=%(objectname) %(objecttype)",
+        data=("\n".join(paths) + "\n").encode(),
+    )
+    for line in kinds.decode().splitlines():
+        sha, kind = line.split()[:2]
+        if kind == "blob":
+            yield sha, paths[sha]
+
+
+def scan(blobs, extra=()):
+    """Count matches per kind. extra is (label, bytes) pairs scanned as they are."""
+    counts = {k: 0 for k in PATTERNS}
+    hit_paths = {k: [] for k in PATTERNS}
+
+    def tally(label, content):
+        for kind, rx in PATTERNS.items():
+            n = len(rx.findall(content))
+            if n:
+                counts[kind] += n
+                hit_paths[kind].append(label)
+
+    # One request, then its answer, so neither pipe fills while the other waits.
+    proc = subprocess.Popen(
+        ["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    )
+    try:
+        for sha, path in blobs:
+            proc.stdin.write(sha.encode() + b"\n")
+            proc.stdin.flush()
+            header = proc.stdout.readline().split()
+            if len(header) < 3 or header[1] != b"blob":
+                raise UsageError(f"git cat-file could not read {sha} ({path})")
+            content = proc.stdout.read(int(header[2]))
+            proc.stdout.read(1)
+            tally(path, content)
+    finally:
+        proc.stdin.close()
+        proc.wait()
+    for label, content in extra:
+        tally(label, content)
+    return counts, hit_paths
+
+
+def main(argv):
+    if argv[:1] == ["--staged"]:
+        pathspec = argv[1:]
+        if pathspec[:1] == ["--"]:
+            pathspec = pathspec[1:]
+        counts, hit_paths = scan(list(staged_blobs(pathspec)))
+    elif len(argv) == 2 and not argv[0].startswith("-"):
+        tip, not_ref = argv
+        for ref in (tip, not_ref):
+            git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        messages = git("log", "--format=%B", tip, "--not", not_ref)
+        counts, hit_paths = scan(
+            list(range_blobs(tip, not_ref)), [("(commit message)", messages)]
+        )
+    else:
+        raise UsageError(
+            "usage: dollar-scan --staged [[--] PATHSPEC...] | dollar-scan TIP NOT_REF"
+        )
+    total = sum(counts.values())
+    print(f"hits: {total}")
+    for kind, paths in hit_paths.items():
+        if not paths:
+            continue
+        print(f"{kind}: {counts[kind]} in {len(paths)} files")
+        for path in paths[:SHOWN_PATHS]:
+            print(f"  {kind}: {path}")
+        if len(paths) > SHOWN_PATHS:
+            print(f"  {kind}: ... and {len(paths) - SHOWN_PATHS} more")
+    return 1 if total else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except UsageError as err:
+        print(f"dollar-scan: {err}", file=sys.stderr)
+        sys.exit(2)

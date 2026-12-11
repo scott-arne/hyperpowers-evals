@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Remove dollar figures from evidence before it is staged.
+
+Usage: redact-costs PATH...
+
+Walks every regular file under each PATH (symbolic links are not followed)
+and rewrites it in place with two rules, the ones the 2026-11-29 history
+rewrite applied: a cost key holding a number gets null, and the quorum log's
+dollar column ("7.5M $0.41") loses its amount. Everything else is left byte
+for byte, and a file with nothing to redact is not written. Run it over a
+campaign's evidence directory, never over results/, where `quorum costs`
+reads the figures. Then `scripts/dollar-scan --staged` should report 0 hits;
+a dollar amount in any other shape is reported there, for a person to judge.
+
+Prints "redacted: N values in M files". Exits 2 when a PATH does not exist,
+before anything is written.
+"""
+
+import importlib.util
+import os
+import sys
+from importlib.machinery import SourceFileLoader
+
+# The patterns live in dollar-scan, so the check and the redaction cannot
+# drift apart. It has no .py suffix, hence the explicit loader.
+_scan_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dollar-scan")
+_loader = SourceFileLoader("dollar_scan", _scan_path)
+_spec = importlib.util.spec_from_loader("dollar_scan", _loader)
+assert _spec is not None
+dollar_scan = importlib.util.module_from_spec(_spec)
+_loader.exec_module(dollar_scan)
+
+
+def files_under(path):
+    if os.path.isfile(path) and not os.path.islink(path):
+        yield path
+        return
+    for root, _dirs, names in os.walk(path):
+        for name in names:
+            full = os.path.join(root, name)
+            if os.path.isfile(full) and not os.path.islink(full):
+                yield full
+
+
+def main(argv):
+    if not argv:
+        print("usage: redact-costs PATH...", file=sys.stderr)
+        return 2
+    missing = [p for p in argv if not os.path.exists(p)]
+    if missing:
+        print(f"redact-costs: no such path: {missing[0]}", file=sys.stderr)
+        return 2
+    values = files = 0
+    for top in argv:
+        for path in files_under(top):
+            with open(path, "rb") as fh:
+                data = fh.read()
+            new, n_column = dollar_scan.QUORUM_COLUMN.subn(rb"\1", data)
+            new, n_key = dollar_scan.COST_KEY.subn(rb"\1null", new)
+            if n_column + n_key:
+                with open(path, "wb") as fh:
+                    fh.write(new)
+                values += n_column + n_key
+                files += 1
+    print(f"redacted: {values} values in {files} files")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
