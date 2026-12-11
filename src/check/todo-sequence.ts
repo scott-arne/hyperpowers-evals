@@ -72,6 +72,10 @@ export function readMainTranscript(home: string): TranscriptRecord[] {
           continue;
         }
         if (rec.isSidechain === true) continue;
+        // Claude Code also writes api-request-blob records that repeat the
+        // merged tool calls and results of a parallel batch; they carry no
+        // timestamp and must not be replayed or sorted.
+        if (!isConversationRecord(rec)) continue;
         records.push(rec);
       }
     }
@@ -79,6 +83,10 @@ export function readMainTranscript(home: string): TranscriptRecord[] {
   return records.sort((a, b) =>
     a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0,
   );
+}
+
+function isConversationRecord(rec: TranscriptRecord): boolean {
+  return rec.type === 'assistant' || rec.type === 'user';
 }
 
 interface ToolResult {
@@ -123,11 +131,15 @@ export function replayTodoSequence(
 ): TodoSequenceResult {
   // Readers already drop sidechains; filtering again keeps the replay safe
   // when it is handed raw records.
-  records = records.filter((r) => r.isSidechain !== true);
+  records = records.filter(
+    (r) => r.isSidechain !== true && isConversationRecord(r),
+  );
   const results = new Map<string, ToolResult>();
   for (const rec of records) {
     for (const b of rec.message?.content ?? []) {
       if (b.type === 'tool_result' && b.tool_use_id !== undefined) {
+        // The first result for an id wins, so a repeated copy is ignored.
+        if (results.has(b.tool_use_id)) continue;
         results.set(b.tool_use_id, {
           text: resultText(b.content),
           isError: b.is_error === true,
@@ -142,11 +154,16 @@ export function replayTodoSequence(
   const started = new Map<number, number>();
   const done = new Map<number, number>();
   let firstDispatch: string[] | undefined;
+  const seenCalls = new Set<string>();
   let pos = 0;
 
   for (const rec of records) {
     for (const b of rec.message?.content ?? []) {
       if (b.type !== 'tool_use') continue;
+      if (b.id !== undefined) {
+        if (seenCalls.has(b.id)) continue;
+        seenCalls.add(b.id);
+      }
       pos += 1;
       const res = b.id === undefined ? undefined : results.get(b.id);
       const input = (b.input ?? {}) as {

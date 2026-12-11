@@ -334,6 +334,53 @@ test('string tool_result content is matched', () => {
   expect(replayTodoSequence(b.records, SEED, EXPECTED).passed).toBe(true);
 });
 
+test('a parallel TaskCreate batch echoed in api-request-blob records counts once', () => {
+  const b = new Builder();
+  for (const id of ['1', '2', '3']) b.update(id, 'deleted');
+  const subjects = EXPECTED.slice(0, 2);
+  const uses = subjects.map((subject, i) => ({
+    type: 'tool_use',
+    id: `par_${i}`,
+    name: 'TaskCreate',
+    input: { subject, description: subject },
+  }));
+  const results = subjects.map((subject, i) => ({
+    type: 'tool_result',
+    tool_use_id: `par_${i}`,
+    content: [
+      { type: 'text', text: `Task #${4 + i} created successfully: ${subject}` },
+    ],
+  }));
+  uses.forEach((u, i) => {
+    b.records.push({
+      type: 'assistant',
+      timestamp: `2026-02-01T00:00:0${i}.000Z`,
+      message: { content: [u] },
+    });
+  });
+  results.forEach((r, i) => {
+    b.records.push({
+      type: 'user',
+      timestamp: `2026-02-01T00:00:1${i}.000Z`,
+      message: { content: [r] },
+    });
+  });
+  // Merged copies carry no timestamp, as in real transcripts.
+  b.records.push({
+    type: 'api-request-blob',
+    message: { content: uses },
+  } as unknown as TranscriptRecord);
+  b.records.push({
+    type: 'api-request-blob',
+    message: { content: results },
+  } as unknown as TranscriptRecord);
+  b.agent();
+  const r = replayTodoSequence(b.records, SEED, subjects);
+  expect(r.reasons.filter((x) => x.startsWith('at first dispatch'))).toEqual(
+    [],
+  );
+});
+
 // ---------------------------------------------------------------------------
 // readMainTranscript
 // ---------------------------------------------------------------------------
@@ -369,6 +416,26 @@ test('readMainTranscript reads top-level files in timestamp order and skips suba
       '2026-01-01T00:00:02Z',
       '2026-01-01T00:00:03Z',
     ]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('readMainTranscript keeps only assistant and user records', () => {
+  const home = tempDir();
+  try {
+    const p = join(home, '.claude', 'projects', 'p');
+    mkdirSync(p, { recursive: true });
+    writeFileSync(
+      join(p, 'a.jsonl'),
+      line('2026-01-01T00:00:02Z', { type: 'user' }) +
+        `${JSON.stringify({ type: 'api-request-blob' })}\n` +
+        `${JSON.stringify({ type: 'ai-title' })}\n` +
+        line('2026-01-01T00:00:01Z'),
+    );
+    expect(
+      readMainTranscript(home).map((r) => `${r.type}@${r.timestamp}`),
+    ).toEqual(['assistant@2026-01-01T00:00:01Z', 'user@2026-01-01T00:00:02Z']);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
