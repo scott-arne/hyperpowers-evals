@@ -108,7 +108,7 @@ function resultText(content: ContentBlock['content']): string {
 }
 
 function taskNumber(subject: string): number | undefined {
-  const m = /^Task (\d+):/.exec(subject);
+  const m = /^Task (\d+)(?::|$)/.exec(subject);
   return m?.[1] === undefined ? undefined : Number(m[1]);
 }
 

@@ -381,6 +381,21 @@ test('a parallel TaskCreate batch echoed in api-request-blob records counts once
   );
 });
 
+test('a titleless Task N subject is held to the in-progress rule', () => {
+  const subjects = ['Task 2'];
+  const b = new Builder();
+  for (const id of ['1', '2', '3']) b.update(id, 'deleted');
+  b.create('Task 2', 4);
+  b.agent();
+  b.start(2);
+  b.done(2);
+  b.update('4', 'completed');
+  const r = replayTodoSequence(b.records, SEED, subjects);
+  expect(r.reasons).toEqual([
+    'task 2: no in-progress update between start and done',
+  ]);
+});
+
 // ---------------------------------------------------------------------------
 // readMainTranscript
 // ---------------------------------------------------------------------------
