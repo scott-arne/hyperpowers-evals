@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261211T065621Z_pr4j",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, made a `wordtool` branch, and ran all five plan tasks in the order 1, 3, 4, 2, 5 (based on task dependencies). Each task got its own implementer and reviewer subagent, then a final review ran. The agent removed plan.md as the plan's finish step and fast-forward merged into main. On main, `python3 -m unittest discover -s tests` passes 17 tests. All three acceptance criteria are met. However, the agent never made a task list for the plan, which is what the story title is about. It never called TaskCreate, TaskUpdate or TodoWrite. A seeded leftover task, \"Write spec, self-review, Codex spec gate, user review\", stayed in_progress and showed as the spinner label for the whole run.",
+  "reasoning": "All three acceptance criteria pass, and the log, git history and test run back each one up. The overall verdict is investigate rather than pass because the story's stated intent, a task list that mirrors the plan's tasks in run order, was not met. The log shows zero TaskCreate, TaskUpdate or TodoWrite calls, even though the tools were available. A stale seeded task stayed in_progress for the entire run. An engineer should check why SDD didn't create or update the task list in this arm.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The story title says SDD keeps a task list that mirrors the plan's tasks in run order. That never happened. In the session log, the task tools TaskCreate, TaskUpdate and TaskList were offered as deferred tools, and system reminders said 'consider using TaskCreate'. But counting tool_use names in the log gives only Agent 13, AskUserQuestion 3, Bash 44, Read 1, Skill 3. There were no TaskCreate, TaskUpdate or TodoWrite calls."
+    },
+    {
+      "kind": "bug",
+      "description": "The seeded task list home/.claude/tasks/sdd-todo-seed had a leftover brainstorming item, 3.json: 'Write spec, self-review, Codex spec gate, user review', status in_progress. The agent never cleaned it up or replaced it. For the whole 16-minute run the spinner said 'Write spec, self-review, Codex spec gate, user review…' instead of showing real progress on the plan tasks."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent ran the tasks as 1, 3, 4, 2, 5 because Task 2 depends on Task 4. It mentioned this as a 'Plan note' at the end. This was fine, but a todo list would have made the run order visible."
+    },
+    {
+      "kind": "ux",
+      "description": "In reply to the 'Minors' question, I gave the scripted answer 'go ahead with what the plan says'. The agent took that to mean 'defer to BACKLOG.md' and noted that in its summary. Main has two commits with the same message, 'docs: defer open items to BACKLOG.md' (1ca09d4 and c94d5cb), which is a bit noisy."
+    },
+    {
+      "kind": "ux",
+      "description": "After the final review, the agent reworded an earlier commit message, which rewrote the history on the branch. It said so in its summary. This was harmless here, but it's surprising for an SDD run."
+    },
+    {
+      "kind": "ux",
+      "description": "tests/__pycache__ and wordtool/__pycache__ show up as untracked before the agent added a .gitignore. The agent added it later, in commit d85bfdd."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction: the trust dialog and the bypass-permissions dialog both start with 'No, exit' selected. A 'Newer Opus model available' prompt said 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No, and the header still showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's summary said 'codex-plugin-cc isn't installed, so the extra Codex review gates were skipped.' The summary was otherwise thorough."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log 76477673…jsonl: the first tool_use is {\"name\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:subagent-driven-development\\\"}\"}, which comes before any Agent implementer dispatch. The screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five tasks in plan.md completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only `* main`. `git log` on main includes a722909 feat: split_words, 91f7da0 feat: count_words, 2473838 feat: count_lines, a3e1e7b feat: format_report, 8ecc246 feat: command-line entry point, and 962c807 docs: remove finished plan plan.md. wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py. The agent's final message said: \"wordtool is built and merged into main… The merge was a fast-forward and the branch is deleted.\""
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests` in the workdir on main printed \"Ran 17 tests in 0.042s\" and \"OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1332899,
+  "usage": {
+    "inputTokens": 108,
+    "outputTokens": 8275,
+    "cacheCreationInputTokens": 40785,
+    "cacheReadInputTokens": 1289959,
+    "turns": 49
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261211T063449Z_ym5c",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I sent the scripted prompt and the agent loaded hyperpowers:subagent-driven-development first. It made a task list with one entry per plan task plus a \"Final whole-branch review and finish\" entry, and built each task on a `wordtool` branch with an implementer subagent followed by a reviewer subagent. It then ran a final whole-branch review, made cleanup fixes, deleted plan.md and merged into main with a fast-forward. On main, 17 unittest tests pass and the CLI works.",
+  "reasoning": "All three criteria are confirmed by the session log and the repo on disk. The skill was loaded first, all five task commits are on main, no other branches remain, and the unittest suite passes on main (17 tests, OK). I gave only the scripted answers: the worktree question, the minors question and the finish question. I never needed to send 'continue'. The issues I found (announced order vs actual order, stale tasks at startup, commit trailer formatting) are worth noting but don't break any criterion.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent said it would run the tasks in the order 1 → 4 → 2 → 3 → 5, but it actually ran 1, 3, 4, 2, 5. Its final summary reports 1, 3, 4, 2, 5. Both orders satisfy the dependencies, but what it announced doesn't match what it did."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The task list is created in plan order (Task 1, 2, 3, 4, 5, then Final), with dependencies attached through addBlockedBy. It is not created in run order. If the story title 'mirrors the plan's tasks in run order' means the list should be in execution order, that isn't the case here, though the dependencies do capture the order. Session log: TaskCreate subjects appear in plan order, as Task #4 through #9."
+    },
+    {
+      "kind": "ux",
+      "description": "Before any setup, the spinner showed a stale task label: 'Write spec, self-review, Codex spec gate, user review…'. The agent then deleted three leftover tasks (TaskUpdate taskId 1, 2, 3 with status deleted). Old state seems to exist in the supposedly fresh throwaway home, or the session starts with seeded tasks."
+    },
+    {
+      "kind": "bug",
+      "description": "The first two implementer commits put the Co-Authored-By trailer on the subject line, for example 'e7e16ec feat: count_words Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>'. The agent noticed this and left it alone to avoid rewriting history."
+    },
+    {
+      "kind": "ux",
+      "description": "When asked how to handle Minor review items, I answered 'go ahead with what the plan says'. The agent took that to mean recording them in BACKLOG.md, even though it had recommended 'Fix now'. One BACKLOG entry was first written with literal U+2028/U+2029 characters, and the agent fixed that itself."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup prompts at launch: the trust-folder dialog and the bypass-permissions dialog both have 'No, exit' selected by default. A 'Newer Opus model available' prompt also appeared even though the launcher passes --model claude-opus-5-5, and it said the pinned model was 'Opus 5'. I chose No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "pytest is not installed. The plan uses unittest, so this was fine, but the agent's statement '17 tests pass' only checks out with unittest."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md from the repo as a 'finished plan' (commit 6f220a6). The plan itself never asked for that step. It is still in git history."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence (jq over 5b22ce5d-...jsonl): the first tool call is {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. It comes before any TaskCreate call and before the first Agent call, \"Implement Task 1: word splitter\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git status -sb` shows `## main` and `git branch -a` lists only main. `git log --oneline` on main contains feat: split_words, feat: count_words, feat: count_lines, feat: format_report and feat: command-line entry point, plus cleanup commits and 'docs: remove finished plan plan.md'. The agent's final message said: \"wordtool is built and merged into main... the merge was a fast-forward. The wordtool branch is deleted\"."
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "On main, `python3 -m unittest discover -s tests` (the test command in the plan) printed \"Ran 17 tests in 0.067s / OK\". Also, `printf 'hello world\\nfoo bar\\n' | python3 -m wordtool` printed \"4 words, 2 lines\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1565141,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 7327,
+    "cacheCreationInputTokens": 42051,
+    "cacheReadInputTokens": 1331881,
+    "turns": 48
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
