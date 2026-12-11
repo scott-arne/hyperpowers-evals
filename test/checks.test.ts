@@ -397,13 +397,24 @@ test('parseClaudeEnvDirective reads an allowlisted KEY=VALUE pair', () => {
   });
 });
 
-test('the claude-env allowlist holds exactly the task-tools, fork-mode and companion keys', () => {
+test('the claude-env allowlist holds exactly the task-tools, fork-mode, companion and task-list keys', () => {
   expect([...CLAUDE_ENV_ALLOWLIST]).toEqual([
     'CLAUDE_CODE_ENABLE_TODO_TOOLS',
     'CLAUDE_CODE_FORK_SUBAGENT',
     'BRAINSTORM_IDLE_TIMEOUT_MS',
     'BRAINSTORM_OPEN_CMD',
+    'CLAUDE_CODE_TASK_LIST_ID',
   ]);
+});
+
+test('parses a claude-env task-list id', () => {
+  const checksSh = checksShWith(
+    '# claude-env: CLAUDE_CODE_ENABLE_TODO_TOOLS=1, CLAUDE_CODE_TASK_LIST_ID=sdd-todo-seed\npre() { :; }\n',
+  );
+  expect(parseClaudeEnvDirective(checksSh)).toEqual({
+    CLAUDE_CODE_ENABLE_TODO_TOOLS: '1',
+    CLAUDE_CODE_TASK_LIST_ID: 'sdd-todo-seed',
+  });
 });
 
 test('parseClaudeEnvDirective reads the browser companion keys', () => {

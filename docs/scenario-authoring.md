@@ -347,8 +347,10 @@ of launching from an accidental directory. The sentinel is harness plumbing:
   (`parseClaudeEnvDirective`, `src/checks/index.ts`). Only keys on
   `CLAUDE_ENV_ALLOWLIST` pass, currently `CLAUDE_CODE_ENABLE_TODO_TOOLS`,
   `CLAUDE_CODE_FORK_SUBAGENT`, and the browser companion's
-  `BRAINSTORM_IDLE_TIMEOUT_MS` and `BRAINSTORM_OPEN_CMD`; any other key, a pair without `=`, or an empty
-  value fails the run at setup.
+  `BRAINSTORM_IDLE_TIMEOUT_MS` and `BRAINSTORM_OPEN_CMD`, and
+  `CLAUDE_CODE_TASK_LIST_ID`, which names a task list a scenario seeds under the
+  agent's home so a run can start with leftover rows; any other key, a pair
+  without `=`, or an empty value fails the run at setup.
   Provisioning writes each entry to the run's `.claude-env`.
 - **`requires-tool <name…>`** in `pre()` guards local toolchain dependencies, for
   example `requires-tool go`. A missing tool fails the pre-check, which the

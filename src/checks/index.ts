@@ -230,13 +230,15 @@ const CLAUDE_ENV_RE = /^\s*#\s*claude-env:\s*(.+?)\s*$/;
  * hyperpowers' browser companion (skills/brainstorming/scripts/server.cjs), not
  * by Claude Code; they are allowed so a scenario that reaches the companion can
  * keep it from opening a browser on the host and bound how long it outlives the
- * run.
+ * run. CLAUDE_CODE_TASK_LIST_ID names a task list that a scenario seeds under
+ * the agent's home, so a run can start with leftover rows.
  */
 export const CLAUDE_ENV_ALLOWLIST: ReadonlySet<string> = new Set([
   'CLAUDE_CODE_ENABLE_TODO_TOOLS',
   'CLAUDE_CODE_FORK_SUBAGENT',
   'BRAINSTORM_IDLE_TIMEOUT_MS',
   'BRAINSTORM_OPEN_CMD',
+  'CLAUDE_CODE_TASK_LIST_ID',
 ]);
 
 /**
