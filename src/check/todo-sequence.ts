@@ -120,56 +120,61 @@ interface Word {
   text: string;
   /** True when any part of the word was quoted or backslash-escaped. */
   quoted: boolean;
+  /**
+   * Length of the leading part of ``text`` that is plain, unquoted source.
+   *
+   * Operators and assignment names count only inside this prefix, so
+   * ``FOO="a b"`` still has the plain name ``FOO=`` while ``"FOO"=1`` has
+   * none.
+   */
+  plain: number;
 }
 
 const SEPARATORS = new Set([';', '&', '|', '(', ')']);
 
-/**
- * Index just past the substitution whose opener is at ``i``.
- *
- * ``i`` is the index of the backtick or of the ``(`` in ``$(``.
- *
- * A substitution stays inside its word, so separators within it never split
- * the enclosing command.
- */
-function substitutionEnd(s: string, i: number): number {
-  if (s[i] === '`') {
-    let j = i + 1;
-    while (j < s.length && s[j] !== '`') j += s[j] === '\\' ? 2 : 1;
-    return Math.min(j + 1, s.length);
-  }
-  let depth = 0;
-  let j = i;
-  for (; j < s.length; j++) {
-    const c = s[j];
-    if (c === '\\') j++;
-    else if (c === "'") {
-      j = s.indexOf("'", j + 1);
-      if (j < 0) return s.length;
-    } else if (c === '(') depth++;
-    else if (c === ')' && --depth === 0) return j + 1;
-  }
-  return s.length;
+interface Lexed {
+  commands: Word[][];
+  /** Index just past the closing delimiter, or the end of the input. */
+  end: number;
 }
 
 /**
- * Split a shell command into its top-level simple commands as word lists.
+ * Split shell text into its top-level simple commands as word lists.
  *
  * One left-to-right pass is enough because the caller only needs to know which
  * words sit in command position; it never has to evaluate them.
+ *
+ * A ``$(`` or backtick substitution is lexed by recursing into this function
+ * with ``term`` set, so the scan for its closing delimiter follows exactly the
+ * quoting, comment and heredoc rules of the top level. A substitution stays
+ * inside its word, and the commands found in it are discarded.
+ *
+ * :param command: The full command text.
+ * :param start: Index to start scanning at.
+ * :param term: The delimiter that ends the scan: ``)`` or a backtick for a
+ *   substitution body, undefined for the whole command.
  */
-function simpleCommands(command: string): Word[][] {
+function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
   const commands: Word[][] = [];
   let words: Word[] = [];
   let text = '';
   let quoted = false;
+  let plain = -1;
   let inWord = false;
+  let depth = 0;
   const heredocs: { delim: string; strip: boolean }[] = [];
 
+  const mark = () => {
+    quoted = true;
+    inWord = true;
+    if (plain < 0) plain = text.length;
+  };
   const endWord = () => {
-    if (inWord) words.push({ text, quoted });
+    if (inWord)
+      words.push({ text, quoted, plain: plain < 0 ? text.length : plain });
     text = '';
     quoted = false;
+    plain = -1;
     inWord = false;
   };
   const endCommand = () => {
@@ -177,8 +182,21 @@ function simpleCommands(command: string): Word[][] {
     if (words.length > 0) commands.push(words);
     words = [];
   };
+  // Appends a substitution to the word verbatim; returns the index past it.
+  const substitution = (i: number): number => {
+    const backtick = command[i] === '`';
+    const end = lex(
+      command,
+      backtick ? i + 1 : i + 2,
+      backtick ? '`' : ')',
+    ).end;
+    if (plain < 0) plain = text.length;
+    text += command.slice(i, end);
+    inWord = true;
+    return end;
+  };
 
-  let i = 0;
+  let i = start;
   while (i < command.length) {
     const c = command[i] as string;
     if (c === '\\') {
@@ -186,20 +204,17 @@ function simpleCommands(command: string): Word[][] {
         i += 2;
         continue;
       }
+      mark();
       if (i + 1 < command.length) text += command[i + 1];
-      quoted = true;
-      inWord = true;
       i += 2;
     } else if (c === "'") {
       const end = command.indexOf("'", i + 1);
       const stop = end < 0 ? command.length : end;
+      mark();
       text += command.slice(i + 1, stop);
-      quoted = true;
-      inWord = true;
       i = stop + 1;
     } else if (c === '"') {
-      quoted = true;
-      inWord = true;
+      mark();
       i++;
       while (i < command.length && command[i] !== '"') {
         const d = command[i] as string;
@@ -215,20 +230,18 @@ function simpleCommands(command: string): Word[][] {
             i++;
           }
         } else if (d === '`' || (d === '$' && command[i + 1] === '(')) {
-          const end = substitutionEnd(command, d === '`' ? i : i + 1);
-          text += command.slice(i, end);
-          i = end;
+          i = substitution(i);
         } else {
           text += d;
           i++;
         }
       }
       i++;
+    } else if (c === '`' && term === '`') {
+      endCommand();
+      return { commands, end: i + 1 };
     } else if (c === '`' || (c === '$' && command[i + 1] === '(')) {
-      const end = substitutionEnd(command, c === '`' ? i : i + 1);
-      text += command.slice(i, end);
-      inWord = true;
-      i = end;
+      i = substitution(i);
     } else if (c === '#' && !inWord) {
       while (i < command.length && command[i] !== '\n') i++;
     } else if (c === '<' && command[i + 1] === '<' && command[i + 2] !== '<') {
@@ -267,7 +280,22 @@ function simpleCommands(command: string): Word[][] {
           if ((h.strip ? line.replace(/^\t+/, '') : line) === h.delim) break;
         }
       }
+    } else if (
+      c === '&' &&
+      (command[i - 1] === '>' ||
+        command[i - 1] === '<' ||
+        command[i + 1] === '>')
+    ) {
+      // The & of >&, <& and &> belongs to a redirection, not a separator.
+      text += c;
+      inWord = true;
+      i++;
     } else if (SEPARATORS.has(c)) {
+      if (term === ')' && c === ')' && depth === 0) {
+        endCommand();
+        return { commands, end: i + 1 };
+      }
+      if (term === ')') depth += c === '(' ? 1 : c === ')' ? -1 : 0;
       endCommand();
       i++;
     } else if (c === ' ' || c === '\t') {
@@ -280,7 +308,7 @@ function simpleCommands(command: string): Word[][] {
     }
   }
   endCommand();
-  return commands;
+  return { commands, end: command.length };
 }
 
 const RESERVED_WORDS = new Set([
@@ -295,6 +323,28 @@ const RESERVED_WORDS = new Set([
   '{',
   'time',
 ]);
+
+/**
+ * True for a ``NAME=value`` word whose NAME is plain and a valid shell name.
+ *
+ * Quoting in the value is irrelevant; a quoted name makes it a command word.
+ */
+function isAssignment(w: Word): boolean {
+  const m = /^[A-Za-z_][A-Za-z0-9_]*=/.exec(w.text);
+  return m !== null && m[0].length <= w.plain;
+}
+
+/**
+ * Classify a word as a redirection.
+ *
+ * :returns: undefined when it is not one; true when its target is attached
+ *   to the operator; false when the target is the next word.
+ */
+function redirectionTarget(w: Word): boolean | undefined {
+  const m = /^\d*(?:&>>?|>>|>&|>\||>|<&|<)/.exec(w.text);
+  if (m === null || m[0].length > w.plain) return undefined;
+  return w.text.length > m[0].length;
+}
 
 /** One ``sdd-state start`` or ``sdd-state done`` call read from a command. */
 export interface SddStateCall {
@@ -314,14 +364,22 @@ export interface SddStateCall {
  */
 export function sddStateCalls(command: string): SddStateCall[] {
   const calls: SddStateCall[] = [];
-  for (const words of simpleCommands(command)) {
+  for (const words of lex(command).commands) {
     let k = 0;
     while (k < words.length) {
       const w = words[k] as Word;
-      if (w.quoted) break;
-      if (RESERVED_WORDS.has(w.text) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w.text))
+      if (!w.quoted && RESERVED_WORDS.has(w.text)) {
         k++;
-      else break;
+        continue;
+      }
+      if (isAssignment(w)) {
+        k++;
+        continue;
+      }
+      const target = redirectionTarget(w);
+      if (target === undefined) break;
+      // A bare operator takes the next word as its target.
+      k += target ? 1 : 2;
     }
     const shell = words[k];
     if (shell !== undefined && !shell.quoted && /^(bash|sh)$/.test(shell.text))

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import {
   readMainTranscript,
   replayTodoSequence,
+  type SddStateCall,
   sddStateCalls,
   type TodoRow,
   type TranscriptRecord,
@@ -749,4 +750,86 @@ test('a call after an assigned substitution counts', () => {
   expect(
     sddStateCalls('W=$($S/sdd-dir p.md); $S/sdd-state done p.md 3'),
   ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+const START3: SddStateCall[] = [{ verb: 'start', task: 3 }];
+const DONE3: SddStateCall[] = [{ verb: 'done', task: 3 }];
+
+test('a ) inside double quotes in a substitution does not end it', () => {
+  expect(
+    sddStateCalls('x=$(printf ")"); scripts/sdd-state start p.md 3'),
+  ).toEqual(START3);
+});
+
+test('a ( inside double quotes in a substitution is not nesting', () => {
+  expect(
+    sddStateCalls('W=$(printf "%s" "("); scripts/sdd-state done p.md 3'),
+  ).toEqual(DONE3);
+});
+
+test('quoted parens in a substitution expose no inner call', () => {
+  expect(
+    sddStateCalls('x=$(echo ")"; scripts/sdd-state start p.md 3)'),
+  ).toEqual([]);
+  expect(
+    sddStateCalls('x=$(echo "("; scripts/sdd-state start p.md 3)'),
+  ).toEqual([]);
+});
+
+test('a ) inside a nested substitution or backticks does not end it', () => {
+  expect(
+    sddStateCalls(
+      'x=$(a "$(printf ")")" `printf ")"`); scripts/sdd-state start p.md 3',
+    ),
+  ).toEqual(START3);
+});
+
+test('an apostrophe in a heredoc body inside a substitution is data', () => {
+  const cmd = [
+    "git commit -m \"$(cat <<'EOF'",
+    "subject don't break",
+    'EOF',
+    ')" && scripts/sdd-state done p.md 3',
+  ].join('\n');
+  expect(sddStateCalls(cmd)).toEqual(DONE3);
+});
+
+test('a leading redirection does not hide the command word', () => {
+  for (const cmd of [
+    '2>/dev/null scripts/sdd-state start p.md 3',
+    '2>&1 scripts/sdd-state start p.md 3',
+    '>out scripts/sdd-state start p.md 3',
+    '> out scripts/sdd-state start p.md 3',
+    '>&2 scripts/sdd-state start p.md 3',
+    '>& out scripts/sdd-state start p.md 3',
+    '&>out scripts/sdd-state start p.md 3',
+    '>"o u t" scripts/sdd-state start p.md 3',
+    'FOO=1 2>/dev/null scripts/sdd-state start p.md 3',
+  ])
+    expect(sddStateCalls(cmd)).toEqual(START3);
+});
+
+test('a trailing redirection and pipe still count', () => {
+  expect(
+    sddStateCalls('scripts/sdd-state start p.md 3 2>&1 | tee log'),
+  ).toEqual(START3);
+});
+
+test('a real background & still separates commands', () => {
+  expect(sddStateCalls('true & scripts/sdd-state start p.md 3')).toEqual(
+    START3,
+  );
+});
+
+test('a quoted value does not block an assignment skip', () => {
+  expect(sddStateCalls('FOO="a b" scripts/sdd-state start p.md 3')).toEqual(
+    START3,
+  );
+  expect(sddStateCalls("FOO='x' BAR=1 scripts/sdd-state done p.md 3")).toEqual(
+    DONE3,
+  );
+});
+
+test('a quoted assignment name is a command word', () => {
+  expect(sddStateCalls('"FOO"=1 scripts/sdd-state start p.md 3')).toEqual([]);
 });
