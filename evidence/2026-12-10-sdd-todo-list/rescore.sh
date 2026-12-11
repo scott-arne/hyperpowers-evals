@@ -4,6 +4,8 @@
 # The tally files keep the verdicts stored at run time; this script exists
 # because the check recorded only the first `sdd-state start` and `done` of a
 # Bash command until c30a405bb1, so batched starts scored as failures.
+# Each run is one line; the check's output lines are joined with ' | ' so every
+# reason stays visible.
 # Usage, from the evals root: bash evidence/2026-12-10-sdd-todo-list/rescore.sh
 set -u
 cd "$(dirname "$0")/../.." || exit 1
@@ -25,5 +27,5 @@ for f in "$E"/logs/*.log; do
     --expect 'Task 2: The report formatter' \
     --expect 'Task 5: The command-line entry point' 2>&1)
   rc=$?
-  echo "$(basename "$f" .log) ${rid##*-} rc=$rc $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)"
+  echo "$(basename "$f" .log) ${rid##*-} rc=$rc $(printf '%s' "$out" | paste -sd '|' - | sed 's/|/ | /g')"
 done
