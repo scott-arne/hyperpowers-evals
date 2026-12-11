@@ -24,7 +24,7 @@ done
 # returns 1 when git cannot be read.
 read_root() {
   local st
-  st="$(git -C "$SUPERPOWERS_ROOT" status --porcelain 2>&1)" || return 1
+  st="$(git -C "$SUPERPOWERS_ROOT" status --porcelain --untracked-files=all 2>&1)" || return 1
   cur_sha="$(git -C "$SUPERPOWERS_ROOT" rev-parse HEAD 2>/dev/null)" || return 1
   if [ -z "$st" ]; then cur_clean=yes; else cur_clean=no; fi
 }
