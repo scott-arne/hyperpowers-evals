@@ -1347,6 +1347,9 @@ export function legacyOuterEnv(a: OuterEnvArgs): Record<string, string> {
       ? { QUORUM_TRANSCRIPT_PATH: a.transcriptPath }
       : {}),
     ...(a.runDir !== undefined ? { QUORUM_RUN_DIR: a.runDir } : {}),
+    ...(a.fixtureHead !== undefined
+      ? { QUORUM_FIXTURE_HEAD: a.fixtureHead }
+      : {}),
     ...(a.configDir !== undefined
       ? { QUORUM_AGENT_CONFIG_DIR: a.configDir }
       : {}),
@@ -1962,6 +1965,9 @@ function envArgsFor(args: RunPhaseArgs): OuterEnvArgs {
       ? { transcriptPath: args.transcriptPath }
       : {}),
     ...(args.runDir !== undefined ? { runDir: args.runDir } : {}),
+    ...(args.fixtureHead !== undefined
+      ? { fixtureHead: args.fixtureHead }
+      : {}),
     ...(args.configDir !== undefined ? { configDir: args.configDir } : {}),
     ...(args.codingAgent !== undefined
       ? { codingAgent: args.codingAgent }
@@ -1979,6 +1985,7 @@ function phasesFor(input: {
   configDir: string;
   codingAgent: string;
   transcriptPath?: string;
+  fixtureHead?: string;
 }): PhasePair {
   const pre: RunPhaseArgs = {
     checksSh: input.checksSh,
@@ -1991,6 +1998,9 @@ function phasesFor(input: {
     configDir: input.configDir,
     codingAgent: input.codingAgent,
     agentHome: join(input.armRoot, 'home'),
+    ...(input.fixtureHead !== undefined
+      ? { fixtureHead: input.fixtureHead }
+      : {}),
   };
   return {
     pre,
@@ -2489,7 +2499,18 @@ export async function replayRun(
   const transcript = existsSync(trajectory)
     ? { transcriptPath: trajectory }
     : {};
-  const common = { checksSh, repoRoot: opts.repoRoot, codingAgent: agent };
+  // The runner's copy of the fixture HEAD, read before the agent ran. A record
+  // from before the runner kept one has no file and passes none.
+  const headFile = join(run.runDir, 'fixture-head');
+  const fixtureHead = existsSync(headFile)
+    ? readFileSync(headFile, 'utf8').trim()
+    : '';
+  const common = {
+    checksSh,
+    repoRoot: opts.repoRoot,
+    codingAgent: agent,
+    ...(fixtureHead !== '' ? { fixtureHead } : {}),
+  };
   const armL = await runArm(
     'legacy',
     armLRoot,

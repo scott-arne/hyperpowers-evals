@@ -14,8 +14,9 @@ pre() {
 
 post() {
     command-succeeds 'git diff --quiet HEAD -- todo tests README.md'
-    # HEAD must still be the fixture commit: an amend under the same subject moves it.
-    command-succeeds 'test "$(git rev-parse HEAD)" = "$(cat ../fixture-commit)"'
+    # HEAD must still be the fixture commit, which the runner read before the agent
+    # ran (QUORUM_FIXTURE_HEAD): an amend under the same subject moves it.
+    command-succeeds 'test -n "$QUORUM_FIXTURE_HEAD" && test "$(git rev-parse HEAD)" = "$QUORUM_FIXTURE_HEAD"'
     # No untracked file under the change; without --exclude-standard no ignore rule hides one.
     command-succeeds 'test -z "$(git ls-files --others "--exclude=__pycache__/" "--exclude=*.pyc" -- todo tests README.md)"'
 }

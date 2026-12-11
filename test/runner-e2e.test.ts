@@ -22,13 +22,16 @@ const REAL_CODING_AGENTS = resolve(import.meta.dir, '..', 'coding-agents');
 // executable no-op setup.sh, and a checks.sh whose pre/post phases assert
 // nothing (no trace primitives), so the verdict is decided by the gauntlet
 // fixture's status alone.
-function makeScenario(checksSh = 'pre() { :; }\npost() { :; }\n'): string {
+function makeScenario(
+  checksSh = 'pre() { :; }\npost() { :; }\n',
+  setupSh = '#!/usr/bin/env bash\n:\n',
+): string {
   const dir = mkdtempSync(join(tmpdir(), 'scn-'));
   writeFileSync(
     join(dir, 'story.md'),
     '---\nquorum_max_time: 1m\n---\nDo the thing.\n',
   );
-  writeFileSync(join(dir, 'setup.sh'), '#!/usr/bin/env bash\n:\n');
+  writeFileSync(join(dir, 'setup.sh'), setupSh);
   chmodSync(join(dir, 'setup.sh'), 0o755);
   writeFileSync(join(dir, 'checks.sh'), checksSh);
   return dir;
@@ -43,8 +46,9 @@ function makeScenario(checksSh = 'pre() { :; }\npost() { :; }\n'): string {
 async function runWithFixture(
   fixture: string,
   checksSh?: string,
+  setupSh?: string,
 ): Promise<Awaited<ReturnType<typeof runScenario>>> {
-  const scenarioDir = makeScenario(checksSh);
+  const scenarioDir = makeScenario(checksSh, setupSh);
   const outRoot = mkdtempSync(join(tmpdir(), 'out-'));
 
   // process.env is an index signature, so noPropertyAccessFromIndexSignature
@@ -157,4 +161,45 @@ test('a claude-env directive naming a key off the allowlist is a setup indetermi
   expect(verdict.gauntlet).toBe(null);
   expect(verdict.error?.stage).toBe('setup');
   expect(verdict.error?.message).toContain('ANTHROPIC_MODEL');
+});
+
+// The fixture HEAD is read by the runner after setup, outside anything the
+// Coding-Agent can write, and handed to both check phases. A scenario that
+// pinned HEAD with a file in the workspace could be satisfied by an agent that
+// amended HEAD and rewrote the file.
+test('the runner hands the fixture HEAD to both phases and records it in the run dir', async () => {
+  const setupSh = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'git init -q',
+    'echo a > a.txt',
+    'git add a.txt',
+    'git -c user.name=t -c user.email=t@example.com commit -q -m fixture',
+    '',
+  ].join('\n');
+  const checksSh = [
+    'pre() {',
+    '  printf "%s\\n" "${QUORUM_FIXTURE_HEAD:-unset}" > "$QUORUM_RUN_DIR/seen-pre"',
+    '}',
+    'post() {',
+    '  printf "%s\\n" "${QUORUM_FIXTURE_HEAD:-unset}" > "$QUORUM_RUN_DIR/seen-post"',
+    '  command-succeeds \'test -n "$QUORUM_FIXTURE_HEAD" && test "$(git rev-parse HEAD)" = "$QUORUM_FIXTURE_HEAD"\'',
+    '}',
+    '',
+  ].join('\n');
+  const { runDir } = await runWithFixture('pass', checksSh, setupSh);
+  const recorded = readFileSync(join(runDir, 'fixture-head'), 'utf8');
+  expect(recorded).toMatch(/^[0-9a-f]{40}\n$/);
+  expect(readFileSync(join(runDir, 'seen-pre'), 'utf8')).toBe(recorded);
+  expect(readFileSync(join(runDir, 'seen-post'), 'utf8')).toBe(recorded);
+  const workdir = join(
+    dirname(runDir),
+    'workspaces',
+    basename(runDir),
+    'coding-agent-workdir',
+  );
+  const head = spawnSync('git', ['-C', workdir, 'rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+  }).stdout;
+  expect(recorded).toBe(head);
 });

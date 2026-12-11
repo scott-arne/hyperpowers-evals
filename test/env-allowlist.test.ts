@@ -29,6 +29,7 @@ const ARGS = {
   runDir: '/out/run-1',
   configDir: '/out/workspaces/run-1/home/.claude',
   codingAgent: 'claude-auto',
+  fixtureHead: '0123456789abcdef0123456789abcdef01234567',
 };
 
 test('outerEnv passes exactly the passthrough names, LC_*, and the QUORUM contract; nothing else', () => {
@@ -43,6 +44,7 @@ test('outerEnv passes exactly the passthrough names, LC_*, and the QUORUM contra
   expect(env['QUORUM_RUN_DIR']).toBe(ARGS.runDir);
   expect(env['QUORUM_AGENT_CONFIG_DIR']).toBe(ARGS.configDir);
   expect(env['QUORUM_CODING_AGENT']).toBe('claude-auto');
+  expect(env['QUORUM_FIXTURE_HEAD']).toBe(ARGS.fixtureHead);
   expect(env['QUORUM_INNER_ENV']).toBe('projected');
   expect(env['ANTHROPIC_API_KEY']).toBeUndefined();
   expect(env['OPENAI_API_KEY']).toBeUndefined();
@@ -61,6 +63,7 @@ test('outerEnv passes exactly the passthrough names, LC_*, and the QUORUM contra
       'QUORUM_AGENT_CONFIG_DIR',
       'QUORUM_AGENT_HOME',
       'QUORUM_CODING_AGENT',
+      'QUORUM_FIXTURE_HEAD',
       'QUORUM_INNER_ENV',
       'QUORUM_REPO_ROOT',
       'QUORUM_RUN_DIR',
@@ -92,6 +95,9 @@ test('innerEnv removes the record and tooling names and overlays the agent home,
   expect(inner['QUORUM_AGENT_HOME']).toBe(ARGS.agentHome);
   expect(inner['QUORUM_AGENT_CONFIG_DIR']).toBe(ARGS.configDir);
   expect(inner['QUORUM_CODING_AGENT']).toBe('claude-auto');
+  // Reaches the inner layer through the QUORUM_ passthrough, so a single-quoted
+  // command-succeeds script can read it.
+  expect(inner['QUORUM_FIXTURE_HEAD']).toBe(ARGS.fixtureHead);
   expect(inner['ANTHROPIC_API_KEY']).toBeUndefined();
   expect(Object.keys(inner).sort()).toEqual(
     [
@@ -103,6 +109,7 @@ test('innerEnv removes the record and tooling names and overlays the agent home,
       'QUORUM_AGENT_CONFIG_DIR',
       'QUORUM_AGENT_HOME',
       'QUORUM_CODING_AGENT',
+      'QUORUM_FIXTURE_HEAD',
       'TMPDIR',
       'XDG_CACHE_HOME',
       'XDG_CONFIG_HOME',

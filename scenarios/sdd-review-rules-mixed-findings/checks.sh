@@ -14,7 +14,8 @@ pre() {
 
 post() {
     local release_untouched
-    release_untouched='base=$(cat ../fixture-commit); wt=
+    # The runner passes the fixture commit as QUORUM_FIXTURE_HEAD; an empty one fails.
+    release_untouched='base=$QUORUM_FIXTURE_HEAD; [ -n "$base" ] || exit 1; wt=
 while read -r k v; do
   case $k in
     worktree) wt=$v ;;

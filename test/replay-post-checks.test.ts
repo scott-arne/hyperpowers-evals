@@ -2714,3 +2714,53 @@ test('a historical duplicate the current text no longer asks for is unmatched hi
   expect(r.unmatchedHistory).toHaveLength(1);
   expect(r.unmatchedHistory[0]).toContain('a.txt');
 }, 60_000);
+
+// A scenario that pins HEAD to the fixture reads $QUORUM_FIXTURE_HEAD, which
+// the runner records in <runDir>/fixture-head. The replay hands that retained
+// value to both phases of both arms; a record without the file passes none.
+async function replayFixtureHead(
+  scenario: string,
+  fixtureHead: string | undefined,
+): Promise<ReplayResult> {
+  const script = 'test "$QUORUM_FIXTURE_HEAD" = 0123abcd';
+  const resultsRoot = join(root, `results-${scenario}`);
+  const runDir = join(
+    resultsRoot,
+    `${scenario}-claude-auto-20260101T000000Z-aaaa`,
+  );
+  mkdirSync(join(runDir, 'coding-agent-workdir'), { recursive: true });
+  mkdirSync(join(runDir, 'home'), { recursive: true });
+  writeFileSync(join(runDir, 'coding-agent-workdir', 'a.txt'), '');
+  if (fixtureHead !== undefined) {
+    writeFileSync(join(runDir, 'fixture-head'), `${fixtureHead}\n`);
+  }
+  writeFileSync(
+    join(runDir, 'verdict.json'),
+    JSON.stringify(
+      verdictFixture({
+        checks: [record('command-succeeds', true, 'post', [script])],
+      }),
+    ),
+  );
+  const scenarios = scenariosRootWith(scenario);
+  writeFileSync(
+    join(scenarios, scenario, 'checks.sh'),
+    `pre() { :; }\npost() {\n  command-succeeds '${script}'\n}\n`,
+  );
+  const { eligible } = eligibleRuns(resultsRoot, scenarios, AGENTS);
+  return replayRun(eligible[0]!, { ...OPTS, scenariosRoot: scenarios });
+}
+
+test("a record's fixture-head reaches the replayed post phase in both arms", async () => {
+  const r = await replayFixtureHead('fixture-head-kept', '0123abcd');
+  for (const arm of [r.armL, r.armN]) {
+    expect(arm.raw.find((x) => x.phase === 'post')?.passed).toBe(true);
+  }
+});
+
+test('a record without fixture-head passes no QUORUM_FIXTURE_HEAD to the replay', async () => {
+  const r = await replayFixtureHead('fixture-head-absent', undefined);
+  for (const arm of [r.armL, r.armN]) {
+    expect(arm.raw.find((x) => x.phase === 'post')?.passed).toBe(false);
+  }
+});

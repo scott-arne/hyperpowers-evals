@@ -37,6 +37,8 @@ export interface OuterEnvArgs {
   readonly agentHome: string;
   readonly transcriptPath?: string;
   readonly runDir?: string;
+  /** The fixture's HEAD as the runner read it before the agent launched. */
+  readonly fixtureHead?: string;
   readonly configDir?: string;
   readonly codingAgent?: string;
 }
@@ -71,6 +73,8 @@ export function outerEnv(
   if (args.transcriptPath !== undefined)
     out['QUORUM_TRANSCRIPT_PATH'] = args.transcriptPath;
   if (args.runDir !== undefined) out['QUORUM_RUN_DIR'] = args.runDir;
+  if (args.fixtureHead !== undefined)
+    out['QUORUM_FIXTURE_HEAD'] = args.fixtureHead;
   if (args.configDir !== undefined)
     out['QUORUM_AGENT_CONFIG_DIR'] = args.configDir;
   if (args.codingAgent !== undefined)

@@ -87,7 +87,12 @@ import { buildRunEconomics } from '../economics.ts';
 import { envSnapshot, getEnv } from '../env.ts';
 import { kimiLogsHaveSuperpowersSessionStart } from '../normalize/kimi.ts';
 import { hexNonce, nowStampUtc, repoRoot } from '../paths.ts';
-import { assertFixtureRepo, runSetup, SetupError } from '../setup-step.ts';
+import {
+  assertFixtureRepo,
+  readFixtureHead,
+  runSetup,
+  SetupError,
+} from '../setup-step.ts';
 import { readQuorumMaxTime } from '../story-meta.ts';
 import { populateContextDir } from './context.ts';
 import { RunnerError } from './errors.ts';
@@ -1400,6 +1405,15 @@ async function runInnerBody(
   runSetup(a.scenarioDir, workdir, { QUORUM_REPO_ROOT: repoRoot() });
   assertFixtureRepo(workdir);
 
+  // Read here, before the agent can touch the repository, and held in runner
+  // memory: checks compare HEAD with it, and a copy inside the workspace could
+  // be rewritten by the agent along with an amended HEAD. The run-dir copy is
+  // for replay only.
+  const fixtureHead = readFixtureHead(workdir);
+  if (fixtureHead !== undefined) {
+    writeFileSync(join(runDir, 'fixture-head'), `${fixtureHead}\n`);
+  }
+
   const checksRepoRoot = repoRoot();
 
   // pre-checks: a crash is an error stage; a failed assertion is a verdict.
@@ -1411,6 +1425,7 @@ async function runInnerBody(
     repoRoot: checksRepoRoot,
     agentHome: runHomeDir,
     runDir,
+    ...(fixtureHead !== undefined ? { fixtureHead } : {}),
     configDir,
     codingAgent: a.codingAgent,
   });
@@ -1780,6 +1795,7 @@ async function runInnerBody(
     agentHome: runHomeDir,
     transcriptPath: capture.path,
     runDir,
+    ...(fixtureHead !== undefined ? { fixtureHead } : {}),
     configDir,
     codingAgent: a.codingAgent,
   });

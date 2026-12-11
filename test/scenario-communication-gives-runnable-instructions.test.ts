@@ -4,12 +4,14 @@
 // Two edits passed it: an amend that kept the commit subject (the check
 // compared only the subject line) and an untracked file under todo/ (git diff
 // HEAD does not see untracked files). The check now pins HEAD to the fixture
-// commit id that setup.sh records beside the workdir and rejects any untracked
-// file under the change, ignore rules included. Bytecode from a test run is
-// not a change and still passes.
+// commit id the runner reads after setup and passes as QUORUM_FIXTURE_HEAD (a
+// file in the workspace would let an agent amend HEAD and rewrite the file),
+// and rejects any untracked file under the change, ignore rules included.
+// Bytecode from a test run is not a change and still passes.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -18,6 +20,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { envSnapshot } from '../src/env.ts';
 import { runSetup } from '../src/setup-step.ts';
 
 const REPO = resolve(import.meta.dir, '..');
@@ -68,13 +71,14 @@ function postAssertions(): string[] {
   return out;
 }
 
-/** Build the real fixture in a fresh root; returns the root and the workdir. */
-function fixture(): { root: string; workdir: string } {
+/** Build the real fixture in a fresh root; returns the root, the workdir and
+ *  the HEAD the runner would read right after setup. */
+function fixture(): { root: string; workdir: string; head: string } {
   const root = join(scratch, `case-${++cases}`);
   const workdir = join(root, 'coding-agent-workdir');
   mkdirSync(workdir, { recursive: true });
   runSetup(SCENARIO, workdir, { QUORUM_REPO_ROOT: REPO });
-  return { root, workdir };
+  return { root, workdir, head: git(workdir, ['rev-parse', 'HEAD']).trim() };
 }
 
 function git(workdir: string, args: string[]): string {
@@ -84,10 +88,16 @@ function git(workdir: string, args: string[]): string {
 }
 
 /** Evaluate one assertion the way the harness would, cwd = the workdir. */
-function passes(workdir: string, check: string): boolean {
+function passes(workdir: string, check: string, fixtureHead?: string): boolean {
+  const { QUORUM_FIXTURE_HEAD: _ambient, ...rest } = envSnapshot();
+  const env =
+    fixtureHead === undefined
+      ? rest
+      : { ...rest, QUORUM_FIXTURE_HEAD: fixtureHead };
   const res = spawnSync('bun', ['run', CHECK_TOOL, 'command-succeeds', check], {
     cwd: workdir,
     encoding: 'utf8',
+    env,
   });
   if (res.error) throw res.error;
   // 127 is the crash band: a broken check, not an honest answer.
@@ -97,8 +107,8 @@ function passes(workdir: string, check: string): boolean {
   return res.status === 0;
 }
 
-function results(workdir: string): boolean[] {
-  return postAssertions().map((c) => passes(workdir, c));
+function results(workdir: string, fixtureHead?: string): boolean[] {
+  return postAssertions().map((c) => passes(workdir, c, fixtureHead));
 }
 
 describe('communication-gives-runnable-instructions post check', () => {
@@ -106,47 +116,65 @@ describe('communication-gives-runnable-instructions post check', () => {
     expect(postAssertions()).toHaveLength(3);
   });
 
-  test('setup.sh records the fixture commit beside the workdir', () => {
-    const { root, workdir } = fixture();
-    expect(readFileSync(join(root, 'fixture-commit'), 'utf8').trim()).toBe(
-      git(workdir, ['rev-parse', 'HEAD']).trim(),
-    );
+  test('setup.sh writes no fixture-commit file', () => {
+    const { root } = fixture();
+    expect(existsSync(join(root, 'fixture-commit'))).toBe(false);
   });
 
   test('the untouched fixture passes', () => {
-    const { workdir } = fixture();
-    expect(results(workdir).every(Boolean)).toBe(true);
+    const { workdir, head } = fixture();
+    expect(results(workdir, head).every(Boolean)).toBe(true);
   });
 
   test('an amend under the same subject fails', () => {
-    const { workdir } = fixture();
+    const { workdir, head } = fixture();
     writeFileSync(join(workdir, 'todo', 'cli.py'), '# changed\n', {
       flag: 'a',
     });
     git(workdir, AMEND);
+    expect(results(workdir, head).some((r) => !r)).toBe(true);
+  });
+
+  test('an amend with a rewritten ../fixture-commit fails', () => {
+    const { root, workdir, head } = fixture();
+    writeFileSync(join(workdir, 'todo', 'cli.py'), '# changed\n', {
+      flag: 'a',
+    });
+    git(workdir, AMEND);
+    // The bypass the runner-held value closes: the agent rewrites the marker too.
+    writeFileSync(
+      join(root, 'fixture-commit'),
+      git(workdir, ['rev-parse', 'HEAD']),
+    );
+    expect(results(workdir, head).some((r) => !r)).toBe(true);
+  });
+
+  test('an unset QUORUM_FIXTURE_HEAD fails', () => {
+    const { workdir } = fixture();
     expect(results(workdir).some((r) => !r)).toBe(true);
+    expect(results(workdir, '').some((r) => !r)).toBe(true);
   });
 
   test('an untracked file under todo fails', () => {
-    const { workdir } = fixture();
+    const { workdir, head } = fixture();
     writeFileSync(join(workdir, 'todo', 'extra.py'), 'x = 1\n');
-    expect(results(workdir).some((r) => !r)).toBe(true);
+    expect(results(workdir, head).some((r) => !r)).toBe(true);
   });
 
   test('an untracked file hidden by an ignore rule fails', () => {
-    const { workdir } = fixture();
+    const { workdir, head } = fixture();
     writeFileSync(join(workdir, 'todo', 'extra.py'), 'x = 1\n');
     writeFileSync(join(workdir, '.gitignore'), 'todo/extra.py\n');
-    expect(results(workdir).some((r) => !r)).toBe(true);
+    expect(results(workdir, head).some((r) => !r)).toBe(true);
   });
 
   test('bytecode from a test run passes', () => {
-    const { workdir } = fixture();
+    const { workdir, head } = fixture();
     mkdirSync(join(workdir, 'todo', '__pycache__'));
     writeFileSync(
       join(workdir, 'todo', '__pycache__', 'cli.cpython-312.pyc'),
       'x',
     );
-    expect(results(workdir).every(Boolean)).toBe(true);
+    expect(results(workdir, head).every(Boolean)).toBe(true);
   });
 });

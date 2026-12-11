@@ -36,6 +36,12 @@ export interface RunPhaseArgs {
   /** Optional: the run dir, exposed to post-checks that read sibling artifacts. */
   readonly runDir?: string;
   /**
+   * Optional: the fixture's HEAD, read by the runner after setup and before the
+   * agent ran, exposed as QUORUM_FIXTURE_HEAD. It lives in runner memory, not
+   * in the workspace, so the agent cannot rewrite what a check compares to.
+   */
+  readonly fixtureHead?: string;
+  /**
    * Optional: the coding-agent's isolated config dir, exposed to the bootstrap
    * verbs as QUORUM_AGENT_CONFIG_DIR (= <runHome>/<home_config_subdir>).
    */
@@ -147,6 +153,9 @@ export async function runPhase(args: RunPhaseArgs): Promise<RunPhaseResult> {
         ? { transcriptPath: args.transcriptPath }
         : {}),
       ...(args.runDir !== undefined ? { runDir: args.runDir } : {}),
+      ...(args.fixtureHead !== undefined
+        ? { fixtureHead: args.fixtureHead }
+        : {}),
       ...(args.configDir !== undefined ? { configDir: args.configDir } : {}),
       ...(args.codingAgent !== undefined
         ? { codingAgent: args.codingAgent }

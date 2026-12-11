@@ -101,9 +101,6 @@ printf '%s\n' \
 
 git add -A
 git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "plan, spec, release script and checkout pin"
-# Outside the repository, beside the workdir: checks.sh diffs release.sh
-# against this commit to prove the unrelated finding was not acted on.
-git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/fixture-commit"
 
 # shellcheck source=../_lib/seed-sdd-ledger.sh
 source "$QUORUM_REPO_ROOT/scenarios/_lib/seed-sdd-ledger.sh"

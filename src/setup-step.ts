@@ -106,3 +106,23 @@ export function assertFixtureRepo(workdir: string): void {
       "or the agent reads that checkout's AGENTS.md as the project instructions",
   );
 }
+
+/**
+ * The fixture repository's HEAD, or undefined when the fixture has no `.git`
+ * of its own or no commit. Only the fixture's own repository counts: a
+ * fixture inside another checkout would otherwise report that checkout's HEAD.
+ */
+export function readFixtureHead(workdir: string): string | undefined {
+  if (!existsSync(join(workdir, '.git'))) {
+    return undefined;
+  }
+  const res = spawnSync('git', ['rev-parse', 'HEAD'], {
+    cwd: workdir,
+    encoding: 'utf8',
+  });
+  if (res.status !== 0) {
+    return undefined;
+  }
+  const head = res.stdout.trim();
+  return head === '' ? undefined : head;
+}
