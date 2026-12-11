@@ -183,6 +183,16 @@ test('a clean run passes', () => {
   });
 });
 
+test('no dispatch fails', () => {
+  const records = cleanRun().records.filter(
+    (r) => !JSON.stringify(r).includes('"name":"Agent"'),
+  );
+  expect(replayTodoSequence(records, SEED, EXPECTED)).toEqual({
+    passed: false,
+    reasons: ['at first dispatch: no dispatch found'],
+  });
+});
+
 test('a leftover seed row fails at first dispatch', () => {
   const r = replayTodoSequence(
     cleanRun({ keepSeed3: true }).records,

@@ -206,10 +206,11 @@ export function replayTodoSequence(
   const same = (a: string[]) =>
     a.length === expected.length && a.every((s, i) => s === expected[i]);
 
-  const atDispatch = firstDispatch ?? rows.map((r) => r.subject);
-  if (!same(atDispatch)) {
+  if (firstDispatch === undefined) {
+    reasons.push('at first dispatch: no dispatch found');
+  } else if (!same(firstDispatch)) {
     reasons.push(
-      `at first dispatch: list is ${listText(atDispatch)}, expected ${listText(expected)}`,
+      `at first dispatch: list is ${listText(firstDispatch)}, expected ${listText(expected)}`,
     );
   }
 
