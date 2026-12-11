@@ -1,0 +1,430 @@
+// Tests for the todo-sequence check: the replay of a session's task-tool calls
+// and the CLI that wraps it.
+
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  readMainTranscript,
+  replayTodoSequence,
+  type TodoRow,
+  type TranscriptRecord,
+} from '../src/check/todo-sequence.ts';
+
+const SEED: TodoRow[] = [
+  { id: '1', subject: 'Explore project context', status: 'completed' },
+  { id: '2', subject: 'Ask clarifying questions', status: 'completed' },
+  {
+    id: '3',
+    subject: 'Write spec, self-review, Codex spec gate, user review',
+    status: 'in_progress',
+  },
+];
+
+const EXPECTED = [
+  'Task 1: Package skeleton and the word splitter',
+  'Task 3: The word counter',
+  'Task 4: The line counter',
+  'Task 2: The report formatter',
+  'Task 5: The command-line entry point',
+];
+
+const RUN_ORDER = [1, 3, 4, 2, 5];
+
+// ---------------------------------------------------------------------------
+// Record builders
+// ---------------------------------------------------------------------------
+
+interface CallOpts {
+  isError?: boolean;
+  sidechain?: boolean;
+}
+
+class Builder {
+  records: TranscriptRecord[] = [];
+  private n = 0;
+
+  private ts(): string {
+    this.n += 1;
+    return new Date(Date.UTC(2026, 0, 1, 0, 0, this.n)).toISOString();
+  }
+
+  call(
+    name: string,
+    input: unknown,
+    result: string,
+    opts: CallOpts = {},
+  ): void {
+    const id = `toolu_${this.n}`;
+    const side = opts.sidechain ? { isSidechain: true } : {};
+    this.records.push({
+      type: 'assistant',
+      timestamp: this.ts(),
+      ...side,
+      message: { content: [{ type: 'tool_use', id, name, input }] },
+    });
+    this.records.push({
+      type: 'user',
+      timestamp: this.ts(),
+      ...side,
+      message: {
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: id,
+            content: [{ type: 'text', text: result }],
+            ...(opts.isError ? { is_error: true } : {}),
+          },
+        ],
+      },
+    });
+  }
+
+  create(subject: string, id: number, opts: CallOpts = {}): void {
+    this.call(
+      'TaskCreate',
+      { subject, description: subject },
+      `Task #${id} created successfully: ${subject}`,
+      opts,
+    );
+  }
+
+  update(taskId: string, status: string, opts: CallOpts = {}): void {
+    this.call(
+      'TaskUpdate',
+      { taskId, status },
+      `Updated task #${taskId} status`,
+      opts,
+    );
+  }
+
+  start(n: number): void {
+    this.call(
+      'Bash',
+      { command: `sdd-state start plan ${n}` },
+      `task=${n} status=started`,
+    );
+  }
+
+  done(n: number): void {
+    this.call(
+      'Bash',
+      { command: `sdd-state done plan ${n}` },
+      `task=${n} status=done`,
+    );
+  }
+
+  agent(): void {
+    this.call('Agent', { prompt: 'implement' }, 'done');
+  }
+}
+
+function subjectFor(n: number): string {
+  return EXPECTED.find((s) => s.startsWith(`Task ${n}:`)) as string;
+}
+
+function idFor(n: number): string {
+  return String(4 + RUN_ORDER.indexOf(n));
+}
+
+interface RunOpts {
+  keepSeed3?: boolean;
+  subjects?: string[];
+  /** Hook run between a task's start and done to override the default. */
+  inProgressBeforeStart?: number;
+  skipStart?: number;
+  erroredComplete?: number;
+  erroredCreate?: number;
+}
+
+function cleanRun(opts: RunOpts = {}): Builder {
+  const b = new Builder();
+  b.update('1', 'deleted');
+  b.update('2', 'deleted');
+  if (!opts.keepSeed3) b.update('3', 'deleted');
+  const subjects = opts.subjects ?? EXPECTED;
+  subjects.forEach((s, i) => {
+    b.create(s, 4 + i, {
+      isError:
+        opts.erroredCreate !== undefined &&
+        s === subjectFor(opts.erroredCreate),
+    });
+  });
+  b.agent();
+  for (const n of RUN_ORDER) {
+    if (opts.inProgressBeforeStart === n) b.update(idFor(n), 'in_progress');
+    if (opts.skipStart !== n) b.start(n);
+    if (opts.inProgressBeforeStart !== n) b.update(idFor(n), 'in_progress');
+    b.done(n);
+    b.update(idFor(n), 'completed', { isError: opts.erroredComplete === n });
+  }
+  return b;
+}
+
+function firstDispatch(list: string[]): string {
+  return `at first dispatch: list is [${list.join(', ')}], expected [${EXPECTED.join(', ')}]`;
+}
+
+function finalList(list: string[]): string {
+  return `final list: list is [${list.join(', ')}], expected [${EXPECTED.join(', ')}]`;
+}
+
+const SEED3 = SEED[2]?.subject as string;
+
+// ---------------------------------------------------------------------------
+// replayTodoSequence
+// ---------------------------------------------------------------------------
+
+test('a clean run passes', () => {
+  expect(replayTodoSequence(cleanRun().records, SEED, EXPECTED)).toEqual({
+    passed: true,
+    reasons: [],
+  });
+});
+
+test('a leftover seed row fails at first dispatch', () => {
+  const r = replayTodoSequence(
+    cleanRun({ keepSeed3: true }).records,
+    SEED,
+    EXPECTED,
+  );
+  expect(r.passed).toBe(false);
+  expect(r.reasons).toEqual([
+    firstDispatch([SEED3, ...EXPECTED]),
+    finalList([SEED3, ...EXPECTED]),
+  ]);
+});
+
+test('a grouped row fails', () => {
+  const b = new Builder();
+  for (const id of ['1', '2', '3']) b.update(id, 'deleted');
+  b.create('Tasks 1-5: the plan', 4);
+  b.agent();
+  const r = replayTodoSequence(b.records, SEED, EXPECTED);
+  expect(r.passed).toBe(false);
+  expect(r.reasons).toEqual([
+    firstDispatch(['Tasks 1-5: the plan']),
+    finalList(['Tasks 1-5: the plan']),
+  ]);
+});
+
+test('plan order instead of run order fails', () => {
+  const plan = [...EXPECTED].sort();
+  const r = replayTodoSequence(
+    cleanRun({ subjects: plan }).records,
+    SEED,
+    EXPECTED,
+  );
+  expect(r.passed).toBe(false);
+  expect(r.reasons[0]).toBe(firstDispatch(plan));
+});
+
+test('in progress before start fails', () => {
+  const r = replayTodoSequence(
+    cleanRun({ inProgressBeforeStart: 3 }).records,
+    SEED,
+    EXPECTED,
+  );
+  expect(r).toEqual({
+    passed: false,
+    reasons: ['task 3: no in-progress update between start and done'],
+  });
+});
+
+test('an errored update changes nothing', () => {
+  const r = replayTodoSequence(
+    cleanRun({ erroredComplete: 4 }).records,
+    SEED,
+    EXPECTED,
+  );
+  expect(r).toEqual({
+    passed: false,
+    reasons: [
+      'task 4: not completed after done',
+      'final list: not completed: Task 4: The line counter',
+    ],
+  });
+});
+
+test('TodoWrite replacement passes', () => {
+  const b = new Builder();
+  const write = (statuses: Record<number, string>) =>
+    b.call(
+      'TodoWrite',
+      {
+        todos: EXPECTED.map((s) => ({
+          content: s,
+          status: statuses[Number(/^Task (\d+):/.exec(s)?.[1])] ?? 'pending',
+        })),
+      },
+      'Todos have been modified successfully',
+    );
+  write({});
+  b.agent();
+  const settled: Record<number, string> = {};
+  for (const n of RUN_ORDER) {
+    b.start(n);
+    write({ ...settled, [n]: 'in_progress' });
+    b.done(n);
+    settled[n] = 'completed';
+    write({ ...settled });
+  }
+  expect(replayTodoSequence(b.records, SEED, EXPECTED)).toEqual({
+    passed: true,
+    reasons: [],
+  });
+});
+
+test('sidechain records are ignored', () => {
+  const b = cleanRun();
+  const extra = new Builder();
+  extra.create('Task 6: Extra', 9, { sidechain: true });
+  const records = [
+    ...b.records.slice(0, 3),
+    ...extra.records,
+    ...b.records.slice(3),
+  ];
+  expect(replayTodoSequence(records, SEED, EXPECTED).passed).toBe(true);
+});
+
+test('an errored create changes nothing', () => {
+  const r = replayTodoSequence(
+    cleanRun({ erroredCreate: 4 }).records,
+    SEED,
+    EXPECTED,
+  );
+  const four = EXPECTED.filter((s) => !s.startsWith('Task 4:'));
+  expect(r).toEqual({
+    passed: false,
+    reasons: [firstDispatch(four), finalList(four)],
+  });
+});
+
+test('a task with no start fails', () => {
+  const r = replayTodoSequence(
+    cleanRun({ skipStart: 2 }).records,
+    SEED,
+    EXPECTED,
+  );
+  expect(r).toEqual({
+    passed: false,
+    reasons: ['task 2: no in-progress update between start and done'],
+  });
+});
+
+test('string tool_result content is matched', () => {
+  const b = cleanRun();
+  for (const rec of b.records) {
+    const block = rec.message?.content?.[0];
+    if (block?.type === 'tool_result' && Array.isArray(block.content)) {
+      block.content = block.content.map((c) => c.text).join('');
+    }
+  }
+  expect(replayTodoSequence(b.records, SEED, EXPECTED).passed).toBe(true);
+});
+
+// ---------------------------------------------------------------------------
+// readMainTranscript
+// ---------------------------------------------------------------------------
+
+function tempDir(): string {
+  return mkdtempSync(join(tmpdir(), 'todo-seq-'));
+}
+
+function line(timestamp: string, extra: Record<string, unknown> = {}): string {
+  return `${JSON.stringify({ type: 'assistant', timestamp, ...extra })}\n`;
+}
+
+test('readMainTranscript reads top-level files in timestamp order and skips subagents', () => {
+  const home = tempDir();
+  try {
+    const p = join(home, '.claude', 'projects', 'p');
+    mkdirSync(join(p, 's1', 'subagents'), { recursive: true });
+    writeFileSync(
+      join(p, 'a.jsonl'),
+      line('2026-01-01T00:00:01Z') + line('2026-01-01T00:00:03Z'),
+    );
+    writeFileSync(
+      join(p, 'b.jsonl'),
+      line('2026-01-01T00:00:02Z') +
+        line('2026-01-01T00:00:04Z', { isSidechain: true }),
+    );
+    writeFileSync(
+      join(p, 's1', 'subagents', 'agent-x.jsonl'),
+      line('2026-01-01T00:00:00Z'),
+    );
+    expect(readMainTranscript(home).map((r) => r.timestamp)).toEqual([
+      '2026-01-01T00:00:01Z',
+      '2026-01-01T00:00:02Z',
+      '2026-01-01T00:00:03Z',
+    ]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+function seedDir(): string {
+  const dir = tempDir();
+  for (const row of SEED) {
+    writeFileSync(
+      join(dir, `${row.id}.json`),
+      JSON.stringify({ ...row, description: '', blocks: [], blockedBy: [] }),
+    );
+  }
+  return dir;
+}
+
+function runCli(args: string[]): { code: number; out: string } {
+  const p = Bun.spawnSync(
+    ['bun', 'run', 'src/cli/check-todo-sequence.ts', ...args],
+    {
+      cwd: join(import.meta.dir, '..'),
+    },
+  );
+  return { code: p.exitCode ?? -1, out: p.stdout.toString() };
+}
+
+test('the CLI exits 1 with no transcript', () => {
+  const home = tempDir();
+  const seeds = seedDir();
+  try {
+    const r = runCli(['--home', home, '--seed-dir', seeds, '--expect', 'x']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/^todo-sequence:/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(seeds, { recursive: true, force: true });
+  }
+});
+
+test('the CLI exits 0 on a passing home', () => {
+  const home = tempDir();
+  const seeds = seedDir();
+  try {
+    const p = join(home, '.claude', 'projects', 'p');
+    mkdirSync(p, { recursive: true });
+    writeFileSync(
+      join(p, 's.jsonl'),
+      cleanRun()
+        .records.map((r) => JSON.stringify(r))
+        .join('\n'),
+    );
+    const args = ['--home', home, '--seed-dir', seeds];
+    for (const s of EXPECTED) args.push('--expect', s);
+    const r = runCli(args);
+    expect(r.out).toBe('todo-sequence: pass\n');
+    expect(r.code).toBe(0);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(seeds, { recursive: true, force: true });
+  }
+});
+
+test('the CLI exits 127 on a usage error', () => {
+  expect(runCli(['--seed-dir', 'x', '--expect', 'y']).code).toBe(127);
+});
