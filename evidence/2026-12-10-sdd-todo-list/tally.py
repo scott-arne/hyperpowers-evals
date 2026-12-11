@@ -7,7 +7,10 @@ Usage::
 Each ``logs/<arm>-<index>.log`` names its run on a ``run-id:`` line; the
 verdict is ``<root>/results/<run-id>/verdict.json`` where ``<root>`` is two
 levels above the evidence directory. A run is void when its verdict has no
-post-phase checks (a setup or transport failure) or when no verdict exists.
+post-phase checks (a setup or transport failure), when no verdict exists, or
+when its log shows the source root drifted: a ``pin:`` line with no
+``post-pin:`` line, or a ``post-pin:`` that is unreadable, dirty, or at a
+different sha. A drift-void run prints ``reason=drift: ...``.
 A non-void run counts as pass only when its ``check-todo-sequence`` check
 record passed; every other non-void run counts as fail.
 """
@@ -33,6 +36,32 @@ def run_id(log: Path) -> str | None:
     return match.group(1) if match else None
 
 
+def drift(log: Path) -> str | None:
+    """Detect source-root drift from a launch log's pin lines.
+
+    The plugin loads live from the root, so a run whose root changed or was
+    not confirmed unchanged after the session cannot be attributed to its pin.
+
+    :param log: A ``logs/<arm>-<index>.log`` file.
+    :returns: What drifted, or None when there is no ``pin:`` line or the
+        ``post-pin:`` line matches it and is clean.
+    """
+    text = log.read_text()
+    pin = re.search(r"^pin: (\S+)\s*$", text, re.MULTILINE)
+    if pin is None:
+        return None
+    post = re.search(r"^post-pin: (\S+)(?: clean=(\S+))?\s*$", text, re.MULTILINE)
+    if post is None:
+        return "no post-pin"
+    if post.group(1) == "unreadable":
+        return "unreadable"
+    if post.group(1) != pin.group(1):
+        return f"post-pin {post.group(1)[:7]} != pin {pin.group(1)[:7]}"
+    if post.group(2) != "yes":
+        return "dirty"
+    return None
+
+
 def first_reason(detail: str | None) -> str:
     """Find the first todo-sequence reason in a check's detail.
 
@@ -51,6 +80,20 @@ def first_reason(detail: str | None) -> str:
 
 def read_run(root: Path, log: Path) -> tuple[str, str, str, str, bool]:
     """Read one run's verdict.
+
+    :param root: The evals root holding ``results/``.
+    :param log: The run's launch log.
+    :returns: ``(run id or -, final, todo, reason, is_void)``.
+    """
+    rid, final, todo, reason, void = read_verdict(root, log)
+    found = drift(log)
+    if found is None:
+        return (rid, final, todo, reason, void)
+    return (rid, final, todo, f"drift: {found}", True)
+
+
+def read_verdict(root: Path, log: Path) -> tuple[str, str, str, str, bool]:
+    """Read one run's verdict, ignoring source drift.
 
     :param root: The evals root holding ``results/``.
     :param log: The run's launch log.

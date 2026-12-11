@@ -15,7 +15,10 @@ order, with in-progress and completed updates.
 At least 9 of the 10 non-void treatment runs have `todo=pass`. The bar reads
 the todo-sequence check only, not the run's final verdict. A run is void when
 its verdict has no post-phase checks (a setup or transport failure) or no
-verdict exists; voids are handled by the rule in
+verdict exists, or when its log shows the source root drifted (a `pin:` line
+with no `post-pin:` line, or a `post-pin:` that is unreadable, dirty, or at a
+different sha than the pin; the run line then reads `reason=drift: ...`);
+voids are handled by the rule in
 `docs/scenario-authoring.md` section 5.
 
 ## Commands

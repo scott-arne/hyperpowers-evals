@@ -29,11 +29,18 @@ class TallyTest(unittest.TestCase):
         self.ev = self.root / "evidence" / "slug"
         (self.ev / "logs").mkdir(parents=True)
 
-    def add(self, name: str, run: str | None, checks: list[dict[str, Any]] | None, final: str = "pass") -> None:
-        """Write a log and, when ``checks`` is not None, its verdict."""
+    def add(
+        self, name: str, run: str | None, checks: list[dict[str, Any]] | None, final: str = "pass", post: str | None = "abc clean=yes"
+    ) -> None:
+        """Write a log and, when ``checks`` is not None, its verdict.
+
+        ``post`` is the text after ``post-pin: ``; None omits the line.
+        """
         lines = ["root: /r", "pin: abc"]
         if run is not None:
             lines.append(f"run-id: {run}")
+        if post is not None:
+            lines.append(f"post-pin: {post}")
         (self.ev / "logs" / f"{name}.log").write_text("\n".join(lines) + "\n")
         if run is not None and checks is not None:
             out = self.root / "results" / run
@@ -84,6 +91,30 @@ class TallyTest(unittest.TestCase):
         self.assertEqual(out[0], "arm=control runs=2 void=2 pass=0 fail=0")
         self.assertEqual(out[1], "run=r1 final=missing todo=missing reason=-")
         self.assertEqual(out[2], "run=- final=missing todo=missing reason=-")
+
+    def test_post_pin_drift(self) -> None:
+        self.add("treatment-1", "r1", [check(TODO_ARGS, True)], post="def1234567 clean=yes")
+        out = self.run_tally()
+        self.assertEqual(out[0], "arm=treatment runs=1 void=1 pass=0 fail=0")
+        self.assertEqual(out[1], "run=r1 final=pass todo=pass reason=drift: post-pin def1234 != pin abc")
+
+    def test_post_pin_dirty(self) -> None:
+        self.add("treatment-1", "r1", [check(TODO_ARGS, False)], final="fail", post="abc clean=no")
+        out = self.run_tally()
+        self.assertEqual(out[0], "arm=treatment runs=1 void=1 pass=0 fail=0")
+        self.assertEqual(out[1], "run=r1 final=fail todo=fail reason=drift: dirty")
+
+    def test_post_pin_unreadable(self) -> None:
+        self.add("treatment-1", "r1", [check(TODO_ARGS, True)], post="unreadable clean=no")
+        out = self.run_tally()
+        self.assertTrue(out[0].startswith("arm=treatment runs=1 void=1"))
+        self.assertEqual(out[1], "run=r1 final=pass todo=pass reason=drift: unreadable")
+
+    def test_no_post_pin(self) -> None:
+        self.add("treatment-1", "r1", [check(TODO_ARGS, True)], post=None)
+        out = self.run_tally()
+        self.assertEqual(out[0], "arm=treatment runs=1 void=1 pass=0 fail=0")
+        self.assertEqual(out[1], "run=r1 final=pass todo=pass reason=drift: no post-pin")
 
     def test_pre_checks_alone_are_void(self) -> None:
         pre = check(["x"], True)
