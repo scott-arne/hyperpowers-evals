@@ -213,14 +213,16 @@ export function replayTodoSequence(
         for (const m of input.command.matchAll(
           /sdd-state\s+start\s+\S+\s+(\d+)/g,
         )) {
-          if (res.text.includes(`status=started task=${m[1]}`)) {
+          if (
+            new RegExp(`status=started task=${m[1]}(?:\\s|$)`).test(res.text)
+          ) {
             started.set(Number(m[1]), pos);
           }
         }
         for (const m of input.command.matchAll(
           /sdd-state\s+done\s+\S+\s+(\d+)/g,
         )) {
-          if (res.text.includes(`status=done task=${m[1]}`)) {
+          if (new RegExp(`status=done task=${m[1]}(?:\\s|$)`).test(res.text)) {
             done.set(Number(m[1]), pos);
           }
         }

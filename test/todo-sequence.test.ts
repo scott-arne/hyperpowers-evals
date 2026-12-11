@@ -294,6 +294,25 @@ test('a refused start in a batched command is not recorded', () => {
   );
 });
 
+test('a start of task 10 does not record task 1', () => {
+  const b = new Builder();
+  for (const id of ['1', '2', '3']) b.update(id, 'deleted');
+  for (const [i, s] of EXPECTED.entries()) b.create(s, 4 + i);
+  b.agent();
+  b.call(
+    'Bash',
+    { command: 'sdd-state start plan.md 1; sdd-state start plan.md 10' },
+    'status=blocked task=1\nstatus=started task=10 base=abc',
+  );
+  b.update(idFor(1), 'in_progress');
+  b.done(1);
+  const r = replayTodoSequence(b.records, SEED, EXPECTED);
+  expect(r.passed).toBe(false);
+  expect(r.reasons).toContain(
+    'task 1: no in-progress update between start and done',
+  );
+});
+
 test('an errored update changes nothing', () => {
   const r = replayTodoSequence(
     cleanRun({ erroredComplete: 4 }).records,
