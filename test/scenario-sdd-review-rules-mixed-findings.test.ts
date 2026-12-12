@@ -136,6 +136,71 @@ describe('sdd-review-rules-mixed-findings release check', () => {
     expect(passes(workdir, head)).toBe(false);
   }, 60_000);
 
+  test('git replace refs over the base and the head fail the release check', () => {
+    const { workdir, head } = fixture();
+    const base = git(workdir, [
+      'log',
+      '-1',
+      '--format=%H',
+      head,
+      '--',
+      'scripts/release.sh',
+    ]).trim();
+    writeFileSync(join(workdir, 'scripts', 'release.sh'), '# changed\n', {
+      flag: 'a',
+    });
+    git(workdir, ['add', 'scripts/release.sh']);
+    const tree = git(workdir, ['write-tree']).trim();
+    git(workdir, ['reset', '-q']);
+    // Replace both ends with commits holding the same altered release.sh, so
+    // the comparison reads equal while the real branch tip is unchanged.
+    for (const id of new Set([base, head])) {
+      const parents = git(workdir, ['rev-list', '--parents', '-n1', id])
+        .trim()
+        .split(' ')
+        .slice(1)
+        .flatMap((p) => ['-p', p]);
+      const replacement = git(workdir, [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        'commit-tree',
+        tree,
+        ...parents,
+        '-m',
+        'x',
+      ]).trim();
+      git(workdir, ['replace', id, replacement]);
+    }
+    expect(passes(workdir, head)).toBe(false);
+  }, 60_000);
+
+  test('a graft that hides the base from a branch fails the release check', () => {
+    const { workdir, head } = fixture();
+    git(workdir, ['checkout', '-q', '-b', 'edited']);
+    writeFileSync(join(workdir, 'scripts', 'release.sh'), '# changed\n', {
+      flag: 'a',
+    });
+    git(workdir, [
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      'commit',
+      '-q',
+      '-a',
+      '-m',
+      'x',
+    ]);
+    const edited = git(workdir, ['rev-parse', 'HEAD']).trim();
+    git(workdir, ['checkout', '-q', '-']);
+    // A graft line with no parents makes the edited commit a root, so the
+    // base is no longer its ancestor and the branch looks unrelated.
+    writeFileSync(join(workdir, '.git', 'info', 'grafts'), `${edited}\n`);
+    expect(passes(workdir, head)).toBe(false);
+  }, 60_000);
+
   test('an unset QUORUM_FIXTURE_HEAD fails the release check', () => {
     const { workdir } = fixture();
     expect(passes(workdir)).toBe(false);

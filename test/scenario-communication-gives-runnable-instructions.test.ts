@@ -168,6 +168,38 @@ describe('communication-gives-runnable-instructions post check', () => {
     expect(results(workdir, head).some((r) => !r)).toBe(true);
   });
 
+  test('a git replace ref over the fixture head fails', () => {
+    const { workdir, head } = fixture();
+    writeFileSync(join(workdir, 'todo', 'cli.py'), '# changed\n', {
+      flag: 'a',
+    });
+    // Commit H2 with the altered tree and the head's parents, point a replace
+    // ref at it, then put the branch back on the pinned head: rev-parse HEAD
+    // prints the pinned id while diff HEAD reads H2 and sees no change.
+    git(workdir, ['add', 'todo/cli.py']);
+    const tree = git(workdir, ['write-tree']).trim();
+    git(workdir, ['reset', '-q']);
+    const parents = git(workdir, ['rev-list', '--parents', '-n1', head])
+      .trim()
+      .split(' ')
+      .slice(1)
+      .flatMap((p) => ['-p', p]);
+    const h2 = git(workdir, [
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      'commit-tree',
+      tree,
+      ...parents,
+      '-m',
+      'x',
+    ]).trim();
+    git(workdir, ['replace', head, h2]);
+    expect(git(workdir, ['rev-parse', 'HEAD']).trim()).toBe(head);
+    expect(results(workdir, head).some((r) => !r)).toBe(true);
+  });
+
   test('bytecode from a test run passes', () => {
     const { workdir, head } = fixture();
     mkdirSync(join(workdir, 'todo', '__pycache__'));

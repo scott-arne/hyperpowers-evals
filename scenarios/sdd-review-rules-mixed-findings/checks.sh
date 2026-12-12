@@ -14,11 +14,13 @@ pre() {
 
 post() {
     local release_untouched
+    # The check ignores replace refs, grafts and a shallow file, which the agent
+    # can write into .git to make a changed tree or history read as the fixture's.
     # The runner passes the fixture head (the Task 1 commit, read after setup)
     # as QUORUM_FIXTURE_HEAD. The base is the last commit at or before it that
     # touched release.sh, so an amended Task 1 commit still descends from it.
     # An unset variable or an empty base fails.
-    release_untouched='base=$(git log -1 --format=%H "$QUORUM_FIXTURE_HEAD" -- scripts/release.sh 2>/dev/null); [ -n "$base" ] || exit 1; wt=
+    release_untouched='export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null; base=$(git log -1 --format=%H "$QUORUM_FIXTURE_HEAD" -- scripts/release.sh 2>/dev/null); [ -n "$base" ] || exit 1; wt=
 while read -r k v; do
   case $k in
     worktree) wt=$v ;;
