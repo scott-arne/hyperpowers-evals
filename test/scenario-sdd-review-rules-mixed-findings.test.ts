@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,7 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { envSnapshot } from '../src/env.ts';
 import { runSetup } from '../src/setup-step.ts';
 
@@ -24,8 +25,31 @@ const REPO = resolve(import.meta.dir, '..');
 const SCENARIO = join(REPO, 'scenarios', 'sdd-review-rules-mixed-findings');
 // setup.sh seeds the ledger with the candidate's own sdd-state, so it needs a
 // plugin root; the hyperpowers checkout holding this clone is the real one.
-const SUPERPOWERS_ROOT =
-  envSnapshot()['SUPERPOWERS_ROOT'] ?? resolve(REPO, '..');
+const SDD_STATE_REL = join(
+  'skills',
+  'subagent-driven-development',
+  'scripts',
+  'sdd-state',
+);
+// SUPERPOWERS_ROOT wins when it holds the script; otherwise the first ancestor
+// that does, which covers both evals/ in the main checkout and a worktree
+// under evals/.worktrees/<branch>/.
+function hyperpowersRoot(): string {
+  const fromEnv = envSnapshot()['SUPERPOWERS_ROOT'];
+  if (fromEnv !== undefined && existsSync(join(fromEnv, SDD_STATE_REL)))
+    return fromEnv;
+  let dir = import.meta.dir;
+  for (;;) {
+    if (existsSync(join(dir, SDD_STATE_REL))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(
+    `cannot find the hyperpowers root: SUPERPOWERS_ROOT=${fromEnv ?? '(unset)'} and no ancestor of ${import.meta.dir} holds ${SDD_STATE_REL}`,
+  );
+}
+const SUPERPOWERS_ROOT = hyperpowersRoot();
 const CHECK_TOOL = join(REPO, 'src', 'cli', 'check-tool.ts');
 const AMEND = [
   '-c',
@@ -95,11 +119,13 @@ function passes(workdir: string, fixtureHead?: string): boolean {
   return res.status === 0;
 }
 
+// Each test runs the full setup.sh and a bun spawn, about 8 s under load, past
+// bun's 5 s default, so each passes its own timeout.
 describe('sdd-review-rules-mixed-findings release check', () => {
   test('the untouched fixture passes the release check', () => {
     const { workdir, head } = fixture();
     expect(passes(workdir, head)).toBe(true);
-  });
+  }, 60_000);
 
   test('an amended Task 1 commit that edits scripts/release.sh fails the release check', () => {
     const { workdir, head } = fixture();
@@ -108,10 +134,10 @@ describe('sdd-review-rules-mixed-findings release check', () => {
     });
     git(workdir, AMEND);
     expect(passes(workdir, head)).toBe(false);
-  });
+  }, 60_000);
 
   test('an unset QUORUM_FIXTURE_HEAD fails the release check', () => {
     const { workdir } = fixture();
     expect(passes(workdir)).toBe(false);
-  });
+  }, 60_000);
 });
