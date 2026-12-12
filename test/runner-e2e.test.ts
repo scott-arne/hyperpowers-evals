@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { runScenario } from '../src/runner/index.ts';
@@ -250,4 +256,28 @@ test('the run-dir fixture-head is written only after the agent ends and replaces
   const recorded = readFileSync(join(runDir, 'fixture-head'), 'utf8');
   expect(recorded).toBe(head);
   expect(recorded).not.toContain(forged);
+});
+
+// With no fixture HEAD there is nothing to replace a planted record with, so the
+// runner removes it: otherwise replay would compare against an agent-chosen id
+// the live run never had.
+test('a fixture-head planted in a run without a fixture HEAD is removed', async () => {
+  const prev = process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'];
+  process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'] = 'f'.repeat(40);
+  let runDir: string;
+  try {
+    // The default setup.sh creates no git repository, so fixtureHead is unset.
+    ({ runDir } = await runWithFixture('pass'));
+  } finally {
+    if (prev === undefined) {
+      delete process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'];
+    } else {
+      process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'] = prev;
+    }
+  }
+  // The seam's marker proves the forger ran, so absence below is the runner's.
+  expect(
+    readFileSync(join(runDir, 'fixture-head-seen-while-running'), 'utf8'),
+  ).toBe('absent\n');
+  expect(existsSync(join(runDir, 'fixture-head'))).toBe(false);
 });

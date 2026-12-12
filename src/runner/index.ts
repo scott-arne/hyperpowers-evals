@@ -1632,11 +1632,18 @@ async function runInnerBody(
     // Every exit past the launch (verdict, throw, rate-limit, capture
     // indeterminate, post-check crash) passes through here, so any record a
     // later replay-post-checks reads has the in-memory value beside it. The
-    // rename replaces whatever the agent planted.
+    // rename replaces whatever the agent planted. The agent can also plant the
+    // temp path (a symlink there would be followed by the write and then
+    // renamed onto the record), so it is removed and created exclusively. With
+    // no fixture HEAD, a planted record is removed so replay cannot read it.
+    const recordPath = join(runDir, 'fixture-head');
     if (fixtureHead !== undefined) {
       const tmp = join(runDir, `.fixture-head.${process.pid}.tmp`);
-      writeFileSync(tmp, `${fixtureHead}\n`);
-      renameSync(tmp, join(runDir, 'fixture-head'));
+      rmSync(tmp, { force: true });
+      writeFileSync(tmp, `${fixtureHead}\n`, { flag: 'wx' });
+      renameSync(tmp, recordPath);
+    } else {
+      rmSync(recordPath, { force: true });
     }
   }
 
