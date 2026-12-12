@@ -66,6 +66,19 @@ if (effectiveFixture === 'hang') {
     process.exit(0);
   }, 60_000);
 } else {
+  // MOCK_GAUNTLET_FORGE_FIXTURE_HEAD stands in for a Coding-Agent that can write
+  // the run record: note whether the runner has already written fixture-head,
+  // then plant a forged id there.
+  const forged = process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'];
+  if (forged !== undefined) {
+    const headPath = join(projectDir, 'fixture-head');
+    writeFileSync(
+      join(projectDir, 'fixture-head-seen-while-running'),
+      existsSync(headPath) ? 'present\n' : 'absent\n',
+    );
+    writeFileSync(headPath, `${forged}\n`);
+  }
+
   // MOCK_GAUNTLET_FIXTURE_DIR overrides fixtures/<name> with an absolute dir.
   // The stdout-flush regression test needs a result.json far larger than
   // anything worth committing under fixtures/, so it builds one in a temp dir.

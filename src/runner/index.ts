@@ -1408,11 +1408,10 @@ async function runInnerBody(
   // Read here, before the agent can touch the repository, and held in runner
   // memory: checks compare HEAD with it, and a copy inside the workspace could
   // be rewritten by the agent along with an amended HEAD. The run-dir copy is
-  // for replay only.
+  // for replay only and is written late, after the Coding-Agent has ended: the
+  // agent can reach the run dir, and a copy written now could be forged. A run
+  // that never launches the agent (pre-checks failed or crashed) leaves no copy.
   const fixtureHead = readFixtureHead(workdir);
-  if (fixtureHead !== undefined) {
-    writeFileSync(join(runDir, 'fixture-head'), `${fixtureHead}\n`);
-  }
 
   const checksRepoRoot = repoRoot();
 
@@ -1629,6 +1628,15 @@ async function runInnerBody(
     }
     if (credBackup !== null) {
       credBackup.verifyOrRestore();
+    }
+    // Every exit past the launch (verdict, throw, rate-limit, capture
+    // indeterminate, post-check crash) passes through here, so any record a
+    // later replay-post-checks reads has the in-memory value beside it. The
+    // rename replaces whatever the agent planted.
+    if (fixtureHead !== undefined) {
+      const tmp = join(runDir, `.fixture-head.${process.pid}.tmp`);
+      writeFileSync(tmp, `${fixtureHead}\n`);
+      renameSync(tmp, join(runDir, 'fixture-head'));
     }
   }
 

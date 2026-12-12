@@ -203,3 +203,51 @@ test('the runner hands the fixture HEAD to both phases and records it in the run
   }).stdout;
   expect(recorded).toBe(head);
 });
+
+// The run-dir copy is what replay-post-checks trusts, so it must not exist while
+// the Coding-Agent runs (a copy there could be forged along with an amended
+// HEAD). The runner writes it from memory once the agent has ended, replacing
+// anything planted.
+test('the run-dir fixture-head is written only after the agent ends and replaces a forged file', async () => {
+  const setupSh = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'git init -q',
+    'echo a > a.txt',
+    'git add a.txt',
+    'git -c user.name=t -c user.email=t@example.com commit -q -m fixture',
+    '',
+  ].join('\n');
+  const forged = 'f'.repeat(40);
+  const prev = process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'];
+  process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'] = forged;
+  let runDir: string;
+  try {
+    ({ runDir } = await runWithFixture(
+      'pass',
+      'pre() { :; }\npost() { :; }\n',
+      setupSh,
+    ));
+  } finally {
+    if (prev === undefined) {
+      delete process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'];
+    } else {
+      process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'] = prev;
+    }
+  }
+  expect(
+    readFileSync(join(runDir, 'fixture-head-seen-while-running'), 'utf8'),
+  ).toBe('absent\n');
+  const workdir = join(
+    dirname(runDir),
+    'workspaces',
+    basename(runDir),
+    'coding-agent-workdir',
+  );
+  const head = spawnSync('git', ['-C', workdir, 'rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+  }).stdout;
+  const recorded = readFileSync(join(runDir, 'fixture-head'), 'utf8');
+  expect(recorded).toBe(head);
+  expect(recorded).not.toContain(forged);
+});
