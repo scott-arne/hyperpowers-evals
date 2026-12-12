@@ -27,3 +27,33 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md`,
 `evidence/2026-12-10-sdd-todo-list/tally.py` lets `json.loads` raise on a truncated or corrupt `verdict.json`, so one interrupted run stops the whole tally with a traceback. It never miscounts; reporting that run as void with a reason would let the rest of the tally print.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md`, plan `docs/hyperpowers/plans/2026-12-10-sdd-todo-list-evals.md` Task 4
+
+# 2026-12-11: todo-sequence lexer reads << inside (( )) as a heredoc
+
+`sddStateCalls` in `src/check/todo-sequence.ts` registers a heredoc for the `<<` in top-level arithmetic, so `(( n = 1<<2 ))` followed by a call on the next line counts nothing. Inside `$((...))` it is harmless. Controller commands rarely use top-level `((`.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final review
+
+# 2026-12-11: todo-sequence lexer ends $'...' at an escaped quote
+
+The lexer treats `$'it\'s'` as an ordinary single-quoted word, so the escaped quote closes it and `echo $'it\'s'; scripts/sdd-state start p.md 3` counts nothing. ANSI-C quoting would need its own rule.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final review
+
+# 2026-12-11: todo-sequence lexer does not skip a leading >|
+
+`|` after `>` still ends the simple command, so `>|out scripts/sdd-state start p.md 3` counts nothing. A trailing `>| f` is unaffected. Keeping `|` in the word after `>`, as the lexer does for `&`, would fix it.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md` Task 1
+
+# 2026-12-11: todo-sequence lexer misreads an escaped > before a background &
+
+The `&` check reads the raw previous character, so in `echo \>& scripts/sdd-state start p.md 3` the escaped `>` keeps the background `&` inside the word and the call is not counted.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md` Task 1
+
+# 2026-12-11: todo-sequence lexer closes $(...) at a case pattern's )
+
+Closing a substitution is decided by paren depth, so a `case x in a) ...` inside `$(...)` ends the substitution at the pattern's `)`. The old depth scan behaved the same.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md` Task 1
