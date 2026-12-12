@@ -138,6 +138,19 @@ interface Lexed {
   end: number;
 }
 
+/** One open ``case`` statement while lexing. */
+interface OpenCase {
+  /** Paren depth it opened at; only a ) at this depth can end a pattern. */
+  depth: number;
+  /**
+   * Grammar position: the subject word, the ``in`` word, a pattern list, or
+   * the commands of an item.
+   */
+  state: 'subject' | 'in' | 'pattern' | 'body';
+  /** True once the current pattern list has a word or a leading (. */
+  begun: boolean;
+}
+
 /**
  * Split shell text into its top-level simple commands as word lists.
  *
@@ -162,9 +175,10 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
   let plain = -1;
   let inWord = false;
   let depth = 0;
-  // Open ``case`` statements. Inside one, the ) that ends a pattern must not
-  // be taken for the end of a $( ) body.
-  let caseDepth = 0;
+  // Open ``case`` statements, innermost last. The ) that ends a pattern must
+  // not be taken for the end of a $( ) body or a subshell, so each case
+  // records the paren depth it opened at and where it is in its grammar.
+  const cases: OpenCase[] = [];
   // Index of the last unescaped, unquoted < or > taken as a plain character,
   // so an & right after it is known to belong to a redirection.
   let redirAt = -2;
@@ -175,13 +189,33 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
     inWord = true;
     if (plain < 0) plain = text.length;
   };
-  const endWord = () => {
-    if (inWord && !quoted && words.length === 0) {
-      if (text === 'case') caseDepth++;
-      else if (text === 'esac' && caseDepth > 0) caseDepth--;
+  // Advances the innermost case past one finished word, or opens or closes
+  // a case when the word is a reserved case or esac.
+  const caseWord = () => {
+    const top = cases[cases.length - 1];
+    const reserved =
+      !quoted && words.every((w) => !w.quoted && RESERVED_WORDS.has(w.text));
+    if (top?.state === 'subject') {
+      top.state = 'in';
+    } else if (top?.state === 'in') {
+      top.state = 'pattern';
+      top.begun = false;
+    } else if (top?.state === 'pattern') {
+      // Only a bare esac where a pattern list would start ends the case;
+      // after ( or | it is a pattern, and no word here opens a case.
+      if (!top.begun && !quoted && text === 'esac') cases.pop();
+      else top.begun = true;
+    } else if (reserved && text === 'case') {
+      cases.push({ depth, state: 'subject', begun: false });
+    } else if (reserved && text === 'esac' && top !== undefined) {
+      cases.pop();
     }
-    if (inWord)
+  };
+  const endWord = () => {
+    if (inWord) {
+      caseWord();
       words.push({ text, quoted, plain: plain < 0 ? text.length : plain });
+    }
     text = '';
     quoted = false;
     plain = -1;
@@ -304,13 +338,34 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
     } else if (SEPARATORS.has(c)) {
       // Close the pending word first: it may be the esac that ends a case.
       endWord();
-      const casePattern = c === ')' && depth === 0 && caseDepth > 0;
-      if (term === ')' && c === ')' && depth === 0 && !casePattern) {
+      const top = cases[cases.length - 1];
+      const own = top !== undefined && depth === top.depth;
+      if (
+        own &&
+        top.state === 'body' &&
+        c === ';' &&
+        /[;&]/.test(command[i + 1] ?? '')
+      ) {
+        // ;; ;& and ;;& end a case item; a pattern list follows.
+        top.state = 'pattern';
+        top.begun = false;
+        endCommand();
+        i += command.startsWith(';;&', i) ? 3 : 2;
+        continue;
+      }
+      if (own && top.state === 'pattern' && (c === '(' || c === ')')) {
+        // A pattern's leading ( and closing ) do not nest.
+        if (c === '(') top.begun = true;
+        else top.state = 'body';
+        endCommand();
+        i++;
+        continue;
+      }
+      if (term === ')' && c === ')' && depth === 0) {
         endCommand();
         return { commands, end: i + 1 };
       }
-      if (term === ')' && !casePattern)
-        depth += c === '(' ? 1 : c === ')' ? -1 : 0;
+      depth += c === '(' ? 1 : c === ')' ? -1 : 0;
       endCommand();
       i++;
     } else if (c === ' ' || c === '\t') {

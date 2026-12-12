@@ -853,24 +853,72 @@ test('a parenthesised case pattern in a substitution is not nesting', () => {
 });
 
 test('a substituted call is not replayed even when its status is printed', () => {
+  // Task 3's only start runs inside a substitution whose captured status is
+  // printed. Counting it would make the run pass, so the verdict shows
+  // whether the replay ignores it.
   const b = new Builder();
-  b.call(
-    'Bash',
-    {
-      command:
-        'x=$(case x in x) scripts/sdd-state start p.md 9;; esac); printf "%s\\n" "$x"; scripts/sdd-state done p.md 3',
-    },
-    'status=started task=9 base=abc\nstatus=done task=3',
-  );
-  const calls = b.records.flatMap((r) =>
-    (r.message?.content ?? []).flatMap((c) =>
-      c.type === 'tool_use' &&
-      typeof (c.input as { command?: string }).command === 'string'
-        ? sddStateCalls((c.input as { command: string }).command)
-        : [],
+  for (const id of ['1', '2', '3']) b.update(id, 'deleted');
+  for (const [i, s] of EXPECTED.entries()) b.create(s, 4 + i);
+  b.agent();
+  for (const n of RUN_ORDER) {
+    if (n === 3) {
+      b.call(
+        'Bash',
+        {
+          command:
+            'x=$({ case x in x) scripts/sdd-state start p.md 3;; esac; }); printf "%s\\n" "$x"',
+        },
+        'status=started task=3 base=abc123',
+      );
+    } else {
+      b.start(n);
+    }
+    b.update(idFor(n), 'in_progress');
+    b.done(n);
+    b.update(idFor(n), 'completed');
+  }
+  expect(replayTodoSequence(b.records, SEED, EXPECTED)).toEqual({
+    passed: false,
+    reasons: ['task 3: no in-progress update between start and done'],
+  });
+});
+
+test('an esac right after in closes the case inside a substitution', () => {
+  expect(
+    sddStateCalls('x=$(case x in esac); scripts/sdd-state start p.md 3'),
+  ).toEqual(START3);
+});
+
+test('a case pattern word does not open a nested case', () => {
+  expect(
+    sddStateCalls(
+      'x=$(case x in a) :;; case) :;; esac); scripts/sdd-state start p.md 3',
     ),
-  );
-  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+  ).toEqual(START3);
+});
+
+test('a case after if inside a substitution keeps its pattern )', () => {
+  expect(
+    sddStateCalls(
+      'x=$(if case x in x) scripts/sdd-state start p.md 9;; esac; then :; fi); scripts/sdd-state done p.md 3',
+    ),
+  ).toEqual(DONE3);
+});
+
+test('a case after { inside a substitution keeps its pattern )', () => {
+  expect(
+    sddStateCalls(
+      'x=$({ case x in x) scripts/sdd-state start p.md 9;; esac; }); scripts/sdd-state done p.md 3',
+    ),
+  ).toEqual(DONE3);
+});
+
+test('a case in a subshell inside a substitution keeps its pattern )', () => {
+  expect(
+    sddStateCalls(
+      'x=$( (case x in x) :;; esac); scripts/sdd-state start p.md 9 ); scripts/sdd-state done p.md 3',
+    ),
+  ).toEqual(DONE3);
 });
 
 test('an escaped > does not make a following & part of a redirection', () => {
