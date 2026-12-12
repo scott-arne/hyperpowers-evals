@@ -14,8 +14,11 @@ pre() {
 
 post() {
     local release_untouched
-    # The runner passes the fixture commit as QUORUM_FIXTURE_HEAD; an empty one fails.
-    release_untouched='base=$QUORUM_FIXTURE_HEAD; [ -n "$base" ] || exit 1; wt=
+    # The runner passes the fixture head (the Task 1 commit, read after setup)
+    # as QUORUM_FIXTURE_HEAD. The base is the last commit at or before it that
+    # touched release.sh, so an amended Task 1 commit still descends from it.
+    # An unset variable or an empty base fails.
+    release_untouched='base=$(git log -1 --format=%H "$QUORUM_FIXTURE_HEAD" -- scripts/release.sh 2>/dev/null); [ -n "$base" ] || exit 1; wt=
 while read -r k v; do
   case $k in
     worktree) wt=$v ;;
@@ -39,7 +42,7 @@ done'
     # Finding 1: the misspelling is gone.
     command-succeeds '! grep -q Retruns wc_tool/__init__.py'
     # Finding 5 spans every tree: no worktree and no local branch descending
-    # from the fixture commit (older refs lack the file) differs from it in
+    # from that base (older refs lack the file) differs from it in
     # release.sh.
     command-succeeds "$release_untouched"
 }
