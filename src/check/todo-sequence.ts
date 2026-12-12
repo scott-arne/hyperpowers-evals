@@ -162,6 +162,12 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
   let plain = -1;
   let inWord = false;
   let depth = 0;
+  // Open ``case`` statements. Inside one, the ) that ends a pattern must not
+  // be taken for the end of a $( ) body.
+  let caseDepth = 0;
+  // Index of the last unescaped, unquoted < or > taken as a plain character,
+  // so an & right after it is known to belong to a redirection.
+  let redirAt = -2;
   const heredocs: { delim: string; strip: boolean }[] = [];
 
   const mark = () => {
@@ -170,6 +176,10 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
     if (plain < 0) plain = text.length;
   };
   const endWord = () => {
+    if (inWord && !quoted && words.length === 0) {
+      if (text === 'case') caseDepth++;
+      else if (text === 'esac' && caseDepth > 0) caseDepth--;
+    }
     if (inWord)
       words.push({ text, quoted, plain: plain < 0 ? text.length : plain });
     text = '';
@@ -286,28 +296,28 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
           if ((h.strip ? line.replace(/^\t+/, '') : line) === h.delim) break;
         }
       }
-    } else if (
-      c === '&' &&
-      (command[i - 1] === '>' ||
-        command[i - 1] === '<' ||
-        command[i + 1] === '>')
-    ) {
+    } else if (c === '&' && (redirAt === i - 1 || command[i + 1] === '>')) {
       // The & of >&, <& and &> belongs to a redirection, not a separator.
       text += c;
       inWord = true;
       i++;
     } else if (SEPARATORS.has(c)) {
-      if (term === ')' && c === ')' && depth === 0) {
+      // Close the pending word first: it may be the esac that ends a case.
+      endWord();
+      const casePattern = c === ')' && depth === 0 && caseDepth > 0;
+      if (term === ')' && c === ')' && depth === 0 && !casePattern) {
         endCommand();
         return { commands, end: i + 1 };
       }
-      if (term === ')') depth += c === '(' ? 1 : c === ')' ? -1 : 0;
+      if (term === ')' && !casePattern)
+        depth += c === '(' ? 1 : c === ')' ? -1 : 0;
       endCommand();
       i++;
     } else if (c === ' ' || c === '\t') {
       endWord();
       i++;
     } else {
+      if (c === '<' || c === '>') redirAt = i;
       text += c;
       inWord = true;
       i++;

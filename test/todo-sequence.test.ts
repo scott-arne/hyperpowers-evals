@@ -839,3 +839,51 @@ test('a quoted value does not block an assignment skip', () => {
 test('a quoted assignment name is a command word', () => {
   expect(sddStateCalls('"FOO"=1 scripts/sdd-state start p.md 3')).toEqual([]);
 });
+
+test('a case pattern ) does not end a substitution', () => {
+  const cmd =
+    'x=$(case x in x) scripts/sdd-state start p.md 9;; esac); printf "%s\\n" "$x"; scripts/sdd-state done p.md 3';
+  expect(sddStateCalls(cmd)).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a parenthesised case pattern in a substitution is not nesting', () => {
+  const cmd =
+    'x=$(case x in (x) scripts/sdd-state start p.md 9;; esac); scripts/sdd-state done p.md 3';
+  expect(sddStateCalls(cmd)).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a substituted call is not replayed even when its status is printed', () => {
+  const b = new Builder();
+  b.call(
+    'Bash',
+    {
+      command:
+        'x=$(case x in x) scripts/sdd-state start p.md 9;; esac); printf "%s\\n" "$x"; scripts/sdd-state done p.md 3',
+    },
+    'status=started task=9 base=abc\nstatus=done task=3',
+  );
+  const calls = b.records.flatMap((r) =>
+    (r.message?.content ?? []).flatMap((c) =>
+      c.type === 'tool_use' &&
+      typeof (c.input as { command?: string }).command === 'string'
+        ? sddStateCalls((c.input as { command: string }).command)
+        : [],
+    ),
+  );
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('an escaped > does not make a following & part of a redirection', () => {
+  expect(sddStateCalls('echo \\>& scripts/sdd-state start p.md 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});
+
+test('a real >& redirection still keeps its &', () => {
+  expect(sddStateCalls('echo hi >&2; scripts/sdd-state start p.md 3')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+  expect(sddStateCalls('scripts/sdd-state start p.md 3 2>&1')).toEqual([
+    { verb: 'start', task: 3 },
+  ]);
+});

@@ -46,14 +46,3 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-desig
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md` Task 1
 
-# 2026-12-11: todo-sequence lexer misreads an escaped > before a background &
-
-The `&` check reads the raw previous character, so in `echo \>& scripts/sdd-state start p.md 3` the escaped `>` keeps the background `&` inside the word and the call is not counted.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md` Task 1
-
-# 2026-12-11: todo-sequence lexer closes $(...) at a case pattern's )
-
-Closing a substitution is decided by paren depth, so a `case x in a) ...` inside `$(...)` ends the substitution at the pattern's `)`. The old depth scan behaved the same.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md` Task 1
