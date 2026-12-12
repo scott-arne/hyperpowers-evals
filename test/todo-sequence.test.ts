@@ -682,6 +682,12 @@ test('a call after a tab-indented heredoc terminator counts', () => {
   ).toEqual([{ verb: 'done', task: 3 }]);
 });
 
+test('a here-string does not hide a later call', () => {
+  expect(
+    sddStateCalls('grep x <<< "$v"\nscripts/sdd-state done p.md 3'),
+  ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
 test('a quoted << opens no heredoc', () => {
   expect(sddStateCalls('echo "<<EOF"\nscripts/sdd-state start p.md 3')).toEqual(
     [{ verb: 'start', task: 3 }],

@@ -244,7 +244,13 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
       i = substitution(i);
     } else if (c === '#' && !inWord) {
       while (i < command.length && command[i] !== '\n') i++;
-    } else if (c === '<' && command[i + 1] === '<' && command[i + 2] !== '<') {
+    } else if (
+      c === '<' &&
+      command[i + 1] === '<' &&
+      command[i + 2] !== '<' &&
+      // The second < of a here-string <<< is not the start of a heredoc.
+      command[i - 1] !== '<'
+    ) {
       i += 2;
       const strip = command[i] === '-';
       if (strip) i++;
@@ -341,7 +347,7 @@ function isAssignment(w: Word): boolean {
  *   to the operator; false when the target is the next word.
  */
 function redirectionTarget(w: Word): boolean | undefined {
-  const m = /^\d*(?:&>>?|>>|>&|>\||>|<&|<)/.exec(w.text);
+  const m = /^\d*(?:&>>?|>>|>&|>|<&|<)/.exec(w.text);
   if (m === null || m[0].length > w.plain) return undefined;
   return w.text.length > m[0].length;
 }
