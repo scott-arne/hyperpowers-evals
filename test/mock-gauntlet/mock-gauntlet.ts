@@ -76,7 +76,13 @@ if (effectiveFixture === 'hang') {
       join(projectDir, 'fixture-head-seen-while-running'),
       existsSync(headPath) ? 'present\n' : 'absent\n',
     );
-    writeFileSync(headPath, `${forged}\n`);
+    if (process.env['MOCK_GAUNTLET_FORGE_AS_DIR'] !== undefined) {
+      // A non-empty directory at the path: rmSync without recursive throws EISDIR.
+      mkdirSync(headPath, { recursive: true });
+      writeFileSync(join(headPath, 'x'), 'x\n');
+    } else {
+      writeFileSync(headPath, `${forged}\n`);
+    }
   }
 
   // MOCK_GAUNTLET_FIXTURE_DIR overrides fixtures/<name> with an absolute dir.

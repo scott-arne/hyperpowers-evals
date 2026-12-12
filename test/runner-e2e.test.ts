@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -256,6 +257,44 @@ test('the run-dir fixture-head is written only after the agent ends and replaces
   const recorded = readFileSync(join(runDir, 'fixture-head'), 'utf8');
   expect(recorded).toBe(head);
   expect(recorded).not.toContain(forged);
+});
+
+// A directory planted at the record path made rmSync({ force }) throw EISDIR
+// inside the finally, replacing the run's verdict with a crash.
+test('a directory planted at fixture-head does not crash the run', async () => {
+  const setupSh = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'git init -q',
+    'echo a > a.txt',
+    'git add a.txt',
+    'git -c user.name=t -c user.email=t@example.com commit -q -m fixture',
+    '',
+  ].join('\n');
+  const prevForge = process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'];
+  const prevDir = process.env['MOCK_GAUNTLET_FORGE_AS_DIR'];
+  process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'] = 'f'.repeat(40);
+  process.env['MOCK_GAUNTLET_FORGE_AS_DIR'] = '1';
+  let runDir: string;
+  try {
+    ({ runDir } = await runWithFixture(
+      'pass',
+      'pre() { :; }\npost() { :; }\n',
+      setupSh,
+    ));
+  } finally {
+    if (prevForge === undefined) {
+      delete process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'];
+    } else {
+      process.env['MOCK_GAUNTLET_FORGE_FIXTURE_HEAD'] = prevForge;
+    }
+    if (prevDir === undefined) {
+      delete process.env['MOCK_GAUNTLET_FORGE_AS_DIR'];
+    } else {
+      process.env['MOCK_GAUNTLET_FORGE_AS_DIR'] = prevDir;
+    }
+  }
+  expect(statSync(join(runDir, 'fixture-head')).isFile()).toBe(true);
 });
 
 // With no fixture HEAD there is nothing to replace a planted record with, so the

@@ -2499,8 +2499,10 @@ export async function replayRun(
   const transcript = existsSync(trajectory)
     ? { transcriptPath: trajectory }
     : {};
-  // The runner's copy of the fixture HEAD, read before the agent ran. A record
-  // from before the runner kept one has no file and passes none.
+  // The runner's copy of the fixture HEAD, read before the agent ran. The record
+  // is written after the agent ends; docs/scenario-authoring.md says when a
+  // replay can trust it. A record from before the runner kept one has no file
+  // and passes none.
   const headFile = join(run.runDir, 'fixture-head');
   const fixtureHead = existsSync(headFile)
     ? readFileSync(headFile, 'utf8').trim()

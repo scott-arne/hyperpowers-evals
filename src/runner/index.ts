@@ -1639,11 +1639,13 @@ async function runInnerBody(
     const recordPath = join(runDir, 'fixture-head');
     if (fixtureHead !== undefined) {
       const tmp = join(runDir, `.fixture-head.${process.pid}.tmp`);
-      rmSync(tmp, { force: true });
+      rmSync(tmp, { force: true, recursive: true });
+      // rename cannot replace a directory, so clear one the agent planted.
+      rmSync(recordPath, { force: true, recursive: true });
       writeFileSync(tmp, `${fixtureHead}\n`, { flag: 'wx' });
       renameSync(tmp, recordPath);
     } else {
-      rmSync(recordPath, { force: true });
+      rmSync(recordPath, { force: true, recursive: true });
     }
   }
 

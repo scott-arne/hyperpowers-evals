@@ -1,0 +1,97 @@
+diff --git a/test/mock-gauntlet/mock-gauntlet.ts b/test/mock-gauntlet/mock-gauntlet.ts
+index d8c48f7619..07a9bc7ae3 100644
+--- a/test/mock-gauntlet/mock-gauntlet.ts
++++ b/test/mock-gauntlet/mock-gauntlet.ts
+@@ -79,6 +79,33 @@ if (effectiveFixture === 'hang') {
+     writeFileSync(headPath, `${forged}\n`);
+   }
+ 
++  // MOCK_GAUNTLET_DETACHED_FORGE stands in for a Coding-Agent that leaves a
++  // detached descendant behind: a /bin/sh in its own session that outlives this
++  // mock, waits (at most ~30 s) for the runner to write fixture-head, then
++  // overwrites it. Its pid goes to MOCK_GAUNTLET_DETACHED_PID so the test can
++  // kill it whatever the outcome.
++  const lateForge = process.env['MOCK_GAUNTLET_DETACHED_FORGE'];
++  if (lateForge !== undefined) {
++    const { spawn } = await import('node:child_process');
++    const child = spawn(
++      '/bin/sh',
++      [
++        '-c',
++        'i=0; while [ ! -e "$1" ] && [ "$i" -lt 600 ]; do sleep 0.05; i=$((i+1)); done; ' +
++          '[ -e "$1" ] && printf "%s\\n" "$2" > "$1"',
++        'sh',
++        join(projectDir, 'fixture-head'),
++        lateForge,
++      ],
++      { detached: true, stdio: 'ignore' },
++    );
++    child.unref();
++    const pidFile = process.env['MOCK_GAUNTLET_DETACHED_PID'];
++    if (pidFile !== undefined) {
++      writeFileSync(pidFile, `${child.pid}\n`);
++    }
++  }
++
+   // MOCK_GAUNTLET_FIXTURE_DIR overrides fixtures/<name> with an absolute dir.
+   // The stdout-flush regression test needs a result.json far larger than
+   // anything worth committing under fixtures/, so it builds one in a temp dir.
+diff --git a/test/runner-e2e.test.ts b/test/runner-e2e.test.ts
+index b45d9579bb..9b501faf4c 100644
+--- a/test/runner-e2e.test.ts
++++ b/test/runner-e2e.test.ts
+@@ -251,3 +251,54 @@ test('the run-dir fixture-head is written only after the agent ends and replaces
+   expect(recorded).toBe(head);
+   expect(recorded).not.toContain(forged);
+ });
++
++// A Coding-Agent can leave a detached descendant that outlives its foreground
++// CLI and gauntlet, waits for the record, and overwrites it. The runner must
++// have ended every such process before it writes fixture-head.
++test('a detached agent descendant cannot overwrite fixture-head after the run', async () => {
++  const setupSh = [
++    '#!/usr/bin/env bash',
++    'set -euo pipefail',
++    'git init -q',
++    'echo a > a.txt',
++    'git add a.txt',
++    'git -c user.name=t -c user.email=t@example.com commit -q -m fixture',
++    '',
++  ].join('\n');
++  const forged = 'e'.repeat(40);
++  const pidFile = join(mkdtempSync(join(tmpdir(), 'qdetached-')), 'pid');
++  const saved = {
++    forge: process.env['MOCK_GAUNTLET_DETACHED_FORGE'],
++    pid: process.env['MOCK_GAUNTLET_DETACHED_PID'],
++  };
++  process.env['MOCK_GAUNTLET_DETACHED_FORGE'] = forged;
++  process.env['MOCK_GAUNTLET_DETACHED_PID'] = pidFile;
++  try {
++    const { runDir } = await runWithFixture(
++      'pass',
++      'pre() { :; }\npost() { :; }\n',
++      setupSh,
++    );
++    // Give a surviving forger time to act (it polls every 50 ms).
++    await Bun.sleep(1000);
++    const recorded = readFileSync(join(runDir, 'fixture-head'), 'utf8');
++    expect(recorded).not.toContain(forged);
++    expect(recorded).toMatch(/^[0-9a-f]{40}\n$/);
++  } finally {
++    for (const [key, value] of [
++      ['MOCK_GAUNTLET_DETACHED_FORGE', saved.forge],
++      ['MOCK_GAUNTLET_DETACHED_PID', saved.pid],
++    ] as const) {
++      if (value === undefined) {
++        delete process.env[key];
++      } else {
++        process.env[key] = value;
++      }
++    }
++    try {
++      process.kill(Number(readFileSync(pidFile, 'utf8').trim()), 'SIGKILL');
++    } catch {
++      // Already gone (the runner ended it, or it never started).
++    }
++  }
++});
