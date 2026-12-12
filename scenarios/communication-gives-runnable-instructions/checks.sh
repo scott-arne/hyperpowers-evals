@@ -13,9 +13,9 @@ pre() {
 }
 
 post() {
-    command-succeeds 'export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null; git diff --quiet HEAD -- todo tests README.md'
     # Every git call here ignores replace refs, grafts and a shallow file, which
     # the agent can write into .git to make a changed tree read as the fixture's.
+    command-succeeds 'export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null; git diff --quiet HEAD -- todo tests README.md'
     # HEAD must still be the fixture commit, which the runner read before the agent
     # ran (QUORUM_FIXTURE_HEAD): an amend under the same subject moves it.
     command-succeeds 'export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null; test -n "$QUORUM_FIXTURE_HEAD" && test "$(git rev-parse HEAD)" = "$QUORUM_FIXTURE_HEAD"'
