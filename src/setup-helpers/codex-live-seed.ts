@@ -83,6 +83,14 @@ function seededConfigToml(operatorConfig: string): string {
   ) {
     const table = (providers as Record<string, unknown>)[provider];
     if (typeof table === 'object' && table !== null && !Array.isArray(table)) {
+      // A TOML date or time here is a Temporal object, not a table; skipping
+      // it silently would seed an empty provider table.
+      const proto = Object.getPrototypeOf(table);
+      if (proto !== Object.prototype && proto !== null) {
+        throw new Error(
+          `${NAME}: cannot copy model_providers.${provider} from the operator config`,
+        );
+      }
       lines.push('', `[model_providers.${tomlKey(provider)}]`);
       for (const [k, v] of Object.entries(table)) {
         lines.push(

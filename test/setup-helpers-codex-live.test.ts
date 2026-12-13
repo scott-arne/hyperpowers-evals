@@ -204,6 +204,35 @@ describe('seedCodexPluginCcLive', () => {
     }
   });
 
+  test('refuses a TOML date or time as the selected provider value', () => {
+    for (const value of [
+      '1979-05-27T07:32:00Z',
+      '1979-05-27T07:32:00',
+      '1979-05-27',
+      '07:32:00',
+    ]) {
+      const r = makeRun({
+        config: [
+          'model_provider = "azure"',
+          '',
+          '[model_providers]',
+          `azure = ${value}`,
+          '',
+        ].join('\n'),
+      });
+      let message = '';
+      try {
+        seedCodexPluginCcLive(r.ctx, r.operator);
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).toBe(
+        'seed_codex_plugin_cc_live: cannot copy model_providers.azure from the operator config',
+      );
+      expect(existsSync(join(r.home, '.codex'))).toBe(false);
+    }
+  });
+
   test('fails without auth.json', () => {
     const r = makeRun({ auth: false });
     expect(() => seedCodexPluginCcLive(r.ctx, r.operator)).toThrow(
