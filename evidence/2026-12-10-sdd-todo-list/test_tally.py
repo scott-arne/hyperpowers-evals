@@ -92,6 +92,26 @@ class TallyTest(unittest.TestCase):
         self.assertEqual(out[1], "run=r1 final=missing todo=missing reason=-")
         self.assertEqual(out[2], "run=- final=missing todo=missing reason=-")
 
+    def _assert_corrupt_verdict(self) -> None:
+        out = self.run_tally()
+        self.assertEqual(out[0], "arm=control runs=1 void=1 pass=0 fail=0")
+        self.assertEqual(out[1], "run=r1 final=missing todo=missing reason=corrupt verdict.json")
+
+    def test_corrupt_verdict_is_void(self) -> None:
+        self.add("control-1", "r1", [])
+        (self.root / "results" / "r1" / "verdict.json").write_text('{"final": "pa')
+        self._assert_corrupt_verdict()
+
+    def test_non_object_verdict_is_void(self) -> None:
+        self.add("control-1", "r1", [])
+        (self.root / "results" / "r1" / "verdict.json").write_text("[]")
+        self._assert_corrupt_verdict()
+
+    def test_unreadable_verdict_is_void(self) -> None:
+        self.add("control-1", "r1", None)
+        (self.root / "results" / "r1" / "verdict.json").mkdir(parents=True)
+        self._assert_corrupt_verdict()
+
     def test_post_pin_drift(self) -> None:
         self.add("treatment-1", "r1", [check(TODO_ARGS, True)], post="def1234567 clean=yes")
         out = self.run_tally()

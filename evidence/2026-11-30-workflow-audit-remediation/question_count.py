@@ -81,12 +81,20 @@ def question_count(run_dir: Path) -> int | None:
     """The question count of one run.
 
     :param run_dir: The run's record directory (``results/<run-id>/``).
-    :returns: The count, or None when the run has no ``trajectory.json``.
+    :returns: The count, or None when the run has no ``trajectory.json`` or it cannot be read as a
+        JSON object (the latter also names the file on stderr).
     """
     path = run_dir / "trajectory.json"
     if not path.exists():
         return None
-    return count_steps(json.loads(path.read_text()).get("steps") or [])
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        print(f"question_count: {path}: unreadable trajectory.json", file=sys.stderr)
+        return None
+    return count_steps(data.get("steps") or [])
 
 
 def main(argv: list[str]) -> int:

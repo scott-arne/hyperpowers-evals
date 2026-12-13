@@ -97,13 +97,19 @@ def read_verdict(root: Path, log: Path) -> tuple[str, str, str, str, bool]:
 
     :param root: The evals root holding ``results/``.
     :param log: The run's launch log.
-    :returns: ``(run id or -, final, todo, reason, is_void)``.
+    :returns: ``(run id or -, final, todo, reason, is_void)``. A verdict that exists but cannot be
+        read as a JSON object is void with the reason ``corrupt verdict.json``.
     """
     rid = run_id(log)
     verdict = root / "results" / (rid or "") / "verdict.json"
-    if rid is None or not verdict.is_file():
+    if rid is None or not verdict.exists():
         return (rid or "-", "missing", "missing", "-", True)
-    data: dict[str, Any] = json.loads(verdict.read_text())
+    try:
+        data: Any = json.loads(verdict.read_text())
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        return (rid, "missing", "missing", "corrupt verdict.json", True)
     post = [c for c in data.get("checks", []) if c.get("phase") == "post"]
     final = str(data.get("final", "missing"))
     if not post:

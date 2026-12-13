@@ -89,6 +89,29 @@ class QuestionCount(unittest.TestCase):
                              check=False)
         self.assertEqual((out.returncode, out.stdout), (3, "none\n"))
 
+    def _assert_unreadable_trajectory(self) -> None:
+        self.assertIsNone(question_count(self.run_dir))
+        out = subprocess.run([sys.executable, str(COUNTER), str(self.run_dir)], capture_output=True, text=True,
+                             check=False)
+        self.assertEqual((out.returncode, out.stdout), (3, "none\n"))
+        self.assertEqual(out.stderr, f"question_count: {self.run_dir / 'trajectory.json'}: unreadable trajectory.json\n")
+
+    def test_corrupt_trajectory_is_none(self) -> None:
+        (self.run_dir / "trajectory.json").write_text('{"steps": [')
+        self._assert_unreadable_trajectory()
+
+    def test_non_object_trajectory_is_none(self) -> None:
+        (self.run_dir / "trajectory.json").write_text("[]")
+        self._assert_unreadable_trajectory()
+
+    def test_unreadable_trajectory_is_none(self) -> None:
+        (self.run_dir / "trajectory.json").mkdir()
+        self._assert_unreadable_trajectory()
+
+    def test_a_message_of_content_parts_counts_its_questions(self) -> None:
+        parts = [{"type": "text", "text": "Which one?"}, {"type": "text", "text": "Or both?"}]
+        self.assertEqual(self.count({"source": "agent", "message": parts}, {"source": "user", "message": "x"}), 2)
+
     def test_the_command_prints_the_count(self) -> None:
         self.count(user("go"), agent(None, ask("A?", "B?")))
         out = subprocess.run([sys.executable, str(COUNTER), str(self.run_dir)], capture_output=True, text=True,
