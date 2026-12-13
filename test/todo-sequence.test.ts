@@ -1,7 +1,7 @@
 // Tests for the todo-sequence check: the replay of a session's task-tool calls
 // and the CLI that wraps it.
 
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -543,6 +543,73 @@ test('readMainTranscript keeps only assistant and user records', () => {
     expect(
       readMainTranscript(home).map((r) => `${r.type}@${r.timestamp}`),
     ).toEqual(['assistant@2026-01-01T00:00:01Z', 'user@2026-01-01T00:00:02Z']);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+function corruptMiddleFixture(home: string): string {
+  const p = join(home, '.claude', 'projects', 'p');
+  mkdirSync(p, { recursive: true });
+  writeFileSync(
+    join(p, 'a.jsonl'),
+    `${line('2026-01-01T00:00:01Z')}{not json\n${line('2026-01-01T00:00:03Z')}`,
+  );
+  writeFileSync(
+    join(p, 'b.jsonl'),
+    `${line('2026-01-01T00:00:02Z')}{"type":"assist`,
+  );
+  return p;
+}
+
+test('readMainTranscript warns on a corrupt line that is not the last', () => {
+  const home = tempDir();
+  try {
+    const p = corruptMiddleFixture(home);
+    const warnings: string[] = [];
+    const recs = readMainTranscript(home, (m) => warnings.push(m));
+    expect(recs.map((r) => r.timestamp)).toEqual([
+      '2026-01-01T00:00:01Z',
+      '2026-01-01T00:00:02Z',
+      '2026-01-01T00:00:03Z',
+    ]);
+    expect(warnings).toEqual([
+      `check-todo-sequence: ${join(p, 'a.jsonl')}:2: skipped unparseable line`,
+    ]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('readMainTranscript writes the warning to stderr by default', () => {
+  const home = tempDir();
+  const spy = spyOn(process.stderr, 'write').mockImplementation(() => true);
+  try {
+    const p = corruptMiddleFixture(home);
+    readMainTranscript(home);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(
+      `check-todo-sequence: ${join(p, 'a.jsonl')}:2: skipped unparseable line\n`,
+    );
+  } finally {
+    spy.mockRestore();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('readMainTranscript stays silent on a torn last line', () => {
+  const home = tempDir();
+  try {
+    const p = join(home, '.claude', 'projects', 'p');
+    mkdirSync(p, { recursive: true });
+    writeFileSync(
+      join(p, 'a.jsonl'),
+      `${line('2026-01-01T00:00:01Z')}{"type":"assist\n`,
+    );
+    const warnings: string[] = [];
+    const recs = readMainTranscript(home, (m) => warnings.push(m));
+    expect(recs).toHaveLength(1);
+    expect(warnings).toEqual([]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

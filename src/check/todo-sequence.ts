@@ -48,10 +48,21 @@ export interface TodoSequenceResult {
  * subagent transcripts live deeper and are never read. Sidechain records are
  * dropped and the rest are sorted by timestamp (stable).
  *
+ * A line that fails to parse is skipped. Unless it is the file's last
+ * non-blank line (a torn write from a live session), ``warn`` is called with
+ * the file path and 1-based line number, so mid-file corruption is visible.
+ *
  * :param home: The agent's HOME directory.
+ * :param warn: Receives one message per skipped corrupt line; defaults to
+ *     writing the message and a newline to stderr.
  * :returns: The merged main-session records.
  */
-export function readMainTranscript(home: string): TranscriptRecord[] {
+export function readMainTranscript(
+  home: string,
+  warn: (message: string) => void = (m) => {
+    process.stderr.write(`${m}\n`);
+  },
+): TranscriptRecord[] {
   const root = join(home, '.claude', 'projects');
   if (!existsSync(root)) return [];
   const records: TranscriptRecord[] = [];
@@ -60,15 +71,21 @@ export function readMainTranscript(home: string): TranscriptRecord[] {
     const projectDir = join(root, dir.name);
     for (const file of readdirSync(projectDir, { withFileTypes: true })) {
       if (!file.isFile() || !file.name.endsWith('.jsonl')) continue;
-      for (const text of readFileSync(
-        join(projectDir, file.name),
-        'utf8',
-      ).split('\n')) {
+      const path = join(projectDir, file.name);
+      const lines = readFileSync(path, 'utf8').split('\n');
+      let last = lines.length - 1;
+      while (last >= 0 && lines[last]?.trim() === '') last -= 1;
+      for (const [i, text] of lines.entries()) {
         if (text.trim() === '') continue;
         let rec: TranscriptRecord;
         try {
           rec = JSON.parse(text) as TranscriptRecord;
         } catch {
+          if (i !== last) {
+            warn(
+              `check-todo-sequence: ${path}:${i + 1}: skipped unparseable line`,
+            );
+          }
           continue;
         }
         if (rec.isSidechain === true) continue;
@@ -530,6 +547,9 @@ export function replayTodoSequence(
       };
 
       if (b.name === 'Agent') {
+        // The first Agent call is the first dispatch whether or not its result
+        // errored or arrived: rule 1 checks the list at the moment the
+        // controller first tried to dispatch.
         firstDispatch ??= rows.map((r) => r.subject);
         continue;
       }
