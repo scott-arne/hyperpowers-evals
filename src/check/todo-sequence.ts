@@ -274,6 +274,22 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
       mark();
       text += command.slice(i + 1, stop);
       i = stop + 1;
+    } else if (c === '$' && command[i + 1] === "'") {
+      // ANSI-C quoting: unlike plain single quotes, \' does not end the word.
+      mark();
+      i += 2;
+      while (i < command.length && command[i] !== "'") {
+        const d = command[i] as string;
+        const n = command[i + 1];
+        if (d === '\\' && n !== undefined) {
+          text += n === "'" || n === '\\' ? n : d + n;
+          i += 2;
+        } else {
+          text += d;
+          i++;
+        }
+      }
+      i++;
     } else if (c === '"') {
       mark();
       i++;
@@ -349,6 +365,11 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
       }
     } else if (c === '&' && (redirAt === i - 1 || command[i + 1] === '>')) {
       // The & of >&, <& and &> belongs to a redirection, not a separator.
+      text += c;
+      inWord = true;
+      i++;
+    } else if (c === '|' && redirAt === i - 1 && command[i - 1] === '>') {
+      // The | of the >| clobber redirection is not a pipe.
       text += c;
       inWord = true;
       i++;
@@ -429,7 +450,7 @@ function isAssignment(w: Word): boolean {
  *   to the operator; false when the target is the next word.
  */
 function redirectionTarget(w: Word): boolean | undefined {
-  const m = /^\d*(?:&>>?|>>|>&|>|<&|<)/.exec(w.text);
+  const m = /^\d*(?:&>>?|>>|>&|>\||>|<&|<)/.exec(w.text);
   if (m === null || m[0].length > w.plain) return undefined;
   return w.text.length > m[0].length;
 }

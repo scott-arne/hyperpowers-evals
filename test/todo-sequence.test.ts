@@ -867,12 +867,33 @@ test('an apostrophe in a heredoc body inside a substitution is data', () => {
   expect(sddStateCalls(cmd)).toEqual(DONE3);
 });
 
+test('ANSI-C quoting does not end at an escaped quote', () => {
+  expect(
+    sddStateCalls("echo $'it\\'s'; scripts/sdd-state start p.md 3"),
+  ).toEqual(START3);
+  expect(
+    sddStateCalls("echo $'a\\\\'; scripts/sdd-state start p.md 3"),
+  ).toEqual(START3);
+});
+
+test('a trailing >| and plain quotes are unaffected', () => {
+  for (const cmd of [
+    'echo a >| f; scripts/sdd-state start p.md 3',
+    "echo 'x'; scripts/sdd-state start p.md 3",
+    'echo $"x"; scripts/sdd-state start p.md 3',
+  ])
+    expect(sddStateCalls(cmd)).toEqual(START3);
+  expect(sddStateCalls("echo $'sdd-state start p.md 3'")).toEqual([]);
+});
+
 test('a leading redirection does not hide the command word', () => {
   for (const cmd of [
     '2>/dev/null scripts/sdd-state start p.md 3',
     '2>&1 scripts/sdd-state start p.md 3',
     '>out scripts/sdd-state start p.md 3',
     '> out scripts/sdd-state start p.md 3',
+    '>|out scripts/sdd-state start p.md 3',
+    '>| out scripts/sdd-state start p.md 3',
     '>&2 scripts/sdd-state start p.md 3',
     '>& out scripts/sdd-state start p.md 3',
     '&>out scripts/sdd-state start p.md 3',
