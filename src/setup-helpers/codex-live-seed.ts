@@ -37,7 +37,14 @@ function tomlValue(value: unknown, path: string): string {
   if (Array.isArray(value)) {
     return `[${value.map((v) => tomlValue(v, path)).join(', ')}]`;
   }
-  if (typeof value === 'object' && value !== null) {
+  // Bun returns TOML dates and times as Temporal objects, which have no
+  // enumerable entries and would be written as an empty inline table.
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    (Object.getPrototypeOf(value) === Object.prototype ||
+      Object.getPrototypeOf(value) === null)
+  ) {
     const parts = Object.entries(value).map(
       ([k, v]) => `${tomlKey(k)} = ${tomlValue(v, `${path}.${k}`)}`,
     );
