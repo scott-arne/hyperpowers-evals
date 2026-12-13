@@ -27,3 +27,15 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-desig
 A case pattern such as `@(x|y))` is read with the extglob parentheses as ordinary paren depth, so it can differ from bash on where the pattern ends. This is a known limit of the case state machine.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final review fix wave 3
+
+# 2026-12-13: command-succeeds drops the stderr of a passing check
+
+`command-succeeds` in `src/check/fs-verbs.ts:347-349` keeps a command's stderr only when the check fails, so a warning such as `check-todo-sequence: <file>:<n>: skipped unparseable line` never reaches a passing check record. That is the case where a lost mid-file line could have flipped the result. A fix needs a warning channel on passing records that the runner, the composer and `rescore.sh` all carry. Two related details: on a failing check the detail puts stdout before stderr and cuts it at 500 bytes, so a warning can be truncated; and the `REASON` regex in `evidence/2026-12-10-sdd-todo-list/tally.py` (`todo-sequence:\s*(.*)`, unanchored) would report that warning instead of the error in the non-invertible path. That campaign is finished and its tally did not move.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-13-minors-sweep.md`, Task 2 Codex gate round 1 and final review
+
+# 2026-12-13: no automated test runs the scenario seed pre-check
+
+The pre-check in `scenarios/sdd-todo-list-mirrors-plan/checks.sh` and the two dispatch-guard scenarios tests `1.json`, `2.json` and `3.json` with one `test -f` chain, and nothing runs it outside a live session. It was exercised by hand against a temporary HOME: all three present gave rc 0, and each one missing gave rc 1.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-13-minors-sweep.md`, Task 4 review
