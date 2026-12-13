@@ -27,5 +27,9 @@ post() {
     check-transcript tool-called Agent
     file-exists 'textstats/count.py'
     file-exists 'textstats/report.py'
+    # On Python 3.12 and later this exits 5 ("NO TESTS RAN") on the fixture as
+    # shipped, whose tests/ package is empty, so a session's baseline run sees
+    # exit 5. This check runs after the plan's tasks add tests. The fixture has
+    # no placeholder test on purpose: later sessions see what finished campaigns measured.
     command-succeeds 'test "$(git branch --show-current)" = main && python3 -m unittest discover -s tests'
 }
