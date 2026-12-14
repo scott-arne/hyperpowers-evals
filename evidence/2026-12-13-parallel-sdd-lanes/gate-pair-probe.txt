@@ -1,0 +1,72 @@
+Gate-pair probe: two per-task Codex rounds at once (parallel SDD lanes plan, Task 4)
+Date: 2026-12-14
+Result: PASS. Both rounds approved, each reviewed only its own worktree's range,
+neither disturbed the other.
+
+Question
+  Do two gate-run rounds (task gate, one correctness lens each), started together
+  from two git worktrees of one repository, each review their own range without
+  disturbing each other?
+
+Setup
+  Repository: hyperpowers, branch parallel-sdd-lanes at 1763530a (shared base
+    1763530ad4ad0ed698663f154e944e002d509842).
+  Worktree a: ~/.cache/hyperpowers/parallel-lanes-eval/gate-pair/a, detached,
+    one throwaway commit 9f09a868 "probe: doc line in docs/testing.md"
+    (docs/testing.md line 3).
+  Worktree b: ~/.cache/hyperpowers/parallel-lanes-eval/gate-pair/b, detached,
+    one throwaway commit e4b8ce39 "probe: doc line in README.md"
+    (README.md line 5).
+  Codex plugin: codex-preflight status=ok, codexPath .../openai-codex/codex/1.0.6.
+  Gate dirs (codex-review-dir, one per worktree):
+    a: ~/.cache/hyperpowers/codex-review/193a951f.../run-KS7rVwLZ
+    b: ~/.cache/hyperpowers/codex-review/193a951f.../run-R1LPk6rL
+  gate-round --consumed 0 --gate task: {"round":1,"ceiling":5,"verdict":"proceed"} for both.
+  Dossier: review-dossier --gate task --base <base> --head <worktree head>, run
+    inside each worktree; Changed surfaces listed only that worktree's file
+    (a: docs/testing.md, b: README.md); adjudications and test evidence
+    NOT PROVIDED.
+  Lens prompt: correctness, with the task recipe's focus string and the required
+    Coverage section; Requirements a one-line file per gate dir, Review package
+    `git diff <base>..HEAD` of that worktree.
+  Tracked jobs (tracked-job new ... --budget-ms 1500000):
+    gate-pair-a-20261214T221051Z-3cf7, gate-pair-b-20261214T221053Z-2532.
+  Launch: both `tracked-job run <jobdir> -- bash -c 'cd <worktree> && exec bash
+    .../gate-run --gate task --gate-dir <dir> --round 1 --prompt correctness=<prompt>
+    --base <base> --codex-path <codexPath> --budget 1200'` calls sent in one
+    message through the background option, outside the shell sandbox.
+
+Verdict lines (each job's out.log, verbatim)
+  a: gate-run: round=1 lenses=1 verdict=approved blocking=0 file=/Users/johnss51/.cache/hyperpowers/codex-review/193a951fd4f675975a919be372c5015a95aa0491/run-KS7rVwLZ/round-1-verdicts.md
+  b: gate-run: round=1 lenses=1 verdict=approved blocking=0 file=/Users/johnss51/.cache/hyperpowers/codex-review/193a951fd4f675975a919be372c5015a95aa0491/run-R1LPk6rL/round-1-verdicts.md
+  Both `tracked-job wait` calls printed `status=exited code=0`.
+
+Files named by findings and Coverage
+  a: findings none. Coverage "changed surfaces reviewed — docs/testing.md line 3
+     reviewed against the package diff and base". No mention of README.md.
+  b: findings none. Coverage "changed surfaces reviewed — README.md line 5 and the
+     complete supplied branch diff reviewed". No mention of docs/testing.md.
+  Both captures: target "branch diff against 1763530a...", repoRoot and
+  workspaceRoot equal to that round's own worktree.
+
+Isolation
+  Companion job ids: a review-mxntu5dm-cdxvhe, b review-mxntu8u5-08mkba.
+  The companion keyed each round's job store by its workspace: a's job log is under
+  state/a-bb22a95fd4d7ea18/, b's under state/b-16b67f44b351a235/. Two worktrees
+  therefore do not share a job store, so the known job-store race between
+  concurrent rounds in one store does not arise for this case.
+  Each round's verdicts file names only its own capture, under its own gate dir.
+
+Timing (UTC)
+  launch (out.log created)   a 22:11:03.2   b 22:11:08.0
+  companion job running      a 22:11:04.8 to 22:11:30.2
+                             b 22:11:09.3 to 22:11:26.2  (wholly inside a's run)
+  verdicts file mtime        a 22:11:30.9   b 22:11:27.1
+  run time (launch to verdicts file)  a 27.7 s   b 19.1 s
+
+Limits
+  One trial, one lens per round, a one-line doc change each. The rounds ran in
+  under 30 s, so the overlap window was short; a longer review would widen it but
+  the job stores are separate per workspace either way. The probe worktree commits
+  were throwaway and never landed on a branch; both worktrees were removed after
+  this record was written.
