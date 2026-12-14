@@ -90,7 +90,7 @@ class TallyTest(unittest.TestCase):
         for i, name in enumerate(("finished", "unittest", "files", "smoke", "worktree"), start=1):
             self.add(f"lanes-{i}", f"r{i}", lanes_checks(failing=(name,)))
         out = tally.report(self.ev)
-        self.assertTrue(all(line.endswith("end=fail") for line in out[:4]), out)
+        self.assertTrue(all(line.endswith("end=fail") for line in out[:5]), out)
 
     def test_end_needs_smoke_record(self) -> None:
         self.add("lanes-1", "r1", lanes_checks(failing=("smoke",)))
