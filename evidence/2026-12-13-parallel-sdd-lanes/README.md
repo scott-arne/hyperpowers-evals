@@ -40,8 +40,8 @@ an Agent or AskUserQuestion call counts only when it got a non-error result):
 Regression (the `check-todo-sequence` record):
 
 - `list`: list content, at least 9/10. It fails on an `at first dispatch:` or
-  `final list:` reason. Reasons of another kind (for example `not completed
-  after done`) fail neither bar.
+  `final list:` reason. A `task <N>: not completed after done` reason fails
+  neither bar.
 - `inprogress`: the in-progress rule, at least 7/10. It fails on a
   `task <N>: no in-progress update` reason. A missing record, a failed record
   with no reason, or one with any line that is not one of the four replay
