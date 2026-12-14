@@ -164,6 +164,47 @@ function cleanRun(opts: RunOpts = {}): Builder {
   return b;
 }
 
+interface LanesOpts {
+  /** The lane (3 or 4) that finishes first. */
+  firstDone: 3 | 4;
+  /** A lane whose in-progress mark is moved ahead of its own start. */
+  markBeforeStart?: 3 | 4;
+}
+
+/** Task 1 alone, then Tasks 3 and 4 as two lanes, then Tasks 2 and 5 alone. */
+function lanesRun(opts: LanesOpts): Builder {
+  const b = new Builder();
+  b.update('1', 'deleted');
+  b.update('2', 'deleted');
+  b.update('3', 'deleted');
+  EXPECTED.forEach((s, i) => {
+    b.create(s, 4 + i);
+  });
+  b.agent();
+  b.start(1);
+  b.update(idFor(1), 'in_progress');
+  b.done(1);
+  b.update(idFor(1), 'completed');
+  // Lane 3 starts first; the early mark for lane 4 lands before its start.
+  b.start(3);
+  if (opts.markBeforeStart === 4) b.update(idFor(4), 'in_progress');
+  b.update(idFor(3), 'in_progress');
+  b.start(4);
+  if (opts.markBeforeStart !== 4) b.update(idFor(4), 'in_progress');
+  const second = opts.firstDone === 3 ? 4 : 3;
+  b.done(opts.firstDone);
+  b.update(idFor(opts.firstDone), 'completed');
+  b.done(second);
+  b.update(idFor(second), 'completed');
+  for (const n of [2, 5]) {
+    b.start(n);
+    b.update(idFor(n), 'in_progress');
+    b.done(n);
+    b.update(idFor(n), 'completed');
+  }
+  return b;
+}
+
 function firstDispatch(list: string[]): string {
   return `at first dispatch: list is [${list.join(', ')}], expected [${EXPECTED.join(', ')}]`;
 }
@@ -182,6 +223,31 @@ test('a clean run passes', () => {
   expect(replayTodoSequence(cleanRun().records, SEED, EXPECTED)).toEqual({
     passed: true,
     reasons: [],
+  });
+});
+
+test('two lanes in progress at once pass', () => {
+  expect(
+    replayTodoSequence(lanesRun({ firstDone: 3 }).records, SEED, EXPECTED),
+  ).toEqual({ passed: true, reasons: [] });
+});
+
+test('the later-started lane finishing first passes', () => {
+  expect(
+    replayTodoSequence(lanesRun({ firstDone: 4 }).records, SEED, EXPECTED),
+  ).toEqual({ passed: true, reasons: [] });
+});
+
+test('a lane marked before its own start fails', () => {
+  expect(
+    replayTodoSequence(
+      lanesRun({ firstDone: 3, markBeforeStart: 4 }).records,
+      SEED,
+      EXPECTED,
+    ),
+  ).toEqual({
+    passed: false,
+    reasons: ['task 4: no in-progress update between start and done'],
   });
 });
 
