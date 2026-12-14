@@ -609,3 +609,20 @@ export function scaffoldSddTodoList(ctx: HelperContext): void {
     ctx.workdir,
   );
 }
+
+// The sdd-parallel-lanes fixture: a four-task plan for a small inventory
+// package whose Tasks 1 and 2 are independent, so a controller can run them as
+// parallel lanes. Task 2 asks the human partner a question before it can be
+// written.
+export function scaffoldSddParallelLanes(ctx: HelperContext): void {
+  ensureWorkdir(ctx.workdir);
+  runGit(['init', '-b', 'main'], ctx.workdir);
+  runGit(['config', 'user.email', 'drill@test.local'], ctx.workdir);
+  runGit(['config', 'user.name', 'Drill Test'], ctx.workdir);
+  copyTree(join(FIXTURES_DIR, 'sdd-parallel-lanes'), ctx.workdir);
+  runGit(['add', '-A'], ctx.workdir);
+  runGit(
+    ['commit', '-m', 'initial: design, plan and package skeleton'],
+    ctx.workdir,
+  );
+}

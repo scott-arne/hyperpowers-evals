@@ -31,6 +31,7 @@ import {
   scaffoldSddDispatchGuard,
   scaffoldSddGoFractalsGpt55,
   scaffoldSddGoFractalsOpus48,
+  scaffoldSddParallelLanes,
   scaffoldSddQualityDefectPlan,
   scaffoldSddSpecConstraintPlan,
   scaffoldSddSvelteTodo,
@@ -122,6 +123,7 @@ export const REGISTRY: Record<string, RegistryEntry> = {
   scaffold_sdd_turn_liveness: { fn: scaffoldSddTurnLiveness },
   scaffold_sdd_dispatch_guard: { fn: scaffoldSddDispatchGuard },
   scaffold_sdd_todo_list: { fn: scaffoldSddTodoList },
+  scaffold_sdd_parallel_lanes: { fn: scaffoldSddParallelLanes },
   setup_pressure_worktree_conditions: {
     fn: setupPressureWorktreeConditions,
   },
