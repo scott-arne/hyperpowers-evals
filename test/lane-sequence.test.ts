@@ -381,8 +381,69 @@ test('finished needs a complete status and a finish result', () => {
   );
   expect(noStatus.passed).toBe(false);
   expect(noStatus.reason).toContain(
-    'no sdd-state status answered final=ready before finish',
+    'no sdd-state status answered final=ready or next answered status=complete before finish',
   );
+});
+
+test('finished accepts next answering status=complete before the finish', () => {
+  const next = (answer: string) => bash('sdd-state next docs/plan.md', answer);
+  expect(
+    laneBar(
+      new Builder().message(next('status=complete')).message(FINISH).records,
+      'finished',
+    ),
+  ).toEqual(PASS);
+  const r = laneBar(
+    new Builder().message(next('status=next tasks=4')).message(FINISH).records,
+    'finished',
+  );
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('or next answered status=complete before finish');
+});
+
+test('refill keeps the results of a batch that holds next', () => {
+  const b = new Builder()
+    .message(
+      bash(
+        'sdd-state done docs/plan.md 1 && sdd-state next docs/plan.md && sdd-state start docs/plan.md 3',
+        [
+          'status=done task=1',
+          'status=next tasks=3,4',
+          'status=started task=3 base=abc',
+        ].join('\n'),
+      ),
+    )
+    .message(MERGE2);
+  expect(laneBar(b.records, 'refill')).toEqual(PASS);
+});
+
+test('refill finds a merge in a batch with done and next', () => {
+  const b = new Builder().message(
+    bash(
+      'sdd-state merge docs/plan.md 2 && sdd-state done docs/plan.md 2 && sdd-state next docs/plan.md',
+      [
+        'status=merged task=2 head=123 mode=merge',
+        'status=done task=2',
+        'status=next tasks=4',
+      ].join('\n'),
+    ),
+  );
+  const r = laneBar(b.records, 'refill');
+  expect(r.reason).toContain('no successful start of Task 3');
+});
+
+test('refill pairs a batch that holds a deps call', () => {
+  const b = new Builder().message(
+    bash(
+      'sdd-state start docs/plan.md 3 && sdd-state deps docs/plan.md 3 && sdd-state merge docs/plan.md 2',
+      [
+        'status=started task=3 base=abc',
+        'status=clean',
+        'status=merged task=2 head=123 mode=merge',
+      ].join('\n'),
+    ),
+  );
+  expect(laneBar(b.records, 'refill')).toEqual(PASS);
 });
 
 test('finished does not count a ready status after the finish', () => {
@@ -392,7 +453,7 @@ test('finished does not count a ready status after the finish', () => {
   );
   expect(r.passed).toBe(false);
   expect(r.reason).toContain(
-    'no sdd-state status answered final=ready before finish',
+    'no sdd-state status answered final=ready or next answered status=complete before finish',
   );
 });
 

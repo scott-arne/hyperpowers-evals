@@ -252,6 +252,15 @@ test('todo-sequence ignores merge, status and finish calls', () => {
   ]);
 });
 
+test('sddStateCalls reads next as a verb and other verbs as other', () => {
+  expect(sddStateCalls('sdd-state next p.md && sdd-state deps p.md 3')).toEqual(
+    [
+      { verb: 'next', task: 0 },
+      { verb: 'other', task: 0 },
+    ],
+  );
+});
+
 test('two lanes in progress at once pass', () => {
   expect(
     replayTodoSequence(lanesRun({ firstDone: 3 }).records, SEED, EXPECTED),

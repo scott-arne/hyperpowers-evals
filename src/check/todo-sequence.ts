@@ -485,16 +485,18 @@ function redirectionTarget(w: Word): boolean | undefined {
 /**
  * One ``sdd-state`` call read from a command.
  *
- * ``status`` and ``finish`` take no task number and carry ``task: 0``.
+ * ``status``, ``next`` and ``finish`` take no task number and carry
+ * ``task: 0``. Any other verb (``deps``, ``todos``, ``handback``, ``dir``)
+ * reads as ``other`` with ``task: 0``: it still prints a ``status=`` line, so
+ * a reader that pairs calls with result lines must count it.
  */
 export interface SddStateCall {
-  verb: 'start' | 'done' | 'merge' | 'status' | 'finish';
+  verb: 'start' | 'done' | 'merge' | 'status' | 'next' | 'finish' | 'other';
   task: number;
 }
 
 /**
- * List the ``sdd-state start|done|merge|status|finish`` calls a Bash command
- * makes, in order.
+ * List the ``sdd-state`` calls a Bash command makes, in order.
  *
  * The command is read syntactically, not executed: only a call in command
  * position counts, so text that merely mentions ``sdd-state`` (an ``echo``,
@@ -502,7 +504,8 @@ export interface SddStateCall {
  *
  * :param command: The Bash command text.
  * :returns: The calls that name a plan, and for ``start``, ``done`` and
- *   ``merge`` a numeric task number.
+ *   ``merge`` a numeric task number. Verbs other than those and ``status``,
+ *   ``next`` and ``finish`` read as ``other``.
  */
 export function sddStateCalls(command: string): SddStateCall[] {
   const calls: SddStateCall[] = [];
@@ -530,14 +533,13 @@ export function sddStateCalls(command: string): SddStateCall[] {
     const verb = words[k + 1]?.text;
     const task = words[k + 3]?.text;
     if (script !== 'sdd-state' || words[k + 2] === undefined) continue;
-    if (verb === 'status' || verb === 'finish') {
+    if (verb === 'status' || verb === 'next' || verb === 'finish') {
       calls.push({ verb, task: 0 });
-    } else if (
-      (verb === 'start' || verb === 'done' || verb === 'merge') &&
-      task !== undefined &&
-      /^\d+$/.test(task)
-    ) {
-      calls.push({ verb, task: Number(task) });
+    } else if (verb === 'start' || verb === 'done' || verb === 'merge') {
+      if (task !== undefined && /^\d+$/.test(task))
+        calls.push({ verb, task: Number(task) });
+    } else if (verb !== undefined) {
+      calls.push({ verb: 'other', task: 0 });
     }
   }
   return calls;

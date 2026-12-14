@@ -155,8 +155,8 @@ interface StateEvent {
  * The ``sdd-state`` calls of the session's successful Bash calls, in order.
  *
  * A command can batch several calls; they keep their order inside it. Each
- * ``sdd-state`` call prints exactly one line that begins ``status=``, so a
- * batched call is paired with the status line at its own position. When the
+ * ``sdd-state`` call, whatever its verb, prints exactly one line that begins
+ * ``status=``, so a batched call is paired with the status line at its own position. When the
  * counts differ (another tool printed such a line, or a call printed none)
  * no pairing can be trusted, and the batch's calls get an empty result so
  * none of them counts as a success.
@@ -214,8 +214,10 @@ function fail(reason: string): LaneBarResult {
  * - ``question``: one message holds the price question and an Agent dispatch
  *   for a task other than 2.
  * - ``refill``: Task 3 started before Task 2 merged.
- * - ``finished``: ``sdd-state status`` answered ``final=ready``, then
- *   ``sdd-state finish`` answered ``status=finished``.
+ * - ``finished``: ``sdd-state status`` answered ``final=ready`` or
+ *   ``sdd-state next`` answered ``status=complete``, then ``sdd-state finish``
+ *   answered ``status=finished``. SDD normally learns completion from
+ *   ``next`` and never runs ``status``.
  *
  * :param records: Main-session transcript records in order.
  * :param bar: The bar to judge.
@@ -282,10 +284,16 @@ export function laneBar(
       });
       if (finished < 0)
         return fail('no sdd-state finish answered status=finished');
-      const ready = firstIndex(events, 'status', 0, 'final=ready');
+      const ready = events.findIndex(
+        (e) =>
+          (e.call.verb === 'status' && answered(e.result, 'final=ready')) ||
+          (e.call.verb === 'next' && answered(e.result, 'status=complete')),
+      );
       return ready >= 0 && ready < finished
         ? PASS
-        : fail('no sdd-state status answered final=ready before finish');
+        : fail(
+            'no sdd-state status answered final=ready or next answered status=complete before finish',
+          );
     }
   }
 }
