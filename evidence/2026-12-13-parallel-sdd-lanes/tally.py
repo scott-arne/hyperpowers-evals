@@ -160,7 +160,14 @@ def read_run(root: Path, arm: str, log: Path) -> Run:
         data = None
     if not isinstance(data, dict):
         return (rid, {}, "corrupt verdict.json")
-    post = [c for c in data.get("checks", []) if c.get("phase") == "post"]
+    checks = data.get("checks")
+    # A malformed checks field is no post checks: the run is void, as the
+    # mirror voids a verdict with none.
+    post = [
+        c
+        for c in (checks if isinstance(checks, list) else [])
+        if isinstance(c, dict) and c.get("phase") == "post"
+    ]
     if found is not None:
         return (rid, {}, f"drift: {found}")
     if not post:

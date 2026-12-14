@@ -149,6 +149,22 @@ class TallyTest(unittest.TestCase):
         (self.root / "results" / "r1" / "verdict.json").write_text("[]")
         self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=lanes void reason=corrupt verdict.json")
 
+    def write_checks(self, name: str, run: str, checks: Any) -> None:
+        """Write a log and a verdict whose ``checks`` value is taken as given."""
+        self.add(name, run, [])
+        (self.root / "results" / run / "verdict.json").write_text(json.dumps({"schema": 1, "final": "pass", "checks": checks}))
+
+    def test_malformed_checks_is_void(self) -> None:
+        self.write_checks("lanes-1", "r1", None)
+        self.write_checks("lanes-2", "r2", 5)
+        out = tally.report(self.ev)
+        self.assertEqual(out[0], "run=r1 arm=lanes void reason=-")
+        self.assertEqual(out[1], "run=r2 arm=lanes void reason=-")
+
+    def test_non_dict_check_entries_are_skipped(self) -> None:
+        self.write_checks("lanes-1", "r1", [1, "x", None, *lanes_checks()])
+        self.assertNotIn("void", tally.report(self.ev)[0])
+
     def test_arm_lines(self) -> None:
         self.add("lanes-1", "l1", lanes_checks())
         self.add("lanes-2", "l2", lanes_checks(failing=("refill",)))
