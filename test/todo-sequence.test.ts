@@ -185,7 +185,7 @@ function lanesRun(opts: LanesOpts): Builder {
   b.update(idFor(1), 'in_progress');
   b.done(1);
   b.update(idFor(1), 'completed');
-  // Lane 3 starts first; the early mark for lane 4 lands before its start.
+  // Lane 3 starts first; with markBeforeStart: 4, lane 4's mark lands before its start.
   b.start(3);
   if (opts.markBeforeStart === 4) b.update(idFor(4), 'in_progress');
   b.update(idFor(3), 'in_progress');
