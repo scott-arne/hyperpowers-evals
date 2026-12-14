@@ -361,7 +361,7 @@ test('the CLI exits 1 with no transcript', () => {
   try {
     const r = runCli(['--home', home, '--bar', 'paired']);
     expect(r.code).toBe(1);
-    expect(r.out).toMatch(/^lane-sequence paired: /);
+    expect(r.out.trim()).toBe('lane-sequence paired: no transcript found');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
