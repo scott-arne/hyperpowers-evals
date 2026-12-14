@@ -105,6 +105,8 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'sdd-fix-loop-refutes-wrong-finding',
   // Measures the widened low tier against the released rules; real Codex.
   'sdd-low-tier-catches-planted-defect',
+  // Measures parallel SDD lanes; Claude Code's Agent dispatch and AskUserQuestion only.
+  'sdd-parallel-lanes',
   'sdd-plan-scoped-scratch',
   // Measures the review settlement rules in a task's fix loop; Claude Code's
   // AskUserQuestion and Agent dispatch only.
