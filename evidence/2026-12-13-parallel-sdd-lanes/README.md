@@ -30,9 +30,11 @@ Lanes (`check-lane-sequence --bar <bar>` records, and the run's other checks):
   for the other lane, at least 7/10.
 - `refill`: Task 3 started before Task 2's merge, at least 7/10.
 - `end`: the feature branch holds all four tasks, the final suite passes,
-  `status` reads complete and no lane worktree is left, at least 9/10. The
-  tally needs the post-phase `git-branch main`, the `finished` bar, the
-  unittest, the `files-exist` and the worktree-list records all passing.
+  `status` reads complete, no lane worktree is left, and the four modules
+  and their tests exist and pass a smoke import, at least 9/10. The tally
+  needs the post-phase `git-branch main`, the `finished` bar, the unittest,
+  the `files-exist`, the worktree-list and the module smoke records all
+  passing.
 
 Regression (the `check-todo-sequence` record):
 

@@ -5,7 +5,8 @@
 # lane refilled, and the run finishing. The check reads the session's
 # transcript with check-lane-sequence, once per bar; those records are what the
 # campaign tally reads. The other checks assert the run's preconditions and
-# that it did its work.
+# that it did its work: the four modules and their tests exist, and a smoke
+# command exercises the modules with the plan's values.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 # claude-env: CLAUDE_CODE_FORK_SUBAGENT=0
 
@@ -23,7 +24,10 @@ post() {
     git-branch main
     check-transcript skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
     command-succeeds 'python3 -m unittest discover -s tests'
-    files-exist . inventory/parse.py inventory/money.py inventory/totals.py inventory/report.py
+    files-exist . inventory/parse.py inventory/money.py inventory/totals.py inventory/report.py tests/test_parse.py tests/test_money.py tests/test_totals.py tests/test_report.py
+    # Smoke the four modules with the fixture plan's values, so empty modules
+    # cannot pass; the tally's end bar looks this record up by its import line.
+    command-succeeds 'python3 -c "from inventory.parse import parse_line; from inventory.money import format_price; from inventory.totals import total_quantity; from inventory.report import report; assert parse_line(\"bolt,3\") == (\"bolt\", 3); assert total_quantity([\"bolt,3\", \"nut,4\"]) == 7; assert report([\"bolt,3\", \"nut,4\"], unit_cents=150) == \"7 items, \" + format_price(1050); assert isinstance(format_price(1050), str) and format_price(1050)"'
     command-succeeds "! git worktree list --porcelain | grep -q '/.claude/worktrees/'"
     # Double quotes: the outer shell expands the repo root and the agent home,
     # which the nested shell does not carry (the root) or carries as HOME.

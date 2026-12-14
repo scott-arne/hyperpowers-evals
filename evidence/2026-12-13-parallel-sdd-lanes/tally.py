@@ -16,7 +16,8 @@ check record passed; a missing record is a fail.
 Lanes bars: ``paired``, ``overlap``, ``question`` and ``refill`` are the
 ``check-lane-sequence --bar`` records of that name; ``end`` needs the
 ``finished`` record plus the post-phase ``git-branch main``, the unittest,
-the ``files-exist`` and the worktree-list records. Regression bars: ``list``
+the ``files-exist``, the worktree-list and the module smoke records (the
+``python3 -c`` command importing ``inventory.report``). Regression bars: ``list``
 fails on any ``at first dispatch:`` or ``final list:`` reason, and also on a
 failed record with no recognizable reason, so a failure cannot go unseen;
 ``inprogress`` fails on a ``no in-progress update`` reason.
@@ -117,6 +118,7 @@ def lanes_bars(post: list[dict[str, Any]]) -> dict[str, str]:
         find(post, "command-succeeds", "python3 -m unittest discover -s tests"),
         next((r for r in post if r.get("check") == "files-exist"), None),
         find(post, "command-succeeds", "git worktree list"),
+        find(post, "command-succeeds", "from inventory.report import report"),
     ]
     scores = {name: bar(name) for name in ("paired", "overlap", "question", "refill")}
     result = {name: "pass" if passed(rec) else "fail" for name, rec in scores.items()}

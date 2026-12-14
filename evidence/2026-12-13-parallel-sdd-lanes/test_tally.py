@@ -14,6 +14,7 @@ import tally
 BARS = ("paired", "overlap", "question", "refill", "finished")
 TODO_ARGS = ['bun run "/x/src/cli/check-todo-sequence.ts" --home "/h"']
 UNITTEST_ARGS = ["python3 -m unittest discover -s tests"]
+SMOKE_ARGS = ['python3 -c "from inventory.report import report; assert report"']
 WORKTREE_ARGS = ["! git worktree list --porcelain | grep -q '/.claude/worktrees/'"]
 
 
@@ -32,13 +33,14 @@ def lanes_checks(failing: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> l
     """Build a full post-phase record set for a lanes run.
 
     :param failing: Names whose record fails: a bar, ``main``, ``unittest``,
-        ``files`` or ``worktree``.
+        ``files``, ``smoke`` or ``worktree``.
     :param skip: Names whose record is omitted.
     """
     items: list[tuple[str, dict[str, Any]]] = [
         ("main", rec("git-branch", ["main"], "main" not in failing)),
         ("unittest", rec("command-succeeds", UNITTEST_ARGS, "unittest" not in failing)),
         ("files", rec("files-exist", [".", "inventory/parse.py"], "files" not in failing)),
+        ("smoke", rec("command-succeeds", SMOKE_ARGS, "smoke" not in failing)),
         ("worktree", rec("command-succeeds", WORKTREE_ARGS, "worktree" not in failing)),
     ]
     items.extend((b, bar_rec(b, b not in failing)) for b in BARS)
@@ -85,10 +87,17 @@ class TallyTest(unittest.TestCase):
         self.assertTrue(out[1].endswith("refill=pass end=fail"), out[1])
 
     def test_end_needs_every_record(self) -> None:
-        for i, name in enumerate(("finished", "unittest", "files", "worktree"), start=1):
+        for i, name in enumerate(("finished", "unittest", "files", "smoke", "worktree"), start=1):
             self.add(f"lanes-{i}", f"r{i}", lanes_checks(failing=(name,)))
         out = tally.report(self.ev)
         self.assertTrue(all(line.endswith("end=fail") for line in out[:4]), out)
+
+    def test_end_needs_smoke_record(self) -> None:
+        self.add("lanes-1", "r1", lanes_checks(failing=("smoke",)))
+        self.add("lanes-2", "r2", lanes_checks(skip=("smoke",)))
+        out = tally.report(self.ev)
+        self.assertTrue(out[0].endswith("refill=pass end=fail"), out[0])
+        self.assertTrue(out[1].endswith("refill=pass end=fail"), out[1])
 
     def test_pre_phase_main_does_not_count(self) -> None:
         self.add("lanes-1", "r1", lanes_checks(skip=("main",)))
