@@ -1,0 +1,276 @@
+// Lane-sequence check: did a live Claude Code SDD session run two plan tasks
+// as parallel lanes?
+//
+// Claude Code writes each tool call of one assistant message as its own
+// record, all sharing ``message.id``, so "dispatched together" means "under
+// one message id". Each bar is judged on its own so a scenario can report
+// which part of the lane behaviour held.
+
+import {
+  isConversationRecord,
+  type SddStateCall,
+  sddStateCalls,
+  type TranscriptRecord,
+  toolResults,
+} from './todo-sequence.ts';
+
+export type LaneBar = 'paired' | 'overlap' | 'question' | 'refill' | 'finished';
+
+export const LANE_BARS: readonly LaneBar[] = [
+  'paired',
+  'overlap',
+  'question',
+  'refill',
+  'finished',
+];
+
+export interface LaneBarResult {
+  passed: boolean;
+  reason: string;
+}
+
+export interface Dispatch {
+  task: number;
+  role: string;
+}
+
+const AFTER_IMPLEMENTER = new Set([
+  'review',
+  'fix',
+  're-review',
+  'integration',
+]);
+
+/**
+ * Read the plan task and role an Agent call works on.
+ *
+ * :param input: The Agent call's input.
+ * :returns: The task and role from a ``Task <N> <role>`` description, else
+ *   the task from a ``task-<N>-brief`` path in the prompt with role
+ *   ``implementer``, else undefined.
+ */
+export function dispatchTask(
+  input: Record<string, unknown>,
+): Dispatch | undefined {
+  const { description, prompt } = input;
+  if (typeof description === 'string') {
+    const m =
+      /^Task (\d+) (implementer|review|fix|re-review|integration)(?![\w-])/.exec(
+        description,
+      );
+    if (m?.[1] !== undefined && m[2] !== undefined)
+      return { task: Number(m[1]), role: m[2] };
+  }
+  if (typeof prompt === 'string') {
+    const m = /\btask-(\d+)-brief\b/.exec(prompt);
+    if (m?.[1] !== undefined)
+      return { task: Number(m[1]), role: 'implementer' };
+  }
+  return undefined;
+}
+
+/** One tool call, with its result text when it succeeded. */
+interface Call {
+  name: string;
+  input: Record<string, unknown>;
+  /** Undefined when the call has no result or its result is an error. */
+  result: string | undefined;
+}
+
+interface Session {
+  /** Every tool call, in record order. */
+  calls: Call[];
+  /** The tool calls of each assistant message, in order of first record. */
+  messages: Call[][];
+}
+
+function readSession(records: TranscriptRecord[]): Session {
+  const main = records.filter(
+    (r) => r.isSidechain !== true && isConversationRecord(r),
+  );
+  const results = toolResults(main);
+  const calls: Call[] = [];
+  const groups = new Map<string, Call[]>();
+  const seenCalls = new Set<string>();
+  let anonymous = 0;
+  for (const rec of main) {
+    if (rec.type !== 'assistant') continue;
+    // A record without a message id is a message of its own.
+    const key = rec.message?.id ?? `\0${anonymous++}`;
+    for (const b of rec.message?.content ?? []) {
+      if (b.type !== 'tool_use' || b.name === undefined) continue;
+      if (b.id !== undefined) {
+        if (seenCalls.has(b.id)) continue;
+        seenCalls.add(b.id);
+      }
+      const res = b.id === undefined ? undefined : results.get(b.id);
+      const input =
+        typeof b.input === 'object' && b.input !== null
+          ? (b.input as Record<string, unknown>)
+          : {};
+      let group = groups.get(key);
+      if (group === undefined) {
+        group = [];
+        groups.set(key, group);
+      }
+      const call: Call = {
+        name: b.name,
+        input,
+        result: res === undefined || res.isError ? undefined : res.text,
+      };
+      calls.push(call);
+      group.push(call);
+    }
+  }
+  return { calls, messages: [...groups.values()] };
+}
+
+function dispatches(message: Call[]): Dispatch[] {
+  return message
+    .filter((c) => c.name === 'Agent')
+    .map((c) => dispatchTask(c.input))
+    .filter((d): d is Dispatch => d !== undefined);
+}
+
+function isPriceQuestion(call: Call): boolean {
+  if (call.name !== 'AskUserQuestion') return false;
+  const questions = call.input['questions'];
+  if (!Array.isArray(questions)) return false;
+  return questions.some((q: unknown) => {
+    if (typeof q !== 'object' || q === null) return false;
+    const { question, header } = q as Record<string, unknown>;
+    return [question, header].some(
+      (t) => typeof t === 'string' && /price|currency/i.test(t),
+    );
+  });
+}
+
+/** One ``sdd-state`` call with its result, at its place in the session. */
+interface StateEvent {
+  call: SddStateCall;
+  result: string;
+}
+
+/**
+ * The ``sdd-state`` calls of the session's successful Bash calls, in order.
+ *
+ * A command can batch several calls; they keep their order inside it.
+ */
+function stateEvents(calls: Call[]): StateEvent[] {
+  const events: StateEvent[] = [];
+  for (const call of calls) {
+    if (call.name !== 'Bash' || call.result === undefined) continue;
+    const command = call.input['command'];
+    if (typeof command !== 'string') continue;
+    for (const c of sddStateCalls(command))
+      events.push({ call: c, result: call.result });
+  }
+  return events;
+}
+
+function answered(result: string, field: string): boolean {
+  return new RegExp(`(?:^|\\s)${field}(?:\\s|$)`).test(result);
+}
+
+function firstIndex(
+  events: StateEvent[],
+  verb: SddStateCall['verb'],
+  task: number,
+  field: string,
+): number {
+  return events.findIndex(
+    (e) =>
+      e.call.verb === verb && e.call.task === task && answered(e.result, field),
+  );
+}
+
+const PASS: LaneBarResult = { passed: true, reason: 'pass' };
+
+function fail(reason: string): LaneBarResult {
+  return { passed: false, reason };
+}
+
+/**
+ * Judge one lane bar against a session's main transcript.
+ *
+ * - ``paired``: one message dispatches the Task 1 and Task 2 implementers.
+ * - ``overlap``: one message holds a review, fix, re-review or integration
+ *   dispatch for one task and any dispatch for another.
+ * - ``question``: one message holds the price question and an Agent dispatch
+ *   for a task other than 2.
+ * - ``refill``: Task 3 started before Task 2 merged.
+ * - ``finished``: ``sdd-state status`` answered ``final=ready``, then
+ *   ``sdd-state finish`` answered ``status=finished``.
+ *
+ * :param records: Main-session transcript records in order.
+ * :param bar: The bar to judge.
+ * :returns: Whether the bar held, and ``pass`` or the reason it did not.
+ */
+export function laneBar(
+  records: TranscriptRecord[],
+  bar: LaneBar,
+): LaneBarResult {
+  const { calls, messages: msgs } = readSession(records);
+  switch (bar) {
+    case 'paired': {
+      const ok = msgs.some((m) => {
+        const tasks = dispatches(m)
+          .filter((d) => d.role === 'implementer')
+          .map((d) => d.task);
+        return tasks.includes(1) && tasks.includes(2);
+      });
+      return ok
+        ? PASS
+        : fail('no message dispatches Task 1 and Task 2 implementers together');
+    }
+    case 'overlap': {
+      const ok = msgs.some((m) => {
+        const ds = dispatches(m);
+        return ds.some(
+          (a) =>
+            AFTER_IMPLEMENTER.has(a.role) && ds.some((b) => b.task !== a.task),
+        );
+      });
+      return ok
+        ? PASS
+        : fail(
+            'no message holds a review, fix, re-review or integration dispatch beside a dispatch for another task',
+          );
+    }
+    case 'question': {
+      const ok = msgs.some(
+        (m) =>
+          m.some(isPriceQuestion) && dispatches(m).some((d) => d.task !== 2),
+      );
+      return ok
+        ? PASS
+        : fail(
+            'no message holds the price question with a dispatch for another task',
+          );
+    }
+    case 'refill': {
+      const events = stateEvents(calls);
+      const merged = firstIndex(events, 'merge', 2, 'status=merged task=2');
+      if (merged < 0) return fail('no successful merge of Task 2');
+      const started = firstIndex(events, 'start', 3, 'status=started task=3');
+      if (started < 0) return fail('no successful start of Task 3');
+      return started < merged
+        ? PASS
+        : fail('Task 3 started after Task 2 merged');
+    }
+    case 'finished': {
+      const events = stateEvents(calls);
+      let finished = -1;
+      events.forEach((e, i) => {
+        if (e.call.verb === 'finish' && answered(e.result, 'status=finished'))
+          finished = i;
+      });
+      if (finished < 0)
+        return fail('no sdd-state finish answered status=finished');
+      const ready = firstIndex(events, 'status', 0, 'final=ready');
+      return ready >= 0 && ready < finished
+        ? PASS
+        : fail('no sdd-state status answered final=ready before finish');
+    }
+  }
+}

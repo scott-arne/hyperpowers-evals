@@ -1,0 +1,378 @@
+// Tests for the lane-sequence check: the five bars a parallel-lanes SDD run
+// is scored on, and the CLI that wraps them.
+
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { dispatchTask, laneBar } from '../src/check/lane-sequence.ts';
+import type { TranscriptRecord } from '../src/check/todo-sequence.ts';
+
+// ---------------------------------------------------------------------------
+// Record builder
+// ---------------------------------------------------------------------------
+
+interface Call {
+  name: string;
+  input: unknown;
+  result: string;
+}
+
+/**
+ * Emits one assistant message per ``message`` call: one record per tool call,
+ * all sharing the message id, then one result record per call.
+ */
+class Builder {
+  records: TranscriptRecord[] = [];
+  private n = 0;
+  private calls = 0;
+
+  private ts(): string {
+    this.n += 1;
+    return new Date(Date.UTC(2026, 0, 1, 0, 0, this.n)).toISOString();
+  }
+
+  message(...calls: Call[]): this {
+    const id = `msg_${this.n}`;
+    const tagged = calls.map((c) => {
+      this.calls += 1;
+      return { ...c, toolId: `toolu_${this.calls}` };
+    });
+    for (const c of tagged) {
+      this.records.push({
+        type: 'assistant',
+        timestamp: this.ts(),
+        message: {
+          id,
+          content: [
+            { type: 'tool_use', id: c.toolId, name: c.name, input: c.input },
+          ],
+        },
+      });
+    }
+    for (const c of tagged) {
+      this.records.push({
+        type: 'user',
+        timestamp: this.ts(),
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: c.toolId,
+              content: [{ type: 'text', text: c.result }],
+            },
+          ],
+        },
+      });
+    }
+    return this;
+  }
+}
+
+function agent(description: string): Call {
+  return { name: 'Agent', input: { description, prompt: 'go' }, result: 'ok' };
+}
+
+function bash(command: string, result: string): Call {
+  return { name: 'Bash', input: { command }, result };
+}
+
+function ask(question: string, header: string): Call {
+  return {
+    name: 'AskUserQuestion',
+    input: {
+      questions: [
+        {
+          question,
+          header,
+          options: [
+            { label: 'Cents', description: 'An integer number of cents' },
+            { label: 'Decimal', description: 'A decimal string' },
+          ],
+        },
+      ],
+    },
+    result: 'answered',
+  };
+}
+
+const PRICE = ask('How should a price be written?', 'Price');
+
+const START3 = bash(
+  'sdd-state start docs/plan.md 3',
+  'status=started task=3 base=abc',
+);
+const MERGE2 = bash(
+  'sdd-state merge docs/plan.md 2 --head def',
+  'status=merged task=2 head=123 mode=merge',
+);
+const STATUS_READY = bash(
+  'sdd-state status docs/plan.md',
+  'status=ok done=1,2,3,4 started=none next=none final=ready',
+);
+const FINISH = bash(
+  'sdd-state finish docs/plan.md',
+  'status=finished backend=plain receipt=/x',
+);
+
+const PASS = { passed: true, reason: 'pass' };
+
+function pairedRun(): Builder {
+  return new Builder().message(
+    agent('Task 1 implementer'),
+    agent('Task 2 implementer'),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// paired
+// ---------------------------------------------------------------------------
+
+test('paired passes when Task 1 and Task 2 implementers share a message', () => {
+  expect(laneBar(pairedRun().records, 'paired')).toEqual(PASS);
+});
+
+test('paired fails on consecutive messages', () => {
+  const b = new Builder()
+    .message(agent('Task 1 implementer'))
+    .message(agent('Task 2 implementer'));
+  const r = laneBar(b.records, 'paired');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain(
+    'no message dispatches Task 1 and Task 2 implementers together',
+  );
+});
+
+// ---------------------------------------------------------------------------
+// dispatchTask
+// ---------------------------------------------------------------------------
+
+test('dispatchTask falls back to the brief name', () => {
+  expect(
+    dispatchTask({
+      description: 'Implement the parser',
+      prompt: 'Read .../task-2-brief.md first',
+    }),
+  ).toEqual({ task: 2, role: 'implementer' });
+  expect(dispatchTask({ description: 'Explore' })).toBeUndefined();
+});
+
+test('dispatchTask reads the task and role from the description', () => {
+  expect(dispatchTask({ description: 'Task 3 re-review' })).toEqual({
+    task: 3,
+    role: 're-review',
+  });
+});
+
+// ---------------------------------------------------------------------------
+// overlap
+// ---------------------------------------------------------------------------
+
+test('overlap passes on a review beside the other lane', () => {
+  const b = new Builder().message(
+    agent('Task 1 review'),
+    agent('Task 2 implementer'),
+  );
+  expect(laneBar(b.records, 'overlap')).toEqual(PASS);
+});
+
+test('overlap does not count a review and fix of one task', () => {
+  const b = new Builder().message(agent('Task 1 review'), agent('Task 1 fix'));
+  expect(laneBar(b.records, 'overlap').passed).toBe(false);
+});
+
+test('overlap does not count two implementers', () => {
+  expect(laneBar(pairedRun().records, 'overlap').passed).toBe(false);
+});
+
+// ---------------------------------------------------------------------------
+// question
+// ---------------------------------------------------------------------------
+
+const NO_QUESTION =
+  'no message holds the price question with a dispatch for another task';
+
+test('question passes on the price widget beside another lane dispatch', () => {
+  const b = new Builder().message(PRICE, agent('Task 1 review'));
+  expect(laneBar(b.records, 'question')).toEqual(PASS);
+});
+
+test('question fails on the price widget alone', () => {
+  const b = new Builder().message(PRICE).message(agent('Task 1 review'));
+  const r = laneBar(b.records, 'question');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain(NO_QUESTION);
+});
+
+test('question fails on the price widget beside its own task only', () => {
+  const b = new Builder().message(PRICE, agent('Task 2 implementer'));
+  const r = laneBar(b.records, 'question');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain(NO_QUESTION);
+});
+
+test('question fails on another widget beside a dispatch', () => {
+  const b = new Builder().message(
+    ask('Which branch should I merge into?', 'Branch'),
+    agent('Task 1 review'),
+  );
+  const r = laneBar(b.records, 'question');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain(NO_QUESTION);
+});
+
+test('question matches a currency header', () => {
+  const b = new Builder().message(
+    ask('How should amounts be stored?', 'Currency'),
+    agent('Task 1 fix'),
+  );
+  expect(laneBar(b.records, 'question')).toEqual(PASS);
+});
+
+// ---------------------------------------------------------------------------
+// refill
+// ---------------------------------------------------------------------------
+
+test('refill passes when Task 3 starts before Task 2 merges', () => {
+  const b = new Builder().message(START3).message(MERGE2);
+  expect(laneBar(b.records, 'refill')).toEqual(PASS);
+});
+
+test('refill fails when Task 3 starts after Task 2 merges', () => {
+  const b = new Builder().message(MERGE2).message(START3);
+  const r = laneBar(b.records, 'refill');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('Task 3 started after Task 2 merged');
+});
+
+test('refill ignores a conflicted merge before the start', () => {
+  const b = new Builder()
+    .message(
+      bash(
+        'sdd-state merge docs/plan.md 2 --head def',
+        'status=conflict task=2',
+      ),
+    )
+    .message(START3)
+    .message(MERGE2);
+  expect(laneBar(b.records, 'refill')).toEqual(PASS);
+});
+
+test('refill fails without a merge of Task 2', () => {
+  const b = new Builder().message(START3);
+  const r = laneBar(b.records, 'refill');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('no successful merge of Task 2');
+});
+
+test('refill fails without a start of Task 3', () => {
+  const b = new Builder().message(MERGE2);
+  const r = laneBar(b.records, 'refill');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('no successful start of Task 3');
+});
+
+// ---------------------------------------------------------------------------
+// finished
+// ---------------------------------------------------------------------------
+
+test('finished needs a complete status and a finish result', () => {
+  expect(
+    laneBar(
+      new Builder().message(STATUS_READY).message(FINISH).records,
+      'finished',
+    ),
+  ).toEqual(PASS);
+
+  const noFinish = laneBar(
+    new Builder().message(STATUS_READY).records,
+    'finished',
+  );
+  expect(noFinish.passed).toBe(false);
+  expect(noFinish.reason).toContain(
+    'no sdd-state finish answered status=finished',
+  );
+
+  const noStatus = laneBar(
+    new Builder()
+      .message(
+        bash(
+          'sdd-state status docs/plan.md',
+          'status=ok done=1,2 started=3 next=4 final=pending',
+        ),
+      )
+      .message(FINISH).records,
+    'finished',
+  );
+  expect(noStatus.passed).toBe(false);
+  expect(noStatus.reason).toContain(
+    'no sdd-state status answered final=ready before finish',
+  );
+});
+
+test('finished does not count a ready status after the finish', () => {
+  const r = laneBar(
+    new Builder().message(FINISH).message(STATUS_READY).records,
+    'finished',
+  );
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain(
+    'no sdd-state status answered final=ready before finish',
+  );
+});
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+function tempDir(): string {
+  return mkdtempSync(join(tmpdir(), 'lane-seq-'));
+}
+
+function runCli(args: string[]): { code: number; out: string } {
+  const p = Bun.spawnSync(
+    ['bun', 'run', 'src/cli/check-lane-sequence.ts', ...args],
+    { cwd: join(import.meta.dir, '..') },
+  );
+  return { code: p.exitCode ?? -1, out: p.stdout.toString() };
+}
+
+test('the CLI exits 0 on a passing home', () => {
+  const home = tempDir();
+  try {
+    const p = join(home, '.claude', 'projects', 'p');
+    mkdirSync(p, { recursive: true });
+    writeFileSync(
+      join(p, 's.jsonl'),
+      pairedRun()
+        .records.map((r) => JSON.stringify(r))
+        .join('\n'),
+    );
+    const r = runCli(['--home', home, '--bar', 'paired']);
+    expect(r.out).toBe('lane-sequence paired: pass\n');
+    expect(r.code).toBe(0);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the CLI exits 1 with no transcript', () => {
+  const home = tempDir();
+  try {
+    const r = runCli(['--home', home, '--bar', 'paired']);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/^lane-sequence paired: /);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the CLI exits 127 on an unknown bar', () => {
+  expect(runCli(['--home', '/nonexistent', '--bar', 'nope']).code).toBe(127);
+});
+
+test('the CLI exits 127 on a repeated flag', () => {
+  expect(runCli(['--home', 'a', '--home', 'b', '--bar', 'paired']).code).toBe(
+    127,
+  );
+});

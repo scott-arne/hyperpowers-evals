@@ -33,7 +33,8 @@ export interface TranscriptRecord {
   type: string;
   timestamp: string;
   isSidechain?: boolean;
-  message?: { content?: ContentBlock[] };
+  /** ``id`` is shared by every record of one assistant message. */
+  message?: { id?: string; content?: ContentBlock[] };
 }
 
 export interface TodoSequenceResult {
@@ -102,13 +103,39 @@ export function readMainTranscript(
   );
 }
 
-function isConversationRecord(rec: TranscriptRecord): boolean {
+export function isConversationRecord(rec: TranscriptRecord): boolean {
   return rec.type === 'assistant' || rec.type === 'user';
 }
 
-interface ToolResult {
+export interface ToolResult {
   text: string;
   isError: boolean;
+}
+
+/**
+ * Map each ``tool_use_id`` to its result.
+ *
+ * The first result for an id wins, so a repeated copy is ignored.
+ *
+ * :param records: Transcript records in order.
+ * :returns: The result text and error flag per tool-use id.
+ */
+export function toolResults(
+  records: TranscriptRecord[],
+): Map<string, ToolResult> {
+  const results = new Map<string, ToolResult>();
+  for (const rec of records) {
+    for (const b of rec.message?.content ?? []) {
+      if (b.type === 'tool_result' && b.tool_use_id !== undefined) {
+        if (results.has(b.tool_use_id)) continue;
+        results.set(b.tool_use_id, {
+          text: resultText(b.content),
+          isError: b.is_error === true,
+        });
+      }
+    }
+  }
+  return results;
 }
 
 interface StatusEvent {
@@ -455,21 +482,27 @@ function redirectionTarget(w: Word): boolean | undefined {
   return w.text.length > m[0].length;
 }
 
-/** One ``sdd-state start`` or ``sdd-state done`` call read from a command. */
+/**
+ * One ``sdd-state`` call read from a command.
+ *
+ * ``status`` and ``finish`` take no task number and carry ``task: 0``.
+ */
 export interface SddStateCall {
-  verb: 'start' | 'done';
+  verb: 'start' | 'done' | 'merge' | 'status' | 'finish';
   task: number;
 }
 
 /**
- * List the ``sdd-state start|done`` calls a Bash command makes, in order.
+ * List the ``sdd-state start|done|merge|status|finish`` calls a Bash command
+ * makes, in order.
  *
  * The command is read syntactically, not executed: only a call in command
  * position counts, so text that merely mentions ``sdd-state`` (an ``echo``,
  * a heredoc body, a comment, a substitution) does not.
  *
  * :param command: The Bash command text.
- * :returns: The calls whose task number is numeric.
+ * :returns: The calls that name a plan, and for ``start``, ``done`` and
+ *   ``merge`` a numeric task number.
  */
 export function sddStateCalls(command: string): SddStateCall[] {
   const calls: SddStateCall[] = [];
@@ -496,10 +529,11 @@ export function sddStateCalls(command: string): SddStateCall[] {
     const script = words[k]?.text.split('/').pop();
     const verb = words[k + 1]?.text;
     const task = words[k + 3]?.text;
-    if (
-      script === 'sdd-state' &&
-      (verb === 'start' || verb === 'done') &&
-      words[k + 2] !== undefined &&
+    if (script !== 'sdd-state' || words[k + 2] === undefined) continue;
+    if (verb === 'status' || verb === 'finish') {
+      calls.push({ verb, task: 0 });
+    } else if (
+      (verb === 'start' || verb === 'done' || verb === 'merge') &&
       task !== undefined &&
       /^\d+$/.test(task)
     ) {
@@ -527,19 +561,7 @@ export function replayTodoSequence(
   records = records.filter(
     (r) => r.isSidechain !== true && isConversationRecord(r),
   );
-  const results = new Map<string, ToolResult>();
-  for (const rec of records) {
-    for (const b of rec.message?.content ?? []) {
-      if (b.type === 'tool_result' && b.tool_use_id !== undefined) {
-        // The first result for an id wins, so a repeated copy is ignored.
-        if (results.has(b.tool_use_id)) continue;
-        results.set(b.tool_use_id, {
-          text: resultText(b.content),
-          isError: b.is_error === true,
-        });
-      }
-    }
-  }
+  const results = toolResults(records);
 
   let rows: TodoRow[] = seed.map((r) => ({ ...r }));
   const events: StatusEvent[] = [];
@@ -607,6 +629,7 @@ export function replayTodoSequence(
         // the result carries that task's own status line, so a refused call
         // beside an accepted one is not recorded.
         for (const call of sddStateCalls(input.command)) {
+          if (call.verb !== 'start' && call.verb !== 'done') continue;
           const resultLine = new RegExp(
             `status=${call.verb === 'start' ? 'started' : 'done'} task=${call.task}(?:\\s|$)`,
           );

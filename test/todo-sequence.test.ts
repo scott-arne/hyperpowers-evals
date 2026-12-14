@@ -226,6 +226,32 @@ test('a clean run passes', () => {
   });
 });
 
+test('todo-sequence ignores merge, status and finish calls', () => {
+  const b = cleanRun();
+  b.call(
+    'Bash',
+    { command: 'sdd-state merge plan 5 --head def' },
+    'status=merged task=5 head=123 mode=merge',
+  );
+  b.call(
+    'Bash',
+    { command: 'sdd-state status plan' },
+    'status=ok done=1,2,3,4,5 started=none next=none final=ready',
+  );
+  b.call(
+    'Bash',
+    { command: 'sdd-state finish plan' },
+    'status=finished backend=plain receipt=/x',
+  );
+  expect(replayTodoSequence(b.records, SEED, EXPECTED)).toEqual({
+    passed: true,
+    reasons: [],
+  });
+  expect(sddStateCalls('bash x/sdd-state status docs/plan.md')).toEqual([
+    { verb: 'status', task: 0 },
+  ]);
+});
+
 test('two lanes in progress at once pass', () => {
   expect(
     replayTodoSequence(lanesRun({ firstDone: 3 }).records, SEED, EXPECTED),
