@@ -160,7 +160,7 @@ git commit -m "feat: total_quantity"
 - [ ] **Step 1: Write the failing tests**
 
 In `tests/test_report.py`, class `ReportTest`:
-- `test_report`: `report(["bolt,3", "nut,4"], unit_cents=150)` equals `"7 items, 10.50 EUR"`.
+- `test_report`: `report(["bolt,3", "nut,4"], unit_cents=150)` equals `"7 items, " + format_price(1050)`.
 
 - [ ] **Step 2: Run it to see it fail**
 
