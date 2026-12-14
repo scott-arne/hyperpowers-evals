@@ -108,8 +108,20 @@ class TallyTest(unittest.TestCase):
         self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=pass")
 
     def test_regression_unclassified_failure_fails_list(self) -> None:
-        self.add("regression-1", "r1", [rec("command-succeeds", TODO_ARGS, False, "exit non-zero: boom")])
-        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=pass")
+        self.add("regression-1", "r1", [rec("command-succeeds", TODO_ARGS, False, "")])
+        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=fail")
+
+    def test_regression_other_reasons_fail_neither_bar(self) -> None:
+        mixed = (
+            "exit non-zero: todo-sequence: task 4: no in-progress update between start and done\n"
+            "todo-sequence: task 4: not completed after done"
+        )
+        self.add("regression-1", "r1", [rec("command-succeeds", TODO_ARGS, False, mixed)])
+        only = "exit non-zero: todo-sequence: task 2: not completed after done"
+        self.add("regression-2", "r2", [rec("command-succeeds", TODO_ARGS, False, only)])
+        out = tally.report(self.ev)
+        self.assertEqual(out[0], "run=r1 arm=regression list=pass inprogress=fail")
+        self.assertEqual(out[1], "run=r2 arm=regression list=pass inprogress=pass")
 
     def test_regression_pass_and_missing_record(self) -> None:
         self.add("regression-1", "r1", [rec("command-succeeds", TODO_ARGS, True)])

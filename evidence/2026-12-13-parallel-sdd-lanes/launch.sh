@@ -12,7 +12,8 @@
 # run other code under the original pin. On drift (dirty tree or moved HEAD)
 # it prints one line naming the run, writes no log for that index, starts
 # nothing further, and exits 3. After each session it appends
-# "post-pin: <sha> clean=<yes|no>" from a fresh read; that line never aborts.
+# "post-pin: <sha> clean=<yes|no>" from a fresh read, then exits 3 at once
+# when that read is unreadable, dirty, or at another sha.
 # Test seams: LAUNCH_QUORUM is the quorum command (default "bun run quorum"),
 # LAUNCH_LOG_DIR the log directory (default logs/ beside this script).
 set -uo pipefail
@@ -57,7 +58,12 @@ for i in $(seq "$first" $((first + count - 1))); do
   # shellcheck disable=SC2086  # the seam is a command with arguments
   ${LAUNCH_QUORUM:-bun run quorum} run "$scen" --coding-agent claude-auto >> "$log" 2>&1
   rc=$?
-  if read_root; then echo "post-pin: $cur_sha clean=$cur_clean" >> "$log"; else echo "post-pin: unreadable clean=no" >> "$log"; fi
+  if read_root; then echo "post-pin: $cur_sha clean=$cur_clean" >> "$log"; else cur_clean=no; echo "post-pin: unreadable clean=no" >> "$log"; fi
   echo "run $arm-$i exit $rc"
+  # Drift during the session (including the last one) must not exit 0.
+  if [ "$cur_clean" != yes ] || [ "$cur_sha" != "$head_sha" ]; then
+    echo "drift during $arm-$i: $SUPERPOWERS_ROOT changed from $head_sha during the run" >&2
+    exit 3
+  fi
 done
 echo "done: $(date -u +%Y-%m-%dT%H:%M:%SZ)"

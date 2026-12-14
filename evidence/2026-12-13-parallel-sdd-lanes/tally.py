@@ -130,11 +130,14 @@ def regression_bars(post: list[dict[str, Any]]) -> dict[str, str]:
     if passed(rec):
         return {"list": "pass", "inprogress": "pass"}
     found = reasons(rec.get("detail") if rec else None)
-    inprogress = any("no in-progress update" in r for r in found)
-    # Anything that is not the in-progress rule is a list failure, including
-    # a missing record or a failure with no recognizable reason.
-    other = rec is None or not found or any("no in-progress update" not in r for r in found)
-    return {"list": "fail" if other else "pass", "inprogress": "fail" if inprogress or rec is None else "pass"}
+    # A missing record or a failure with no parseable reason fails both bars
+    # (fail closed); a reason of another kind, such as "not completed after
+    # done", is not list content and fails neither.
+    if not found:
+        return {"list": "fail", "inprogress": "fail"}
+    list_fail = any(r.startswith(("at first dispatch:", "final list:")) for r in found)
+    progress_fail = any("no in-progress update" in r for r in found)
+    return {"list": "fail" if list_fail else "pass", "inprogress": "fail" if progress_fail else "pass"}
 
 
 def read_run(root: Path, arm: str, log: Path) -> Run:

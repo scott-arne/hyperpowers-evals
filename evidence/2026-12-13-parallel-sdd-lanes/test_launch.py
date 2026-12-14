@@ -97,7 +97,21 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(len(self.calls_made()), 1)
         self.assertTrue((self.logs / "lanes-1.log").exists())
         self.assertFalse((self.logs / "lanes-2.log").exists())
-        self.assertIn("drift before lanes-2", res.stderr)
+        self.assertIn("drift during lanes-1", res.stderr)
+
+    def test_final_session_drift_commit(self) -> None:
+        commit = " ".join(GIT) + f' -C "{self.root}" commit -q --allow-empty -m moved'
+        self.set_quorum(commit)
+        res = self.launch("lanes", self.pin, "1")
+        self.assertEqual(res.returncode, 3, res.stderr)
+        self.assertIn("post-pin:", (self.logs / "lanes-1.log").read_text())
+        self.assertIn("clean=yes", (self.logs / "lanes-1.log").read_text())
+
+    def test_final_session_drift_dirty(self) -> None:
+        self.set_quorum(f'echo x > "{self.root}/dirty"')
+        res = self.launch("lanes", self.pin, "1")
+        self.assertEqual(res.returncode, 3, res.stderr)
+        self.assertIn(f"post-pin: {self.pin} clean=no", (self.logs / "lanes-1.log").read_text())
 
 
 if __name__ == "__main__":

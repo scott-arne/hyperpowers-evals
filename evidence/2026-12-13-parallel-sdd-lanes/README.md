@@ -37,9 +37,11 @@ Lanes (`check-lane-sequence --bar <bar>` records, and the run's other checks):
 Regression (the `check-todo-sequence` record):
 
 - `list`: list content, at least 9/10. It fails on an `at first dispatch:` or
-  `final list:` reason, and on a failed record with no recognizable reason.
+  `final list:` reason. Reasons of another kind (for example `not completed
+  after done`) fail neither bar.
 - `inprogress`: the in-progress rule, at least 7/10. It fails on a
-  `no in-progress update` reason.
+  `no in-progress update` reason. A missing record, or a failed record with
+  no parseable reason, fails both bars.
 
 A run is void when its verdict has no post-phase checks or no verdict exists,
 when the verdict cannot be read, or when its log shows the source root drifted
