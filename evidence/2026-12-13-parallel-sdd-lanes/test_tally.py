@@ -120,6 +120,20 @@ class TallyTest(unittest.TestCase):
         self.add("regression-1", "r1", [rec("command-succeeds", TODO_ARGS, False, "")])
         self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=fail")
 
+    def test_regression_unrecognized_failures_fail_both_bars(self) -> None:
+        cases = [
+            "exit non-zero: check-todo-sequence: Unexpected token",
+            "exit non-zero: todo-sequence: no transcript found",
+            (
+                "exit non-zero: todo-sequence: task 3: no in-progress update between start and done\n"
+                "check-todo-sequence: boom"
+            ),
+        ]
+        for i, detail in enumerate(cases, 1):
+            self.add(f"regression-{i}", f"r{i}", [rec("command-succeeds", TODO_ARGS, False, detail)])
+        for line in tally.report(self.ev)[: len(cases)]:
+            self.assertTrue(line.endswith("list=fail inprogress=fail"), line)
+
     def test_regression_other_reasons_fail_neither_bar(self) -> None:
         mixed = (
             "exit non-zero: todo-sequence: task 4: no in-progress update between start and done\n"

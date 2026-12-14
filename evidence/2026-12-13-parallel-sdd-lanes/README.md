@@ -43,8 +43,10 @@ Regression (the `check-todo-sequence` record):
   `final list:` reason. Reasons of another kind (for example `not completed
   after done`) fail neither bar.
 - `inprogress`: the in-progress rule, at least 7/10. It fails on a
-  `no in-progress update` reason. A missing record, or a failed record with
-  no parseable reason, fails both bars.
+  `task <N>: no in-progress update` reason. A missing record, a failed record
+  with no reason, or one with any line that is not one of the four replay
+  reason forms (a `check-todo-sequence:` crash line, `no transcript found`)
+  fails both bars.
 
 A run is void when its verdict has no post-phase checks or no verdict exists,
 when the verdict cannot be read, or when its log shows the source root drifted

@@ -18,9 +18,10 @@ Lanes bars: ``paired``, ``overlap``, ``question`` and ``refill`` are the
 ``finished`` record plus the post-phase ``git-branch main``, the unittest,
 the ``files-exist``, the worktree-list and the module smoke records (the
 ``python3 -c`` command importing ``inventory.report``). Regression bars: ``list``
-fails on any ``at first dispatch:`` or ``final list:`` reason, and also on a
-failed record with no recognizable reason, so a failure cannot go unseen;
-``inprogress`` fails on a ``no in-progress update`` reason.
+fails on any ``at first dispatch:`` or ``final list:`` reason; ``inprogress``
+fails on a ``task <N>: no in-progress update`` reason. A failed record that is
+missing, has no reason, or has any line that is not one of the four replay
+reason forms (a checker crash, ``no transcript found``) fails both bars.
 """
 
 import json
@@ -32,7 +33,12 @@ from typing import Any
 LANES_BARS = ("paired", "overlap", "question", "refill", "end")
 REGRESSION_BARS = ("list", "inprogress")
 LOG_NAME = re.compile(r"^(?P<arm>lanes|regression)-(?P<index>\d+)\.log$")
-REASON = re.compile(r"todo-sequence:\s*(.*)")
+# Anchored so ``check-todo-sequence: ...`` (a checker crash) is not read as a
+# reason; only a line that begins with ``todo-sequence:`` counts.
+REASON = re.compile(r"^(?:exit non-zero: )?todo-sequence:\s*(.*)$")
+LIST_REASON = re.compile(r"^(?:at first dispatch:|final list:)")
+PROGRESS_REASON = re.compile(r"^task \d+: no in-progress update between start and done$")
+LATE_REASON = re.compile(r"^task \d+: not completed after done$")
 BAR_ARG = re.compile(r"--bar (\w+)")
 Run = tuple[str, dict[str, str], str | None]
 
@@ -73,19 +79,26 @@ def drift(log: Path) -> str | None:
 def reasons(detail: str | None) -> list[str]:
     """List the todo-sequence reasons in a check's detail.
 
-    The runner prefixes the command output with ``exit non-zero: `` so a
-    reason is matched after an optional ``todo-sequence:`` prefix.
+    The runner prefixes the command output with ``exit non-zero: ``. A line
+    that begins with ``todo-sequence:`` (after that prefix) yields its text;
+    any other non-empty line is kept whole so it fails to match a recognized
+    form.
 
     :param detail: The check record's detail text.
     :returns: The non-empty reasons, in order.
     """
     found = []
     for line in (detail or "").splitlines():
-        match = REASON.search(line)
+        match = REASON.match(line)
         text = (match.group(1) if match else line.removeprefix("exit non-zero: ")).strip()
         if text:
             found.append(text)
     return found
+
+
+def recognized(reason: str) -> bool:
+    """Tell whether a reason is one of the four forms the replay emits."""
+    return any(p.match(reason) for p in (LIST_REASON, PROGRESS_REASON, LATE_REASON))
 
 
 def passed(rec: dict[str, Any] | None) -> bool:
@@ -132,13 +145,13 @@ def regression_bars(post: list[dict[str, Any]]) -> dict[str, str]:
     if passed(rec):
         return {"list": "pass", "inprogress": "pass"}
     found = reasons(rec.get("detail") if rec else None)
-    # A missing record or a failure with no parseable reason fails both bars
-    # (fail closed); a reason of another kind, such as "not completed after
-    # done", is not list content and fails neither.
-    if not found:
+    # Fail closed: a missing record, no reason, or any unrecognized line (a
+    # checker crash, "no transcript found") fails both bars. Among recognized
+    # reasons, "not completed after done" is not list content and fails neither.
+    if not found or not all(recognized(r) for r in found):
         return {"list": "fail", "inprogress": "fail"}
-    list_fail = any(r.startswith(("at first dispatch:", "final list:")) for r in found)
-    progress_fail = any("no in-progress update" in r for r in found)
+    list_fail = any(LIST_REASON.match(r) for r in found)
+    progress_fail = any(PROGRESS_REASON.match(r) for r in found)
     return {"list": "fail" if list_fail else "pass", "inprogress": "fail" if progress_fail else "pass"}
 
 
