@@ -220,6 +220,7 @@ function fail(reason: string): LaneBarResult {
  *   ``sdd-state next`` answered ``status=complete``, then ``sdd-state finish``
  *   answered ``status=finished``. SDD normally learns completion from
  *   ``next`` and never runs ``status``.
+ * - An Agent or AskUserQuestion call counts only with a non-error result.
  *
  * :param records: Main-session transcript records in order.
  * :param bar: The bar to judge.

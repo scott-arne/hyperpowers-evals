@@ -21,7 +21,8 @@ each log.
 
 A bar that misses holds the release. Counts are over non-void runs.
 
-Lanes (`check-lane-sequence --bar <bar>` records, and the run's other checks):
+Lanes (`check-lane-sequence --bar <bar>` records, and the run's other checks;
+an Agent or AskUserQuestion call counts only when it got a non-error result):
 
 - `paired`: Tasks 1 and 2 dispatched in one message, at least 8/10.
 - `overlap`: at least one message holding a review or fix dispatch for one
