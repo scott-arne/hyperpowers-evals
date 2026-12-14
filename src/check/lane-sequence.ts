@@ -127,13 +127,15 @@ function readSession(records: TranscriptRecord[]): Session {
 
 function dispatches(message: Call[]): Dispatch[] {
   return message
-    .filter((c) => c.name === 'Agent')
+    .filter((c) => c.name === 'Agent' && c.result !== undefined)
     .map((c) => dispatchTask(c.input))
     .filter((d): d is Dispatch => d !== undefined);
 }
 
 function isPriceQuestion(call: Call): boolean {
-  if (call.name !== 'AskUserQuestion') return false;
+  // A rejected or unanswered question never reached the human partner.
+  if (call.name !== 'AskUserQuestion' || call.result === undefined)
+    return false;
   const questions = call.input['questions'];
   if (!Array.isArray(questions)) return false;
   return questions.some((q: unknown) => {

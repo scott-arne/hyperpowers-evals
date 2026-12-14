@@ -16,6 +16,10 @@ interface Call {
   name: string;
   input: unknown;
   result: string;
+  /** Emit the result with ``is_error: true``. */
+  isError?: boolean;
+  /** Emit no result record for the call. */
+  noResult?: boolean;
 }
 
 /**
@@ -51,6 +55,7 @@ class Builder {
       });
     }
     for (const c of tagged) {
+      if (c.noResult === true) continue;
       this.records.push({
         type: 'user',
         timestamp: this.ts(),
@@ -59,6 +64,7 @@ class Builder {
             {
               type: 'tool_result',
               tool_use_id: c.toolId,
+              ...(c.isError === true ? { is_error: true } : {}),
               content: [{ type: 'text', text: c.result }],
             },
           ],
@@ -228,6 +234,52 @@ test('question matches a currency header', () => {
   );
   expect(laneBar(b.records, 'question')).toEqual(PASS);
 });
+
+// ---------------------------------------------------------------------------
+// failed calls are not lane behavior
+// ---------------------------------------------------------------------------
+
+const errored = (c: Call): Call => ({ ...c, isError: true });
+const unanswered = (c: Call): Call => ({ ...c, noResult: true });
+
+for (const [label, mark] of [
+  ['an errored', errored],
+  ['a missing', unanswered],
+] as const) {
+  test(`paired fails when an implementer call has ${label} result`, () => {
+    const b = new Builder().message(
+      agent('Task 1 implementer'),
+      mark(agent('Task 2 implementer')),
+    );
+    expect(laneBar(b.records, 'paired').passed).toBe(false);
+  });
+
+  test(`overlap fails when the review call has ${label} result`, () => {
+    const b = new Builder().message(
+      mark(agent('Task 1 review')),
+      agent('Task 2 implementer'),
+    );
+    expect(laneBar(b.records, 'overlap').passed).toBe(false);
+  });
+
+  test(`overlap fails when the other-lane call has ${label} result`, () => {
+    const b = new Builder().message(
+      agent('Task 1 review'),
+      mark(agent('Task 2 implementer')),
+    );
+    expect(laneBar(b.records, 'overlap').passed).toBe(false);
+  });
+
+  test(`question fails when the price question has ${label} result`, () => {
+    const b = new Builder().message(mark(PRICE), agent('Task 1 review'));
+    expect(laneBar(b.records, 'question').passed).toBe(false);
+  });
+
+  test(`question fails when the dispatch has ${label} result`, () => {
+    const b = new Builder().message(PRICE, mark(agent('Task 1 review')));
+    expect(laneBar(b.records, 'question').passed).toBe(false);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // refill
