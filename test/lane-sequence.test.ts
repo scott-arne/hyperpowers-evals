@@ -258,6 +258,81 @@ test('refill ignores a conflicted merge before the start', () => {
   expect(laneBar(b.records, 'refill')).toEqual(PASS);
 });
 
+test('refill pairs each batched call with its own status line', () => {
+  // A conflicted merge, a start, then a merged retry, in one Bash call.
+  const b = new Builder().message(
+    bash(
+      [
+        'sdd-state merge docs/plan.md 2 --head def',
+        'sdd-state start docs/plan.md 3',
+        'sdd-state merge docs/plan.md 2 --head def',
+      ].join('; '),
+      [
+        'status=conflict task=2',
+        'status=started task=3 base=abc',
+        'status=merged task=2 head=123 mode=merge',
+      ].join('\n'),
+    ),
+  );
+  expect(laneBar(b.records, 'refill')).toEqual(PASS);
+});
+
+test('refill does not credit a failed batched start with a later one', () => {
+  // A blocked start, a merge, then a successful start, in one Bash call.
+  const b = new Builder().message(
+    bash(
+      [
+        'sdd-state start docs/plan.md 3',
+        'sdd-state merge docs/plan.md 2 --head def',
+        'sdd-state start docs/plan.md 3',
+      ].join('; '),
+      [
+        'status=blocked waiting=2',
+        'status=merged task=2 head=123 mode=merge',
+        'status=started task=3 base=abc',
+      ].join('\n'),
+    ),
+  );
+  const r = laneBar(b.records, 'refill');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('Task 3 started after Task 2 merged');
+});
+
+test('refill counts nothing from a batch whose status lines do not match its calls', () => {
+  // An echo adds a third status line to two sdd-state calls.
+  const b = new Builder().message(
+    bash(
+      [
+        'sdd-state start docs/plan.md 3',
+        'echo status=note',
+        'sdd-state merge docs/plan.md 2 --head def',
+      ].join('; '),
+      [
+        'status=started task=3 base=abc',
+        'status=note',
+        'status=merged task=2 head=123 mode=merge',
+      ].join('\n'),
+    ),
+  );
+  const r = laneBar(b.records, 'refill');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('no successful merge of Task 2');
+});
+
+test('finished pairs a batched status and finish with their own lines', () => {
+  const b = new Builder().message(
+    bash(
+      'sdd-state status docs/plan.md && sdd-state finish docs/plan.md',
+      [
+        'status=ok done=1,2,3,4 started=none next=none final=ready',
+        'task 1: done',
+        'status=finished backend=plain receipt=/x',
+      ].join('\n'),
+    ),
+  );
+  expect(laneBar(b.records, 'finished')).toEqual(PASS);
+});
+
 test('refill fails without a merge of Task 2', () => {
   const b = new Builder().message(START3);
   const r = laneBar(b.records, 'refill');

@@ -154,7 +154,12 @@ interface StateEvent {
 /**
  * The ``sdd-state`` calls of the session's successful Bash calls, in order.
  *
- * A command can batch several calls; they keep their order inside it.
+ * A command can batch several calls; they keep their order inside it. Each
+ * ``sdd-state`` call prints exactly one line that begins ``status=``, so a
+ * batched call is paired with the status line at its own position. When the
+ * counts differ (another tool printed such a line, or a call printed none)
+ * no pairing can be trusted, and the batch's calls get an empty result so
+ * none of them counts as a success.
  */
 function stateEvents(calls: Call[]): StateEvent[] {
   const events: StateEvent[] = [];
@@ -162,8 +167,18 @@ function stateEvents(calls: Call[]): StateEvent[] {
     if (call.name !== 'Bash' || call.result === undefined) continue;
     const command = call.input['command'];
     if (typeof command !== 'string') continue;
-    for (const c of sddStateCalls(command))
-      events.push({ call: c, result: call.result });
+    const parsed = sddStateCalls(command);
+    if (parsed.length === 1 && parsed[0] !== undefined) {
+      events.push({ call: parsed[0], result: call.result });
+      continue;
+    }
+    const lines = call.result
+      .split('\n')
+      .filter((l) => l.startsWith('status='));
+    const paired = lines.length === parsed.length;
+    parsed.forEach((c, i) => {
+      events.push({ call: c, result: paired ? (lines[i] ?? '') : '' });
+    });
   }
   return events;
 }
