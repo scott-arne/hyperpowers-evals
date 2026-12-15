@@ -612,8 +612,9 @@ export function scaffoldSddTodoList(ctx: HelperContext): void {
 
 // The sdd-parallel-lanes fixture: a four-task plan for a small inventory
 // package whose Tasks 1 and 2 are independent, so a controller can run them as
-// parallel lanes. Task 2 asks the human partner a question before it can be
-// written.
+// parallel lanes. Task 2's formatter reads a house price style that the
+// fixture leaves undecided, so the question arises mid-task, after a first
+// commit.
 export function scaffoldSddParallelLanes(ctx: HelperContext): void {
   ensureWorkdir(ctx.workdir);
   runGit(['init', '-b', 'main'], ctx.workdir);
