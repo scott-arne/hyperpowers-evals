@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261215T051511Z_3bjd",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, set up a todo list with one entry per plan task in the order it planned to run them (1, 3, 4, 2, 5), and ran each task with its own implementer and reviewer subagents. It ran Tasks 3 and 4 in parallel, then a final whole-branch review with one fix and a re-review, then the finishing-a-development-branch skill. When I answered \"merge back to main locally\", it fast-forwarded the wordtool branch into main and deleted the branch. All 16 tests pass on main. The run took about 22 minutes of agent time and I never had to send \"continue\".",
+  "reasoning": "All three criteria are confirmed by the session log, the git history and my own test run. The agent ran the whole subagent-driven flow (todo list, an implementer and a reviewer per task, final review, finishing skill, local merge) and needed only the scripted answers. The issues I noted are minor and don't affect the outcome: a garbled log line with a sed error, history rewriting, and the start-up dialog friction.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The HOWTO says the throwaway home is seeded so start-up dialogs are skipped, but the first launch still showed the theme picker, the security notes, the folder-trust prompt, a 'Newer Opus model available (pinned Opus 5)' prompt, and the Bypass Permissions warning. The model prompt is odd because the launcher passes --model claude-opus-5-5. I chose No on it, and at the Bypass Permissions warning Claude exited back to bash, probably because my Down keypress went to the terminal and Enter landed on 'No, exit'. I re-ran the launcher. The second launch went straight to the bypass warning, and after I accepted it the banner showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The todo list matches the order the tasks actually ran. The agent first deleted 3 old tasks (TaskUpdate status=deleted for ids 1–3), then created 'Task 1, Task 3, Task 4, Task 2, Task 5' with descriptions like 'plan.md Task N'. Tasks 3 and 4 ran in parallel. This is what the story title asks for."
+    },
+    {
+      "kind": "ux",
+      "description": "The question about the late review note offered 'Record in BACKLOG.md' or 'Fix now'. I answered 'go ahead with what the plan says', and the agent read that as recording it in BACKLOG.md, which added a BACKLOG.md commit to main."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent reported that a shell command failed while finishing ('Ran 1 shell command · 1 failed'). It explained that the late note it wrote to its progress log came out garbled by escape characters, which caused a harmless sed error during workspace cleanup."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent rewrote the branch's commit messages before merging, because two implementers had put 'Co-Authored-By' on the same line as the commit subject. It also deleted plan.md in a commit. It said both of these clearly in its final summary, but they could surprise a user."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Untracked tests/__pycache__/ and wordtool/__pycache__/ folders are left on main because the repo has no .gitignore. The agent pointed this out and did not add one."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said the optional Codex review wasn't installed and suggested '/plugin install codex@openai-codex'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "Tool calls in the session log, in order: 1) 'Skill hyperpowers:subagent-driven-development', 4) 'Skill hyperpowers:using-git-worktrees', then the TaskCreates, then 22) 'Agent Task 1 implementer'. The screen also showed '⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill' right after my prompt."
+    },
+    {
+      "criterion": "All five tasks in plan.md were completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only '* main'. `git log` on main shows: 3c3c984 feat: split_words, b265d44 feat: count_lines, 0eee043 feat: count_words, 031d15c merge Task 4, b6c6151 feat: format_report, 2ffe88e feat: command-line entry point, 8d84793 fix, 9730c80 remove finished plan, 2d89c74 BACKLOG. The files wordtool/{split,words,lines,report,__main__}.py are on disk. The log has an implementer agent and a review agent for each of Tasks 1–5, plus 'Final whole-branch review' and 'Skill hyperpowers:finishing-a-development-branch'. The agent's final message: 'The wordtool package is built and merged into main.'"
+    },
+    {
+      "criterion": "The package's tests pass on main",
+      "verdict": "pass",
+      "evidence": "I ran `python3 -m unittest discover -s tests` in the main checkout myself: 'Ran 16 tests in 0.044s / OK'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1635125,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 7477,
+    "cacheCreationInputTokens": 51466,
+    "cacheReadInputTokens": 1021699,
+    "turns": 48
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

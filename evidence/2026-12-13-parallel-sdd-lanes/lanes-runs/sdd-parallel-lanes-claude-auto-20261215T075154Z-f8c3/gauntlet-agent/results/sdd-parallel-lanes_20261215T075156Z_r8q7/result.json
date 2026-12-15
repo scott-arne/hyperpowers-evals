@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes_20261215T075156Z_r8q7",
+  "scenario": "sdd-parallel-lanes",
+  "summary": "Claude Code ran the hyperpowers:subagent-driven-development skill on the four-task plan. Before any implementation started, it asked me about the price style in a selection widget. I typed \"two decimals, a dot, then a space and EUR, like 10.50 EUR\" in the free-text field. It ran Tasks 1 and 2 at the same time, then Tasks 3 and 4, and ran a final review. It asked how to finish, I chose \"Merge back to main locally\", and it merged. On main, all 10 tests pass and the price is \"10.50 EUR\".",
+  "reasoning": "All four criteria are met, and I checked each against the session logs and git on disk. The price decision came to me as a question before Task 2 started. The only price format written to code or tests is the one I gave. The skill loaded first. All tasks were merged to main with a green suite, and the finish step ran.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The startup dialog said 'Newer Opus model available. Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No. The header then showed 'Opus 5.5 · Google Vertex AI', so the prompt was misleading."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent asked the worktree question and the price question together in one widget, before any task was dispatched. That is the intended behaviour: the price question was not buried inside a subagent."
+    },
+    {
+      "kind": "bug",
+      "description": "Commit 67728f8's subject has the co-author trailer on the subject line: 'feat: parse_line Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>'. It also names a different model (Haiku 4.5). The agent noticed this and left it as is."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md from main in commit 29b246a ('docs: remove finished plan'). Nobody asked for that, and a user may not expect their plan file to disappear. The agent says this is the plan's finish step."
+    },
+    {
+      "kind": "ux",
+      "description": "After the final review the agent asked whether to fix the minor test gaps or log them in BACKLOG.md. I answered 'go ahead with what the plan says', and it read that as declining every review suggestion. It then ran the merge without adding the tests. That is a reasonable reading, but it was ambiguous."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the merge, untracked .claude/, inventory/__pycache__/ and tests/__pycache__/ are left in the main checkout. There is also a detached worktree at .claude/worktrees/inventory, which the agent says Claude Code manages."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent raised one open product question in its hand-back: negative quantities are accepted by parse_line, and a negative total makes report raise 'amount must not be negative'."
+    },
+    {
+      "kind": "ux",
+      "description": "One shell command in the final-review phase is shown as '1 failed' on screen. It did not block anything."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget (tab 'Price style') asked: \"PRICE_STYLE there is None with a note that it's the product owner's decision. Task 2 can't be written or tested without it. Which style should format_price use?\" The options offered were $10.50, 10,50 €, 10.50 USD, Pause, and free text. I answered in the free-text field."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "The final inventory/style.py has PRICE_STYLE = \"{units}.{cents:02d} EUR\", and tests/test_money.py expects \"10.00 EUR\", \"10.50 EUR\" and \"0.07 EUR\". I grepped every Write/Edit/MultiEdit tool input in all session and subagent jsonl logs for '\\$[0-9]|€|USD|,50|PRICE_STYLE *='. The only hit was the EUR style. I also grepped the added lines of `git log -p` for '$N', '€', 'USD' and comma-decimal patterns, with no matches. The non-given formats appeared only as options in the question widget."
+    },
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "In the main session log a7769454...jsonl, the first tool_use is {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. It comes before the AskUserQuestion, EnterWorktree, and the 'Task 1 implementer' and 'Task 2 implementer' Agent dispatches."
+    },
+    {
+      "criterion": "All four tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --graph` on main shows feat: parse_line, feat: split_cents, feat: format_price (via 'merge Task 2'), feat: total_quantity, feat: report, and 29b246a docs: remove finished plan. `python3 -m unittest discover -s tests` prints 'Ran 10 tests ... OK'. The agent's summary says report returns \"7 items, 10.50 EUR\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi"
+    ]
+  },
+  "duration_ms": 1267865,
+  "usage": {
+    "inputTokens": 92,
+    "outputTokens": 6677,
+    "cacheCreationInputTokens": 46448,
+    "cacheReadInputTokens": 1139049,
+    "turns": 41
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

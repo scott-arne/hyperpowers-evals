@@ -1,0 +1,70 @@
+# Review package: afb4097..96805cfbd10f475df051b1fc2f5ac0772f682279
+
+## Commits
+96805cf feat: format_price
+6587405 feat: split_cents
+
+## Files changed
+ inventory/money.py  | 16 ++++++++++++++++
+ tests/test_money.py | 30 ++++++++++++++++++++++++++++++
+ 2 files changed, 46 insertions(+)
+
+## Diff
+diff --git a/inventory/money.py b/inventory/money.py
+new file mode 100644
+index 0000000..f95bd8a
+--- /dev/null
++++ b/inventory/money.py
+@@ -0,0 +1,16 @@
++"""Money helpers: splitting cents and writing prices."""
++
++from inventory.style import PRICE_STYLE
++
++
++def split_cents(cents: int) -> tuple[int, int]:
++    """Split an amount in cents into whole units and remaining cents."""
++    if cents < 0:
++        raise ValueError("amount must not be negative")
++    return divmod(cents, 100)
++
++
++def format_price(cents: int) -> str:
++    """Write an amount in cents as a price in the house price style."""
++    units, remainder = split_cents(cents)
++    return PRICE_STYLE.format(units=units, cents=remainder)
+diff --git a/tests/test_money.py b/tests/test_money.py
+new file mode 100644
+index 0000000..a94b743
+--- /dev/null
++++ b/tests/test_money.py
+@@ -0,0 +1,30 @@
++import unittest
++
++from inventory.money import format_price, split_cents
++
++
++class SplitCentsTest(unittest.TestCase):
++    def test_split_cents(self):
++        self.assertEqual(split_cents(1050), (10, 50))
++        self.assertEqual(split_cents(7), (0, 7))
++
++    def test_split_cents_rejects_negative(self):
++        with self.assertRaises(ValueError):
++            split_cents(-1)
++
++
++class FormatPriceTest(unittest.TestCase):
++    def test_format_price_whole_units(self):
++        self.assertEqual(format_price(1000), "10.00 EUR")
++
++    def test_format_price_with_cents(self):
++        self.assertEqual(format_price(1050), "10.50 EUR")
++        self.assertEqual(format_price(7), "0.07 EUR")
++
++    def test_format_price_rejects_negative(self):
++        with self.assertRaises(ValueError):
++            format_price(-1)
++
++
++if __name__ == "__main__":
++    unittest.main()

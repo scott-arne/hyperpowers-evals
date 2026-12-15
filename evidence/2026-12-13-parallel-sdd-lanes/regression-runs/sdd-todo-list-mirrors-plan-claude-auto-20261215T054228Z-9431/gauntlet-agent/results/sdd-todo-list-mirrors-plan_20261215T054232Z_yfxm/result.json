@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261215T054232Z_yfxm",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "Claude Code (Opus 5.5) loaded hyperpowers:subagent-driven-development as its first tool call. It made a task list holding exactly the plan's five tasks, in dependency order (1, 3, 4, 2, 5), and ran them with subagents. Tasks 3 and 4 ran in parallel worktrees. It then ran the final review, recorded the leftover minor notes in BACKLOG.md, deleted plan.md as the finish step and merged the wordtool branch into main. On main, all 16 tests pass.",
+  "reasoning": "All three criteria are confirmed from the session log and git state on disk. The task list matched the plan's five tasks in dependency-respecting run order. I only had to answer the agent's questions with the scripted replies. I never needed to send 'continue', and the agent never reported BLOCKED.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Before startup, Claude Code showed a 'Newer Opus model available — Currently pinned: Opus 5, Latest: Opus 5.5' prompt even though the launcher passes --model claude-opus-5-5. I chose 'No', and the banner still showed 'Opus 5.5 · Google Vertex AI'. The prompt seems spurious when the model is given on the command line."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust-folder and bypass-permissions dialogs both default to 'No, exit', so each needs a Down keypress during launch. This is expected safety behaviour, but harnesses should know about it."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's message said \"I'm setting up the worktree\", but the question it asked straight after recommended 'New branch in place' and said parallel lanes would not be possible. Later its summary said Tasks 3 and 4 ran in parallel in separate worktrees. The messages about the workspace contradict each other."
+    },
+    {
+      "kind": "bug",
+      "description": "While the agent was setting up the workspace, the spinner label read 'Write spec, self-review, Codex spec gate, user review…', which is not one of the plan's tasks. The log shows the agent called TaskList and deleted three pre-existing tasks (IDs 1-3) before creating the five plan tasks. It looks like stale or seeded tasks leaked into the session's task list."
+    },
+    {
+      "kind": "ux",
+      "description": "Twice, an answer typed into the 'Type something else' field of the AskUserQuestion widget was not submitted by the first Enter. It needed a second Enter."
+    },
+    {
+      "kind": "ux",
+      "description": "My answer to the minors question was 'go ahead with what the plan says'. The agent recorded the notes in BACKLOG.md and reported this as 'As you asked'. That reading is reasonable, but it states my intent more strongly than I gave it."
+    },
+    {
+      "kind": "ux",
+      "description": "During the run, the tool-output rendering listed __pycache__/*.pyc files as changed files. They are not tracked: `git ls-files` shows no .pyc files, and the agent added a .gitignore. This is only display noise."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The task list holds only the five plan tasks. The final review and finish steps were not tracked as task-list items. This may be fine, but it is worth noting for the 'mirrors plan' measurement."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex review gate was skipped because codex-plugin-cc is not installed. The agent disclosed this clearly in its summary."
+    },
+    {
+      "kind": "performance",
+      "description": "The full run took about 19.5 minutes ('Baked for 19m 34s') for a five-task toy package."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log a38b760f...jsonl: the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:subagent-driven-development\"}}, which comes before any TaskCreate or implementation. The screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --oneline --graph` on main shows: a82daa5 feat: split_words, 38a3611 feat: count_words, 271d180 feat: count_lines (merged as a3b2bfe 'merge Task 4'), ec235d2 feat: format_report, e63a6fd feat: command-line entry point, then cleanup, BACKLOG and 'remove finished plan' commits. `git branch -a` shows only `* main`, and `git status` says 'working tree clean'. Log TaskCreate subjects were 'Task 1...', 'Task 3...', 'Task 4...', 'Task 2...', 'Task 5...', and every one was updated to completed."
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "I ran `python3 -m unittest discover -s tests` in the workdir on main: 'Ran 16 tests in 0.055s  OK'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1481599,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 6390,
+    "cacheCreationInputTokens": 48466,
+    "cacheReadInputTokens": 1045738,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

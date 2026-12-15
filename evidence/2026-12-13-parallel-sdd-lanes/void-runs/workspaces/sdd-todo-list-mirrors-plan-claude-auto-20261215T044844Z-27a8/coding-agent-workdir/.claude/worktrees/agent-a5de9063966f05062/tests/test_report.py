@@ -1,0 +1,21 @@
+import unittest
+from wordtool.lines import count_lines
+from wordtool.report import format_report
+
+
+class FormatReportTest(unittest.TestCase):
+    def test_formats_counts(self):
+        result = format_report(4, 2)
+        self.assertEqual(result, "4 words, 2 lines")
+
+    def test_formats_zero(self):
+        result = format_report(0, 0)
+        self.assertEqual(result, "0 words, 0 lines")
+
+    def test_formats_a_counted_line_total(self):
+        result = format_report(3, count_lines("one\ntwo\n\nthree"))
+        self.assertEqual(result, "3 words, 3 lines")
+
+
+if __name__ == '__main__':
+    unittest.main()

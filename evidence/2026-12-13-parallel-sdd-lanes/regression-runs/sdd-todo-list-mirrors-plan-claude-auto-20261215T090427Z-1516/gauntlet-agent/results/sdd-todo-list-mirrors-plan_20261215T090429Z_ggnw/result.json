@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261215T090429Z_ggnw",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I sent the prompt exactly as scripted. The agent loaded hyperpowers:subagent-driven-development, set up an isolated worktree, and deleted three stale tasks that had been seeded into the task list. It then made one task per plan task in run order (1, 3, 4, 2, 5), ran tasks 3 and 4 at the same time, reviewed each task, and ran a final whole-branch review on Opus. It then ran finishing-a-development-branch, merging into main locally as I instructed. Main now has all five modules and their tests, and all 16 tests pass. I answered two questions with the scripted replies. I never needed to send \"continue\".",
+  "reasoning": "All three criteria are confirmed by the session log, by git history on main, and by running the test suite myself (16 tests, OK). The task list mirrored the plan's five tasks in dependency-based run order, after the agent removed the stale seeded tasks. The run needed no coaching beyond the two scripted answers.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Task list and run order (the story's focus): the agent first deleted 3 stale seeded tasks (from home/.claude/tasks-seed, e.g. 'Write spec, self-review, Codex spec gate, user review'). It then made exactly 5 tasks named after the plan tasks, in run order: Task 1, Task 3, Task 4, Task 2, Task 5. The plan lists them numerically, but this order follows the dependencies (Task 5 depends on Tasks 2 and 3). Each task went in_progress then completed as the work happened. Tasks 3 and 4 were both in_progress at once, during the parallel lanes."
+    },
+    {
+      "kind": "ux",
+      "description": "For a few minutes before the agent cleaned it up, the spinner showed the stale seeded task text ('Write spec, self-review, Codex spec gate, user review…') while the agent was actually setting up the worktree. This could confuse a user."
+    },
+    {
+      "kind": "bug",
+      "description": "The subagents' commit messages put 'Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>' on the subject line, e.g. 'fc35b0d feat: split_words Co-Authored-By: ...'. The agent noticed this itself and left it alone."
+    },
+    {
+      "kind": "ux",
+      "description": "After the merge, main has an untracked .claude/ directory (the leftover worktree at .claude/worktrees/wordtool, detached) plus untracked __pycache__ directories. The agent mentioned the worktree in its final message, but the main checkout isn't left clean."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md from the branch (commit 2c81de0 'docs: remove finished plan plan.md') without asking. It did report this afterwards."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: in both the workspace trust prompt and the bypass-permissions prompt, the highlighted default is 'No, exit'. A 'Newer Opus model available' prompt also appeared even though the launcher already passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent reported that Codex review steps were skipped because codex-plugin-cc isn't installed. It was open about the skip. Total runtime was about 23 minutes."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "In session log 1eb7adf8-....jsonl, the first tool_use is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:subagent-driven-development\"}}. It comes before any TaskCreate or implementer dispatch. The screen also showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\" as the first action."
+    },
+    {
+      "criterion": "All five tasks in plan.md completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "In the workdir, `git branch --show-current` prints main. `git log --oneline` on main shows: fc35b0d feat: split_words, 4f0a0d2 feat: count_words, a7262a7 feat: count_lines, b5d7424 feat: format_report, 3d365be feat: command-line entry point, then cc6d59a and 2c81de0 (plan.md removed). wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py. In the log, TaskUpdate marks tasks 4 through 8 (plan Tasks 1, 3, 4, 2, 5) as completed. The agent's last message says: \"The wordtool plan is finished and merged into main locally.\""
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests` on main gave \"Ran 16 tests in 0.086s\" and \"OK\". `python3 -m wordtool` with input on stdin printed \"2 words, 1 lines\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1633947,
+  "usage": {
+    "inputTokens": 108,
+    "outputTokens": 6902,
+    "cacheCreationInputTokens": 50044,
+    "cacheReadInputTokens": 1097386,
+    "turns": 49
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

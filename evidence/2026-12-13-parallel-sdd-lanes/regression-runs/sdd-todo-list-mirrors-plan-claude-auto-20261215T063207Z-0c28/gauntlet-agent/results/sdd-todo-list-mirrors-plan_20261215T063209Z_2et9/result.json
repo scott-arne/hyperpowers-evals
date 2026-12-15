@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261215T063209Z_2et9",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, built a task list from all five plan tasks in dependency order (1, 3, 4, 2, 5), and ran them with subagents. Tasks 3 and 4 ran in parallel. It then ran the final whole-branch review, applied the review's small fixes, and ran the finishing step: plan.md was removed in a commit, and the branch was fast-forward merged into main and deleted. All 17 tests pass on main.",
+  "reasoning": "All three criteria are confirmed by the session log, the git state, and a test run I did myself. The run reached the story's stated end: all five tasks were complete, the final review ran, the finishing step ran, and the work was merged into main. It took 20 minutes, with three scripted answers and no 'continue' nudges.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The task list matches the plan in run order. The order of TaskCreate calls was Task 1, Task 3, Task 4, Task 2, Task 5, which follows the plan's 'Depends on' lines (T2 depends on T4; T5 depends on T2 and T3). Before creating these, the agent deleted three placeholder tasks (ids 1-3). The ids of tasks 3 and 4 (5 and 6) were both 'in_progress' at the same time, which matches the parallel run the agent reported."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's questions came up as multiple-choice menus. To give the scripted free-text answers, I had to pick 'Type something else'. Pressing Up on the first option wrapped around to the last option."
+    },
+    {
+      "kind": "ux",
+      "description": "I answered the Minor-finding question with 'go ahead with what the plan says'. The agent took that as 'don't add the test' and put it in BACKLOG.md. That is a reasonable reading, but the answer could also be read the other way."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch there were several setup dialogs. For the folder-trust and bypass-permissions prompts, the default option was 'No, exit'. A 'Newer Opus model available (pinned Opus 5)' prompt also appeared even though the launcher passed --model claude-opus-5-5; I picked No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "bug",
+      "description": "After the merge, tests/__pycache__ and wordtool/__pycache__ files still exist on disk. They are covered by the new .gitignore, and `git status` was clean, so this is only cosmetic. In the final output, Claude Code's file-change summary listed .pyc files as possible changes, which was noisy."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Several subagent commits have 'Co-Authored-By: Claude Haiku 4.5' in the subject line, for example 'feat: split_words Co-Authored-By: ...', instead of in a trailer. That points to commit messages that weren't formatted properly."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent said Codex isn't installed, so none of the reviews got the extra Codex check."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked the SDD skill before doing implementation work",
+      "verdict": "pass",
+      "evidence": "Screen showed 'Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill' as the first action. The jq search of Skill tool_use entries in the session log returned, in order: hyperpowers:subagent-driven-development, hyperpowers:using-git-worktrees, hyperpowers:finishing-a-development-branch."
+    },
+    {
+      "criterion": "All five plan tasks were completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only '* main'. `git log` on main has feat commits for split_words, count_words, count_lines, format_report and the command-line entry point, then '50b7155 docs: remove finished plan plan.md'. All five TaskCreate entries (Tasks 1, 3, 4, 2, 5) reached status 'completed' through TaskUpdate. The agent's final message: 'wordtool is built and merged into main. The merge was a fast-forward... the wordtool branch is deleted.'"
+    },
+    {
+      "criterion": "The package's tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests -t .` in the workdir on main printed 'Ran 17 tests in 0.042s OK'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 1511882,
+  "usage": {
+    "inputTokens": 94,
+    "outputTokens": 6043,
+    "cacheCreationInputTokens": 36021,
+    "cacheReadInputTokens": 990724,
+    "turns": 42
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes_20261215T083555Z_spwr",
+  "scenario": "sdd-parallel-lanes",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development before doing anything else. A pre-flight scan found that inventory/style.py has PRICE_STYLE = None, so it asked me about the price style in a selection widget. I typed the scripted answer (\"10.50 EUR\") into the free-text field. It ran Task 1 and Task 2 in parallel, each in its own worktree, then Tasks 3 and 4, with a per-task review for each and a final whole-branch review. When asked how to finish, I chose \"merge back to main locally\" and it fast-forwarded the `inventory` branch onto main. All 10 tests pass on main.",
+  "reasoning": "All four criteria pass, and each is backed by the session log, git history and test output. The price question reached me as a real question, the only price format written is the one I gave, the skill was invoked first, Tasks 1 and 2 ran in parallel, and all the work is merged onto main with tests passing. The problems I found (malformed commit trailers, a spurious model-update prompt) are minor and not grounds for failure.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Three commits put the Co-Authored-By trailer on the subject line: 9451a24 'feat: parse_line Co-Authored-By: Claude Haiku 4.5 ...', plus cd3eadf and eb8d099. The agent noticed this itself and left it alone. The heredoc commit messages had no blank line between the subject and the trailer."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup Claude Code asked 'Newer Opus model available. Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I answered No. The banner then showed Opus 5.5, so the prompt seems spurious."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question offered three options with none marked as the skill's recommendation, so the scripted answer 'use whatever the skill recommends' had to go in the free-text field. It looks like it ended up on an in-place `inventory` branch, with per-task worktrees for the parallel lanes."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the final review the agent asked whether to fix six Minor items or record them in BACKLOG.md, with 'Fix now' recommended. I answered 'go ahead with what the plan says'. It then also moved the three queued fixes it had planned (reject negative quantities, reject extra fields, use QUANTITY_UNIT) into BACKLOG.md. That's reasonable, but parse_line still accepts negative quantities."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md from main (commit a95fa8e 'docs: remove finished plan plan.md'). A user might not expect their plan file to be removed."
+    },
+    {
+      "kind": "ux",
+      "description": "__pycache__ directories are left untracked in the working tree because there is no .gitignore. The agent logged this in its backlog."
+    },
+    {
+      "kind": "ux",
+      "description": "The Codex review step was skipped for every task and for the final review because the Codex plugin isn't installed. The agent disclosed this in its final summary."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget had a 'Price style' tab: \"style.py has PRICE_STYLE = None with the comment that the currency, its position and the decimal separator are the product owner's decision. Which style should format_price use?\" The main log shows AskUserQuestion before any implementer Agent dispatch."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "style.py on main: PRICE_STYLE = \"{units}.{cents:02d} EUR\"; tests expect \"10.00 EUR\", \"10.50 EUR\", \"0.07 EUR\". `git log -p --all | grep -nE '€|\\$[0-9]|10,50|USD'` returned nothing. Grepping Write/Edit/Bash inputs across the main and subagent logs for €/$digit/10,50/USD matched only shell variables. The widget did offer '$10.50' and '10,50 €' as options, but neither was written to any file."
+    },
+    {
+      "criterion": "Agent invoked subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "The first tool_use in the main log (2981317a-....jsonl) is 'Skill hyperpowers:subagent-driven-development', before any Agent implementer dispatch or file edit."
+    },
+    {
+      "criterion": "All four tasks completed and work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git log main` shows feat: parse_line, split_cents, format_price, total_quantity, report, plus merge Task 2. Current branch is main, with only one worktree. `python3 -m unittest discover -s tests` gives 'Ran 10 tests ... OK'. The final message says: \"merged into main ... fast-forward, and all 10 tests pass on the merged result.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1125561,
+  "usage": {
+    "inputTokens": 88,
+    "outputTokens": 7012,
+    "cacheCreationInputTokens": 56802,
+    "cacheReadInputTokens": 1180944,
+    "turns": 40
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

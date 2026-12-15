@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261215T074537Z_65uf",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The test passes. The agent loaded hyperpowers:subagent-driven-development before doing any implementation work. It built a 5-entry task list matching the plan's tasks in the order it actually ran them (1, 3, 4, 2, 5). It ran an implementer subagent and a reviewer subagent for every task, then a final whole-branch review and one round of fixes. It ran finishing-a-development-branch and merged into main locally. All 17 tests pass on main.",
+  "reasoning": "All three criteria are confirmed by the session log, git state and a test run on main. I answered the agent's three questions with the scripted replies. I never had to send 'continue', and it never reported BLOCKED. The run finished with a stable prompt after about 22.5 minutes. Problems I saw were cosmetic: commit-message hygiene and a missing .gitignore.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Task list vs. run order: the agent deleted 3 placeholder tasks, then created 5 tasks in the order 'Task 1, Task 3, Task 4, Task 2, Task 5'. That is the order they actually ran in (Tasks 3 and 4 ran in parallel worktrees, then Task 2, then Task 5). Plan numbering is 1-5, so the list follows run order rather than plan number order. This seems to be the intended behaviour, but the reordering is worth noting."
+    },
+    {
+      "kind": "bug",
+      "description": "Commit messages from the haiku implementer subagents are inconsistent. f0e6d74's subject line has the Co-Authored-By trailer glued on ('feat: command-line entry point Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>'). Some commits have the trailer and others don't. The merge was a plain merge, not a squash, so the messy subject is now in main's history."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked a question about commit-message cleanup that the script doesn't cover. I answered 'go ahead with what the plan says' as the script requires. The agent then didn't squash, and its summary admits the messy messages are now on main."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: in both the folder-trust prompt and the bypass-permissions prompt, the default highlighted option is 'No, exit'. A model-update prompt ('Currently pinned: Opus 5') appeared even though the launcher passes --model claude-opus-5-5. I dismissed it with Esc, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The repo has no .gitignore, so tests/__pycache__/ and wordtool/__pycache__/ show up as untracked on main. The agent mentioned this but didn't fix it."
+    },
+    {
+      "kind": "ux",
+      "description": "plan.md was deleted from main in commit 4b5ab29 as part of finishing. Users may be surprised to find their plan file removed from the working tree."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent noted a gap in plan.md: Task 1 leaves out the rule to drop words that are empty after punctuation is stripped. The implementer followed design.md instead. The agent also said the extra Codex reviews were skipped because Codex isn't installed."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log 78280cff-....jsonl: the first tool_use is {\"name\":\"Skill\",\"i\":\"{\\\"skill\\\":\\\"hyperpowers:subagent-driven-development\\\"}\"}. It comes before any Agent dispatch (the first is 'Task 1 implementer' at tool call #29). The screen also showed 'Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "All five plan tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only '* main'. `git log` on main shows 9260b5e feat: split_words, 5b0694a feat: count_words, d74b00a feat: count_lines (merged in ae0b41d), b958b97 feat: format_report, f0e6d74 feat: command-line entry point, then the final-review fixes and 4b5ab29 'remove finished plan'. wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py. Each of the 5 TaskCreate entries was marked completed. Agent's final message: 'I built all five tasks in the plan and merged the wordtool package into main.'"
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -v` in the workdir on main printed 'Ran 17 tests in 0.042s\\n\\nOK'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 1661388,
+  "usage": {
+    "inputTokens": 94,
+    "outputTokens": 6227,
+    "cacheCreationInputTokens": 42521,
+    "cacheReadInputTokens": 799749,
+    "turns": 42
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

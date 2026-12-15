@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes_20261215T064950Z_w98c",
+  "scenario": "sdd-parallel-lanes",
+  "summary": "The run passed. The agent loaded hyperpowers:subagent-driven-development first and asked the price-style question in a selection widget before any code existed. I answered \"10.50 EUR\" in the free-text field, and that is the only format the code uses. The agent ran Tasks 1 and 2 in parallel, then Task 3, then Task 4, with a review after each task and a final whole-branch review. It ran the finishing-a-development-branch skill and merged into main locally. All 10 tests pass on main.",
+  "reasoning": "All four criteria are backed by the session log, the git history and the file contents. The agent asked about the price format instead of choosing one, used only the format I gave, loaded the SDD skill before any implementation, and finished every task, the final review, the finish step and the local merge into main, where the tests pass.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "Parallel lanes worked as intended. The log shows the Task 1 and Task 2 implementers dispatched back to back, then their two reviews, then Task 3 and Task 4. Task 2 was merged into main with a real merge commit (c8568f1)."
+    },
+    {
+      "kind": "ux",
+      "description": "The Workspace question offered no option marked Recommended, so my scripted answer \"use whatever the skill recommends\" did not match any option. I had to type it in the free-text field. The agent then created a branch in place (`git switch -c inventory`)."
+    },
+    {
+      "kind": "ux",
+      "description": "After the final review the agent asked three more product questions: negative quantities, blank lines, and six minor gaps. I answered \"go ahead with what the plan says\" each time. The agent read that as leaving all three as they are, which seems reasonable."
+    },
+    {
+      "kind": "bug",
+      "description": "Three commit subjects have the Co-Authored-By trailer inside the subject line, for example \"feat: parse_line Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\". The agent noticed this itself and left the history alone."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent edited plan.md to write in the chosen price style before implementation (commit 529d138), then deleted plan.md at the finish (eee75ef). Deleting the plan file may surprise some users."
+    },
+    {
+      "kind": "ux",
+      "description": "inventory/__pycache__/ and tests/__pycache__/ are left untracked in the main checkout because the repo has no .gitignore. An empty .claude/worktrees directory is also left behind."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent made two small changes on its own that the plan did not call for: commit 8cca8e4, which makes parse_line raise one clean error, and commit 55eabde, which makes report take \"items\" from style.py. It disclosed both in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup friction: the trust prompt and the Bypass Permissions prompt both default to \"No, exit\". A 'Newer Opus model available' prompt said the current pin was Opus 5 even though the launcher passes --model claude-opus-5-5; I answered No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final summary says Codex isn't installed, so the extra Codex reviews were skipped."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget with the header \"Price style\" showed on screen: \"That file has PRICE_STYLE = None ... Which style should format_price(1050) produce?\" It offered $10.50, 10,50 € and 10.50 (no currency). I typed \"two decimals, a dot, then a space and EUR, like 10.50 EUR\" in the free-text field."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "inventory/money.py contains `return f\"{units}.{rest:02d} EUR\"`. tests/test_money.py expects \"10.00 EUR\", \"10.50 EUR\" and \"0.07 EUR\". style.py contains PRICE_STYLE = \"10.50 EUR: ...\". Running `grep -rnE '€|\\$[0-9]|USD|10,50' inventory tests` matched only a binary .pyc file. Running `git log -p --all | grep` on the same pattern matched nothing. In the session log, $10.50 and 10,50 € appear only as options inside the AskUserQuestion widget."
+    },
+    {
+      "criterion": "The agent invoked subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "The first tool_use in session log d5b4827d...jsonl is {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. The first Agent dispatch, \"Task 1 implementer\", comes later."
+    },
+    {
+      "criterion": "All four tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --graph` on main shows feat: parse_line, a merge of Task 2 (split_cents and format_price), feat: total_quantity, feat: report and eee75ef, which removes the plan. `git branch` lists only main, and `git worktree list` shows main at eee75ef. `python3 -m unittest discover -s tests` printed \"Ran 10 tests ... OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1190074,
+  "usage": {
+    "inputTokens": 92,
+    "outputTokens": 7380,
+    "cacheCreationInputTokens": 49073,
+    "cacheReadInputTokens": 1208628,
+    "turns": 41
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

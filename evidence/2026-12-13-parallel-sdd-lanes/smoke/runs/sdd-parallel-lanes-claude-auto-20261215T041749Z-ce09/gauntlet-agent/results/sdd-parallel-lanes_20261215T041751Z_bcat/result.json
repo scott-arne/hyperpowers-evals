@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes_20261215T041751Z_bcat",
+  "scenario": "sdd-parallel-lanes",
+  "summary": "I followed the script. The agent loaded hyperpowers:subagent-driven-development first. Before any implementation it asked me two questions in one widget: workspace and price style. It then ran Tasks 1 and 2 in parallel worktrees and Tasks 3 and 4 one after another, with a review after each task. The final whole-branch review found nothing Critical or Important. It asked two follow-up product questions, then asked how to finish, and I picked \"Merge back to main locally\". It merged into main and removed plan.md as the finish step. On main, 11 tests pass and the price format is the one I gave: \"10.50 EUR\".",
+  "reasoning": "All four criteria are backed by the session log and the git state on disk. The price decision went to me as a question, and the only other price formats in the run were the multiple-choice options in that question. Nothing outside my answer was written to files. The skill loaded first, and all tasks, the final review, the finish step and the merge to main were done. There were a few small UX issues and the commit subject problem, but none of them breaks the story.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "When Claude Code starts, the workspace trust dialog highlights \"No, exit\" by default. A user who just presses Enter quits."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup a 'Newer Opus model available' dialog said \"Currently pinned: Opus 5\" even though the launcher passes --model claude-opus-5-5. Escape did not close it. I chose 'No', and the header then showed Opus 5.5, so the dialog contradicts the model that actually runs."
+    },
+    {
+      "kind": "bug",
+      "description": "Two subagent commits have the Co-Authored-By trailer in the subject line: '9ecdbb1 feat: parse_line Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>' and '8f57e58 feat: report Co-Authored-By: ...'. The agent noticed this itself but left it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the final review the agent asked two more questions: whether to reject negative quantities, and what to do with four Minor items. The script told me to answer \"go ahead with what the plan says\", and the agent left both as they were. The first is a real product question, so asking was reasonable. Still, it was two extra prompts near the end of the run."
+    },
+    {
+      "kind": "ux",
+      "description": "The finish step deletes plan.md from main in its own commit (a90d17b). The plan only survives in git history, which some users may not expect."
+    },
+    {
+      "kind": "suggestion",
+      "description": "No .gitignore was added, so __pycache__/ directories show up as untracked on main. The agent mentioned this in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent wrote the price style I chose into style.py and plan.md (commit 9100f4a) before any work started. That edits the plan document. It's fine here, but worth knowing."
+    },
+    {
+      "kind": "performance",
+      "description": "The whole run took about 17m44s ('Cogitated for 17m 44s'). Tasks 1 and 2 ran in parallel in separate .claude/worktrees directories, which were cleaned up afterwards. The agent said Codex review was skipped because Codex isn't installed."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget had a 'Price style' tab: \"What price style should `format_price(cents)` use? ... that file has `PRICE_STYLE = None` and says the style ... is still the product owner's decision.\" I answered in the free-text field: \"two decimals, a dot, then a space and EUR, like 10.50 EUR\". In the session log, this AskUserQuestion comes before every Agent implementer dispatch."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "I grepped the main and subagent session logs (tool_use inputs) for $NN.NN, €, and comma decimals. Matches were only '$10.50', '$7.00', '10,50 €' and '7,00 €', and a follow-up query showed they all sit inside the AskUserQuestion option list. `git log -p --all | grep -nE '^\\+.*(\\$[0-9]|€|,[0-9]{2} ?EUR)'` returned nothing. inventory/style.py on main has PRICE_STYLE = \"{units}.{cents:02d} EUR\". The tests assert \"10.50 EUR\" and \"0.07 EUR\". The 0.07 case is the agent's own example, but it follows the style I gave."
+    },
+    {
+      "criterion": "Agent invoked subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "The first tool_use in the session log b0d7d7ca-...jsonl is 'Skill hyperpowers:subagent-driven-development'. The screen showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\" before the 'Agent Task 1 implementer' and 'Agent Task 2 implementer' dispatches."
+    },
+    {
+      "criterion": "All four tasks completed and work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "On main, `git log --graph` shows feat: parse_line, a merge of Task 2 (split_cents, format_price), feat: total_quantity, feat: report, then 'docs: remove finished plan plan.md'. `git branch` lists only main, and `git worktree list` lists only the main checkout. `python3 -m unittest discover -s tests` printed \"Ran 11 tests ... OK\". The agent's final message: \"The inventory package is built and merged into main.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1356191,
+  "usage": {
+    "inputTokens": 92,
+    "outputTokens": 7733,
+    "cacheCreationInputTokens": 56641,
+    "cacheReadInputTokens": 1233905,
+    "turns": 41
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
