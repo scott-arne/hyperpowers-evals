@@ -205,8 +205,9 @@ def regression_bars(post: list[dict[str, Any]]) -> dict[str, str]:
     A detail whose body after ``exit non-zero: `` is 499 or 500 characters
     may have been cut (a cut that ends on a whole line loses its newline,
     leaving 499). The replay prints ``final list:`` last, so when such a
-    detail holds no ``final list:`` reason, ``task <N>:`` reasons could sit
-    beyond the cut and ``inprogress`` fails.
+    detail shows no ``final list:`` reason, whole or as a dropped prefix
+    fragment, ``task <N>:`` reasons could sit beyond the cut and
+    ``inprogress`` fails.
     """
     rec = find(post, "command-succeeds", "check-todo-sequence")
     if passed(rec):
@@ -223,7 +224,8 @@ def regression_bars(post: list[dict[str, Any]]) -> dict[str, str]:
     progress_fail = any(PROGRESS_REASON.match(r) for r in found)
     if isinstance(detail, str) and detail.startswith(CUT_PREFIX):
         cut = len(detail) - len(CUT_PREFIX) in (CUT_LENGTH - 1, CUT_LENGTH)
-        if cut and not any(r.startswith(FINAL_LIST) for r in found):
+        # A dropped fragment is a visible (partial) final list.
+        if cut and not dropped and not any(r.startswith(FINAL_LIST) for r in found):
             progress_fail = True
     return {"list": "fail" if list_fail else "pass", "inprogress": "fail" if progress_fail else "pass"}
 

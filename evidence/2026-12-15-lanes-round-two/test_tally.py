@@ -235,10 +235,10 @@ class TallyTest(unittest.TestCase):
         self.assertEqual(out[1], "run=r2 arm=regression list=fail inprogress=pass")
 
     def test_cut_partial_final_list(self) -> None:
-        # No whole final list reason shows, so task reasons could sit beyond
-        # the cut.
+        # The replay prints final list last, so a partial fragment of it
+        # proves no task reason was hidden.
         self.add_todo("regression-1", "r1", self.cut(late_lines(477), "todo-sequence: final li"))
-        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=fail")
+        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=pass")
 
     def test_cut_inside_task_line(self) -> None:
         self.add_todo("regression-1", "r1", self.cut(late_lines(467), "todo-sequence: task 4: no in-prog"))
