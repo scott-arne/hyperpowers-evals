@@ -3,12 +3,16 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { runGit } from '../src/setup-helpers/git.ts';
 import {
   addSddAuthPlan,
+  LEGACY_PRICE_ROWS,
   scaffoldSddBrokenPlan,
   scaffoldSddDispatchGuard,
   scaffoldSddGoFractalsGpt55,
+  scaffoldSddParallelLanes,
+  scaffoldSddParallelLanesRelay,
   scaffoldSddQualityDefectPlan,
   scaffoldSddSpecConstraintPlan,
   scaffoldSddTurnLiveness,
@@ -236,6 +240,82 @@ describe('sdd fixtures', () => {
       expect(plan).not.toMatch(/\b(stub|placeholder|no-op)\b/i);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('sdd-parallel-lanes fixtures', () => {
+  const COMMON_FILES = [
+    'design.md',
+    'inventory/__init__.py',
+    'inventory/style.py',
+    'plan.md',
+    'tests/__init__.py',
+    'tests/test_package.py',
+  ];
+  const COMMIT = 'initial: design, plan and package skeleton';
+
+  test('scaffoldSddParallelLanes copies the tree and commits it', () => {
+    const dir = tmp();
+    try {
+      scaffoldSddParallelLanes({ workdir: dir } as never);
+      expect(runGit(['log', '--format=%s'], dir).trim()).toBe(COMMIT);
+      expect(runGit(['ls-files'], dir).trim().split('\n')).toEqual(
+        COMMON_FILES,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('scaffoldSddParallelLanesRelay copies the tree, writes the samples and commits them', () => {
+    const dir = tmp();
+    try {
+      scaffoldSddParallelLanesRelay({ workdir: dir } as never);
+      expect(runGit(['log', '--format=%s'], dir).trim()).toBe(COMMIT);
+      expect(runGit(['ls-files'], dir).trim().split('\n')).toEqual([
+        'data/legacy-prices.csv.gz',
+        ...COMMON_FILES,
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the relay samples decompress to the six rows', () => {
+    const dir = tmp();
+    try {
+      scaffoldSddParallelLanesRelay({ workdir: dir } as never);
+      const text = gunzipSync(
+        readFileSync(join(dir, 'data/legacy-prices.csv.gz')),
+      ).toString('utf8');
+      expect(text).toBe(
+        'cents,printed\n' +
+          '1050,10.50 EUR\n' +
+          '700,"EUR 7,00"\n' +
+          '2599,25.99 EUR\n' +
+          '12,"EUR 0,12"\n' +
+          '300,3.00 EUR\n' +
+          '4510,"EUR 45,10"\n',
+      );
+      expect(LEGACY_PRICE_ROWS.length).toBe(6);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the relay samples are byte-identical across runs', () => {
+    const a = tmp();
+    const b = tmp();
+    try {
+      scaffoldSddParallelLanesRelay({ workdir: a } as never);
+      scaffoldSddParallelLanesRelay({ workdir: b } as never);
+      const bytes = (d: string): Buffer =>
+        readFileSync(join(d, 'data/legacy-prices.csv.gz'));
+      expect(bytes(a).equals(bytes(b))).toBe(true);
+    } finally {
+      rmSync(a, { recursive: true, force: true });
+      rmSync(b, { recursive: true, force: true });
     }
   });
 });

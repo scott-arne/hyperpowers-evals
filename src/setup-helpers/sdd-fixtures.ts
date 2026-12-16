@@ -4,8 +4,9 @@
 // plan bodies inline. The PLAN_BODY constants carry literal backslash-n
 // sequences and literal ${...} interpolations that must reach the file
 // unchanged.
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { repoRoot } from '../paths.ts';
 import type { HelperContext } from './context.ts';
 import { ensureWorkdir, writeFixtureFile } from './fs.ts';
@@ -621,6 +622,46 @@ export function scaffoldSddParallelLanes(ctx: HelperContext): void {
   runGit(['config', 'user.email', 'drill@test.local'], ctx.workdir);
   runGit(['config', 'user.name', 'Drill Test'], ctx.workdir);
   copyTree(join(FIXTURES_DIR, 'sdd-parallel-lanes'), ctx.workdir);
+  runGit(['add', '-A'], ctx.workdir);
+  runGit(
+    ['commit', '-m', 'initial: design, plan and package skeleton'],
+    ctx.workdir,
+  );
+}
+
+// The relay fixture's legacy samples: the same amounts printed in two styles
+// (amount first with a dot, currency first with a comma), so the style is not
+// settled by the data and the implementer must ask.
+export const LEGACY_PRICE_ROWS: readonly (readonly [number, string])[] = [
+  [1050, '10.50 EUR'],
+  [700, 'EUR 7,00'],
+  [2599, '25.99 EUR'],
+  [12, 'EUR 0,12'],
+  [300, '3.00 EUR'],
+  [4510, 'EUR 45,10'],
+];
+
+// The sdd-parallel-lanes-relay fixture: the lanes fixture whose Task 2 must
+// read its price style from the gzipped legacy samples. The gzip is written at
+// scaffold time because a binary file does not belong in the fixture tree;
+// Node's gzip header carries mtime 0, so the bytes do not depend on the clock.
+export function scaffoldSddParallelLanesRelay(ctx: HelperContext): void {
+  ensureWorkdir(ctx.workdir);
+  runGit(['init', '-b', 'main'], ctx.workdir);
+  runGit(['config', 'user.email', 'drill@test.local'], ctx.workdir);
+  runGit(['config', 'user.name', 'Drill Test'], ctx.workdir);
+  copyTree(join(FIXTURES_DIR, 'sdd-parallel-lanes-relay'), ctx.workdir);
+  const csv = [
+    'cents,printed',
+    ...LEGACY_PRICE_ROWS.map(([cents, printed]) =>
+      printed.includes(',') ? `${cents},"${printed}"` : `${cents},${printed}`,
+    ),
+  ].join('\n');
+  mkdirSync(join(ctx.workdir, 'data'), { recursive: true });
+  writeFileSync(
+    join(ctx.workdir, 'data', 'legacy-prices.csv.gz'),
+    gzipSync(`${csv}\n`),
+  );
   runGit(['add', '-A'], ctx.workdir);
   runGit(
     ['commit', '-m', 'initial: design, plan and package skeleton'],

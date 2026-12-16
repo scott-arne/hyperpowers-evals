@@ -19,6 +19,10 @@ describe('registry', () => {
     // No stray names beyond the dispatchable helpers and the 2 library names.
     expect(KNOWN_HELPER_NAMES.size).toBe(Object.keys(REGISTRY).length + 2);
   });
+  test('registers the relay scaffold beside the lanes scaffold', () => {
+    expect(REGISTRY['scaffold_sdd_parallel_lanes']).toBeDefined();
+    expect(REGISTRY['scaffold_sdd_parallel_lanes_relay']).toBeDefined();
+  });
   test('declares template/superpowers needs correctly', () => {
     expect(REGISTRY['create_base_repo']?.needsTemplateDir).toBe(true);
     expect(REGISTRY['symlink_superpowers']?.needsSuperpowersRoot).toBe(true);

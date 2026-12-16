@@ -46,12 +46,6 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 2 review
 
-# 2026-12-14: no test dispatches the sdd-parallel-lanes scaffold helper
-
-No test runs `scaffold_sdd_parallel_lanes` into a temporary workdir and checks the tracked tree and the commit message (the implementer's smoke run reported 6 files; the fixture holds 5). `quorum check` and the core plan's smoke run cover it indirectly.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 3 review
-
 # 2026-12-14: tally test for malformed checks asserts only that the run is not void
 
 `test_tally.py`'s mixed-entries case (`checks: [1, {...}]`) checks only that the run line is not void; it does not assert the bars the surviving record produces.
