@@ -250,7 +250,20 @@ function isLaneDispatch(
 }
 
 const LEDGER_APPEND =
-  /(?:^|[^>])>>\s*(?:"[^"]*progress\.md"|'[^']*progress\.md'|[^\s"']*progress\.md)(?=\s|;|$)/;
+  /(?<![\d&>])1?>>\s*(?:"[^"]*progress\.md"|'[^']*progress\.md'|[^\s"']*progress\.md)(?=\s|;|$)/;
+const LATER_STDOUT_REDIRECT = /(?<![\d&>])1?>>?(?![>&])/;
+
+/**
+ * Whether the text leaves stdout appended to ``progress.md``. Only a stdout
+ * append counts (``>>`` or ``1>>``): ``2>>`` and ``&>>`` do not put the
+ * payload in the ledger, and a later stdout redirection elsewhere on the line
+ * takes stdout away from it.
+ */
+function appendsToLedger(text: string): boolean {
+  const m = LEDGER_APPEND.exec(text);
+  if (m === null) return false;
+  return !LATER_STDOUT_REDIRECT.test(text.slice(m.index + m[0].length));
+}
 const REPORT = 'Task 2: report NEEDS_CONTEXT';
 const QUOTED_REPORT = /['"]Task 2: report NEEDS_CONTEXT/;
 const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
@@ -273,7 +286,7 @@ function appendsNeedsReport(command: string): boolean {
         .some(
           (seg) =>
             /^\s*(?:echo|printf)\s/.test(seg) &&
-            LEDGER_APPEND.test(seg) &&
+            appendsToLedger(seg) &&
             QUOTED_REPORT.test(seg),
         );
       if (simple) return true;
@@ -281,7 +294,7 @@ function appendsNeedsReport(command: string): boolean {
     }
     const delimiter = (opener[2] ?? opener[3] ?? opener[4]) as string;
     const strip = opener[1] === '-';
-    const toLedger = LEDGER_APPEND.test(line);
+    const toLedger = appendsToLedger(line);
     for (i++; i < lines.length; i++) {
       const body = lines[i] as string;
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;

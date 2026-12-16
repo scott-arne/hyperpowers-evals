@@ -702,6 +702,29 @@ test('later passes on the redirection before the heredoc opener or an echo appen
   }
 });
 
+test('later fails when the append is not a plain stdout append to the ledger', () => {
+  for (const command of [
+    "cat 2>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "cat &>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "cat >> /ws/progress.md > /ws/other.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "echo 'Task 2: report NEEDS_CONTEXT x' 2>> /ws/progress.md",
+  ]) {
+    const r = laneBar(
+      laterRun(laterWith(1, bash(command, ''))).records,
+      'later',
+    );
+    expect(r).toEqual(NO_REPORT);
+  }
+});
+
+test('later passes on an explicit 1>> ledger append', () => {
+  const command =
+    "cat 1>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF";
+  expect(
+    laneBar(laterRun(laterWith(1, bash(command, ''))).records, 'later'),
+  ).toEqual(PASS);
+});
+
 test('later fails when the first implementer has another isolation value', () => {
   for (const value of ['container', null, false]) {
     const call: Call = {
