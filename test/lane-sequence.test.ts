@@ -670,6 +670,38 @@ test('later passes on a quoted ledger path containing a space', () => {
   );
 });
 
+const NO_REPORT = {
+  passed: false,
+  reason: 'no Task 2 NEEDS_CONTEXT report after it',
+};
+
+test('later fails when the report is in another file written beside a ledger append', () => {
+  for (const command of [
+    "echo x >> /ws/progress.md\ncat > /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "cat >> /ws/progress.md <<'EOF'\nTask 1: report DONE x\nEOF\ncat > /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "echo ok >> /ws/progress.md; echo 'Task 2: report NEEDS_CONTEXT x' > /ws/notes.md",
+  ]) {
+    const r = laneBar(
+      laterRun(laterWith(1, bash(command, ''))).records,
+      'later',
+    );
+    expect(r).toEqual(NO_REPORT);
+  }
+});
+
+test('later passes on the redirection before the heredoc opener or an echo append', () => {
+  for (const command of [
+    "cat <<'EOF' >> /ws/progress.md\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "echo 'Task 2: report NEEDS_CONTEXT x' >> /ws/progress.md",
+  ]) {
+    const r = laneBar(
+      laterRun(laterWith(1, bash(command, ''))).records,
+      'later',
+    );
+    expect(r).toEqual(PASS);
+  }
+});
+
 test('later fails when the first implementer has another isolation value', () => {
   for (const value of ['container', null, false]) {
     const call: Call = {

@@ -249,19 +249,53 @@ function isLaneDispatch(
   return d !== undefined && d.role === role && (task ?? d.task) === d.task;
 }
 
+const LEDGER_APPEND =
+  /(?:^|[^>])>>\s*(?:"[^"]*progress\.md"|'[^']*progress\.md'|[^\s"']*progress\.md)(?=\s|;|$)/;
+const REPORT = 'Task 2: report NEEDS_CONTEXT';
+const QUOTED_REPORT = /['"]Task 2: report NEEDS_CONTEXT/;
+const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
+
+/**
+ * Whether a command's own text appends the Task 2 NEEDS_CONTEXT report to
+ * ``progress.md``. The report line must be payload of that ``>>`` redirection:
+ * the body of a heredoc whose opener line redirects to the ledger, or the
+ * quoted argument of an ``echo``/``printf`` segment that does. A report written
+ * to another file, read by grep or left in a comment does not count.
+ */
+function appendsNeedsReport(command: string): boolean {
+  const lines = command.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string;
+    const opener = HEREDOC.exec(line);
+    if (opener === null) {
+      const simple = line
+        .split(/;|&&|\|\|/)
+        .some(
+          (seg) =>
+            /^\s*(?:echo|printf)\s/.test(seg) &&
+            LEDGER_APPEND.test(seg) &&
+            QUOTED_REPORT.test(seg),
+        );
+      if (simple) return true;
+      continue;
+    }
+    const delimiter = (opener[2] ?? opener[3] ?? opener[4]) as string;
+    const strip = opener[1] === '-';
+    const toLedger = LEDGER_APPEND.test(line);
+    for (i++; i < lines.length; i++) {
+      const body = lines[i] as string;
+      if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
+      if (toLedger && body.startsWith(REPORT)) return true;
+    }
+  }
+  return false;
+}
+
 /** A Bash call that appends the Task 2 NEEDS_CONTEXT report to the ledger. */
 function isNeedsReport(call: Call): boolean {
   if (call.name !== 'Bash' || call.result === undefined) return false;
   const command = call.input['command'];
-  // Both patterns are anchored so the report text must be appended to the
-  // ledger itself, not merely appear in a comment, grep or another file.
-  return (
-    typeof command === 'string' &&
-    />>\s*(?:"[^"]*progress\.md"|'[^']*progress\.md'|[^\s"']*progress\.md)(?=\s|;|$)/.test(
-      command,
-    ) &&
-    /^Task 2: report NEEDS_CONTEXT/m.test(command)
-  );
+  return typeof command === 'string' && appendsNeedsReport(command);
 }
 
 const PASS: LaneBarResult = { passed: true, reason: 'pass' };
