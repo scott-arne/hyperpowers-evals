@@ -25,7 +25,9 @@ importing ``inventory.report``). Regression bars: ``list`` fails on any
 ``task <N>: no in-progress update`` reason. A failed record that is missing,
 has no reason, or has any line that is not one of the four replay reason forms
 (a checker crash, ``no transcript found``) fails both bars, except for the
-fragment a cut detail ends in (see ``cut_reasons``).
+fragment a cut detail ends in (see ``cut_reasons``). A detail that may have
+been cut (499 or 500 characters after ``exit non-zero: ``) and holds no
+``final list:`` reason also fails ``inprogress`` (see ``regression_bars``).
 """
 
 import json
@@ -198,11 +200,19 @@ def lanes_bars(post: list[dict[str, Any]]) -> dict[str, str]:
 
 
 def regression_bars(post: list[dict[str, Any]]) -> dict[str, str]:
-    """Score the regression bars from a run's post-phase records."""
+    """Score the regression bars from a run's post-phase records.
+
+    A detail whose body after ``exit non-zero: `` is 499 or 500 characters
+    may have been cut (a cut that ends on a whole line loses its newline,
+    leaving 499). The replay prints ``final list:`` last, so when such a
+    detail holds no ``final list:`` reason, ``task <N>:`` reasons could sit
+    beyond the cut and ``inprogress`` fails.
+    """
     rec = find(post, "command-succeeds", "check-todo-sequence")
     if passed(rec):
         return {"list": "pass", "inprogress": "pass"}
-    found, dropped = cut_reasons(rec.get("detail") if rec else None)
+    detail = rec.get("detail") if rec else None
+    found, dropped = cut_reasons(detail)
     # Fail closed: a missing record, no reason, or any unrecognized line (a
     # checker crash, "no transcript found") fails both bars. Among recognized
     # reasons, "not completed after done" is not list content and fails neither.
@@ -211,6 +221,10 @@ def regression_bars(post: list[dict[str, Any]]) -> dict[str, str]:
     # A dropped fragment followed every task reason, so it was list content.
     list_fail = dropped or any(LIST_REASON.match(r) for r in found)
     progress_fail = any(PROGRESS_REASON.match(r) for r in found)
+    if isinstance(detail, str) and detail.startswith(CUT_PREFIX):
+        cut = len(detail) - len(CUT_PREFIX) in (CUT_LENGTH - 1, CUT_LENGTH)
+        if cut and not any(r.startswith(FINAL_LIST) for r in found):
+            progress_fail = True
     return {"list": "fail" if list_fail else "pass", "inprogress": "fail" if progress_fail else "pass"}
 
 

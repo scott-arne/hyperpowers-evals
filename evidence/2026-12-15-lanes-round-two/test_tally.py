@@ -235,8 +235,10 @@ class TallyTest(unittest.TestCase):
         self.assertEqual(out[1], "run=r2 arm=regression list=fail inprogress=pass")
 
     def test_cut_partial_final_list(self) -> None:
+        # No whole final list reason shows, so task reasons could sit beyond
+        # the cut.
         self.add_todo("regression-1", "r1", self.cut(late_lines(477), "todo-sequence: final li"))
-        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=pass")
+        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=fail")
 
     def test_cut_inside_task_line(self) -> None:
         self.add_todo("regression-1", "r1", self.cut(late_lines(467), "todo-sequence: task 4: no in-prog"))
@@ -245,6 +247,24 @@ class TallyTest(unittest.TestCase):
         out = tally.report(self.ev)
         self.assertEqual(out[0], "run=r1 arm=regression list=fail inprogress=fail")
         self.assertEqual(out[1], "run=r2 arm=regression list=fail inprogress=fail")
+
+    def test_cut_inside_first_dispatch(self) -> None:
+        start = "todo-sequence: at first dispatch: list is [a], expected ["
+        self.add_todo("regression-1", "r1", self.cut(start, "x" * (500 - len(start))))
+        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=fail")
+
+    def test_cut_on_whole_line_without_final_list(self) -> None:
+        # The runner strips the newline a cut ends on, leaving 499 characters.
+        first = "todo-sequence: at first dispatch: list is [a], expected [b]\n"
+        body = (first + late_lines(500 - len(first)))[:-1]
+        self.assertEqual(len(body), 499)
+        self.add_todo("regression-1", "r1", "exit non-zero: " + body)
+        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=fail")
+
+    def test_short_detail_without_final_list(self) -> None:
+        detail = "exit non-zero: todo-sequence: at first dispatch: list is [a], expected [b]\n" + TASK_LINE.rstrip()
+        self.add_todo("regression-1", "r1", detail)
+        self.assertEqual(tally.report(self.ev)[0], "run=r1 arm=regression list=fail inprogress=pass")
 
     def test_short_detail_unrecognized_line(self) -> None:
         detail = "exit non-zero: " + final_line(82) + "todo-sequence: final li"

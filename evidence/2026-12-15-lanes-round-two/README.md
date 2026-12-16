@@ -61,7 +61,9 @@ Regression (the `check-todo-sequence` record):
   in a fragment. When that fragment is a prefix of `final list:` or follows a
   `final list:` reason, it hid no task reason: it is dropped, `list` fails,
   and `inprogress` is read from the remaining reasons. Any other fragment
-  fails both bars.
+  fails both bars. The replay prints `final list:` last, so a detail of 499
+  or 500 characters (a cut that ends on a whole line loses its newline) with
+  no `final list:` reason could hide task reasons: `inprogress` fails.
 
 A run is void when its verdict has no post-phase checks or no verdict exists,
 when the verdict cannot be read, or when its log shows either root drifted: a
