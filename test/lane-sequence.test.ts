@@ -5,7 +5,11 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { dispatchTask, laneBar } from '../src/check/lane-sequence.ts';
+import {
+  dispatchTask,
+  laneBar,
+  readLedgerReportHead,
+} from '../src/check/lane-sequence.ts';
 import type { TranscriptRecord } from '../src/check/todo-sequence.ts';
 
 // ---------------------------------------------------------------------------
@@ -939,6 +943,145 @@ test('later fails without a successful merge', () => {
   });
 });
 
+const LEDGER_SHA = '600dd0fe1abad9009adc7059ced1dbb65707169b';
+
+test('later takes a shell-variable head from the ledger lookup', () => {
+  for (const command of [
+    'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H2 split_cents committed\nEOF',
+    'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=${H2} split_cents committed\nEOF',
+    'echo "Task 2: report NEEDS_CONTEXT head=$H2 split_cents committed" >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterReporting(command), 'later', {
+        ledgerReportHead: LEDGER_SHA,
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
+test('later does not count a shell-variable head without a ledger lookup', () => {
+  const command =
+    'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H2 x\nEOF';
+  expect(laneBar(laterReporting(command), 'later')).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+  expect(laneBar(laterReporting(command), 'later', {})).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test('later does not count a shell-variable head the shell writes literally', () => {
+  for (const command of [
+    "cat >> $W/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=$H2 x\nEOF",
+    'cat >> $W/progress.md <<"EOF"\nTask 2: report NEEDS_CONTEXT head=${H2} x\nEOF',
+    'echo \'Task 2: report NEEDS_CONTEXT head=$H2 x\' >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterReporting(command), 'later', {
+        ledgerReportHead: LEDGER_SHA,
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later keeps a literal head over a different ledger lookup', () => {
+  expect(
+    laneBar(laterRun().records, 'later', { ledgerReportHead: LEDGER_SHA }),
+  ).toEqual(LATER_PASS);
+});
+
+test('a ledger lookup does not change another bar', () => {
+  expect(
+    laneBar(pairedRun().records, 'paired', { ledgerReportHead: LEDGER_SHA }),
+  ).toEqual(PASS);
+});
+
+// ---------------------------------------------------------------------------
+// Ledger report head
+// ---------------------------------------------------------------------------
+
+/** Write ``text`` as a ledger at ``parts`` under the home's SDD cache. */
+function writeLedger(home: string, parts: string[], text: string): void {
+  const dir = join(home, '.cache', 'hyperpowers', ...parts);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'progress.md'), text);
+}
+
+const RECEIPT = ['receipts', 'plan-76cc6a12-20261216T223703Z'];
+const LIVE = ['sdd', 'k1', 'plans', 'plan-76cc6a12'];
+const NEEDS_LINE = `Task 2: report NEEDS_CONTEXT head=${LEDGER_SHA} split_cents committed\n`;
+
+function withHome(body: (home: string) => void): void {
+  const home = tempDir();
+  try {
+    body(home);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+test('the ledger lookup reads the head from a receipt copy', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      `Task 1: report DONE head=abc1234 x\n${NEEDS_LINE}Task 2: report DONE head=789f219 y\n`,
+    );
+    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+  });
+});
+
+test('the ledger lookup counts a receipt and a live ledger naming one sha once', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, NEEDS_LINE);
+    writeLedger(home, LIVE, NEEDS_LINE);
+    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+  });
+});
+
+test('the ledger lookup reads a live ledger alone', () => {
+  withHome((home) => {
+    writeLedger(home, LIVE, NEEDS_LINE);
+    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+  });
+});
+
+test('the ledger lookup passes nothing on two different shas', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, NEEDS_LINE);
+    writeLedger(
+      home,
+      LIVE,
+      'Task 2: report NEEDS_CONTEXT head=1a2b3c4 split_cents committed\n',
+    );
+    expect(readLedgerReportHead(home)).toBeUndefined();
+  });
+});
+
+test('the ledger lookup passes nothing without ledgers', () => {
+  withHome((home) => {
+    expect(readLedgerReportHead(home)).toBeUndefined();
+  });
+});
+
+test('the ledger lookup ignores other reports and a headless one', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      [
+        `Task 2: report DONE head=${LEDGER_SHA} x`,
+        'Task 2: report NEEDS_CONTEXT split_cents uncommitted',
+        'Task 2: report NEEDS_CONTEXT xhead=1a2b3c4',
+        '',
+      ].join('\n'),
+    );
+    expect(readLedgerReportHead(home)).toBeUndefined();
+  });
+});
+
 test('fix passes on a lane fix dispatch', () => {
   const b = new Builder().message(agent('Task 1 fix'));
   expect(laneBar(b.records, 'fix')).toEqual(PASS);
@@ -1011,6 +1154,25 @@ test('the CLI exits 0 on a passing later run', () => {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('the CLI resolves a shell-variable head from the home ledger', () => {
+  withHome((home) => {
+    const p = join(home, '.claude', 'projects', 'p');
+    mkdirSync(p, { recursive: true });
+    writeFileSync(
+      join(p, 's.jsonl'),
+      laterReporting(
+        'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H2 x\nEOF',
+      )
+        .map((r) => JSON.stringify(r))
+        .join('\n'),
+    );
+    writeLedger(home, RECEIPT, NEEDS_LINE);
+    const r = runCli(['--home', home, '--bar', 'later']);
+    expect(r.out).toBe(`lane-sequence later: pass head=${LEDGER_SHA}\n`);
+    expect(r.code).toBe(0);
+  });
 });
 
 test('the CLI exits 1 with no transcript', () => {

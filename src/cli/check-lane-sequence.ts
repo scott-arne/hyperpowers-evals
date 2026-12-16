@@ -5,6 +5,11 @@
 //   <bar> is one of paired, overlap, question, refill, finished, later, fix.
 //   A passing bar prints `lane-sequence <bar>: pass`; a passing `later`
 //   appends ` head=<sha>`, the commit its NEEDS_CONTEXT report named.
+//   When that report names its head as a shell variable (`head=$H2`), the sha
+//   comes from the run's SDD ledgers under the home: the receipt copies in
+//   `.cache/hyperpowers/receipts/` and the live ledgers in
+//   `.cache/hyperpowers/sdd/<key>/plans/`, used only when their Task 2
+//   NEEDS_CONTEXT lines name exactly one distinct sha.
 //
 // Exit codes:
 //   0   — the bar held
@@ -12,7 +17,12 @@
 //   127 — usage error or crash; non-invertible on purpose, as in
 //         check-transcript.ts, so `not` cannot turn a broken check into a pass.
 
-import { LANE_BARS, type LaneBar, laneBar } from '../check/lane-sequence.ts';
+import {
+  LANE_BARS,
+  type LaneBar,
+  laneBar,
+  readLedgerReportHead,
+} from '../check/lane-sequence.ts';
 import { readMainTranscript } from '../check/todo-sequence.ts';
 
 const NONINVERTIBLE_EXIT = 127;
@@ -57,7 +67,9 @@ try {
     console.log(`lane-sequence ${bar}: no transcript found`);
     process.exit(1);
   }
-  const result = laneBar(records, bar);
+  const result = laneBar(records, bar, {
+    ledgerReportHead: readLedgerReportHead(home),
+  });
   if (result.passed) {
     const head = result.head === undefined ? '' : ` head=${result.head}`;
     console.log(`lane-sequence ${bar}: pass${head}`);

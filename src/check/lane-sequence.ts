@@ -6,6 +6,8 @@
 // one message id". Each bar is judged on its own so a scenario can report
 // which part of the lane behaviour held.
 
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   isConversationRecord,
   type SddStateCall,
@@ -36,8 +38,19 @@ export const LANE_BARS: readonly LaneBar[] = [
 export interface LaneBarResult {
   passed: boolean;
   reason: string;
-  /** The commit a passing ``later`` report named with ``head=<sha>``. */
+  /**
+   * The commit a passing ``later`` report named with ``head=<sha>``, or the
+   * ledger's sha for a report that named it through a shell variable.
+   */
   head?: string;
+}
+
+export interface LaneBarOptions {
+  /**
+   * The sha the run's ledger recorded on its ``Task 2: report NEEDS_CONTEXT``
+   * line, for a transcript report that names its head as a shell variable.
+   */
+  ledgerReportHead?: string | undefined;
 }
 
 export interface Dispatch {
@@ -277,9 +290,29 @@ const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
 // A whitespace-delimited ``head=<sha>`` token; a printf ``\n`` escape may end
 // it.
 const HEAD_TOKEN = /(?:^|\s)head=([0-9a-f]{7,40})(?=\s|\\n|$)/;
+// The same token naming a shell variable, ``head=$NAME`` or ``head=${NAME}``.
+const VARIABLE_HEAD_TOKEN =
+  /(?:^|\s)head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)(?=\s|\\n|$)/;
 
-function reportHead(reportLine: string): string | undefined {
-  return HEAD_TOKEN.exec(reportLine)?.[1];
+/**
+ * The head a report line names.
+ *
+ * :param reportLine: The report text as the command spells it.
+ * :param expands: Whether the shell expands variables in that text.
+ * :param variableHead: The sha a variable head stands for, if known.
+ * :returns: A literal head, else ``variableHead`` when the line carries a
+ *   variable head the shell expands, else undefined.
+ */
+function reportHead(
+  reportLine: string,
+  expands: boolean,
+  variableHead: string | undefined,
+): string | undefined {
+  const literal = HEAD_TOKEN.exec(reportLine)?.[1];
+  if (literal !== undefined) return literal;
+  return expands && VARIABLE_HEAD_TOKEN.test(reportLine)
+    ? variableHead
+    : undefined;
 }
 
 /**
@@ -293,10 +326,21 @@ function reportHead(reportLine: string): string | undefined {
  * inside the quoted argument): SDD writes it only once the lane has a commit,
  * so a headless report does not count.
  *
+ * The token may also name a shell variable (``head=$H2`` or ``head=${H2}``)
+ * where the shell expands it: the body of a heredoc with an unquoted
+ * delimiter, or a double-quoted argument. The transcript holds only the
+ * variable, so it stands for ``variableHead``, the sha the ledger itself
+ * recorded; without one the report does not count. A quoted delimiter or a
+ * single-quoted argument writes the variable literally, so it never counts.
+ *
  * :param command: A Bash call's command text.
+ * :param variableHead: The ledger's reported sha, if known.
  * :returns: The first reported head, or undefined.
  */
-function needsReportHead(command: string): string | undefined {
+function needsReportHead(
+  command: string,
+  variableHead: string | undefined,
+): string | undefined {
   const lines = command.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
@@ -306,19 +350,23 @@ function needsReportHead(command: string): string | undefined {
         if (!/^\s*(?:echo|printf)\s/.test(seg) || !appendsToLedger(seg))
           continue;
         const m = QUOTED_REPORT.exec(seg);
-        const head = m === null ? undefined : reportHead(m[1] ?? m[2] ?? '');
+        if (m === null) continue;
+        const doubleQuoted = m[2] !== undefined;
+        const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted, variableHead);
         if (head !== undefined) return head;
       }
       continue;
     }
     const delimiter = (opener[2] ?? opener[3] ?? opener[4]) as string;
     const strip = opener[1] === '-';
+    // A backslash anywhere in the delimiter quotes it, as quote marks do.
+    const expands = opener[4] !== undefined && !delimiter.includes('\\');
     const toLedger = appendsToLedger(line);
     for (i++; i < lines.length; i++) {
       const body = lines[i] as string;
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
       if (!toLedger || !body.startsWith(REPORT)) continue;
-      const head = reportHead(body);
+      const head = reportHead(body, expands, variableHead);
       if (head !== undefined) return head;
     }
   }
@@ -326,10 +374,65 @@ function needsReportHead(command: string): string | undefined {
 }
 
 /** The head a Bash call's Task 2 NEEDS_CONTEXT ledger append reports. */
-function callReportHead(call: Call): string | undefined {
+function callReportHead(
+  call: Call,
+  variableHead: string | undefined,
+): string | undefined {
   if (call.name !== 'Bash' || call.result === undefined) return undefined;
   const command = call.input['command'];
-  return typeof command === 'string' ? needsReportHead(command) : undefined;
+  return typeof command === 'string'
+    ? needsReportHead(command, variableHead)
+    : undefined;
+}
+
+/** Directories whose ``progress.md`` is an SDD ledger, under an agent home. */
+function ledgerDirs(home: string): string[] {
+  const root = join(home, '.cache', 'hyperpowers');
+  const children = (dir: string): string[] => {
+    try {
+      return readdirSync(dir).map((name) => join(dir, name));
+    } catch {
+      return [];
+    }
+  };
+  return [
+    ...children(join(root, 'receipts')),
+    ...children(join(root, 'sdd')).flatMap((key) =>
+      children(join(key, 'plans')),
+    ),
+  ];
+}
+
+/**
+ * The sha the home's SDD ledgers record for the Task 2 NEEDS_CONTEXT report.
+ *
+ * Reads the receipt copies SDD's finish leaves at
+ * ``<home>/.cache/hyperpowers/receipts/<receipt>/progress.md`` and the live
+ * ledgers at ``<home>/.cache/hyperpowers/sdd/<key>/plans/<plan>/progress.md``,
+ * and
+ * collects the ``head=<sha>`` token of each line starting
+ * ``Task 2: report NEEDS_CONTEXT``. A receipt and the live ledger of one run
+ * naming one sha count once.
+ *
+ * :param home: The agent home of a run.
+ * :returns: The sha when exactly one distinct sha appears, else undefined.
+ */
+export function readLedgerReportHead(home: string): string | undefined {
+  const shas = new Set<string>();
+  for (const dir of ledgerDirs(home)) {
+    let text: string;
+    try {
+      text = readFileSync(join(dir, 'progress.md'), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const line of text.split('\n')) {
+      if (!line.startsWith(`${REPORT} `)) continue;
+      const sha = HEAD_TOKEN.exec(line)?.[1];
+      if (sha !== undefined) shas.add(sha);
+    }
+  }
+  return shas.size === 1 ? [...shas][0] : undefined;
 }
 
 const PASS: LaneBarResult = { passed: true, reason: 'pass' };
@@ -356,18 +459,24 @@ function fail(reason: string): LaneBarResult {
  *   question, a Task 2 implementer dispatched without isolation, then
  *   ``sdd-state merge`` answering ``status=merged task=2``, each after the one
  *   before. A pass carries the reported head, so the scenario can confirm the
- *   lane had committed ``split_cents`` and not yet ``format_price``.
+ *   lane had committed ``split_cents`` and not yet ``format_price``. A report
+ *   that names its head through a shell variable (``head=$H2``) takes the
+ *   head from ``options.ledgerReportHead``, and does not count without it;
+ *   the order still comes from the transcript.
  * - ``fix``: a ``Task <N> fix`` dispatch without isolation (reported only,
  *   never a release bar).
  * - An Agent or AskUserQuestion call counts only with a non-error result.
  *
  * :param records: Main-session transcript records in order.
  * :param bar: The bar to judge.
+ * :param options: Facts from outside the transcript; only ``later`` reads
+ *   them.
  * :returns: Whether the bar held, and ``pass`` or the reason it did not.
  */
 export function laneBar(
   records: TranscriptRecord[],
   bar: LaneBar,
+  options: LaneBarOptions = {},
 ): LaneBarResult {
   const { calls, messages: msgs } = readSession(records);
   switch (bar) {
@@ -444,7 +553,7 @@ export function laneBar(
       if (isolated < 0) return fail('no isolated Task 2 implementer');
       let head: string | undefined;
       const report = findCall(calls, isolated + 1, (c) => {
-        head = callReportHead(c);
+        head = callReportHead(c, options.ledgerReportHead);
         return head !== undefined;
       });
       if (report < 0 || head === undefined)
