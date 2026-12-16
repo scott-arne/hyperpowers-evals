@@ -624,6 +624,71 @@ test('later fails on a command that only reads the report line', () => {
   });
 });
 
+test('later fails on an append to a file other than the ledger', () => {
+  const other = bash(
+    "cat >> /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    '',
+  );
+  const r = laneBar(laterRun(laterWith(1, other)).records, 'later');
+  expect(r).toEqual({
+    passed: false,
+    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+  });
+});
+
+test('later fails when the report text is not at a line start', () => {
+  const grep = bash(
+    "echo ok >> /ws/progress.md; grep 'Task 2: report NEEDS_CONTEXT' /ws/progress.md",
+    '',
+  );
+  const r = laneBar(laterRun(laterWith(1, grep)).records, 'later');
+  expect(r).toEqual({
+    passed: false,
+    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+  });
+});
+
+test('later fails when the report text is only in a trailing comment', () => {
+  const comment = bash(
+    "cat >> /ws/progress.md <<'EOF'\nTask 1: report DONE x\nEOF # Task 2: report NEEDS_CONTEXT",
+    '',
+  );
+  const r = laneBar(laterRun(laterWith(1, comment)).records, 'later');
+  expect(r).toEqual({
+    passed: false,
+    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+  });
+});
+
+test('later passes on a quoted ledger path containing a space', () => {
+  const quoted = bash(
+    'cat >> "/a b/progress.md" <<\'EOF\'\nTask 2: report NEEDS_CONTEXT x\nEOF',
+    '',
+  );
+  expect(laneBar(laterRun(laterWith(1, quoted)).records, 'later')).toEqual(
+    PASS,
+  );
+});
+
+test('later fails when the first implementer has another isolation value', () => {
+  for (const value of ['container', null, false]) {
+    const call: Call = {
+      name: 'Agent',
+      input: {
+        description: 'Task 2 implementer',
+        prompt: 'go',
+        isolation: value,
+      },
+      result: 'ok',
+    };
+    const r = laneBar(laterRun(laterWith(0, call)).records, 'later');
+    expect(r).toEqual({
+      passed: false,
+      reason: 'no isolated Task 2 implementer',
+    });
+  }
+});
+
 test('later fails without the isolated implementer', () => {
   const r = laneBar(laterRun(laterWith(0)).records, 'later');
   expect(r).toEqual({

@@ -230,7 +230,7 @@ function findCall(
  *
  * The role comes from the description only, never the brief-path fallback of
  * ``dispatchTask``. ``isolated`` says whether the call must carry an
- * ``isolation`` key (any value) or none.
+ * ``isolation`` of exactly ``worktree`` or no ``isolation`` key at all.
  */
 function isLaneDispatch(
   call: Call,
@@ -239,7 +239,10 @@ function isLaneDispatch(
   isolated: boolean,
 ): boolean {
   if (call.name !== 'Agent' || call.result === undefined) return false;
-  if ((call.input['isolation'] !== undefined) !== isolated) return false;
+  const isolation = call.input['isolation'];
+  if (isolated ? isolation !== 'worktree' : isolation !== undefined) {
+    return false;
+  }
   const description = call.input['description'];
   if (typeof description !== 'string') return false;
   const d = dispatchTask({ description });
@@ -250,11 +253,14 @@ function isLaneDispatch(
 function isNeedsReport(call: Call): boolean {
   if (call.name !== 'Bash' || call.result === undefined) return false;
   const command = call.input['command'];
+  // Both patterns are anchored so the report text must be appended to the
+  // ledger itself, not merely appear in a comment, grep or another file.
   return (
     typeof command === 'string' &&
-    command.includes('>>') &&
-    command.includes('progress.md') &&
-    command.includes('Task 2: report NEEDS_CONTEXT')
+    />>\s*(?:"[^"]*progress\.md"|'[^']*progress\.md'|[^\s"']*progress\.md)(?=\s|;|$)/.test(
+      command,
+    ) &&
+    /^Task 2: report NEEDS_CONTEXT/m.test(command)
   );
 }
 
