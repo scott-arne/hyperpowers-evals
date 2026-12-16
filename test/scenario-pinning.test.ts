@@ -107,6 +107,8 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'sdd-low-tier-catches-planted-defect',
   // Measures parallel SDD lanes; Claude Code's Agent dispatch and AskUserQuestion only.
   'sdd-parallel-lanes',
+  // The relay variant: the price question comes from the lane's legacy samples.
+  'sdd-parallel-lanes-relay',
   'sdd-plan-scoped-scratch',
   // Measures the review settlement rules in a task's fix loop; Claude Code's
   // AskUserQuestion and Agent dispatch only.
