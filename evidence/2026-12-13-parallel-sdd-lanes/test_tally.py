@@ -186,7 +186,10 @@ class TallyTest(unittest.TestCase):
 
     def test_non_dict_check_entries_are_skipped(self) -> None:
         self.write_checks("lanes-1", "r1", [1, "x", None, *lanes_checks()])
-        self.assertNotIn("void", tally.report(self.ev)[0])
+        self.add("lanes-2", "r2", lanes_checks())
+        out = tally.report(self.ev)
+        self.assertEqual(out[0], "run=r1 arm=lanes paired=pass overlap=pass question=pass refill=pass end=pass")
+        self.assertEqual(out[0].removeprefix("run=r1 "), out[1].removeprefix("run=r2 "))
 
     def test_arm_lines(self) -> None:
         self.add("lanes-1", "l1", lanes_checks())

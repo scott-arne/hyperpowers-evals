@@ -45,15 +45,3 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, 
 `dispatchTask` in `src/check/lane-sequence.ts` falls back to a `task-<N>-brief.md` path in the prompt when an Agent description does not follow the `Task <N> <role>` contract, and treats that dispatch as an implementer. A reviewer prompt that names the brief is then read as an implementer, so `paired` can pass falsely, but only for a controller that is off the description contract. Kept and deferred by the human partner.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 2 review
-
-# 2026-12-14: tally test for malformed checks asserts only that the run is not void
-
-`test_tally.py`'s mixed-entries case (`checks: [1, {...}]`) checks only that the run line is not void; it does not assert the bars the surviving record produces.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), final review re-run
-
-# 2026-12-14: tally fails inprogress on a cut check-todo-sequence detail
-
-`command-succeeds` keeps only the first 500 bytes of a check's output (`src/check/fs-verbs.ts:357-359`). A failing list reason prints the subject list twice, so the detail is often cut, and its last line is a fragment that matches none of the four reason forms; `evidence/2026-12-13-parallel-sdd-lanes/tally.py` then fails both regression bars. That is right when the cut falls inside the `task <N>:` lines, but `replayTodoSequence` prints every `task` reason before any `final list:` reason, so when a `final list` line (whole or partial) is visible no in-progress reason was hidden, and `inprogress` should stay determinate. It only affects runs whose `list` already fails; 1 of the 10 stored 2026-12-10 control verdicts scores `inprogress=fail` this way. Fix before the regression arm decides a release, or rescore cut runs from transcripts as `evidence/2026-12-10-sdd-todo-list/rescore.sh` does.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), final review re-run 2
