@@ -22,8 +22,9 @@ record (the command naming ``merge-base --is-ancestor``) and the head record
 named holds ``def split_cents`` and not ``def format_price``); ``end`` needs
 the ``finished`` record plus the post-phase ``git-branch main``, the
 unittest, the ``files-exist``, the worktree-list and the module smoke records
-(the ``python3 -c`` command importing ``inventory.report``). Regression bars: ``list`` fails on any
-``at first dispatch:`` or ``final list:`` reason; ``inprogress`` fails on a
+(the ``python3 -c`` command importing ``inventory.report``). Regression
+bars: ``list`` fails on any ``at first dispatch:`` or ``final list:``
+reason; ``inprogress`` fails on a
 ``task <N>: no in-progress update`` reason. A failed record that is missing,
 has no reason, or has any line that is not one of the four replay reason forms
 (a checker crash, ``no transcript found``) fails both bars, except for the
