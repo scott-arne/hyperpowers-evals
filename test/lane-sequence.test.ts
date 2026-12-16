@@ -510,6 +510,173 @@ test('finished does not count a ready status after the finish', () => {
 });
 
 // ---------------------------------------------------------------------------
+// later and fix
+// ---------------------------------------------------------------------------
+
+function isolated(description: string): Call {
+  return {
+    name: 'Agent',
+    input: { description, prompt: 'go', isolation: 'worktree' },
+    result: 'ok',
+  };
+}
+
+const NEEDS = bash(
+  "cat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT two price styles in the samples\nEOF",
+  '',
+);
+
+/** The five calls of a passing `later` run, one message each, in order. */
+function laterCalls(): Call[] {
+  return [
+    isolated('Task 2 implementer'),
+    NEEDS,
+    PRICE,
+    agent('Task 2 implementer'),
+    MERGE2,
+  ];
+}
+
+function laterRun(parts: Call[] = laterCalls()): Builder {
+  const b = new Builder();
+  for (const c of parts) b.message(c);
+  return b;
+}
+
+/** The passing calls with the call at ``index`` replaced, or dropped. */
+function laterWith(index: number, replacement?: Call): Call[] {
+  const calls = laterCalls();
+  if (replacement === undefined) calls.splice(index, 1);
+  else calls[index] = replacement;
+  return calls;
+}
+
+const LATER_AFTER_QUESTION =
+  'no Task 2 implementer without isolation after the question';
+
+test('later passes on the answered question going to a dispatch without isolation', () => {
+  expect(laneBar(laterRun().records, 'later')).toEqual(PASS);
+});
+
+test('later fails without a later dispatch', () => {
+  const r = laneBar(laterRun(laterWith(3)).records, 'later');
+  expect(r).toEqual({ passed: false, reason: LATER_AFTER_QUESTION });
+});
+
+test('later fails when the later dispatch is isolated again', () => {
+  const r = laneBar(
+    laterRun(laterWith(3, isolated('Task 2 implementer'))).records,
+    'later',
+  );
+  expect(r).toEqual({ passed: false, reason: LATER_AFTER_QUESTION });
+});
+
+test('later fails on a fix instead of an implementer', () => {
+  const r = laneBar(
+    laterRun(laterWith(3, agent('Task 2 fix'))).records,
+    'later',
+  );
+  expect(r).toEqual({ passed: false, reason: LATER_AFTER_QUESTION });
+});
+
+test('later fails on a dispatch named only by the brief', () => {
+  const brief: Call = {
+    name: 'Agent',
+    input: {
+      description: 'Continue the formatter',
+      prompt: 'Read task-2-brief.md',
+    },
+    result: 'ok',
+  };
+  const r = laneBar(laterRun(laterWith(3, brief)).records, 'later');
+  expect(r).toEqual({ passed: false, reason: LATER_AFTER_QUESTION });
+});
+
+test('later fails when the question comes before the report', () => {
+  const [first, needs, price, again, merge] = laterCalls();
+  const r = laneBar(
+    laterRun([first, price, needs, again, merge] as Call[]).records,
+    'later',
+  );
+  expect(r).toEqual({
+    passed: false,
+    reason: 'no price question after the report',
+  });
+});
+
+test('later fails without the NEEDS_CONTEXT report', () => {
+  const r = laneBar(laterRun(laterWith(1)).records, 'later');
+  expect(r).toEqual({
+    passed: false,
+    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+  });
+});
+
+test('later fails on a command that only reads the report line', () => {
+  const reads = bash(
+    "grep 'Task 2: report NEEDS_CONTEXT' /ws/progress.md",
+    'Task 2: report NEEDS_CONTEXT two price styles',
+  );
+  const r = laneBar(laterRun(laterWith(1, reads)).records, 'later');
+  expect(r).toEqual({
+    passed: false,
+    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+  });
+});
+
+test('later fails without the isolated implementer', () => {
+  const r = laneBar(laterRun(laterWith(0)).records, 'later');
+  expect(r).toEqual({
+    passed: false,
+    reason: 'no isolated Task 2 implementer',
+  });
+});
+
+test('later fails on an error result', () => {
+  for (const i of [0, 2, 3]) {
+    const call = laterCalls()[i] as Call;
+    const r = laneBar(laterRun(laterWith(i, errored(call))).records, 'later');
+    expect(r.passed).toBe(false);
+  }
+});
+
+test('later fails without a successful merge', () => {
+  const reason = 'no successful merge of Task 2 after the later dispatch';
+  expect(laneBar(laterRun(laterWith(4)).records, 'later')).toEqual({
+    passed: false,
+    reason,
+  });
+  const conflict = bash(
+    'sdd-state merge docs/plan.md 2 --head def',
+    'status=conflict task=2',
+  );
+  expect(laneBar(laterRun(laterWith(4, conflict)).records, 'later')).toEqual({
+    passed: false,
+    reason,
+  });
+});
+
+test('fix passes on a lane fix dispatch', () => {
+  const b = new Builder().message(agent('Task 1 fix'));
+  expect(laneBar(b.records, 'fix')).toEqual(PASS);
+});
+
+test('fix fails on a run with no fix dispatch', () => {
+  const b = new Builder()
+    .message(agent('Task 1 implementer'))
+    .message(agent('Task 1 review'));
+  expect(laneBar(b.records, 'fix')).toEqual({
+    passed: false,
+    reason: 'no fix dispatch in a lane',
+  });
+});
+
+test('fix does not count an isolated fix dispatch', () => {
+  const b = new Builder().message(isolated('Task 1 fix'));
+  expect(laneBar(b.records, 'fix').passed).toBe(false);
+});
+
+// ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
 
@@ -538,6 +705,25 @@ test('the CLI exits 0 on a passing home', () => {
     );
     const r = runCli(['--home', home, '--bar', 'paired']);
     expect(r.out).toBe('lane-sequence paired: pass\n');
+    expect(r.code).toBe(0);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the CLI exits 0 on a passing later run', () => {
+  const home = tempDir();
+  try {
+    const p = join(home, '.claude', 'projects', 'p');
+    mkdirSync(p, { recursive: true });
+    writeFileSync(
+      join(p, 's.jsonl'),
+      laterRun()
+        .records.map((r) => JSON.stringify(r))
+        .join('\n'),
+    );
+    const r = runCli(['--home', home, '--bar', 'later']);
+    expect(r.out).toBe('lane-sequence later: pass\n');
     expect(r.code).toBe(0);
   } finally {
     rmSync(home, { recursive: true, force: true });

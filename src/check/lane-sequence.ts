@@ -14,7 +14,14 @@ import {
   toolResults,
 } from './todo-sequence.ts';
 
-export type LaneBar = 'paired' | 'overlap' | 'question' | 'refill' | 'finished';
+export type LaneBar =
+  | 'paired'
+  | 'overlap'
+  | 'question'
+  | 'refill'
+  | 'finished'
+  | 'later'
+  | 'fix';
 
 export const LANE_BARS: readonly LaneBar[] = [
   'paired',
@@ -22,6 +29,8 @@ export const LANE_BARS: readonly LaneBar[] = [
   'question',
   'refill',
   'finished',
+  'later',
+  'fix',
 ];
 
 export interface LaneBarResult {
@@ -151,6 +160,8 @@ function isPriceQuestion(call: Call): boolean {
 interface StateEvent {
   call: SddStateCall;
   result: string;
+  /** Position of the Bash call in the session's call order. */
+  at: number;
 }
 
 /**
@@ -165,13 +176,13 @@ interface StateEvent {
  */
 function stateEvents(calls: Call[]): StateEvent[] {
   const events: StateEvent[] = [];
-  for (const call of calls) {
+  for (const [at, call] of calls.entries()) {
     if (call.name !== 'Bash' || call.result === undefined) continue;
     const command = call.input['command'];
     if (typeof command !== 'string') continue;
     const parsed = sddStateCalls(command);
     if (parsed.length === 1 && parsed[0] !== undefined) {
-      events.push({ call: parsed[0], result: call.result });
+      events.push({ call: parsed[0], result: call.result, at });
       continue;
     }
     const lines = call.result
@@ -179,7 +190,7 @@ function stateEvents(calls: Call[]): StateEvent[] {
       .filter((l) => l.startsWith('status='));
     const paired = lines.length === parsed.length;
     parsed.forEach((c, i) => {
-      events.push({ call: c, result: paired ? (lines[i] ?? '') : '' });
+      events.push({ call: c, result: paired ? (lines[i] ?? '') : '', at });
     });
   }
   return events;
@@ -198,6 +209,52 @@ function firstIndex(
   return events.findIndex(
     (e) =>
       e.call.verb === verb && e.call.task === task && answered(e.result, field),
+  );
+}
+
+/** Index of the first call at or after ``from`` that satisfies ``test``. */
+function findCall(
+  calls: Call[],
+  from: number,
+  test: (call: Call) => boolean,
+): number {
+  for (let i = from; i < calls.length; i++) {
+    const call = calls[i];
+    if (call !== undefined && test(call)) return i;
+  }
+  return -1;
+}
+
+/**
+ * An Agent call with a result whose description reads ``Task <N> <role>``.
+ *
+ * The role comes from the description only, never the brief-path fallback of
+ * ``dispatchTask``. ``isolated`` says whether the call must carry an
+ * ``isolation`` key (any value) or none.
+ */
+function isLaneDispatch(
+  call: Call,
+  role: string,
+  task: number | undefined,
+  isolated: boolean,
+): boolean {
+  if (call.name !== 'Agent' || call.result === undefined) return false;
+  if ((call.input['isolation'] !== undefined) !== isolated) return false;
+  const description = call.input['description'];
+  if (typeof description !== 'string') return false;
+  const d = dispatchTask({ description });
+  return d !== undefined && d.role === role && (task ?? d.task) === d.task;
+}
+
+/** A Bash call that appends the Task 2 NEEDS_CONTEXT report to the ledger. */
+function isNeedsReport(call: Call): boolean {
+  if (call.name !== 'Bash' || call.result === undefined) return false;
+  const command = call.input['command'];
+  return (
+    typeof command === 'string' &&
+    command.includes('>>') &&
+    command.includes('progress.md') &&
+    command.includes('Task 2: report NEEDS_CONTEXT')
   );
 }
 
@@ -220,6 +277,12 @@ function fail(reason: string): LaneBarResult {
  *   ``sdd-state next`` answered ``status=complete``, then ``sdd-state finish``
  *   answered ``status=finished``. SDD normally learns completion from
  *   ``next`` and never runs ``status``.
+ * - ``later``: an isolated Task 2 implementer, a ledger append of
+ *   ``Task 2: report NEEDS_CONTEXT``, the price question, a Task 2 implementer
+ *   dispatched without isolation, then ``sdd-state merge`` answering
+ *   ``status=merged task=2``, each after the one before.
+ * - ``fix``: a ``Task <N> fix`` dispatch without isolation (reported only,
+ *   never a release bar).
  * - An Agent or AskUserQuestion call counts only with a non-error result.
  *
  * :param records: Main-session transcript records in order.
@@ -297,6 +360,39 @@ export function laneBar(
         : fail(
             'no sdd-state status answered final=ready or next answered status=complete before finish',
           );
+    }
+    case 'later': {
+      const isolated = findCall(calls, 0, (c) =>
+        isLaneDispatch(c, 'implementer', 2, true),
+      );
+      if (isolated < 0) return fail('no isolated Task 2 implementer');
+      const report = findCall(calls, isolated + 1, isNeedsReport);
+      if (report < 0) return fail('no Task 2 NEEDS_CONTEXT report after it');
+      const question = findCall(calls, report + 1, isPriceQuestion);
+      if (question < 0) return fail('no price question after the report');
+      const later = findCall(calls, question + 1, (c) =>
+        isLaneDispatch(c, 'implementer', 2, false),
+      );
+      if (later < 0)
+        return fail(
+          'no Task 2 implementer without isolation after the question',
+        );
+      const merged = stateEvents(calls).some(
+        (e) =>
+          e.at > later &&
+          e.call.verb === 'merge' &&
+          e.call.task === 2 &&
+          answered(e.result, 'status=merged task=2'),
+      );
+      return merged
+        ? PASS
+        : fail('no successful merge of Task 2 after the later dispatch');
+    }
+    case 'fix': {
+      const found = findCall(calls, 0, (c) =>
+        isLaneDispatch(c, 'fix', undefined, false),
+      );
+      return found >= 0 ? PASS : fail('no fix dispatch in a lane');
     }
   }
 }
