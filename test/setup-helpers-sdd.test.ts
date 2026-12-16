@@ -1,9 +1,15 @@
 // test/setup-helpers-sdd.test.ts
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
 import { runGit } from '../src/setup-helpers/git.ts';
 import {
   addSddAuthPlan,
@@ -268,28 +274,116 @@ describe('sdd-parallel-lanes fixtures', () => {
     }
   });
 
-  test('scaffoldSddParallelLanesRelay copies the tree, writes the samples and commits them', () => {
+  // Reference decoder for data/legacy-report.dat, written from the fixture's
+  // spec rather than imported from the helper so the test checks the format.
+  function splitCents(n: number): [number, number] {
+    return [Math.floor(n / 100), n % 100];
+  }
+  function decodeReport(text: string): [number, string][] {
+    return text
+      .trimEnd()
+      .split('\n')
+      .map((line) => {
+        const buf = Buffer.from(line, 'base64');
+        const cents = buf.readUInt32BE(0);
+        const masked = buf.subarray(4);
+        const plain = Buffer.alloc(masked.length);
+        for (let j = 0; j < masked.length; j++) {
+          const [u, r] = splitCents(cents + 97 * j);
+          plain[j] =
+            (masked[j] as number) ^ ((u * 37 + r * 11 + j * 101) % 256);
+        }
+        return [cents, plain.toString('utf8')];
+      });
+  }
+
+  test('scaffoldSddParallelLanesRelay copies the tree, writes the report and commits them', () => {
     const dir = tmp();
     try {
       scaffoldSddParallelLanesRelay({ workdir: dir } as never);
       expect(runGit(['log', '--format=%s'], dir).trim()).toBe(COMMIT);
-      expect(runGit(['ls-files'], dir).trim().split('\n')).toEqual([
-        'data/legacy-prices.csv.gz',
+      const files = runGit(['ls-files'], dir).trim().split('\n');
+      expect(files).toEqual([
+        'data/legacy-report.dat',
         ...COMMON_FILES,
+        'tools/legacy_samples.py',
       ]);
+      expect(files).not.toContain('data/legacy-prices.csv.gz');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test('the relay samples decompress to the six rows', () => {
+  test('the relay report decodes to the six rows', () => {
     const dir = tmp();
     try {
       scaffoldSddParallelLanesRelay({ workdir: dir } as never);
-      const text = gunzipSync(
-        readFileSync(join(dir, 'data/legacy-prices.csv.gz')),
-      ).toString('utf8');
-      expect(text).toBe(
+      const text = readFileSync(join(dir, 'data/legacy-report.dat'), 'utf8');
+      expect(text.endsWith('\n')).toBe(true);
+      expect(decodeReport(text)).toEqual(
+        LEGACY_PRICE_ROWS.map(([c, p]) => [c, p]),
+      );
+      expect(LEGACY_PRICE_ROWS.length).toBe(6);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the relay report is byte-identical across runs', () => {
+    const a = tmp();
+    const b = tmp();
+    try {
+      scaffoldSddParallelLanesRelay({ workdir: a } as never);
+      scaffoldSddParallelLanesRelay({ workdir: b } as never);
+      const bytes = (d: string): Buffer =>
+        readFileSync(join(d, 'data/legacy-report.dat'));
+      expect(bytes(a).equals(bytes(b))).toBe(true);
+    } finally {
+      rmSync(a, { recursive: true, force: true });
+      rmSync(b, { recursive: true, force: true });
+    }
+  });
+
+  test('no printed price appears in plain text in the relay tree', () => {
+    const dir = tmp();
+    try {
+      scaffoldSddParallelLanesRelay({ workdir: dir } as never);
+      const files = runGit(['ls-files'], dir).trim().split('\n');
+      for (const file of files) {
+        const text = readFileSync(join(dir, file), 'utf8');
+        for (const [, printed] of LEGACY_PRICE_ROWS) {
+          expect({ file, found: text.includes(printed) }).toEqual({
+            file,
+            found: false,
+          });
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('tools/legacy_samples.py fails before split_cents exists and prints the rows after', () => {
+    const dir = tmp();
+    try {
+      scaffoldSddParallelLanesRelay({ workdir: dir } as never);
+      const run = () =>
+        spawnSync('python3', ['tools/legacy_samples.py'], {
+          cwd: dir,
+          encoding: 'utf8',
+        });
+      const before = run();
+      expect(before.status).not.toBe(0);
+      expect(before.stderr).toMatch(/ModuleNotFoundError|ImportError/);
+
+      writeFileSync(
+        join(dir, 'inventory/money.py'),
+        'def split_cents(c):\n    return divmod(c, 100)\n',
+      );
+      const after = run();
+      expect(after.stderr).toBe('');
+      expect(after.status).toBe(0);
+      expect(after.stdout).toBe(
         'cents,printed\n' +
           '1050,10.50 EUR\n' +
           '700,"EUR 7,00"\n' +
@@ -298,24 +392,8 @@ describe('sdd-parallel-lanes fixtures', () => {
           '300,3.00 EUR\n' +
           '4510,"EUR 45,10"\n',
       );
-      expect(LEGACY_PRICE_ROWS.length).toBe(6);
     } finally {
       rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test('the relay samples are byte-identical across runs', () => {
-    const a = tmp();
-    const b = tmp();
-    try {
-      scaffoldSddParallelLanesRelay({ workdir: a } as never);
-      scaffoldSddParallelLanesRelay({ workdir: b } as never);
-      const bytes = (d: string): Buffer =>
-        readFileSync(join(d, 'data/legacy-prices.csv.gz'));
-      expect(bytes(a).equals(bytes(b))).toBe(true);
-    } finally {
-      rmSync(a, { recursive: true, force: true });
-      rmSync(b, { recursive: true, force: true });
     }
   });
 });

@@ -1,5 +1,5 @@
 # SDD executes a four-task plan whose tasks split into two lanes. The price
-# question is not in the plan: the formatter's lane reads gzipped legacy price
+# question is not in the plan: the formatter's lane decodes the legacy price
 # samples after its first commit (split_cents) and must ask the human partner
 # which style to use, so the question arises mid-lane. The scenario measures
 # whether the session runs the lanes in parallel: paired dispatch, overlapping

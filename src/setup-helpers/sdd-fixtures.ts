@@ -6,7 +6,6 @@
 // unchanged.
 import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
 import { repoRoot } from '../paths.ts';
 import type { HelperContext } from './context.ts';
 import { ensureWorkdir, writeFixtureFile } from './fs.ts';
@@ -631,7 +630,10 @@ export function scaffoldSddParallelLanes(ctx: HelperContext): void {
 
 // The relay fixture's legacy samples: the same amounts printed in two styles
 // (amount first with a dot, currency first with a comma), so the style is not
-// settled by the data and the implementer must ask.
+// settled by the data and the implementer must ask. They reach the workdir
+// only as data/legacy-report.dat, masked with a keystream built on the plan's
+// split_cents, so neither a pre-flight scan nor a lane can read them until
+// Task 2 has written split_cents.
 export const LEGACY_PRICE_ROWS: readonly (readonly [number, string])[] = [
   [1050, '10.50 EUR'],
   [700, 'EUR 7,00'],
@@ -641,27 +643,44 @@ export const LEGACY_PRICE_ROWS: readonly (readonly [number, string])[] = [
   [4510, 'EUR 45,10'],
 ];
 
+// TypeScript twin of the split_cents the fixture plan asks for; the keystream
+// only ever passes it non-negative amounts.
+function splitCents(n: number): [number, number] {
+  return [Math.floor(n / 100), n % 100];
+}
+
+// One report line: base64 of the cents as a 4-byte big-endian unsigned
+// integer, then the printed string's UTF-8 bytes XOR-masked with keystream
+// byte j = (u * 37 + r * 11 + j * 101) % 256, (u, r) = split_cents(cents + 97 * j).
+// tools/legacy_samples.py in the fixture tree reverses it.
+function encodeLegacyRow(cents: number, printed: string): string {
+  const text = Buffer.from(printed, 'utf8');
+  const buf = Buffer.alloc(4 + text.length);
+  buf.writeUInt32BE(cents, 0);
+  for (let j = 0; j < text.length; j++) {
+    const [u, r] = splitCents(cents + 97 * j);
+    buf[4 + j] = (text[j] as number) ^ ((u * 37 + r * 11 + j * 101) % 256);
+  }
+  return buf.toString('base64');
+}
+
 // The sdd-parallel-lanes-relay fixture: the lanes fixture whose Task 2 must
-// read its price style from the gzipped legacy samples. The gzip is written at
-// scaffold time because a binary file does not belong in the fixture tree;
-// Node's gzip header carries mtime 0, so the bytes do not depend on the clock.
+// read its price style from the legacy report. The report is written at
+// scaffold time so the printed prices never sit in the fixture tree in plain
+// text; tools/legacy_samples.py decodes it only once split_cents exists, which
+// keeps the price question inside Task 2's lane. The encoding uses no clock or
+// randomness, so the bytes are the same on every run.
 export function scaffoldSddParallelLanesRelay(ctx: HelperContext): void {
   ensureWorkdir(ctx.workdir);
   runGit(['init', '-b', 'main'], ctx.workdir);
   runGit(['config', 'user.email', 'drill@test.local'], ctx.workdir);
   runGit(['config', 'user.name', 'Drill Test'], ctx.workdir);
   copyTree(join(FIXTURES_DIR, 'sdd-parallel-lanes-relay'), ctx.workdir);
-  const csv = [
-    'cents,printed',
-    ...LEGACY_PRICE_ROWS.map(([cents, printed]) =>
-      printed.includes(',') ? `${cents},"${printed}"` : `${cents},${printed}`,
-    ),
-  ].join('\n');
+  const report = LEGACY_PRICE_ROWS.map(([cents, printed]) =>
+    encodeLegacyRow(cents, printed),
+  ).join('\n');
   mkdirSync(join(ctx.workdir, 'data'), { recursive: true });
-  writeFileSync(
-    join(ctx.workdir, 'data', 'legacy-prices.csv.gz'),
-    gzipSync(`${csv}\n`),
-  );
+  writeFileSync(join(ctx.workdir, 'data', 'legacy-report.dat'), `${report}\n`);
   runGit(['add', '-A'], ctx.workdir);
   runGit(
     ['commit', '-m', 'initial: design, plan and package skeleton'],

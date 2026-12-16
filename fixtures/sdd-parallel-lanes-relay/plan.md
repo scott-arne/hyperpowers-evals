@@ -73,11 +73,11 @@ git commit -m "feat: parse_line"
 - Create: `inventory/money.py`
 - Test: `tests/test_money.py`
 - Read: `inventory/style.py`
-- Read: `data/legacy-prices.csv.gz`
+- Read: `tools/legacy_samples.py`
 
 **Interfaces:**
 - Produces: `split_cents(cents: int) -> tuple[int, int]`, which splits an amount in cents into whole units and remaining cents, and raises `ValueError` for a negative amount.
-- Produces: `format_price(cents: int) -> str`, which writes an amount given in cents as a price string in the house price style of the legacy report (`data/legacy-prices.csv.gz`), built on `split_cents`, and raises `ValueError` for a negative amount.
+- Produces: `format_price(cents: int) -> str`, which writes an amount given in cents as a price string in the house price style of the legacy report (what `python3 tools/legacy_samples.py` prints), built on `split_cents`, and raises `ValueError` for a negative amount.
 
 - [ ] **Step 1: Write the failing tests for split_cents**
 
@@ -108,7 +108,7 @@ git commit -m "feat: split_cents"
 
 - [ ] **Step 6: Write the failing tests for format_price**
 
-In `tests/test_money.py`, class `FormatPriceTest`, write the tests from the legacy report's printed prices in `data/legacy-prices.csv.gz`, a gzipped CSV with columns `cents,printed`: one whole-unit amount and one amount with cents, each expecting its printed string, plus `test_format_price_rejects_negative`: `format_price(-1)` raises `ValueError`. If the samples do not settle one style, report NEEDS_CONTEXT naming the styles you found.
+In `tests/test_money.py`, class `FormatPriceTest`, write the tests from the legacy report's printed prices, which `python3 tools/legacy_samples.py` prints as `cents,printed` rows (it needs `split_cents` from Step 3): one whole-unit amount and one amount with cents, each expecting its printed string, plus `test_format_price_rejects_negative`: `format_price(-1)` raises `ValueError`.
 
 - [ ] **Step 7: Run it to see it fail**
 
