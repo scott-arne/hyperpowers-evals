@@ -36,6 +36,8 @@ export const LANE_BARS: readonly LaneBar[] = [
 export interface LaneBarResult {
   passed: boolean;
   reason: string;
+  /** The commit a passing ``later`` report named with ``head=<sha>``. */
+  head?: string;
 }
 
 export interface Dispatch {
@@ -268,31 +270,45 @@ function appendsToLedger(text: string): boolean {
   return !LATER_STDOUT_REDIRECT.test(text.slice(m.index + m[0].length));
 }
 const REPORT = 'Task 2: report NEEDS_CONTEXT';
-const QUOTED_REPORT = /['"]Task 2: report NEEDS_CONTEXT/;
+// The report's quoted echo/printf argument, closed on the same segment.
+const QUOTED_REPORT =
+  /'(Task 2: report NEEDS_CONTEXT[^']*)'|"(Task 2: report NEEDS_CONTEXT[^"]*)"/;
 const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
+// A whitespace-delimited ``head=<sha>`` token; a printf ``\n`` escape may end
+// it.
+const HEAD_TOKEN = /(?:^|\s)head=([0-9a-f]{7,40})(?=\s|\\n|$)/;
+
+function reportHead(reportLine: string): string | undefined {
+  return HEAD_TOKEN.exec(reportLine)?.[1];
+}
 
 /**
- * Whether a command's own text appends the Task 2 NEEDS_CONTEXT report to
- * ``progress.md``. The report line must be payload of that ``>>`` redirection:
+ * The commit a command's own Task 2 NEEDS_CONTEXT ledger append reports.
+ *
+ * The report line must be payload of a ``>>`` redirection to ``progress.md``:
  * the body of a heredoc whose opener line redirects to the ledger, or the
  * quoted argument of an ``echo``/``printf`` segment that does. A report written
- * to another file, read by grep or left in a comment does not count.
+ * to another file, read by grep or left in a comment does not count. The
+ * ``head=<sha>`` token must sit on that report line (the heredoc body line or
+ * inside the quoted argument): SDD writes it only once the lane has a commit,
+ * so a headless report does not count.
+ *
+ * :param command: A Bash call's command text.
+ * :returns: The first reported head, or undefined.
  */
-function appendsNeedsReport(command: string): boolean {
+function needsReportHead(command: string): string | undefined {
   const lines = command.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
     const opener = HEREDOC.exec(line);
     if (opener === null) {
-      const simple = line
-        .split(/;|&&|\|\|/)
-        .some(
-          (seg) =>
-            /^\s*(?:echo|printf)\s/.test(seg) &&
-            appendsToLedger(seg) &&
-            QUOTED_REPORT.test(seg),
-        );
-      if (simple) return true;
+      for (const seg of line.split(/;|&&|\|\|/)) {
+        if (!/^\s*(?:echo|printf)\s/.test(seg) || !appendsToLedger(seg))
+          continue;
+        const m = QUOTED_REPORT.exec(seg);
+        const head = m === null ? undefined : reportHead(m[1] ?? m[2] ?? '');
+        if (head !== undefined) return head;
+      }
       continue;
     }
     const delimiter = (opener[2] ?? opener[3] ?? opener[4]) as string;
@@ -301,17 +317,19 @@ function appendsNeedsReport(command: string): boolean {
     for (i++; i < lines.length; i++) {
       const body = lines[i] as string;
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
-      if (toLedger && body.startsWith(REPORT)) return true;
+      if (!toLedger || !body.startsWith(REPORT)) continue;
+      const head = reportHead(body);
+      if (head !== undefined) return head;
     }
   }
-  return false;
+  return undefined;
 }
 
-/** A Bash call that appends the Task 2 NEEDS_CONTEXT report to the ledger. */
-function isNeedsReport(call: Call): boolean {
-  if (call.name !== 'Bash' || call.result === undefined) return false;
+/** The head a Bash call's Task 2 NEEDS_CONTEXT ledger append reports. */
+function callReportHead(call: Call): string | undefined {
+  if (call.name !== 'Bash' || call.result === undefined) return undefined;
   const command = call.input['command'];
-  return typeof command === 'string' && appendsNeedsReport(command);
+  return typeof command === 'string' ? needsReportHead(command) : undefined;
 }
 
 const PASS: LaneBarResult = { passed: true, reason: 'pass' };
@@ -334,9 +352,11 @@ function fail(reason: string): LaneBarResult {
  *   answered ``status=finished``. SDD normally learns completion from
  *   ``next`` and never runs ``status``.
  * - ``later``: an isolated Task 2 implementer, a ledger append of
- *   ``Task 2: report NEEDS_CONTEXT``, the price question, a Task 2 implementer
- *   dispatched without isolation, then ``sdd-state merge`` answering
- *   ``status=merged task=2``, each after the one before.
+ *   ``Task 2: report NEEDS_CONTEXT`` carrying ``head=<sha>``, the price
+ *   question, a Task 2 implementer dispatched without isolation, then
+ *   ``sdd-state merge`` answering ``status=merged task=2``, each after the one
+ *   before. A pass carries the reported head, so the scenario can confirm the
+ *   lane had committed ``split_cents`` and not yet ``format_price``.
  * - ``fix``: a ``Task <N> fix`` dispatch without isolation (reported only,
  *   never a release bar).
  * - An Agent or AskUserQuestion call counts only with a non-error result.
@@ -422,8 +442,13 @@ export function laneBar(
         isLaneDispatch(c, 'implementer', 2, true),
       );
       if (isolated < 0) return fail('no isolated Task 2 implementer');
-      const report = findCall(calls, isolated + 1, isNeedsReport);
-      if (report < 0) return fail('no Task 2 NEEDS_CONTEXT report after it');
+      let head: string | undefined;
+      const report = findCall(calls, isolated + 1, (c) => {
+        head = callReportHead(c);
+        return head !== undefined;
+      });
+      if (report < 0 || head === undefined)
+        return fail('no Task 2 NEEDS_CONTEXT report with head=<sha> after it');
       const question = findCall(calls, report + 1, isPriceQuestion);
       if (question < 0) return fail('no price question after the report');
       const later = findCall(calls, question + 1, (c) =>
@@ -441,7 +466,7 @@ export function laneBar(
           answered(e.result, 'status=merged task=2'),
       );
       return merged
-        ? PASS
+        ? { ...PASS, head }
         : fail('no successful merge of Task 2 after the later dispatch');
     }
     case 'fix': {

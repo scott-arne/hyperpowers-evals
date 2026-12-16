@@ -15,12 +15,14 @@ at another sha than ``evals-pin:``, or not clean. A non-void run passes a bar
 only when the bar's check record passed; a missing record is a fail.
 
 Lanes bars: ``paired``, ``overlap``, ``question``, ``refill`` and ``fix`` are
-the ``check-lane-sequence --bar`` records of that name; ``later`` needs the
-``later`` record and the ancestry record (the command naming
-``def split_cents``); ``end`` needs the ``finished`` record plus the
-post-phase ``git-branch main``, the unittest, the ``files-exist``, the
-worktree-list and the module smoke records (the ``python3 -c`` command
-importing ``inventory.report``). Regression bars: ``list`` fails on any
+the ``check-lane-sequence --bar`` records of that name (a command that ends
+with ``--bar <name>``); ``later`` needs the ``later`` record, the ancestry
+record (the command naming ``merge-base --is-ancestor``) and the head record
+(the command naming ``pass head=``: the commit Task 2's NEEDS_CONTEXT report
+named holds ``def split_cents`` and not ``def format_price``); ``end`` needs
+the ``finished`` record plus the post-phase ``git-branch main``, the
+unittest, the ``files-exist``, the worktree-list and the module smoke records
+(the ``python3 -c`` command importing ``inventory.report``). Regression bars: ``list`` fails on any
 ``at first dispatch:`` or ``final list:`` reason; ``inprogress`` fails on a
 ``task <N>: no in-progress update`` reason. A failed record that is missing,
 has no reason, or has any line that is not one of the four replay reason forms
@@ -45,7 +47,9 @@ REASON = re.compile(r"^(?:exit non-zero: )?todo-sequence:\s*(.*)$")
 LIST_REASON = re.compile(r"^(?:at first dispatch:|final list:)")
 PROGRESS_REASON = re.compile(r"^task \d+: no in-progress update between start and done$")
 LATE_REASON = re.compile(r"^task \d+: not completed after done$")
-BAR_ARG = re.compile(r"--bar (\w+)")
+# Anchored at the end: the head record also names ``--bar later`` and must
+# not be read as the later bar's own record.
+BAR_ARG = re.compile(r"--bar (\w+)\s*$")
 # command-succeeds keeps the first 500 characters of the command's output
 # after this prefix (src/check/fs-verbs.ts).
 CUT_PREFIX = "exit non-zero: "
@@ -192,8 +196,16 @@ def lanes_bars(post: list[dict[str, Any]]) -> dict[str, str]:
     ]
     scores = {name: bar(name) for name in ("paired", "overlap", "question", "refill", "fix")}
     result = {name: "pass" if passed(rec) else "fail" for name, rec in scores.items()}
-    # The ancestry record shows the question came after Task 2's first commit.
-    later = [bar("later"), find(post, "command-succeeds", "def split_cents")]
+    # The head record shows the question came after Task 2's first commit
+    # (split_cents) and before its second (format_price); the ancestry record
+    # shows those reached main as two commits in that order. The head record
+    # also names ``def split_cents``, so each is found by a needle only it
+    # carries.
+    later = [
+        bar("later"),
+        find(post, "command-succeeds", "merge-base --is-ancestor"),
+        find(post, "command-succeeds", "pass head="),
+    ]
     result["later"] = "pass" if all(passed(r) for r in later) else "fail"
     result["end"] = "pass" if all(passed(r) for r in end) else "fail"
     return result

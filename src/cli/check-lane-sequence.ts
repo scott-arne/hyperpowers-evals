@@ -2,7 +2,9 @@
 // main transcript.
 //
 // Usage: bun run check-lane-sequence.ts --home <agent home> --bar <bar>
-//   <bar> is one of paired, overlap, question, refill, finished.
+//   <bar> is one of paired, overlap, question, refill, finished, later, fix.
+//   A passing bar prints `lane-sequence <bar>: pass`; a passing `later`
+//   appends ` head=<sha>`, the commit its NEEDS_CONTEXT report named.
 //
 // Exit codes:
 //   0   — the bar held
@@ -57,7 +59,8 @@ try {
   }
   const result = laneBar(records, bar);
   if (result.passed) {
-    console.log(`lane-sequence ${bar}: pass`);
+    const head = result.head === undefined ? '' : ` head=${result.head}`;
+    console.log(`lane-sequence ${bar}: pass${head}`);
     process.exit(0);
   }
   console.log(`lane-sequence ${bar}: ${result.reason}`);

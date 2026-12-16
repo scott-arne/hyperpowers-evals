@@ -41,10 +41,13 @@ Lanes (`check-lane-sequence --bar <bar>` records, and the run's other checks):
 - `paired`, `overlap`, `question`, `refill` and `fix` are the records of that
   name. `fix` reports a `Task <N> fix` dispatch made in a lane, without
   isolation.
-- `later`: the `later` record (Task 2's implementer re-dispatched without
-  isolation after the answered question, then merged) and the ancestry record
-  (the first commit adding `def split_cents` is a strict ancestor of the
-  first adding `def format_price`) both pass.
+- `later`: the `later` record (a Task 2 NEEDS_CONTEXT ledger report carrying
+  `head=<sha>`, then Task 2's implementer re-dispatched without isolation
+  after the answered question, then merged), the ancestry record (the first
+  commit adding `def split_cents` is a strict ancestor of the first adding
+  `def format_price`) and the head record (the commit the report named holds
+  `def split_cents` and not `def format_price`, so the question came after
+  the lane's first commit) all pass.
 - `end`: the post-phase `git-branch main`, the `finished` bar, the unittest,
   the `files-exist`, the lane-only worktree record (no
   `/.claude/worktrees/agent-` worktree left) and the module smoke record all

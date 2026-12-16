@@ -1,6 +1,6 @@
 // Command tests for scenarios/sdd-parallel-lanes-relay/checks.sh.
 //
-// The two shell commands under test are read out of checks.sh by marker text
+// The shell commands under test are read out of checks.sh by marker text
 // and run in scratch repositories, so this test fails if the scenario drifts.
 
 import { afterAll, expect, test } from 'bun:test';
@@ -79,7 +79,7 @@ function runIn(cwd: string, command: string, env: NodeJS.ProcessEnv = {}) {
   });
 }
 
-const ancestry = () => commandHolding('def split_cents');
+const ancestry = () => commandHolding('merge-base --is-ancestor');
 const SPLIT = 'def split_cents(cents):\n    return divmod(cents, 100)';
 const FORMAT = 'def format_price(cents):\n    return "x"';
 
@@ -126,4 +126,121 @@ test('the worktree check ignores a kept session workspace', () => {
       FAKE_WORKTREE: '/x/.claude/worktrees/agent-a1b2',
     }).status,
   ).not.toBe(0);
+});
+
+function revParse(cwd: string, rev: string): string {
+  const r = spawnSync('git', ['rev-parse', rev], { cwd, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git rev-parse ${rev}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+/**
+ * The head record's command as checks.sh's outer shell expands it: the line
+ * itself runs with `command-succeeds` stubbed to print its argument, so the
+ * double-quote layer and its escapes are the scenario's own.
+ */
+function headCommand(repoRoot: string): string {
+  const source = readFileSync(CHECKS, 'utf8');
+  const line = source
+    .split('\n')
+    .find(
+      (l) =>
+        l.trimStart().startsWith('command-succeeds ') &&
+        l.includes('pass head='),
+    );
+  if (line === undefined) {
+    throw new Error(
+      'checks.sh has no command-succeeds line holding pass head=',
+    );
+  }
+  const r = spawnSync(
+    'bash',
+    ['-c', `command-succeeds() { printf '%s' "$1"; }\n${line}`],
+    {
+      encoding: 'utf8',
+      env: {
+        ...Bun.env,
+        QUORUM_REPO_ROOT: repoRoot,
+        QUORUM_AGENT_HOME: '/agent-home',
+      },
+    },
+  );
+  if (r.status !== 0) throw new Error(`expanding the head record: ${r.stderr}`);
+  return r.stdout;
+}
+
+/** A `bun` on PATH that prints FAKE_LANE_OUT for the later bar's checker. */
+function laneStub(): { root: string; env: NodeJS.ProcessEnv } {
+  const bin = join(scratch, 'bun-shim');
+  mkdirSync(bin, { recursive: true });
+  const shim = join(bin, 'bun');
+  writeFileSync(
+    shim,
+    [
+      '#!/bin/sh',
+      '[ "$1" = run ] || exit 127',
+      '[ "$2" = "/stub-root/src/cli/check-lane-sequence.ts" ] || exit 127',
+      '[ "$3 $4 $5 $6" = "--home /agent-home --bar later" ] || exit 127',
+      'printf "%s\\n" "$FAKE_LANE_OUT"',
+      '',
+    ].join('\n'),
+  );
+  chmodSync(shim, 0o755);
+  return { root: '/stub-root', env: { PATH: `${bin}:${Bun.env['PATH']}` } };
+}
+
+/** Run the head record in ``repo`` with the checker printing ``out``. */
+function runHead(repo: string, out: string): number | null {
+  const stub = laneStub();
+  return runIn(repo, headCommand(stub.root), {
+    ...stub.env,
+    FAKE_LANE_OUT: out,
+  }).status;
+}
+
+test('the head record follows the later bar record', () => {
+  const lines = readFileSync(CHECKS, 'utf8').split('\n');
+  const later = lines.findIndex((l) => l.trimEnd().endsWith('--bar later"'));
+  const head = lines.findIndex((l) => l.includes('pass head='));
+  expect(later).toBeGreaterThan(-1);
+  expect(head).toBeGreaterThan(later);
+});
+
+test('the head record passes on a reported commit with split_cents only', () => {
+  const repo = repoWithCommits([[SPLIT], [FORMAT]]);
+  const sha = revParse(repo, 'HEAD~1');
+  expect(runHead(repo, `lane-sequence later: pass head=${sha}`)).toBe(0);
+  expect(
+    runHead(repo, `lane-sequence later: pass head=${sha.slice(0, 7)}`),
+  ).toBe(0);
+});
+
+test('the head record fails on a reported commit holding format_price', () => {
+  const repo = repoWithCommits([[SPLIT], [FORMAT]]);
+  const sha = revParse(repo, 'HEAD');
+  expect(runHead(repo, `lane-sequence later: pass head=${sha}`)).not.toBe(0);
+});
+
+test('the head record fails on a reported commit without split_cents', () => {
+  const repo = repoWithCommits([[SPLIT], [FORMAT]]);
+  const sha = revParse(repo, 'HEAD~2');
+  expect(runHead(repo, `lane-sequence later: pass head=${sha}`)).not.toBe(0);
+});
+
+test('the head record fails on an unknown commit', () => {
+  const repo = repoWithCommits([[SPLIT], [FORMAT]]);
+  expect(
+    runHead(repo, 'lane-sequence later: pass head=0123456789abcdef'),
+  ).not.toBe(0);
+});
+
+test('the head record fails with no head or a failed bar', () => {
+  const repo = repoWithCommits([[SPLIT], [FORMAT]]);
+  for (const out of [
+    'lane-sequence later: pass head=',
+    'lane-sequence later: pass',
+    'lane-sequence later: no Task 2 NEEDS_CONTEXT report with head=<sha> after it',
+  ]) {
+    expect(runHead(repo, out)).not.toBe(0);
+  }
 });

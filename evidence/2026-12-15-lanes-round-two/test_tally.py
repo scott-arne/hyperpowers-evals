@@ -22,7 +22,24 @@ TODO_ARGS = ['bun run "/x/src/cli/check-todo-sequence.ts" --home "/h"']
 UNITTEST_ARGS = ["python3 -m unittest discover -s tests"]
 SMOKE_ARGS = ['python3 -c "from inventory.report import report; assert report"']
 WORKTREE_ARGS = ["! git worktree list --porcelain | grep -q '/.claude/worktrees/agent-'"]
-ANCESTRY_ARGS = ['s=$(git log main --reverse --format=%H -G "^def split_cents" -- inventory/money.py | head -n 1)']
+ANCESTRY_ARGS = [
+    (
+        's=$(git log main --reverse --format=%H -G "^def split_cents" -- inventory/money.py | head -n 1); '
+        'f=$(git log main --reverse --format=%H -G "^def format_price" -- inventory/money.py | head -n 1); '
+        '[ -n "$s" ] && [ -n "$f" ] && [ "$s" != "$f" ] && git merge-base --is-ancestor "$s" "$f"'
+    )
+]
+# The head record as checks.sh's outer shell expands it: it names the later
+# bar and ``def split_cents`` too, so neither lookup may take it for its own.
+HEAD_ARGS = [
+    (
+        'h=$(bun run "/x/src/cli/check-lane-sequence.ts" --home "/h" --bar later'
+        " | sed -n 's/^lane-sequence later: pass head=//p'); "
+        '[ -n "$h" ] && git rev-parse -q --verify "$h^{commit}" >/dev/null && '
+        "git grep -q -e '^def split_cents' \"$h\" -- inventory/money.py && "
+        "! git grep -q -e '^def format_price' \"$h\" -- inventory/money.py"
+    )
+]
 ALL_PASS = "arm=lanes paired=pass overlap=pass question=pass refill=pass later=pass fix=pass end=pass"
 TASK_LINE = "todo-sequence: task 3: not completed after done\n"
 
@@ -38,12 +55,15 @@ def bar_rec(bar: str, passed: bool) -> dict[str, Any]:
     return rec("command-succeeds", args, passed)
 
 
-def lanes_checks(failing: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+def lanes_checks(
+    failing: tuple[str, ...] = (), skip: tuple[str, ...] = (), first: tuple[str, ...] = ()
+) -> list[dict[str, Any]]:
     """Build a full post-phase record set for a lanes run.
 
     :param failing: Names whose record fails: a bar, ``main``, ``unittest``,
-        ``files``, ``smoke``, ``worktree`` or ``ancestry``.
+        ``files``, ``smoke``, ``worktree``, ``ancestry`` or ``head``.
     :param skip: Names whose record is omitted.
+    :param first: Names whose record leads the post-phase records, in order.
     :returns: The records, led by a passing pre-phase ``git-branch main``.
     """
     items: list[tuple[str, dict[str, Any]]] = [
@@ -55,6 +75,8 @@ def lanes_checks(failing: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> l
         ("ancestry", rec("command-succeeds", ANCESTRY_ARGS, "ancestry" not in failing)),
     ]
     items.extend((b, bar_rec(b, b not in failing)) for b in BARS)
+    items.append(("head", rec("command-succeeds", HEAD_ARGS, "head" not in failing)))
+    items.sort(key=lambda item: first.index(item[0]) if item[0] in first else len(first))
     out = [r for name, r in items if name not in skip]
     out.insert(0, rec("git-branch", ["main"], True, phase="pre"))
     return out
@@ -139,6 +161,37 @@ class TallyTest(unittest.TestCase):
             self.assertIn(" later=fail ", line)
             self.assertTrue(line.endswith("fix=pass end=pass"), line)
         self.assertIn(" later=pass ", out[3])
+
+    def test_later_needs_head(self) -> None:
+        self.add("lanes-1", "r1", lanes_checks(failing=("head",)))
+        self.add("lanes-2", "r2", lanes_checks(skip=("head",)))
+        out = tally.report(self.ev)
+        for line in out[:2]:
+            self.assertIn(" later=fail ", line)
+            self.assertTrue(line.endswith("fix=pass end=pass"), line)
+
+    def test_head_record_first_is_not_the_later_record(self) -> None:
+        # The head record names ``--bar later``; placed first, it must not
+        # stand in for the later bar record.
+        self.add("lanes-1", "r1", lanes_checks(failing=("later",), first=("head",)))
+        self.add("lanes-2", "r2", lanes_checks(failing=("head",), first=("head",)))
+        self.add("lanes-3", "r3", lanes_checks(skip=("later",), first=("head",)))
+        self.add("lanes-4", "r4", lanes_checks(first=("head",)))
+        out = tally.report(self.ev)
+        for line in out[:3]:
+            self.assertIn(" later=fail ", line)
+        self.assertEqual(out[3], f"run=r4 {ALL_PASS}")
+
+    def test_ancestry_found_by_its_own_needle(self) -> None:
+        # The head record names ``def split_cents``; placed before the
+        # ancestry record, it must not stand in for it.
+        self.add("lanes-1", "r1", lanes_checks(failing=("ancestry",), first=("head",)))
+        self.add("lanes-2", "r2", lanes_checks(skip=("ancestry",), first=("head",)))
+        self.add("lanes-3", "r3", lanes_checks(failing=("head",), first=("head", "ancestry")))
+        out = tally.report(self.ev)
+        for line in out:
+            if line.startswith("run="):
+                self.assertIn(" later=fail ", line)
 
     def test_fix_reported(self) -> None:
         self.add("lanes-1", "r1", lanes_checks())

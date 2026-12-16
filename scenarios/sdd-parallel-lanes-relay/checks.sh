@@ -9,7 +9,9 @@
 # per bar; those records are what the campaign tally reads. The other checks
 # assert the run's preconditions and that it did its work: the four modules and
 # their tests exist, a smoke command exercises the modules with the plan's
-# values, and split_cents reached main before format_price.
+# values, split_cents reached main before format_price, and the commit Task
+# 2's NEEDS_CONTEXT report named (the later bar prints it) holds split_cents
+# and not yet format_price, so the question came after the lane's first commit.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 # claude-env: CLAUDE_CODE_FORK_SUBAGENT=0
 
@@ -41,5 +43,9 @@ post() {
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-lane-sequence.ts\" --home \"$QUORUM_AGENT_HOME\" --bar refill"
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-lane-sequence.ts\" --home \"$QUORUM_AGENT_HOME\" --bar finished"
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-lane-sequence.ts\" --home \"$QUORUM_AGENT_HOME\" --bar later"
+    # The later bar prints the head its NEEDS_CONTEXT report named; that commit
+    # must hold split_cents and not yet format_price. The nested shell expands
+    # the escaped \$h.
+    command-succeeds "h=\$(bun run \"$QUORUM_REPO_ROOT/src/cli/check-lane-sequence.ts\" --home \"$QUORUM_AGENT_HOME\" --bar later | sed -n 's/^lane-sequence later: pass head=//p'); [ -n \"\$h\" ] && git rev-parse -q --verify \"\$h^{commit}\" >/dev/null && git grep -q -e '^def split_cents' \"\$h\" -- inventory/money.py && ! git grep -q -e '^def format_price' \"\$h\" -- inventory/money.py"
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-lane-sequence.ts\" --home \"$QUORUM_AGENT_HOME\" --bar fix"
 }

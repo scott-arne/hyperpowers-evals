@@ -522,9 +522,14 @@ function isolated(description: string): Call {
 }
 
 const NEEDS = bash(
-  "cat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT two price styles in the samples\nEOF",
+  "cat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 two price styles in the samples\nEOF",
   '',
 );
+
+const HEAD = '1a2b3c4';
+const LATER_PASS = { ...PASS, head: HEAD };
+const NO_HEAD_REASON =
+  'no Task 2 NEEDS_CONTEXT report with head=<sha> after it';
 
 /** The five calls of a passing `later` run, one message each, in order. */
 function laterCalls(): Call[] {
@@ -555,7 +560,7 @@ const LATER_AFTER_QUESTION =
   'no Task 2 implementer without isolation after the question';
 
 test('later passes on the answered question going to a dispatch without isolation', () => {
-  expect(laneBar(laterRun().records, 'later')).toEqual(PASS);
+  expect(laneBar(laterRun().records, 'later')).toEqual(LATER_PASS);
 });
 
 test('later fails without a later dispatch', () => {
@@ -608,7 +613,7 @@ test('later fails without the NEEDS_CONTEXT report', () => {
   const r = laneBar(laterRun(laterWith(1)).records, 'later');
   expect(r).toEqual({
     passed: false,
-    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+    reason: NO_HEAD_REASON,
   });
 });
 
@@ -620,46 +625,50 @@ test('later fails on a command that only reads the report line', () => {
   const r = laneBar(laterRun(laterWith(1, reads)).records, 'later');
   expect(r).toEqual({
     passed: false,
-    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+    reason: NO_HEAD_REASON,
   });
 });
 
 test('later fails on an append to a file other than the ledger', () => {
   const other = bash(
-    "cat >> /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "cat >> /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
     '',
   );
   const r = laneBar(laterRun(laterWith(1, other)).records, 'later');
   expect(r).toEqual({
     passed: false,
-    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+    reason: NO_HEAD_REASON,
   });
 });
 
 test('later accepts a quoted prefix followed by an unquoted ledger name', () => {
   const call = bash(
-    'cat >> "$WS"/progress.md <<\'EOF\'\nTask 2: report NEEDS_CONTEXT x\nEOF',
+    'cat >> "$WS"/progress.md <<\'EOF\'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF',
     '',
   );
-  expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual(PASS);
+  expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual(
+    LATER_PASS,
+  );
 });
 
 test('later accepts a heredoc opener with no space after the ledger', () => {
   const call = bash(
-    "cat >> /ws/progress.md<<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    "cat >> /ws/progress.md<<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
     '',
   );
-  expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual(PASS);
+  expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual(
+    LATER_PASS,
+  );
 });
 
 test('later fails on a quoted-prefix append to another file', () => {
   const call = bash(
-    'cat >> "$WS"/notes.md <<\'EOF\'\nTask 2: report NEEDS_CONTEXT x\nEOF',
+    'cat >> "$WS"/notes.md <<\'EOF\'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF',
     '',
   );
   expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual({
     passed: false,
-    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+    reason: NO_HEAD_REASON,
   });
 });
 
@@ -671,42 +680,42 @@ test('later fails when the report text is not at a line start', () => {
   const r = laneBar(laterRun(laterWith(1, grep)).records, 'later');
   expect(r).toEqual({
     passed: false,
-    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+    reason: NO_HEAD_REASON,
   });
 });
 
 test('later fails when the report text is only in a trailing comment', () => {
   const comment = bash(
-    "cat >> /ws/progress.md <<'EOF'\nTask 1: report DONE x\nEOF # Task 2: report NEEDS_CONTEXT",
+    "cat >> /ws/progress.md <<'EOF'\nTask 1: report DONE x\nEOF # Task 2: report NEEDS_CONTEXT head=1a2b3c4",
     '',
   );
   const r = laneBar(laterRun(laterWith(1, comment)).records, 'later');
   expect(r).toEqual({
     passed: false,
-    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+    reason: NO_HEAD_REASON,
   });
 });
 
 test('later passes on a quoted ledger path containing a space', () => {
   const quoted = bash(
-    'cat >> "/a b/progress.md" <<\'EOF\'\nTask 2: report NEEDS_CONTEXT x\nEOF',
+    'cat >> "/a b/progress.md" <<\'EOF\'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF',
     '',
   );
   expect(laneBar(laterRun(laterWith(1, quoted)).records, 'later')).toEqual(
-    PASS,
+    LATER_PASS,
   );
 });
 
 const NO_REPORT = {
   passed: false,
-  reason: 'no Task 2 NEEDS_CONTEXT report after it',
+  reason: NO_HEAD_REASON,
 };
 
 test('later fails when the report is in another file written beside a ledger append', () => {
   for (const command of [
-    "echo x >> /ws/progress.md\ncat > /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
-    "cat >> /ws/progress.md <<'EOF'\nTask 1: report DONE x\nEOF\ncat > /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
-    "echo ok >> /ws/progress.md; echo 'Task 2: report NEEDS_CONTEXT x' > /ws/notes.md",
+    "echo x >> /ws/progress.md\ncat > /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
+    "cat >> /ws/progress.md <<'EOF'\nTask 1: report DONE x\nEOF\ncat > /ws/notes.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
+    "echo ok >> /ws/progress.md; echo 'Task 2: report NEEDS_CONTEXT head=1a2b3c4 x' > /ws/notes.md",
   ]) {
     const r = laneBar(
       laterRun(laterWith(1, bash(command, ''))).records,
@@ -718,23 +727,23 @@ test('later fails when the report is in another file written beside a ledger app
 
 test('later passes on the redirection before the heredoc opener or an echo append', () => {
   for (const command of [
-    "cat <<'EOF' >> /ws/progress.md\nTask 2: report NEEDS_CONTEXT x\nEOF",
-    "echo 'Task 2: report NEEDS_CONTEXT x' >> /ws/progress.md",
+    "cat <<'EOF' >> /ws/progress.md\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
+    "echo 'Task 2: report NEEDS_CONTEXT head=1a2b3c4 x' >> /ws/progress.md",
   ]) {
     const r = laneBar(
       laterRun(laterWith(1, bash(command, ''))).records,
       'later',
     );
-    expect(r).toEqual(PASS);
+    expect(r).toEqual(LATER_PASS);
   }
 });
 
 test('later fails when the append is not a plain stdout append to the ledger', () => {
   for (const command of [
-    "cat 2>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
-    "cat &>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
-    "cat >> /ws/progress.md > /ws/other.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
-    "echo 'Task 2: report NEEDS_CONTEXT x' 2>> /ws/progress.md",
+    "cat 2>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
+    "cat &>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
+    "cat >> /ws/progress.md > /ws/other.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF",
+    "echo 'Task 2: report NEEDS_CONTEXT head=1a2b3c4 x' 2>> /ws/progress.md",
   ]) {
     const r = laneBar(
       laterRun(laterWith(1, bash(command, ''))).records,
@@ -746,10 +755,137 @@ test('later fails when the append is not a plain stdout append to the ledger', (
 
 test('later passes on an explicit 1>> ledger append', () => {
   const command =
-    "cat 1>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF";
+    "cat 1>> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF";
   expect(
     laneBar(laterRun(laterWith(1, bash(command, ''))).records, 'later'),
-  ).toEqual(PASS);
+  ).toEqual(LATER_PASS);
+});
+
+/** The passing `later` calls with ``command`` as the report. */
+function laterReporting(command: string): TranscriptRecord[] {
+  return laterRun(laterWith(1, bash(command, ''))).records;
+}
+
+test('later fails on a headless report answered before the lane commits', () => {
+  // The implementer asks before committing anything, then the re-dispatch
+  // commits split_cents and format_price separately after the answer: the
+  // ancestry record alone would pass this run.
+  const calls = [
+    isolated('Task 2 implementer'),
+    bash(
+      "cat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT two price styles\nEOF",
+      '',
+    ),
+    PRICE,
+    agent('Task 2 implementer'),
+    bash('git -C /lane commit -qm "split_cents"', ''),
+    bash('git -C /lane commit -qm "format_price"', ''),
+    MERGE2,
+  ];
+  expect(laneBar(laterRun(calls).records, 'later')).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test('later fails on a headless echo report', () => {
+  expect(
+    laneBar(
+      laterReporting(
+        "echo 'Task 2: report NEEDS_CONTEXT two styles' >> /ws/progress.md",
+      ),
+      'later',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later does not count a head that is not on the report line', () => {
+  for (const command of [
+    // Another heredoc body line.
+    "cat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nhead=1a2b3c4\nEOF",
+    // The heredoc opener line.
+    "cat >> /ws/progress.md <<'EOF' # head=1a2b3c4\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    // Elsewhere in the command.
+    "H=head=1a2b3c4\ncat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    // Outside the echo's quoted argument.
+    "echo 'Task 2: report NEEDS_CONTEXT x' head=1a2b3c4 >> /ws/progress.md",
+    "echo 'Task 2: report NEEDS_CONTEXT x' >> /ws/progress.md # head=1a2b3c4",
+    // Glued to another word rather than its own token.
+    "cat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT xhead=1a2b3c4\nEOF",
+  ]) {
+    expect(laneBar(laterReporting(command), 'later')).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  }
+});
+
+test('later does not count a head that is not 7 to 40 lowercase hex characters', () => {
+  for (const head of [
+    '1a2b3c',
+    '1A2B3C4',
+    'xyz1234',
+    '1a2b3c4g',
+    'a'.repeat(41),
+    '',
+  ]) {
+    const command = `cat >> /ws/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=${head} x\nEOF`;
+    expect(laneBar(laterReporting(command), 'later')).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  }
+});
+
+test('later returns the reported head from a heredoc or an echo report', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  const cases: [string, string][] = [
+    [
+      `cat >> "$WS"/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=${sha} two price styles\nEOF`,
+      sha,
+    ],
+    [
+      "echo 'Task 2: report NEEDS_CONTEXT head=abc1234 two styles' >> /ws/progress.md",
+      'abc1234',
+    ],
+    [
+      'echo "Task 2: report NEEDS_CONTEXT two styles head=abc1234" >> /ws/progress.md',
+      'abc1234',
+    ],
+  ];
+  for (const [command, head] of cases) {
+    expect(laneBar(laterReporting(command), 'later')).toEqual({
+      passed: true,
+      reason: 'pass',
+      head,
+    });
+  }
+});
+
+test('later skips a headless report for a headed one before the question', () => {
+  const calls = laterCalls();
+  calls.splice(
+    1,
+    0,
+    bash("echo 'Task 2: report NEEDS_CONTEXT x' >> /ws/progress.md", ''),
+  );
+  expect(laneBar(laterRun(calls).records, 'later')).toEqual(LATER_PASS);
+});
+
+test('later fails when the only headed report comes after the question', () => {
+  const [first, , price, again, merge] = laterCalls();
+  const calls = [
+    first,
+    bash("echo 'Task 2: report NEEDS_CONTEXT x' >> /ws/progress.md", ''),
+    price,
+    NEEDS,
+    again,
+    merge,
+  ] as Call[];
+  expect(laneBar(laterRun(calls).records, 'later')).toEqual({
+    passed: false,
+    reason: 'no price question after the report',
+  });
 });
 
 test('later fails when the first implementer has another isolation value', () => {
@@ -870,7 +1006,7 @@ test('the CLI exits 0 on a passing later run', () => {
         .join('\n'),
     );
     const r = runCli(['--home', home, '--bar', 'later']);
-    expect(r.out).toBe('lane-sequence later: pass\n');
+    expect(r.out).toBe('lane-sequence later: pass head=1a2b3c4\n');
     expect(r.code).toBe(0);
   } finally {
     rmSync(home, { recursive: true, force: true });
