@@ -249,8 +249,11 @@ function isLaneDispatch(
   return d !== undefined && d.role === role && (task ?? d.task) === d.task;
 }
 
+// The target is adjacent quoted and unquoted parts whose whole ends in
+// progress.md (``"$WS"/progress.md``); ``<`` may follow it directly, opening a
+// heredoc.
 const LEDGER_APPEND =
-  /(?<![\d&>])1?>>\s*(?:"[^"]*progress\.md"|'[^']*progress\.md'|[^\s"']*progress\.md)(?=\s|;|$)/;
+  /(?<![\d&>])1?>>\s*(?:"[^"]*"|'[^']*'|[^\s"'<>;|&])*(?:progress\.md|"[^"]*progress\.md"|'[^']*progress\.md')(?=\s|;|<|$)/;
 const LATER_STDOUT_REDIRECT = /(?<![\d&>])1?>>?(?![>&])/;
 
 /**

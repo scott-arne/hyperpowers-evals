@@ -636,6 +636,33 @@ test('later fails on an append to a file other than the ledger', () => {
   });
 });
 
+test('later accepts a quoted prefix followed by an unquoted ledger name', () => {
+  const call = bash(
+    'cat >> "$WS"/progress.md <<\'EOF\'\nTask 2: report NEEDS_CONTEXT x\nEOF',
+    '',
+  );
+  expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual(PASS);
+});
+
+test('later accepts a heredoc opener with no space after the ledger', () => {
+  const call = bash(
+    "cat >> /ws/progress.md<<'EOF'\nTask 2: report NEEDS_CONTEXT x\nEOF",
+    '',
+  );
+  expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual(PASS);
+});
+
+test('later fails on a quoted-prefix append to another file', () => {
+  const call = bash(
+    'cat >> "$WS"/notes.md <<\'EOF\'\nTask 2: report NEEDS_CONTEXT x\nEOF',
+    '',
+  );
+  expect(laneBar(laterRun(laterWith(1, call)).records, 'later')).toEqual({
+    passed: false,
+    reason: 'no Task 2 NEEDS_CONTEXT report after it',
+  });
+});
+
 test('later fails when the report text is not at a line start', () => {
   const grep = bash(
     "echo ok >> /ws/progress.md; grep 'Task 2: report NEEDS_CONTEXT' /ws/progress.md",
