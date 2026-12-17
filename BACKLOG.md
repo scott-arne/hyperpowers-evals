@@ -51,15 +51,3 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, 
 `dispatchTask` in `src/check/lane-sequence.ts` falls back to a `task-<N>-brief.md` path in the prompt when an Agent description does not follow the `Task <N> <role>` contract, and treats that dispatch as an implementer. A reviewer prompt that names the brief is then read as an implementer, so `paired` can pass falsely, but only for a controller that is off the description contract. Kept and deferred by the human partner.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 2 review
-
-# 2026-12-16: tally voids a post-evals-pin with no evals-pin line untested
-
-`evidence/2026-12-15-lanes-round-two/tally.py` voids a run whose log has `post-evals-pin:` but no `evals-pin:` line, with the drift reason `!= evals-pin -`. No test covers that case.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 4 review
-
-# 2026-12-16: tally test for a cut after the final list never reaches the drop branch
-
-In `evidence/2026-12-15-lanes-round-two/test_tally.py`, `test_cut_detail_after_final_list` ends in the fragment `final list: li`, which `cut_reasons` recognises as a reason, so the case does not exercise the branch that drops an unrecognised fragment. The todo-sequence case does exercise it.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 4 review
