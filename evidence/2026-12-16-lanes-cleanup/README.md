@@ -82,13 +82,22 @@ Run from this directory, with `SUPERPOWERS_ROOT` pointing at a clean checkout
 at the arm pin and this evals checkout at the evals pin, with nothing changed
 outside `evidence/` and no tracked file under `evidence/` changed:
 
-    SUPERPOWERS_ROOT=<root> ./launch.sh lanes <pin> <evals-pin> 10
-    SUPERPOWERS_ROOT=<root> ./launch.sh regression <pin> <evals-pin> 10
+    SUPERPOWERS_ROOT=<root> ./launch.sh lanes <pin> <evals-pin> 4 1
+    SUPERPOWERS_ROOT=<root> ./launch.sh lanes <pin> <evals-pin> 3 5
+    SUPERPOWERS_ROOT=<root> ./launch.sh lanes <pin> <evals-pin> 3 8
+    SUPERPOWERS_ROOT=<root> ./launch.sh regression <pin> <evals-pin> 4 1
+    SUPERPOWERS_ROOT=<root> ./launch.sh regression <pin> <evals-pin> 3 5
+    SUPERPOWERS_ROOT=<root> ./launch.sh regression <pin> <evals-pin> 3 8
+
+One launcher runs at most four sessions, because Claude Code stops a
+background task after 2 hours; it refuses a larger count with exit 2. Start
+the `4 1` and `3 5` launchers of both arms together. Start each arm's `3 8`
+launcher as soon as one of that arm's launchers exits.
 
 The launcher refuses with exit 2 when either root is off its pin or not clean
 before the first session, and exits 3 naming the run when either drifts
-before or during a later session. Sessions run one after another; the
-optional fifth argument resumes a numbering. Read the campaign with:
+before or during a later session. Within one launcher, sessions run one after
+another; the fifth argument sets the first index. Read the campaign with:
 
     python3 tally.py .
 

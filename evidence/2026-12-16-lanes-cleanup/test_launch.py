@@ -1,6 +1,7 @@
 """Tests for the campaign launcher, run against a stub quorum and a stub claude."""
 
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -261,6 +262,24 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(len(self.calls_made()), 1)
         self.assertNotIn("stopped:", (self.logs / "lanes-1.log").read_text())
         self.assertEqual((self.logs / "lanes-2.log").read_text().splitlines()[-1], "stopped: TERM")
+
+
+class ReadmeCommandsTest(unittest.TestCase):
+    """The README's launch commands must run under the launcher's cap."""
+
+    def test_documented_launches_within_cap(self) -> None:
+        readme = (Path(__file__).parent / "README.md").read_text()
+        pattern = re.compile(r"\./launch\.sh (\S+) \S+ \S+ (\d+)(?: (\d+))?\s*$")
+        launches = [m for line in readme.splitlines() if (m := pattern.search(line))]
+        self.assertTrue(launches, "no ./launch.sh command in the README")
+        covered: dict[str, list[int]] = {}
+        for m in launches:
+            arm, count, first = m.group(1), int(m.group(2)), int(m.group(3) or 1)
+            self.assertLessEqual(count, 4, m.group(0))
+            covered.setdefault(arm, []).extend(range(first, first + count))
+        self.assertEqual(sorted(covered), ["lanes", "regression"])
+        for arm, indices in covered.items():
+            self.assertEqual(sorted(indices), list(range(1, 11)), arm)
 
 
 if __name__ == "__main__":
