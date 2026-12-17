@@ -82,8 +82,8 @@ for i in $(seq "$first" $((first + count - 1))); do
 done
 # last_log is the last log opened for writing. The trap finds the session
 # through the job table rather than a saved pid: bash adds the job before it
-# runs the trap, so a signal in the instant after the start, before any
-# assignment from $!, still reaches it. A waited job leaves the table, and
+# runs the trap, so a signal in the instant after the start, before wait
+# begins, still reaches it. A waited job leaves the table, and
 # -r lists only jobs bash has not yet reaped, so no pid the system may have
 # reused is signalled.
 last_log=
