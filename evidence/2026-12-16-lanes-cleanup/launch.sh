@@ -6,12 +6,11 @@
 # line). The lanes arm runs scenarios/sdd-parallel-lanes-relay; the regression
 # arm runs scenarios/sdd-todo-list-mirrors-plan. Sequential on purpose: one
 # child at a time. Each session runs in the background only so that a trap
-# can reach it, is waited on at once, and its pid is cleared as soon as the
-# wait returns, so no pid outlives its use. On TERM or INT the trap sends TERM
-# to that session when one is running and waits for it, appends
-# "stopped: <TERM|INT>" to the last log written, and exits 143; a signal
-# between sessions signals no process. Claude Code stops a background task
-# after 2 hours with SIGTERM, so <count> is at most 4.
+# can reach it, and is waited on at once. On TERM or INT the trap sends TERM
+# to every running background job (the session, when one is running) and
+# waits for it, appends "stopped: <TERM|INT>" to the last log written, and
+# exits 143; a signal between sessions signals no process. Claude Code stops
+# a background task after 2 hours with SIGTERM, so <count> is at most 4.
 # SUPERPOWERS_ROOT must be set, clean, and at <pin> (a sha prefix); otherwise
 # the script exits 2, naming why. It is read at start and again before every
 # session: Claude loads the plugin from it live, so a changed checkout would
@@ -81,13 +80,16 @@ cd "$EV" || exit 1
 for i in $(seq "$first" $((first + count - 1))); do
   [ ! -e "$logs/$arm-$i.log" ] || { echo "log exists: $logs/$arm-$i.log; nothing was launched" >&2; exit 1; }
 done
-# qpid is the running session's pid, set only between its start and the end
-# of its wait; last_log is the last log opened for writing. A signal in the
-# instant before qpid is set leaves that session running unsignalled, and one
-# after the wait returns but before qpid is cleared signals a reaped pid.
-qpid=; last_log=
+# last_log is the last log opened for writing. The trap finds the session
+# through the job table rather than a saved pid: bash adds the job before it
+# runs the trap, so a signal in the instant after the start, before any
+# assignment from $!, still reaches it. A waited job leaves the table, and
+# -r lists only jobs bash has not yet reaped, so no pid the system may have
+# reused is signalled.
+last_log=
 on_signal() {
-  if [ -n "$qpid" ]; then kill -TERM "$qpid" 2>/dev/null; wait "$qpid"; fi
+  local p
+  for p in $(jobs -pr); do kill -TERM "$p" 2>/dev/null; wait "$p"; done
   [ -z "$last_log" ] || echo "stopped: $1" >> "$last_log"
   exit 143
 }
@@ -104,8 +106,8 @@ for i in $(seq "$first" $((first + count - 1))); do
   last_log="$log"
   { echo "root: $SUPERPOWERS_ROOT"; echo "pin: $cur_sha"; echo "evals-pin: $ev_sha"; echo "claude: $(claude --version 2>&1)"; echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "$log"
   # shellcheck disable=SC2086  # the seam is a command with arguments
-  ${LAUNCH_QUORUM:-bun run quorum} run "$scen" --coding-agent claude-auto >> "$log" 2>&1 & qpid=$!
-  wait "$qpid"; rc=$?; qpid=
+  ${LAUNCH_QUORUM:-bun run quorum} run "$scen" --coding-agent claude-auto >> "$log" 2>&1 &
+  wait "$!"; rc=$?
   if read_root; then echo "post-pin: $cur_sha clean=$cur_clean" >> "$log"; else cur_clean=no; echo "post-pin: unreadable clean=no" >> "$log"; fi
   if read_evals; then echo "post-evals-pin: $ev_sha clean=$ev_clean" >> "$log"; else ev_clean=no; echo "post-evals-pin: unreadable clean=no" >> "$log"; fi
   echo "run $arm-$i exit $rc"
