@@ -49,9 +49,10 @@ export interface LaneBarOptions {
   /**
    * The shas the run's ledgers recorded on their ``Task 2: report
    * NEEDS_CONTEXT`` lines, in ledger order, for transcript reports that name
-   * their head as a shell variable.
+   * their head as a shell variable. An undefined entry stands for a line whose
+   * ``head=`` token holds no sha, and resolves to nothing.
    */
-  ledgerReportHeads?: readonly string[] | undefined;
+  ledgerReportHeads?: readonly (string | undefined)[] | undefined;
 }
 
 export interface Dispatch {
@@ -590,7 +591,7 @@ function callReportHeads(call: Call): {
 function firstReport(
   calls: Call[],
   after: number,
-  ledgerHeads: readonly string[] | undefined,
+  ledgerHeads: readonly (string | undefined)[] | undefined,
 ): { at: number; head: string } | undefined {
   let k = 0;
   let indexKnown = true;
@@ -647,12 +648,22 @@ function ledgerDirs(home: string): string[] {
  * (another plan's) is ignored; a receipt and the live ledger of one run hold
  * the same list.
  *
+ * The list must hold one entry per report the transcript side counts, or the
+ * k-th report would take a later report's sha. The transcript counts
+ * ``head=$H`` whatever the shell expanded it to, so a line whose ``head=``
+ * token holds no sha (``$H`` unset, or not hex) keeps its place as an
+ * undefined entry, which resolves to nothing. A line with no ``head=`` token,
+ * or one still naming a variable (``head=$H``, written literally because the
+ * shell did not expand it), is skipped: the transcript does not count those.
+ *
  * :param home: The agent home of a run.
  * :returns: The list when every remaining ledger holds the same one, else
  *   undefined (also when none remains).
  */
-export function readLedgerReportHeads(home: string): string[] | undefined {
-  let agreed: string[] | undefined;
+export function readLedgerReportHeads(
+  home: string,
+): (string | undefined)[] | undefined {
+  let agreed: (string | undefined)[] | undefined;
   for (const dir of ledgerDirs(home)) {
     let text: string;
     try {
@@ -660,15 +671,21 @@ export function readLedgerReportHeads(home: string): string[] | undefined {
     } catch {
       continue;
     }
-    const shas: string[] = [];
+    const shas: (string | undefined)[] = [];
     for (const line of text.split('\n')) {
       if (!line.startsWith(`${REPORT} `)) continue;
       const sha = HEAD_TOKEN.exec(line)?.[1];
       if (sha !== undefined) shas.push(sha);
+      else if (ANY_HEAD_TOKEN.test(line) && !VARIABLE_HEAD_TOKEN.test(line))
+        shas.push(undefined);
     }
     if (shas.length === 0) continue;
     if (agreed === undefined) agreed = shas;
-    else if (shas.join(' ') !== agreed.join(' ')) return undefined;
+    else if (
+      shas.length !== agreed.length ||
+      shas.some((sha, k) => sha !== agreed?.[k])
+    )
+      return undefined;
   }
   return agreed;
 }

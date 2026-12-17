@@ -1557,14 +1557,14 @@ test('the ledger lookup reads a head followed by punctuation', () => {
   });
 });
 
-test('the ledger lookup ignores a head running into a name character', () => {
+test('the ledger lookup resolves no sha for a head running into a name character', () => {
   withHome((home) => {
     writeLedger(
       home,
       RECEIPT,
       'Task 2: report NEEDS_CONTEXT head=1a2b3c4g x\n',
     );
-    expect(readLedgerReportHeads(home)).toBeUndefined();
+    expect(readLedgerReportHeads(home)).toEqual([undefined]);
   });
 });
 
@@ -1577,6 +1577,73 @@ test('the ledger lookup ignores a ledger with no Task 2 report', () => {
       'Task 1: report DONE head=abc1234 x\n',
     );
     expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
+  });
+});
+
+// A variable head the shell expanded to nothing or to a non-sha still wrote a
+// report the transcript counts, so its ledger line keeps its place.
+for (const [label, bad] of [
+  ['an empty', 'head= split_cents'],
+  ['a non-hex', 'head=xyz split_cents'],
+] as const) {
+  const ledger = `Task 2: report NEEDS_CONTEXT ${bad}\nTask 2: report NEEDS_CONTEXT head=${LEDGER_SHA} b\n`;
+
+  test(`the ledger lookup keeps the place of ${label} head`, () => {
+    withHome((home) => {
+      writeLedger(home, RECEIPT, ledger);
+      expect(readLedgerReportHeads(home)).toEqual([undefined, LEDGER_SHA]);
+    });
+  });
+
+  test(`later does not give a variable report with ${label} head the next report's sha`, () => {
+    withHome((home) => {
+      writeLedger(home, RECEIPT, ledger);
+      const [first, , price, again, merge] = laterCalls();
+      const records = laterRun([
+        first,
+        bash(VARIABLE_REPORT, ''),
+        price,
+        again,
+        merge,
+        bash(
+          `echo "Task 2: report NEEDS_CONTEXT head=${LEDGER_SHA} b" >> "$W/progress.md"`,
+          '',
+        ),
+      ] as Call[]).records;
+      // The variable report resolves to nothing, so the bar moves on to the
+      // literal report, which no price question follows.
+      expect(
+        laneBar(records, 'later', {
+          ledgerReportHeads: readLedgerReportHeads(home),
+        }),
+      ).toEqual({
+        passed: false,
+        reason: 'no price question after the report',
+      });
+    });
+  });
+}
+
+test('the ledger lookup skips a variable head written literally', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      `Task 2: report NEEDS_CONTEXT head=$H2 a\nTask 2: report NEEDS_CONTEXT head=\${H2} a\n${NEEDS_LINE}`,
+    );
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
+  });
+});
+
+test('the ledger lookup passes nothing when one ledger holds an extra headless place', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      `Task 2: report NEEDS_CONTEXT head= a\n${NEEDS_LINE}`,
+    );
+    writeLedger(home, LIVE, NEEDS_LINE);
+    expect(readLedgerReportHeads(home)).toBeUndefined();
   });
 });
 
