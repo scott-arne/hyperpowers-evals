@@ -361,6 +361,17 @@ const REPORT = 'Task 2: report NEEDS_CONTEXT';
 // The report's quoted echo/printf argument, closed on the same segment.
 const QUOTED_REPORT =
   /'(Task 2: report NEEDS_CONTEXT[^']*)'|"(Task 2: report NEEDS_CONTEXT[^"]*)"/;
+/**
+ * Whether the quoted report argument is only part of a shell word: text
+ * touching either quote (``'...'"head=$H"``, ``x'...'``) joins it, so the
+ * ledger line holds more than the quotes show.
+ *
+ * :param before: The segment text before the opening quote.
+ * :param after: The segment text after the closing quote.
+ */
+function joinsWord(before: string, after: string): boolean {
+  return /[^\s(]$/.test(before) || /^[^\s;&|<>()]/.test(after);
+}
 const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
 // A ``head=<sha>`` token after whitespace. The sha ends at the first character
 // that cannot belong to a shell name (whitespace, punctuation, a printf ``\n``
@@ -442,7 +453,11 @@ function reportHead(
  * - a printf whose format holds the report and a conversion takes its text
  *   from the arguments and repeats per extra argument;
  * - a report whose ``head=`` token is neither a hex sha nor a plain variable
- *   writes a head only the shell knows.
+ *   writes a head only the shell knows;
+ * - a quoted report joined to adjacent text in one word
+ *   (``'Task 2: ... '"head=$H"``) writes more than the quotes show, and a
+ *   headless quoted report followed by a ``head=`` elsewhere in its segment
+ *   (a separate argument) may write a head the quotes do not show.
  *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
@@ -509,16 +524,20 @@ function needsReportHeads(command: string): ReportEntry[] {
         const m = QUOTED_REPORT.exec(seg);
         if (m === null) continue;
         examined += occurrences(seg);
+        const before = seg.slice(0, m.index);
+        const after = seg.slice(m.index + m[0].length);
+        const doubleQuoted = m[2] !== undefined;
+        const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted);
         if (
           seg.split(`${REPORT} `).length > 2 ||
           seg.includes('\n') ||
-          printfConverts(seg)
+          printfConverts(seg) ||
+          joinsWord(before, after) ||
+          (head === undefined && after.includes('head='))
         ) {
           heads.push(UNKNOWN);
           continue;
         }
-        const doubleQuoted = m[2] !== undefined;
-        const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted);
         if (head !== undefined) heads.push(head);
       }
       if (unreadHeredoc) heads.push(UNKNOWN);

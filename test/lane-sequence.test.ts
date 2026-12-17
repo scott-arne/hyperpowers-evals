@@ -1355,6 +1355,59 @@ test('later fails closed after an echoed heredoc report', () => {
   ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+// The quoted fragment the parser reads is not the whole word or line the echo
+// writes, so the ledger line may carry a head the fragment does not show.
+test('later fails closed after a report whose head lies outside its quoted fragment', () => {
+  for (const earlier of [
+    // Adjacent quotes join into one word: the head sits in the second one.
+    'echo \'Task 2: report NEEDS_CONTEXT \'"head=$H1 a" >> "$W/progress.md"',
+    // A separate argument: echo joins it to the report with a space.
+    'echo \'Task 2: report NEEDS_CONTEXT\' "head=$H1" a >> "$W/progress.md"',
+    'echo "Task 2: report NEEDS_CONTEXT" head=$H1 >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later does not take a literal head whose word runs on past its quote', () => {
+  // The ledger line reads head=1a2b3c4567, not the fragment's head=1a2b3c4.
+  const command = `echo 'Task 2: report NEEDS_CONTEXT head=${HEAD}'"567 a" >> "$W/progress.md"`;
+  expect(laneBar(laterReporting(command), 'later')).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test('later fails closed after a report joined to text before its quote', () => {
+  // The ledger line starts "xTask 2", which the ledger lookup skips; counting
+  // it would hand the next report the sha of the one after.
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    bash(
+      'echo x"Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+      '',
+    ),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+    bash(VARIABLE_REPORT, ''),
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later still counts a quoted report followed by a separate plain argument', () => {
+  const command = `echo "Task 2: report NEEDS_CONTEXT head=${HEAD}" split_cents >> "$W/progress.md"`;
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
 test('later resolves after a call that only reads the report text', () => {
   for (const earlier of [
     'grep "Task 2: report NEEDS_CONTEXT" "$W/progress.md"',
