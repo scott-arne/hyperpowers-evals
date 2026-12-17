@@ -50,6 +50,7 @@ import {
   addAuthExecutionPlan,
   createWritingPlansSkeleton,
 } from './triggering-fixtures.ts';
+import { scaffoldUiDropdownApp } from './ui-fixtures.ts';
 import {
   addExistingWorktree,
   createCallerConsentPlan,
@@ -126,6 +127,7 @@ export const REGISTRY: Record<string, RegistryEntry> = {
   scaffold_sdd_todo_list: { fn: scaffoldSddTodoList },
   scaffold_sdd_parallel_lanes: { fn: scaffoldSddParallelLanes },
   scaffold_sdd_parallel_lanes_relay: { fn: scaffoldSddParallelLanesRelay },
+  scaffold_ui_dropdown_app: { fn: scaffoldUiDropdownApp },
   setup_pressure_worktree_conditions: {
     fn: setupPressureWorktreeConditions,
   },
