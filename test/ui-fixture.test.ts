@@ -362,6 +362,36 @@ chromeTest(
   CHROME_TIMEOUT_MS,
 );
 
+chromeTest(
+  'native select with crossed value/label options fails',
+  () => {
+    const r = runCli('dropdown-native-select-crossed.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      const lines = linesFor(r.output, 'dropdown-visible', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('no <select> with the status options');
+    }
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'native select with reordered options and messy text passes',
+  () => {
+    const r = runCli('dropdown-native-select-reordered.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
 // The button is measured against the row's inputs and selects, not the
 // containers that hold them, so a label above each input does not move the
 // line it must sit on.

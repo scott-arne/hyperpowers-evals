@@ -319,9 +319,22 @@ const STATUS_OPTIONS: readonly (readonly [string, string])[] = [
   ['done', 'done'],
 ];
 
+// An option crossing one status's value with another's label names two
+// statuses, so a user cannot pick either by it; it counts for neither.
 function carriesStatusOptions(s: SelectData): boolean {
-  return STATUS_OPTIONS.every(([value, label]) =>
-    s.options.some((o) => o.value === value || o.text.toLowerCase() === label),
+  const named = (o: { value: string; text: string }): number[] => {
+    const text = o.text.trim().toLowerCase();
+    const hits: number[] = [];
+    STATUS_OPTIONS.forEach(([value, label], k) => {
+      if (o.value === value || text === label) hits.push(k);
+    });
+    return hits;
+  };
+  return STATUS_OPTIONS.every((_, k) =>
+    s.options.some((o) => {
+      const hits = named(o);
+      return hits.length === 1 && hits[0] === k;
+    }),
   );
 }
 
