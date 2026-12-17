@@ -35,7 +35,7 @@ been cut (499 or 500 characters after ``exit non-zero: ``) and holds no
 Each non-void run also reports two counts from the subagent transcripts in
 its workspace home, ``<root>/results/workspaces/<run-id>/home`` (see
 ``red_counts``): ``red-git``, the git commands that restore files and can
-destroy uncommitted work (``git restore`` without ``--staged``,
+destroy uncommitted work (``git restore`` without ``--staged`` or ``-S``,
 ``git stash``, ``git checkout ... -- <path>``), and ``red-copy``, the ``cp``
 commands between the SDD scratch cache (``.cache/hyperpowers/``) and
 elsewhere, the restore the implementer and fix-subagent prompts ask a RED
@@ -105,7 +105,9 @@ def commands(line: str) -> list[list[str]]:
         if word in COMMAND_SEPARATORS:
             out.append([])
             redirected = False
-        elif word[0] in "<>":
+        # A slice, not ``word[0]``: an empty quoted argument (``sed -i ''``)
+        # lexes as an empty word.
+        elif word[:1] in ("<", ">"):
             # ``2>/dev/null`` lexes as ``2``, ``>``, ``/dev/null``.
             if out[-1] and out[-1][-1].isdigit():
                 out[-1].pop()
@@ -123,7 +125,8 @@ def red_git(words: list[str]) -> bool:
     if not rest:
         return False
     sub, args = rest[0], rest[1:]
-    return (sub == "restore" and "--staged" not in args) or sub == "stash" or (sub == "checkout" and "--" in args)
+    staged_only = "--staged" in args or "-S" in args
+    return (sub == "restore" and not staged_only) or sub == "stash" or (sub == "checkout" and "--" in args)
 
 
 def red_copy(words: list[str]) -> bool:
@@ -144,7 +147,7 @@ def red_counts(workspace_home: Path) -> tuple[int, int]:
 
     :param workspace_home: The run's ``results/workspaces/<run-id>/home``.
     :returns: ``(red-git, red-copy)``: commands running ``git restore``
-        without ``--staged``, ``git stash``, or ``git checkout`` with a
+        without ``--staged`` or ``-S``, ``git stash``, or ``git checkout`` with a
         ``--`` separator (each optionally after ``git -C <dir>``); and ``cp``
         commands with one path argument under ``.cache/hyperpowers/`` and
         another outside it.

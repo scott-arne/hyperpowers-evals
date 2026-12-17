@@ -476,6 +476,26 @@ class TallyTest(unittest.TestCase):
         self.transcript(home, "p/s1/subagents/agent-a.jsonl", [bash_entry(c) for c in commands])
         self.assertEqual(tally.red_counts(home), (2, 1))
 
+    def test_red_counts_empty_quoted_argument(self) -> None:
+        # An empty quoted argument lexes as an empty word; it must not crash
+        # the split, and the commands beside it still count.
+        home = self.root / "home"
+        commands = [
+            "sed -i '' s/a/b/ f && git restore a.py",
+            'git commit -m "" ; git stash push -m ""',
+            "echo '' > f",
+            "",
+        ]
+        self.transcript(home, "p/s1/subagents/agent-a.jsonl", [bash_entry(c) for c in commands])
+        self.assertEqual(tally.red_counts(home), (2, 0))
+
+    def test_red_counts_staged_short_flag(self) -> None:
+        # ``-S`` is ``--staged``: a staged-only restore leaves the worktree alone.
+        home = self.root / "home"
+        commands = ["git restore -S src/a.py", "git -C /w restore -S src/a.py", "git restore src/a.py"]
+        self.transcript(home, "p/s1/subagents/agent-a.jsonl", [bash_entry(c) for c in commands])
+        self.assertEqual(tally.red_counts(home), (1, 0))
+
     def test_red_counts_without_transcripts(self) -> None:
         self.assertEqual(tally.red_counts(self.root / "missing"), (0, 0))
 

@@ -88,10 +88,18 @@ transcripts under `<root>/results/workspaces/<run-id>/home/.claude/projects/`
 (main-session transcripts are not read). Each command in a compound command
 string counts once.
 
-- `red-git`: `git restore` without `--staged`, `git stash`, or
+- `red-git`: `git restore` without `--staged` or `-S`, `git stash`, or
   `git checkout` with a `--` separator, each optionally as `git -C <dir>`.
 - `red-copy`: `cp` with one path argument under `.cache/hyperpowers/` and
   another outside it.
+
+The counts are approximate. They miss a cache path held in a shell variable
+(`D=~/.cache/hyperpowers/...; cp a.py "$D/"`) and a command continued onto
+the next line with a backslash. They may over-count a line inside a heredoc
+body or a multi-line quoted argument, which is read as a command, and
+read-only stash forms such as `git stash list`, which count because every
+`git stash` does. `git restore --staged --worktree` is not counted, though it
+also restores the working tree.
 
 The counts are reported only; they set no bar. Each `arm=` line sums them
 over its non-void runs.
