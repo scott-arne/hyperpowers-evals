@@ -160,6 +160,10 @@ async function renderWidth(
     '--disable-gpu',
     '--no-first-run',
     '--hide-scrollbars',
+    // Checks run with a throwaway $HOME that has no login keychain; without
+    // this, Chrome tries to store its Safe Storage key there and macOS shows
+    // a "Keychain Not Found" dialog for every render.
+    '--use-mock-keychain',
     `--user-data-dir=${join(dir, `profile-${width}`)}`,
     `--window-size=${Math.max(width, 500) + 40},${VIEWPORT_HEIGHT + 200}`,
     '--virtual-time-budget=3000',
