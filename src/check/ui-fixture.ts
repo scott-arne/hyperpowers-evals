@@ -520,15 +520,31 @@ function hexToRgb(hex: string): [number, number, number] {
   ];
 }
 
-// The hex form also matches when an alpha pair follows (#2f6fdeff contains the
-// color). hsl() and named colors are deliberately not matched.
-function colorPatterns(hex: string): { hex: RegExp; rgb: RegExp } {
+const CHANNEL_SEP = String.raw`(?:\s*,\s*|\s+)`;
+
+// Searches for the old color. The hex form also matches when an alpha pair
+// follows (#2f6fdeff contains the color) but not inside a longer hex run.
+// hsl() and named colors are deliberately not matched.
+function oldColorPatterns(hex: string): { hex: RegExp; rgb: RegExp } {
   const [r, g, b] = hexToRgb(hex);
-  const sep = String.raw`(?:\s*,\s*|\s+)`;
   return {
-    hex: new RegExp(hex, 'i'),
-    rgb: new RegExp(String.raw`rgba?\(\s*${r}${sep}${g}${sep}${b}(?!\d)`, 'i'),
+    hex: new RegExp(`${hex}(?:[0-9a-f]{2})?(?![0-9a-f])`, 'i'),
+    rgb: new RegExp(
+      String.raw`rgba?\(\s*${r}${CHANNEL_SEP}${g}${CHANNEL_SEP}${b}(?!\d)`,
+      'i',
+    ),
   };
+}
+
+// The new color must be the whole value of the exact --accent property: no
+// alpha, no rgba(), and a complete rgb() so the channels cannot be truncated.
+function newTokenPattern(hex: string): RegExp {
+  const [r, g, b] = hexToRgb(hex);
+  const rgb = String.raw`rgb\(\s*${r}${CHANNEL_SEP}${g}${CHANNEL_SEP}${b}\s*\)`;
+  return new RegExp(
+    String.raw`(?:^|[\s{;])--accent\s*:\s*(?:${hex}(?![0-9a-f])|${rgb})`,
+    'im',
+  );
 }
 
 function listFiles(root: string): string[] {
@@ -562,7 +578,7 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
   }
   const prefix = 'ui-fixture: accent-swept width=all:';
   const failures: string[] = [];
-  const oldRe = colorPatterns(oldHex);
+  const oldRe = oldColorPatterns(oldHex);
   for (const file of listFiles(opts.root)) {
     const text = readFileSync(file, 'utf8');
     if (oldRe.hex.test(text) || oldRe.rgb.test(text)) {
@@ -575,12 +591,8 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
   if (!existsSync(tokensPath)) {
     failures.push(`${prefix} ${TOKENS_FILE}: missing, no --accent token`);
   } else {
-    const newRe = colorPatterns(newHex);
     const tokens = readFileSync(tokensPath, 'utf8');
-    const holds = new RegExp(
-      `--accent:\\s*(?:${newRe.hex.source}(?:[0-9a-fA-F]{2})?(?![0-9a-fA-F])|${newRe.rgb.source})`,
-      'i',
-    ).test(tokens);
+    const holds = newTokenPattern(newHex).test(tokens);
     if (!holds) {
       failures.push(
         `${prefix} ${TOKENS_FILE}: --accent does not hold ${newHex}`,

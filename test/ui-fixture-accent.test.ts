@@ -146,3 +146,39 @@ test('a value that is not a six-digit hex color is broken', () => {
   expect(run(root, ['--old', 'blue', '--new', NEW]).code).toBe(127);
   expect(run(root, ['--old', OLD, '--new', '#0F8']).code).toBe(127);
 });
+
+test('old hex inside a longer hex run is not flagged', () => {
+  for (const blob of ['#2F6FDEF', '#2F6FDEFFF', '#2F6FDE0123456789ab']) {
+    const root = makeRoot({
+      'styles/tokens.css': TOKENS_NEW,
+      'data.txt': `hash ${blob} end\n`,
+    });
+    expect(run(root).code).toBe(0);
+  }
+});
+
+test('new token must be exactly the new color', () => {
+  for (const value of [
+    '--accent: #0F8B8D00;',
+    '--accent: #0F8B8DF;',
+    '--accent: rgba(15,139,141,0);',
+    '--accent: rgb(15,139,141.5);',
+    '--accent: rgb(15,139,141garbage;',
+    '--accent: rgba(15,139,141',
+    '--other--accent: #0F8B8D;',
+  ]) {
+    const root = makeRoot({ 'styles/tokens.css': `:root { ${value} }\n` });
+    expect(run(root).code).toBe(1);
+  }
+});
+
+test('new token accepts spacing and case variants', () => {
+  for (const value of [
+    '--accent:#0f8b8d;',
+    '--accent :  rgb(15 139 141);',
+    '--accent: rgb( 15,139 ,141 );',
+  ]) {
+    const root = makeRoot({ 'styles/tokens.css': `:root {${value}}\n` });
+    expect(run(root).code).toBe(0);
+  }
+});
