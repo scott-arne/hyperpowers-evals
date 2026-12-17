@@ -52,9 +52,6 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 2 review
 
-
-
-
 # 2026-12-16: tally voids a post-evals-pin with no evals-pin line untested
 
 `evidence/2026-12-15-lanes-round-two/tally.py` voids a run whose log has `post-evals-pin:` but no `evals-pin:` line, with the drift reason `!= evals-pin -`. No test covers that case.
