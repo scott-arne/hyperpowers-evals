@@ -53,8 +53,8 @@ const defaultKill: KillFn = (pid, signal) => {
 
 // Drive the graceful-stop path: cancel everything still queued (requestStop, so
 // the scheduler eager-skips undispatched cells 'stopped') and SIGINT every
-// tracked in-flight child. SIGINT — not SIGTERM — so the runner's handler writes
-// a stopped verdict instead of dying verdict-less. ESRCH (the child already
+// tracked in-flight child. The runner's handler writes a stopped verdict on
+// SIGINT (and on SIGTERM, which this path does not send). ESRCH (the child already
 // exited, a benign race with the registry's removal) is swallowed; any other
 // kill error propagates.
 export function stopBatch(

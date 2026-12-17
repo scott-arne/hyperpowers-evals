@@ -238,9 +238,9 @@ export class Orchestrator {
   }
 
   // Cancel everything still queued and SIGINT every tracked in-flight child via
-  // the shared stop routine (requestStop + SIGINT, ESRCH swallowed). SIGINT — not
-  // SIGTERM — drives the runner's graceful-stop path (its handler writes a stopped
-  // verdict); SIGTERM would kill children verdict-less.
+  // the shared stop routine (requestStop + SIGINT, ESRCH swallowed). SIGINT drives
+  // the runner's graceful-stop path (its handler writes a stopped verdict); the
+  // runner handles SIGTERM the same way, so SIGINT is kept for continuity.
   stop(): void {
     this.stopRequested = true;
     stopBatch(this.handle, this.pidRegistry.pids);

@@ -31,6 +31,22 @@ test('buildStoppedVerdict is indeterminate with stage=stopped', () => {
   expect(parsed.scenario).toBe('demo');
 });
 
+test('buildStoppedVerdict names SIGTERM', () => {
+  const v = buildStoppedVerdict(
+    {
+      scenario: 'demo',
+      codingAgent: 'claude',
+      startedAt: '2026-06-12T00:00:00.000Z',
+    },
+    undefined,
+    'SIGTERM',
+  );
+  expect(v.error).toEqual({
+    stage: 'stopped',
+    message: 'run interrupted by SIGTERM',
+  });
+});
+
 test('writeStoppedVerdict lands verdict.json', () => {
   const dir = tmp('stopped-');
   writeStoppedVerdict(dir, {

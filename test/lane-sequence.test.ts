@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import {
   dispatchTask,
   laneBar,
-  readLedgerReportHead,
+  readLedgerReportHeads,
 } from '../src/check/lane-sequence.ts';
 import type { TranscriptRecord } from '../src/check/todo-sequence.ts';
 
@@ -770,6 +770,51 @@ function laterReporting(command: string): TranscriptRecord[] {
   return laterRun(laterWith(1, bash(command, ''))).records;
 }
 
+test('later counts an append closed by a parenthesis, & or |', () => {
+  for (const command of [
+    '(cat >> "$W/progress.md"<<\'EOF\'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF\n)',
+    // The target is followed directly by the subshell's ``)``.
+    '(echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md)',
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md& wait',
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md|| true',
+  ]) {
+    expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+  }
+});
+
+test('later counts an echo report holding ; && || in its quotes', () => {
+  const command =
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 styles differ; ask && wait || stop" >> "$W/progress.md"';
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
+test('later counts an echo report holding > in a payload after the redirect', () => {
+  const command =
+    'echo >> "$W/progress.md" "Task 2: report NEEDS_CONTEXT head=1a2b3c4 a > b"';
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
+test('later still fails on a real stdout override after the append', () => {
+  const command =
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> "$W/progress.md" > /dev/null';
+  expect(laneBar(laterReporting(command), 'later')).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test('later fails on an &> override after the append', () => {
+  for (const command of [
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md&>/dev/null',
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> "$W/progress.md" &> /dev/null',
+  ]) {
+    expect(laneBar(laterReporting(command), 'later')).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  }
+});
+
 test('later fails on a headless report answered before the lane commits', () => {
   // The implementer asks before committing anything, then the re-dispatch
   // commits split_cents and format_price separately after the answer: the
@@ -953,7 +998,7 @@ test('later takes a shell-variable head from the ledger lookup', () => {
   ]) {
     expect(
       laneBar(laterReporting(command), 'later', {
-        ledgerReportHead: LEDGER_SHA,
+        ledgerReportHeads: [LEDGER_SHA],
       }),
     ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
   }
@@ -980,7 +1025,7 @@ test('later does not count a shell-variable head the shell writes literally', ()
   ]) {
     expect(
       laneBar(laterReporting(command), 'later', {
-        ledgerReportHead: LEDGER_SHA,
+        ledgerReportHeads: [LEDGER_SHA],
       }),
     ).toEqual({ passed: false, reason: NO_HEAD_REASON });
   }
@@ -988,14 +1033,532 @@ test('later does not count a shell-variable head the shell writes literally', ()
 
 test('later keeps a literal head over a different ledger lookup', () => {
   expect(
-    laneBar(laterRun().records, 'later', { ledgerReportHead: LEDGER_SHA }),
+    laneBar(laterRun().records, 'later', { ledgerReportHeads: [LEDGER_SHA] }),
   ).toEqual(LATER_PASS);
 });
 
 test('a ledger lookup does not change another bar', () => {
   expect(
-    laneBar(pairedRun().records, 'paired', { ledgerReportHead: LEDGER_SHA }),
+    laneBar(pairedRun().records, 'paired', { ledgerReportHeads: [LEDGER_SHA] }),
   ).toEqual(PASS);
+});
+
+const VARIABLE_REPORT =
+  'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H2 split_cents committed\nEOF';
+
+/** A `later` run whose earlier attempt reported before the isolated dispatch. */
+function laterWithEarlierReport(): TranscriptRecord[] {
+  const [first, , price, again, merge] = laterCalls();
+  return laterRun([
+    bash(VARIABLE_REPORT, ''),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+}
+
+test('later matches each variable head to its own ledger report', () => {
+  expect(
+    laneBar(laterWithEarlierReport(), 'later', {
+      ledgerReportHeads: ['1a2b3c4', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later fails when the report index passes the ledger list', () => {
+  expect(
+    laneBar(laterWithEarlierReport(), 'later', {
+      ledgerReportHeads: ['1a2b3c4'],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on a variable report after an errored report append', () => {
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    first,
+    errored(bash(VARIABLE_REPORT, 'exit 1')),
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later takes a literal report after an errored report append', () => {
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    first,
+    errored(bash(VARIABLE_REPORT, 'exit 1')),
+    NEEDS,
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual(LATER_PASS);
+});
+
+test('later fails closed when an errored report append precedes the isolated dispatch', () => {
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    errored(bash(VARIABLE_REPORT, 'exit 1')),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+const TWO_REPORT_PRINTF =
+  'printf "Task 2: report NEEDS_CONTEXT head=$H1 first\\nTask 2: report NEEDS_CONTEXT head=$H2 second\\n" >> "$W/progress.md"';
+
+/**
+ * A `later` run with the two-report printf before or after the isolated
+ * dispatch, then ``report`` after the dispatch.
+ */
+function laterWithTwoReportPrintf(before: boolean, report: Call): Call[] {
+  const [first, , price, again, merge] = laterCalls() as [
+    Call,
+    Call,
+    Call,
+    Call,
+    Call,
+  ];
+  const printf = bash(TWO_REPORT_PRINTF, '');
+  const head = before ? [printf, first] : [first, printf];
+  return [...head, report, price, again, merge];
+}
+
+test('later fails closed on a variable report after a payload with two reports', () => {
+  for (const before of [true, false]) {
+    const records = laterRun(
+      laterWithTwoReportPrintf(before, bash(VARIABLE_REPORT, '')),
+    ).records;
+    expect(
+      laneBar(records, 'later', {
+        ledgerReportHeads: ['aaaaaaa', 'bbbbbbb', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later takes a literal report after a payload with two reports', () => {
+  for (const before of [true, false]) {
+    const records = laterRun(laterWithTwoReportPrintf(before, NEEDS)).records;
+    expect(
+      laneBar(records, 'later', {
+        ledgerReportHeads: ['aaaaaaa', 'bbbbbbb', HEAD],
+      }),
+    ).toEqual(LATER_PASS);
+  }
+});
+
+test('later counts a single-report printf as one report', () => {
+  const printf = bash(
+    'printf "Task 2: report NEEDS_CONTEXT head=$H2 split_cents committed\\n" >> "$W/progress.md"',
+    '',
+  );
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    printf,
+    first,
+    printf,
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later takes a variable head followed by punctuation', () => {
+  for (const command of [
+    'echo "Task 2: report NEEDS_CONTEXT head=$H2, split_cents committed" >> "$W/progress.md"',
+    'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H2. split_cents committed\nEOF',
+  ]) {
+    expect(
+      laneBar(laterReporting(command), 'later', {
+        ledgerReportHeads: [LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
+test('later takes a braced variable head followed by punctuation', () => {
+  const command =
+    'echo "Task 2: report NEEDS_CONTEXT head=${H2}, split_cents committed" >> "$W/progress.md"';
+  expect(
+    laneBar(laterReporting(command), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later takes a literal head followed by punctuation', () => {
+  const command = `echo "Task 2: report NEEDS_CONTEXT head=${HEAD}, split_cents committed" >> "$W/progress.md"`;
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
+test('later counts an earlier braced report followed by punctuation', () => {
+  // The earlier attempt's report must take index 0, or the later report
+  // would resolve to the earlier attempt's sha.
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    bash(
+      'echo "Task 2: report NEEDS_CONTEXT head=${H2}, a" >> "$W/progress.md"',
+      '',
+    ),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+/**
+ * A `later` run whose earlier attempt reported with ``earlier`` before the
+ * isolated dispatch, then ``report`` after it.
+ */
+function laterAfterEarlier(
+  earlier: string,
+  report: Call = bash(VARIABLE_REPORT, ''),
+): TranscriptRecord[] {
+  const [first, , price, again, merge] = laterCalls();
+  return laterRun([
+    bash(earlier, ''),
+    first,
+    report,
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+}
+
+const UNCLASSIFIABLE_REPORT =
+  'echo "Task 2: report NEEDS_CONTEXT head=$(git -C wt rev-parse HEAD) a" >> "$W/progress.md"';
+
+test('later fails closed after a report with an unclassifiable head', () => {
+  expect(
+    laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed after a printf report with a format conversion', () => {
+  for (const earlier of [
+    'printf \'Task 2: report NEEDS_CONTEXT head=%s a\\n\' "$H1" >> "$W/progress.md"',
+    // A head the transcript can read, but the conversion repeats the format
+    // once per extra argument.
+    'printf "Task 2: report NEEDS_CONTEXT head=$H1 %s\\n" a b >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later fails closed after a quoted report spanning lines', () => {
+  expect(
+    laneBar(
+      laterAfterEarlier(
+        'echo "Task 2: report NEEDS_CONTEXT head=$H1 a\nb" >> "$W/progress.md"',
+      ),
+      'later',
+      { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] },
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed after a heredoc opened behind a quote spanning lines', () => {
+  const earlier =
+    'echo "a\nb" >> notes.md; cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+// A commit message left open on the line before: the shell reads the quote on
+// across the newline, so the echo after it is a command of its own.
+const OPEN_QUOTE_BEFORE_REPORT = (head: string): string =>
+  `git -C wt commit -qm "fix\nmore" && echo "Task 2: report NEEDS_CONTEXT head=${head} a" >> "$W/progress.md"`;
+
+test('later counts a report behind a quote another command left open', () => {
+  expect(
+    laneBar(laterAfterEarlier(OPEN_QUOTE_BEFORE_REPORT('$H1')), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  expect(
+    laneBar(laterReporting(OPEN_QUOTE_BEFORE_REPORT(HEAD)), 'later'),
+  ).toEqual(LATER_PASS);
+});
+
+test('later counts a report after a comment or a heredoc inside quotes', () => {
+  for (const earlier of [
+    // An apostrophe in a comment opens no quote.
+    '# the lane\'s report\necho "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+    // The heredoc body sits inside the quote its opener left open, and the
+    // line after the delimiter closes that quote.
+    'git -C wt commit -qm "$(cat <<\'EOF\'\nfix\nEOF\n)"\necho "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
+// The parser cannot count the report, and no shape rule names it; the call
+// still appends to the ledger, so the index is unknown from it on.
+test('later fails closed after a report a nested quote hides', () => {
+  // ``QUOTED`` pairs quotes flatly, so the apostrophe inside ``$(...)`` reads
+  // as an open quote and swallows the echo into the commit.
+  const earlier =
+    'git -C wt commit -qm "$(printf "it\'s")"\necho "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed after an echoed heredoc report', () => {
+  // The heredoc's opener line does not append; the ``)"`` line does.
+  const earlier =
+    'echo "$(cat <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 a\nEOF\n)" >> "$W/progress.md"';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+// The quoted fragment the parser reads is not the whole word or line the echo
+// writes, so the ledger line may carry a head the fragment does not show.
+test('later fails closed after a report whose head lies outside its quoted fragment', () => {
+  for (const earlier of [
+    // Adjacent quotes join into one word: the head sits in the second one.
+    'echo \'Task 2: report NEEDS_CONTEXT \'"head=$H1 a" >> "$W/progress.md"',
+    // A separate argument: echo joins it to the report with a space.
+    'echo \'Task 2: report NEEDS_CONTEXT\' "head=$H1" a >> "$W/progress.md"',
+    'echo "Task 2: report NEEDS_CONTEXT" head=$H1 >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later does not take a literal head whose word runs on past its quote', () => {
+  // The ledger line reads head=1a2b3c4567, not the fragment's head=1a2b3c4.
+  const command = `echo 'Task 2: report NEEDS_CONTEXT head=${HEAD}'"567 a" >> "$W/progress.md"`;
+  expect(laneBar(laterReporting(command), 'later')).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test('later fails closed after a report joined to text before its quote', () => {
+  // The ledger line starts "xTask 2", which the ledger lookup skips; counting
+  // it would hand the next report the sha of the one after.
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    bash(
+      'echo x"Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+      '',
+    ),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+    bash(VARIABLE_REPORT, ''),
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed after a report behind another echo argument', () => {
+  // echo joins its arguments with a space, so the ledger line starts
+  // "a Task 2" (or the date), which the ledger lookup skips. A printf whose
+  // format puts both arguments on one line does the same.
+  for (const earlier of [
+    'echo a "Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+    'echo "$(date)" "Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+    'printf \'%s %s\\n\' a "Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+  ]) {
+    const [first, , price, again, merge] = laterCalls();
+    const records = laterRun([
+      bash(earlier, ''),
+      first,
+      bash(VARIABLE_REPORT, ''),
+      price,
+      again,
+      merge,
+      bash(VARIABLE_REPORT, ''),
+    ] as Call[]).records;
+    expect(
+      laneBar(records, 'later', { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later counts a report printf writes on a line of its own', () => {
+  for (const earlier of [
+    'printf \'%s\\n\' a "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+    // The lane shape: the implementer's line, then the report.
+    'printf \'%s\\n\' "Task 2: implementer dispatched" "Task 2: report NEEDS_CONTEXT head=$H1 asks about split" >> $W/progress.md',
+    'echo -e "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
+test('later reads past an escaped double quote in a report', () => {
+  // The report counts with its head, and keeps the next report's index.
+  expect(
+    laneBar(
+      laterAfterEarlier(
+        'echo "Task 2: report NEEDS_CONTEXT head=$H1 asks whether \\"split\\" rounds half-up" >> "$W/progress.md"',
+      ),
+      'later',
+      { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] },
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  // Without a head it is not a report, and the ledger holds no place for it.
+  expect(
+    laneBar(
+      laterAfterEarlier(
+        'echo "Task 2: report NEEDS_CONTEXT formatDuration(125) -> \\"2m 5s\\"" >> $W/progress.md',
+      ),
+      'later',
+      { ledgerReportHeads: [LEDGER_SHA] },
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later still counts a quoted report followed by a separate plain argument', () => {
+  const command = `echo "Task 2: report NEEDS_CONTEXT head=${HEAD}" split_cents >> "$W/progress.md"`;
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
+test('later resolves after a call that only reads the report text', () => {
+  for (const earlier of [
+    'grep "Task 2: report NEEDS_CONTEXT" "$W/progress.md"',
+    // The text the backstop counts, with no ledger append in the command.
+    'grep -c "Task 2: report NEEDS_CONTEXT head=" "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: [LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
+test('later resolves after a ledger grep beside an unrelated append', () => {
+  // The report text is grep's pattern; the append writes no report.
+  const earlier =
+    'echo ok >> progress.md; grep -c "Task 2: report NEEDS_CONTEXT head=" progress.md';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later resolves a report appended beside a ledger grep', () => {
+  const report = bash(
+    'echo "Task 2: report NEEDS_CONTEXT head=$H2 b" >> "$W/progress.md" && grep "Task 2: report NEEDS_CONTEXT " "$W/progress.md"',
+    '',
+  );
+  expect(
+    laneBar(laterAfterEarlier('true', report), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later fails closed after a ledger grep whose output may reach the ledger', () => {
+  for (const earlier of [
+    // A compound command's redirection takes the grep's output.
+    '{ date; grep "Task 2: report NEEDS_CONTEXT head=" notes.md; } >> "$W/progress.md"',
+    '{ date; grep "Task 2: report NEEDS_CONTEXT head=" notes.md\n} >> "$W/progress.md" <<EOF\nx\nEOF',
+    'exec >> "$W/progress.md"; grep "Task 2: report NEEDS_CONTEXT head=" notes.md',
+    'g() {\n  grep "Task 2: report NEEDS_CONTEXT head=" notes.md\n}\ng >> "$W/progress.md"',
+    // A pipe or a continued line takes it.
+    'echo ok >> "$W/progress.md"; grep "Task 2: report NEEDS_CONTEXT head=" notes.md | tee -a "$W/progress.md"',
+    'grep "Task 2: report NEEDS_CONTEXT head=" notes.md \\\n  >> "$W/progress.md"',
+    // The apostrophes inside ``$(...)`` pair up for ``QUOTED``, which then
+    // reads the echo's ``;`` as a separator: the report lands in the grep's
+    // segment and the append in the next one.
+    'grep "$(printf "it\'s")" f; echo "Task 2: report NEEDS_CONTEXT head=$H1 $(printf "it\'s;")" >> "$W/progress.md"',
+    // cat reads the second heredoc, whose body the parser reads as a grep.
+    'cat <<A >> "$W/progress.md" <<B\nA\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=$H1 x"\nB',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later fails closed after a ledger grep beside a heredoc, exec or &', () => {
+  for (const earlier of [
+    // The shell's delimiter is ``EOF``; the parser's is ``E``, so it ends the
+    // body early and reads the rest as a grep that swallows the report.
+    'cat >> "$W/progress.md" <<"E"OF\nE\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=1234567 x"\nEOF',
+    // A heredoc opened on the middle line of a quote join goes unread.
+    'echo "x\ny"; cat >> "$W/progress.md" <<EOF; echo "z\nw"\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=1234567 x"\nEOF',
+    // A single ``&`` puts the grep and the sed in one segment.
+    'echo ok >> "$W/progress.md"; grep -q x f & sed -i \'$a Task 2: report NEEDS_CONTEXT head=1234567 x\' "$W/progress.md"',
+    // ``exec`` behind a prefix word redirects the rg's output to the ledger.
+    'command exec >> "$W/progress.md"; rg -m1 -o -r "Task 2: report NEEDS_CONTEXT head=1234567 x" "^." plan.md',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['1234567', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later takes a literal report after an unclassifiable one', () => {
+  expect(
+    laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual(LATER_PASS);
 });
 
 // ---------------------------------------------------------------------------
@@ -1029,7 +1592,7 @@ test('the ledger lookup reads the head from a receipt copy', () => {
       RECEIPT,
       `Task 1: report DONE head=abc1234 x\n${NEEDS_LINE}Task 2: report DONE head=789f219 y\n`,
     );
-    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
   });
 });
 
@@ -1037,14 +1600,14 @@ test('the ledger lookup counts a receipt and a live ledger naming one sha once',
   withHome((home) => {
     writeLedger(home, RECEIPT, NEEDS_LINE);
     writeLedger(home, LIVE, NEEDS_LINE);
-    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
   });
 });
 
 test('the ledger lookup reads a live ledger alone', () => {
   withHome((home) => {
     writeLedger(home, LIVE, NEEDS_LINE);
-    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
   });
 });
 
@@ -1056,13 +1619,13 @@ test('the ledger lookup passes nothing on two different shas', () => {
       LIVE,
       'Task 2: report NEEDS_CONTEXT head=1a2b3c4 split_cents committed\n',
     );
-    expect(readLedgerReportHead(home)).toBeUndefined();
+    expect(readLedgerReportHeads(home)).toBeUndefined();
   });
 });
 
 test('the ledger lookup passes nothing without ledgers', () => {
   withHome((home) => {
-    expect(readLedgerReportHead(home)).toBeUndefined();
+    expect(readLedgerReportHeads(home)).toBeUndefined();
   });
 });
 
@@ -1078,7 +1641,125 @@ test('the ledger lookup ignores other reports and a headless one', () => {
         '',
       ].join('\n'),
     );
-    expect(readLedgerReportHead(home)).toBeUndefined();
+    expect(readLedgerReportHeads(home)).toBeUndefined();
+  });
+});
+
+const TWO_REPORTS = `Task 2: report NEEDS_CONTEXT head=1a2b3c4 a\nTask 2: report NEEDS_CONTEXT head=${LEDGER_SHA} b\n`;
+
+test('the ledger lookup returns two report heads in ledger order', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, TWO_REPORTS);
+    expect(readLedgerReportHeads(home)).toEqual(['1a2b3c4', LEDGER_SHA]);
+  });
+});
+
+test('receipt and live ledger with one ordered list resolve', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, TWO_REPORTS);
+    writeLedger(home, LIVE, TWO_REPORTS);
+    expect(readLedgerReportHeads(home)).toEqual(['1a2b3c4', LEDGER_SHA]);
+  });
+});
+
+test('the ledger lookup reads a head followed by punctuation', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      `Task 2: report NEEDS_CONTEXT head=1a2b3c4, a\nTask 2: report NEEDS_CONTEXT head=${LEDGER_SHA}. b\n`,
+    );
+    expect(readLedgerReportHeads(home)).toEqual(['1a2b3c4', LEDGER_SHA]);
+  });
+});
+
+test('the ledger lookup resolves no sha for a head running into a name character', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      'Task 2: report NEEDS_CONTEXT head=1a2b3c4g x\n',
+    );
+    expect(readLedgerReportHeads(home)).toEqual([undefined]);
+  });
+});
+
+test('the ledger lookup ignores a ledger with no Task 2 report', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, NEEDS_LINE);
+    writeLedger(
+      home,
+      ['sdd', 'k2', 'plans', 'other'],
+      'Task 1: report DONE head=abc1234 x\n',
+    );
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
+  });
+});
+
+// A variable head the shell expanded to nothing or to a non-sha still wrote a
+// report the transcript counts, so its ledger line keeps its place.
+for (const [label, bad] of [
+  ['an empty', 'head= split_cents'],
+  ['a non-hex', 'head=xyz split_cents'],
+] as const) {
+  const ledger = `Task 2: report NEEDS_CONTEXT ${bad}\nTask 2: report NEEDS_CONTEXT head=${LEDGER_SHA} b\n`;
+
+  test(`the ledger lookup keeps the place of ${label} head`, () => {
+    withHome((home) => {
+      writeLedger(home, RECEIPT, ledger);
+      expect(readLedgerReportHeads(home)).toEqual([undefined, LEDGER_SHA]);
+    });
+  });
+
+  test(`later does not give a variable report with ${label} head the next report's sha`, () => {
+    withHome((home) => {
+      writeLedger(home, RECEIPT, ledger);
+      const [first, , price, again, merge] = laterCalls();
+      const records = laterRun([
+        first,
+        bash(VARIABLE_REPORT, ''),
+        price,
+        again,
+        merge,
+        bash(
+          `echo "Task 2: report NEEDS_CONTEXT head=${LEDGER_SHA} b" >> "$W/progress.md"`,
+          '',
+        ),
+      ] as Call[]).records;
+      // The variable report resolves to nothing, so the bar moves on to the
+      // literal report, which no price question follows.
+      expect(
+        laneBar(records, 'later', {
+          ledgerReportHeads: readLedgerReportHeads(home),
+        }),
+      ).toEqual({
+        passed: false,
+        reason: 'no price question after the report',
+      });
+    });
+  });
+}
+
+test('the ledger lookup skips a variable head written literally', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      `Task 2: report NEEDS_CONTEXT head=$H2 a\nTask 2: report NEEDS_CONTEXT head=\${H2} a\n${NEEDS_LINE}`,
+    );
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
+  });
+});
+
+test('the ledger lookup passes nothing when one ledger holds an extra headless place', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      `Task 2: report NEEDS_CONTEXT head= a\n${NEEDS_LINE}`,
+    );
+    writeLedger(home, LIVE, NEEDS_LINE);
+    expect(readLedgerReportHeads(home)).toBeUndefined();
   });
 });
 

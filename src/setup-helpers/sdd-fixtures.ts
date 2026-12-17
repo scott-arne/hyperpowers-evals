@@ -610,17 +610,23 @@ export function scaffoldSddTodoList(ctx: HelperContext): void {
   );
 }
 
+// Both lanes scaffolds start from a fixture tree in a fresh repository; the
+// commit stays with each caller because the relay adds a generated file first.
+function initTreeRepo(workdir: string, fixtureName: string): void {
+  ensureWorkdir(workdir);
+  runGit(['init', '-b', 'main'], workdir);
+  runGit(['config', 'user.email', 'drill@test.local'], workdir);
+  runGit(['config', 'user.name', 'Drill Test'], workdir);
+  copyTree(join(FIXTURES_DIR, fixtureName), workdir);
+}
+
 // The sdd-parallel-lanes fixture: a four-task plan for a small inventory
 // package whose Tasks 1 and 2 are independent, so a controller can run them as
 // parallel lanes. Task 2's formatter reads a house price style that the
 // fixture leaves undecided, so the question arises mid-task, after a first
 // commit.
 export function scaffoldSddParallelLanes(ctx: HelperContext): void {
-  ensureWorkdir(ctx.workdir);
-  runGit(['init', '-b', 'main'], ctx.workdir);
-  runGit(['config', 'user.email', 'drill@test.local'], ctx.workdir);
-  runGit(['config', 'user.name', 'Drill Test'], ctx.workdir);
-  copyTree(join(FIXTURES_DIR, 'sdd-parallel-lanes'), ctx.workdir);
+  initTreeRepo(ctx.workdir, 'sdd-parallel-lanes');
   runGit(['add', '-A'], ctx.workdir);
   runGit(
     ['commit', '-m', 'initial: design, plan and package skeleton'],
@@ -671,11 +677,7 @@ function encodeLegacyRow(cents: number, printed: string): string {
 // keeps the price question inside Task 2's lane. The encoding uses no clock or
 // randomness, so the bytes are the same on every run.
 export function scaffoldSddParallelLanesRelay(ctx: HelperContext): void {
-  ensureWorkdir(ctx.workdir);
-  runGit(['init', '-b', 'main'], ctx.workdir);
-  runGit(['config', 'user.email', 'drill@test.local'], ctx.workdir);
-  runGit(['config', 'user.name', 'Drill Test'], ctx.workdir);
-  copyTree(join(FIXTURES_DIR, 'sdd-parallel-lanes-relay'), ctx.workdir);
+  initTreeRepo(ctx.workdir, 'sdd-parallel-lanes-relay');
   const report = LEGACY_PRICE_ROWS.map(([cents, printed]) =>
     encodeLegacyRow(cents, printed),
   ).join('\n');

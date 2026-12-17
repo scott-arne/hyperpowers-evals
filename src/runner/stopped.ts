@@ -23,21 +23,29 @@ export interface StoppedIdentity {
   readonly provenance?: Provenance;
 }
 
-// The verdict written when a run is interrupted by SIGINT (dashboard Stop).
+// The verdict written when a run is interrupted by SIGINT (dashboard Stop) or
+// SIGTERM (a campaign launcher being stopped forwards it).
 // indeterminate + error.stage "stopped" (a valid RUN_ERROR_STAGES member). The
 // cell resolves to indeterminate instead of vanishing under the dead-pid rule.
 // A failed credential removal replaces the error with its teardown error.
 export function buildStoppedVerdict(
   id: StoppedIdentity,
-  error: RunError = { stage: 'stopped', message: 'run interrupted by SIGINT' },
+  error?: RunError,
+  signal: 'SIGINT' | 'SIGTERM' = 'SIGINT',
 ): FinalVerdict {
+  // The default is built here, not as a parameter default: a default cannot
+  // read the later `signal` parameter.
+  const stopError: RunError = error ?? {
+    stage: 'stopped',
+    message: `run interrupted by ${signal}`,
+  };
   return {
     schema: 1,
     final: 'indeterminate',
     final_reason: 'run stopped before completion',
     gauntlet: null,
     checks: [],
-    error,
+    error: stopError,
     economics: null,
     scenario: id.scenario,
     coding_agent: id.codingAgent,
@@ -52,14 +60,15 @@ export function writeStoppedVerdict(
   runDir: string,
   id: StoppedIdentity,
   error?: RunError,
+  signal: 'SIGINT' | 'SIGTERM' = 'SIGINT',
 ): void {
   writeFileSync(
     join(runDir, 'verdict.json'),
-    `${JSON.stringify(buildStoppedVerdict(id, error), null, 2)}\n`,
+    `${JSON.stringify(buildStoppedVerdict(id, error, signal), null, 2)}\n`,
   );
 }
 
-// What the CLI's SIGINT handler does before process.exit: that exit skips
+// What the CLI's SIGINT/SIGTERM handler does before process.exit: that exit skips
 // runInner's finally, so the copied Codex login and config are removed here
 // (unconditionally, by the same quarantine-and-remove step, which restores a
 // non-writable .codex itself), then the verdict is written. The run home is
@@ -70,6 +79,7 @@ export function stopRunOnSigint(
   outRoot: string,
   runDir: string,
   id: StoppedIdentity,
+  signal: 'SIGINT' | 'SIGTERM' = 'SIGINT',
 ): number {
   const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   try {
@@ -79,6 +89,6 @@ export function stopRunOnSigint(
     writeStoppedVerdict(runDir, id, { stage: 'teardown', message });
     return 1;
   }
-  writeStoppedVerdict(runDir, id);
+  writeStoppedVerdict(runDir, id, undefined, signal);
   return 2;
 }
