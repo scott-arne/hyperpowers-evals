@@ -4,8 +4,14 @@
 # writing logs/<arm>-<index>.log (the root, its pin, the evals pin, the Claude
 # Code version, the start time, then quorum's own output with its run-id:
 # line). The lanes arm runs scenarios/sdd-parallel-lanes-relay; the regression
-# arm runs scenarios/sdd-todo-list-mirrors-plan. Sequential on purpose: no
-# background children, no pid to wait on after it could have been reused.
+# arm runs scenarios/sdd-todo-list-mirrors-plan. Sequential on purpose: one
+# child at a time. Each session runs in the background only so that a trap
+# can reach it, is waited on at once, and its pid is cleared as soon as the
+# wait returns, so no pid outlives its use. On TERM or INT the trap sends TERM
+# to that session when one is running and waits for it, appends
+# "stopped: <TERM|INT>" to the last log written, and exits 143; a signal
+# between sessions signals no process. Claude Code stops a background task
+# after 2 hours with SIGTERM, so <count> is at most 4.
 # SUPERPOWERS_ROOT must be set, clean, and at <pin> (a sha prefix); otherwise
 # the script exits 2, naming why. It is read at start and again before every
 # session: Claude loads the plugin from it live, so a changed checkout would
@@ -35,22 +41,25 @@ done
 for n in "$count" "$first"; do
   case "$n" in ''|*[!0-9]*|0*) echo "count and first-index must be positive integers without leading zeros, got '$n'" >&2; exit 2 ;; esac
 done
+[ "$count" -le 4 ] || { echo "count must be at most 4 (Claude Code stops a background task after 2 hours)" >&2; exit 2; }
 [ -n "${SUPERPOWERS_ROOT:-}" ] || { echo "refused: set SUPERPOWERS_ROOT to the root at $pin" >&2; exit 2; }
 # Sets cur_sha and cur_clean (yes|no) from a fresh read of SUPERPOWERS_ROOT;
-# returns 1 when git cannot be read.
+# returns 1 when git cannot be read. git's stderr is dropped, not captured, so
+# a warning cannot read as a dirty tree.
 read_root() {
   local st
-  st="$(git -C "$SUPERPOWERS_ROOT" status --porcelain --untracked-files=all 2>&1)" || return 1
+  st="$(git -C "$SUPERPOWERS_ROOT" status --porcelain --untracked-files=all 2>/dev/null)" || return 1
   cur_sha="$(git -C "$SUPERPOWERS_ROOT" rev-parse HEAD 2>/dev/null)" || return 1
   if [ -z "$st" ]; then cur_clean=yes; else cur_clean=no; fi
 }
 # Sets ev_sha and ev_clean (yes|no) from a fresh read of the evals root EV:
 # clean when git status lists nothing outside evidence/ and no tracked file
-# under evidence/ differs from HEAD. Returns 1 when git cannot be read.
+# under evidence/ differs from HEAD. Returns 1 when git cannot be read; stderr
+# is dropped as in read_root.
 read_evals() {
   local st changed
-  st="$(git -C "$EV" status --porcelain --untracked-files=all -- . ':(exclude)evidence/' 2>&1)" || return 1
-  changed="$(git -C "$EV" diff --name-only HEAD -- evidence/ 2>&1)" || return 1
+  st="$(git -C "$EV" status --porcelain --untracked-files=all -- . ':(exclude)evidence/' 2>/dev/null)" || return 1
+  changed="$(git -C "$EV" diff --name-only HEAD -- evidence/ 2>/dev/null)" || return 1
   ev_sha="$(git -C "$EV" rev-parse HEAD 2>/dev/null)" || return 1
   if [ -z "$st$changed" ]; then ev_clean=yes; else ev_clean=no; fi
 }
@@ -72,6 +81,16 @@ cd "$EV" || exit 1
 for i in $(seq "$first" $((first + count - 1))); do
   [ ! -e "$logs/$arm-$i.log" ] || { echo "log exists: $logs/$arm-$i.log; nothing was launched" >&2; exit 1; }
 done
+# qpid is the running session's pid, set only between its start and the end
+# of its wait; last_log is the last log opened for writing.
+qpid=; last_log=
+on_signal() {
+  if [ -n "$qpid" ]; then kill -TERM "$qpid" 2>/dev/null; wait "$qpid"; fi
+  [ -z "$last_log" ] || echo "stopped: $1" >> "$last_log"
+  exit 143
+}
+trap 'on_signal TERM' TERM
+trap 'on_signal INT' INT
 for i in $(seq "$first" $((first + count - 1))); do
   log="$logs/$arm-$i.log"
   if ! read_root; then echo "drift before $arm-$i: cannot read git state of $SUPERPOWERS_ROOT" >&2; exit 3; fi
@@ -80,10 +99,11 @@ for i in $(seq "$first" $((first + count - 1))); do
   if ! read_evals; then echo "drift before $arm-$i: cannot read git state of evals root $EV" >&2; exit 3; fi
   if [ "$ev_clean" != yes ]; then echo "drift before $arm-$i: evals root $EV has changes outside evidence/ or to tracked files under evidence/" >&2; exit 3; fi
   if [ "$ev_sha" != "$evals_head" ]; then echo "drift before $arm-$i: evals HEAD moved from $evals_head to $ev_sha" >&2; exit 3; fi
+  last_log="$log"
   { echo "root: $SUPERPOWERS_ROOT"; echo "pin: $cur_sha"; echo "evals-pin: $ev_sha"; echo "claude: $(claude --version 2>&1)"; echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "$log"
   # shellcheck disable=SC2086  # the seam is a command with arguments
-  ${LAUNCH_QUORUM:-bun run quorum} run "$scen" --coding-agent claude-auto >> "$log" 2>&1
-  rc=$?
+  ${LAUNCH_QUORUM:-bun run quorum} run "$scen" --coding-agent claude-auto >> "$log" 2>&1 & qpid=$!
+  wait "$qpid"; rc=$?; qpid=
   if read_root; then echo "post-pin: $cur_sha clean=$cur_clean" >> "$log"; else cur_clean=no; echo "post-pin: unreadable clean=no" >> "$log"; fi
   if read_evals; then echo "post-evals-pin: $ev_sha clean=$ev_clean" >> "$log"; else ev_clean=no; echo "post-evals-pin: unreadable clean=no" >> "$log"; fi
   echo "run $arm-$i exit $rc"

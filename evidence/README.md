@@ -70,7 +70,9 @@ In order:
    `git add -u -- evidence/<campaign>` stages the result. It covers the
    launcher logs a campaign writes beside its runs, which no archive step
    touches. Never run it over `results/`, where `quorum costs` reads the
-   figures.
+   figures. A campaign launcher runs at most four sessions, because Claude
+   Code stops a background task after 2 hours and round two's sessions took
+   up to 23.3 minutes.
 6. Check the staged tree: `scripts/dollar-scan --staged -- evidence/<campaign>`
    must print `hits: 0`. It prints paths, never values; a hit that
    `redact-costs` did not remove is a dollar amount in some other shape, for a

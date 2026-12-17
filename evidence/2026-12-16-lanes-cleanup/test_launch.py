@@ -1,8 +1,11 @@
 """Tests for the campaign launcher, run against a stub quorum and a stub claude."""
 
 import os
+import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -36,7 +39,7 @@ class LaunchTest(unittest.TestCase):
         self.logs = tmp / "logs"
         self.quorum = tmp / "quorum"
         self.set_quorum("")
-        bin_dir = tmp / "bin"
+        self.bin_dir = bin_dir = tmp / "bin"
         bin_dir.mkdir()
         claude = bin_dir / "claude"
         claude.write_text("#!/bin/sh\necho stub-claude 0.0\n")
@@ -165,6 +168,99 @@ class LaunchTest(unittest.TestCase):
         res = self.launch("lanes", self.pin, self.evals_pin, "1")
         self.assertEqual(res.returncode, 3, res.stderr)
         self.assertIn(f"post-pin: {self.pin} clean=no", (self.logs / "lanes-1.log").read_text())
+
+    def test_count_above_four_refused(self) -> None:
+        res = self.launch("lanes", self.pin, self.evals_pin, "5")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("at most 4", res.stderr)
+        self.assertEqual(self.calls_made(), [])
+        self.assertFalse(self.logs.exists() and any(self.logs.iterdir()))
+        res = self.launch("lanes", self.pin, self.evals_pin, "4")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(len(self.calls_made()), 4)
+
+    def test_git_warning_reads_clean(self) -> None:
+        real_git = shutil.which("git")
+        assert real_git is not None
+        stub = self.bin_dir / "git"
+        stub.write_text(
+            '#!/bin/sh\ncase " $* " in *" status "*|*" diff "*) echo "warning: test" >&2 ;; esac\n'
+            f'exec "{real_git}" "$@"\n'
+        )
+        stub.chmod(0o755)
+        res = self.launch("lanes", self.pin, self.evals_pin, "1")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = (self.logs / "lanes-1.log").read_text().splitlines()
+        self.assertIn(f"post-pin: {self.pin} clean=yes", lines)
+        self.assertIn(f"post-evals-pin: {self.evals_pin} clean=yes", lines)
+
+    def start(self, *args: str) -> subprocess.Popen[bytes]:
+        """Start the launcher in the background, its output in files; kill it at cleanup."""
+        tmp = Path(self._tmp.name)
+        with (tmp / "out").open("wb") as out, (tmp / "err").open("wb") as err:
+            proc = subprocess.Popen(["bash", str(LAUNCH), *args], env=self.env, stdout=out, stderr=err)
+        # Cleanups run last-in first-out: kill, then reap.
+        self.addCleanup(proc.wait, 10)
+        self.addCleanup(self._kill, proc.pid)
+        return proc
+
+    @staticmethod
+    def _kill(pid: int) -> None:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    def kill_recorded(self, pid_file: Path) -> None:
+        """Kill the process whose pid a stub wrote to ``pid_file``, if it is still alive."""
+        if pid_file.exists() and pid_file.read_text().strip():
+            self._kill(int(pid_file.read_text().strip()))
+
+    @staticmethod
+    def wait_for(path: Path, timeout: float = 10.0) -> bool:
+        """Poll until ``path`` is non-empty, for at most ``timeout`` seconds."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if path.exists() and path.stat().st_size:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_sigterm_reaches_quorum(self) -> None:
+        tmp = Path(self._tmp.name)
+        started, got, sleeper = tmp / "started", tmp / "got", tmp / "sleeper.pid"
+        self.addCleanup(self.kill_recorded, sleeper)
+        self.set_quorum(
+            f"trap 'kill $! 2>/dev/null; echo \"got TERM\" > \"{got}\"; exit 143' TERM\n"
+            f'echo started > "{started}"\n'
+            f'sleep 30 & echo $! > "{sleeper}"; wait $!'
+        )
+        proc = self.start("lanes", self.pin, self.evals_pin, "2")
+        self.assertTrue(self.wait_for(started), "stub quorum never started")
+        proc.send_signal(signal.SIGTERM)
+        self.assertEqual(proc.wait(timeout=10), 143)
+        self.assertEqual(got.read_text().strip(), "got TERM")
+        self.assertEqual(len(self.calls_made()), 1)
+        self.assertEqual((self.logs / "lanes-1.log").read_text().splitlines()[-1], "stopped: TERM")
+        self.assertFalse((self.logs / "lanes-2.log").exists())
+
+    def test_sigterm_between_sessions_signals_nothing(self) -> None:
+        tmp = Path(self._tmp.name)
+        pid_file, claude_calls = tmp / "launcher.pid", tmp / "claude-calls"
+        claude = self.bin_dir / "claude"
+        claude.write_text(
+            f'#!/bin/sh\necho x >> "{claude_calls}"\n'
+            f'if [ "$(wc -l < "{claude_calls}" | tr -d " ")" = 2 ]; then\n'
+            f'  i=0; while [ ! -s "{pid_file}" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done\n'
+            f'  kill -TERM "$(cat "{pid_file}")"\n'
+            "fi\necho stub-claude 0.0\n"
+        )
+        proc = self.start("lanes", self.pin, self.evals_pin, "2")
+        pid_file.write_text(str(proc.pid))
+        self.assertEqual(proc.wait(timeout=10), 143)
+        self.assertEqual(len(self.calls_made()), 1)
+        self.assertNotIn("stopped:", (self.logs / "lanes-1.log").read_text())
+        self.assertEqual((self.logs / "lanes-2.log").read_text().splitlines()[-1], "stopped: TERM")
 
 
 if __name__ == "__main__":
