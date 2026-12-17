@@ -545,9 +545,6 @@ function newValuePattern(hex: string): RegExp {
   return new RegExp(`^(?:${hex}|${rgb})$`, 'i');
 }
 
-// Every --accent declaration in the comment-stripped text must hold the new
-// color, because a later declaration overrides an earlier one. Returns the
-// failure detail, or undefined when the token is right.
 /**
  * Copy `css` without comments and with each string emptied to its quotes, so
  * the declaration scan sees only real declarations. A comment opener counts
@@ -580,6 +577,9 @@ function stripCommentsAndStrings(css: string): string {
   return out;
 }
 
+// Every --accent declaration in the comment- and string-stripped text must hold the new
+// color, because a later declaration overrides an earlier one. Returns the
+// failure detail, or undefined when the token is right.
 function accentTokenFailure(css: string, hex: string): string | undefined {
   const text = stripCommentsAndStrings(css);
   const values = [...text.matchAll(/(?:^|[\s{;])--accent\s*:\s*([^;}]*)/g)].map(
