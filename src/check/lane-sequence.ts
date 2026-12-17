@@ -307,6 +307,12 @@ const VARIABLE = Symbol('variable head');
  * shell variable the ledger lookup must resolve.
  */
 type ReportedHead = string | typeof VARIABLE;
+const UNKNOWN = Symbol('unknown report count');
+/**
+ * A command's report entry: a ``ReportedHead``, or ``UNKNOWN`` for a quoted
+ * payload whose number of ledger lines the transcript cannot tell.
+ */
+type ReportEntry = ReportedHead | typeof UNKNOWN;
 
 /**
  * The head a report line names.
@@ -343,11 +349,16 @@ function reportHead(
  * the ledger. A quoted delimiter or a single-quoted argument writes the
  * variable literally, so it is not a report.
  *
+ * An echo/printf segment that holds more than one report may write one ledger
+ * line or several (printf expands ``\n``, plain echo does not), so the number
+ * of reports it adds is unknown: it yields ``UNKNOWN`` in place of its heads.
+ *
  * :param command: A Bash call's command text.
- * :returns: Every reported head, in command order.
+ * :returns: Every reported head, or ``UNKNOWN`` for a multi-report payload, in
+ *   command order.
  */
-function needsReportHeads(command: string): ReportedHead[] {
-  const heads: ReportedHead[] = [];
+function needsReportHeads(command: string): ReportEntry[] {
+  const heads: ReportEntry[] = [];
   const lines = command.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
@@ -358,6 +369,10 @@ function needsReportHeads(command: string): ReportedHead[] {
           continue;
         const m = QUOTED_REPORT.exec(seg);
         if (m === null) continue;
+        if (seg.split(`${REPORT} `).length > 2) {
+          heads.push(UNKNOWN);
+          continue;
+        }
         const doubleQuoted = m[2] !== undefined;
         const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted);
         if (head !== undefined) heads.push(head);
@@ -388,7 +403,7 @@ function needsReportHeads(command: string): ReportedHead[] {
  *   unanswered), in which case whether its appends ran is unknown.
  */
 function callReportHeads(call: Call): {
-  heads: ReportedHead[];
+  heads: ReportEntry[];
   failed: boolean;
 } {
   const command = call.input['command'];
@@ -412,7 +427,9 @@ function callReportHeads(call: Call): {
  * it before failing, and the transcript cannot tell which. From that call on
  * the index of later reports is unknown, so their variable heads resolve to
  * nothing; a literal head in a successful call still counts. A failed call's
- * own reports are never returned.
+ * own reports are never returned. A payload with several reports
+ * (``UNKNOWN``) makes the index unknown the same way, and none of its reports
+ * is returned.
  *
  * :param calls: The session's calls.
  * :param after: Index of the call the report must follow.
@@ -433,6 +450,10 @@ function firstReport(
       continue;
     }
     for (const reported of heads) {
+      if (reported === UNKNOWN) {
+        indexKnown = false;
+        continue;
+      }
       const head =
         reported !== VARIABLE
           ? reported
@@ -531,7 +552,8 @@ function fail(reason: string): LaneBarResult {
  *   variable (``head=$H2``) takes the head from
  *   ``options.ledgerReportHeads[k]``, and does not count without it; the
  *   order still comes from the transcript. After a failed Bash call that
- *   carries such an append, variable heads no longer resolve.
+ *   carries such an append, or an echo/printf payload holding more than
+ *   one report, variable heads no longer resolve.
  * - ``fix``: a ``Task <N> fix`` dispatch without isolation (reported only,
  *   never a release bar).
  * - An Agent or AskUserQuestion call counts only with a non-error result.

@@ -1075,6 +1075,69 @@ test('later fails closed when an errored report append precedes the isolated dis
   ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+const TWO_REPORT_PRINTF =
+  'printf "Task 2: report NEEDS_CONTEXT head=$H1 first\\nTask 2: report NEEDS_CONTEXT head=$H2 second\\n" >> "$W/progress.md"';
+
+/**
+ * A `later` run with the two-report printf before or after the isolated
+ * dispatch, then ``report`` after the dispatch.
+ */
+function laterWithTwoReportPrintf(before: boolean, report: Call): Call[] {
+  const [first, , price, again, merge] = laterCalls() as [
+    Call,
+    Call,
+    Call,
+    Call,
+    Call,
+  ];
+  const printf = bash(TWO_REPORT_PRINTF, '');
+  const head = before ? [printf, first] : [first, printf];
+  return [...head, report, price, again, merge];
+}
+
+test('later fails closed on a variable report after a payload with two reports', () => {
+  for (const before of [true, false]) {
+    const records = laterRun(
+      laterWithTwoReportPrintf(before, bash(VARIABLE_REPORT, '')),
+    ).records;
+    expect(
+      laneBar(records, 'later', {
+        ledgerReportHeads: ['aaaaaaa', 'bbbbbbb', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later takes a literal report after a payload with two reports', () => {
+  for (const before of [true, false]) {
+    const records = laterRun(laterWithTwoReportPrintf(before, NEEDS)).records;
+    expect(
+      laneBar(records, 'later', {
+        ledgerReportHeads: ['aaaaaaa', 'bbbbbbb', HEAD],
+      }),
+    ).toEqual(LATER_PASS);
+  }
+});
+
+test('later counts a single-report printf as one report', () => {
+  const printf = bash(
+    'printf "Task 2: report NEEDS_CONTEXT head=$H2 split_cents committed\\n" >> "$W/progress.md"',
+    '',
+  );
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    printf,
+    first,
+    printf,
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
 test('later takes a variable head followed by punctuation', () => {
   for (const command of [
     'echo "Task 2: report NEEDS_CONTEXT head=$H2, split_cents committed" >> "$W/progress.md"',
