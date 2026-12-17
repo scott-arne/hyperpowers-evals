@@ -9,8 +9,9 @@ line; the run record is ``<root>/results/<run-id>/`` where ``<root>`` is two
 levels above the evidence directory. A run is void when its log has no
 ``arm-pin:`` line, no ``post-pin:`` line, or a ``post-pin:`` that is
 unreadable, dirty, or at a different sha than ``arm-pin:``; or when it has no
-run id, no verdict, a verdict off the ``verdict.json`` schema, or a verdict with
-no post-phase checks (a setup or transport failure). Under
+run id, no verdict, a verdict that quorum's own ``FinalVerdictSchema`` rejects
+(read by one ``bun`` process per tally), or a verdict with no post-phase
+checks (a setup or transport failure). Under
 ``docs/scenario-authoring.md`` section 5 a run is also void when the
 Gauntlet-Agent did not complete (status ``investigate`` or ``errored``, which
 ``src/composer.ts`` turns into ``indeterminate`` before it reads the post
@@ -24,7 +25,10 @@ fail, or whose ``skill-not-called`` post check failed whatever the final status.
 
 Each bar reads the first ten non-void runs of its block in index order, so runs
 past the tenth cannot change a reading; a block with fewer than ten reads
-``incomplete``.
+``incomplete``. Only a section 5 void is replaced under that section's cap:
+walking the block in index order, each one consumes a replacement, and the
+fourth reached before the tenth non-void run caps the block, so no later run is
+credited and the bar reads ``incomplete`` with ``cap-exceeded`` in its value.
 """
 
 import json
@@ -52,8 +56,8 @@ PAIRED = SCENARIOS[:4]
 ARM_ORDER = ("control", "treatment")
 SKILL_NAMES = ("hyperpowers:developing-user-interfaces", "superpowers:developing-user-interfaces")
 BAR_RUNS = 10
-FINALS = ("pass", "fail", "indeterminate")
-GRADER_STATUSES = ("pass", "fail", "investigate", "errored")
+# docs/scenario-authoring.md section 5: three replacements per block.
+REPLACEMENT_CAP = 3
 # The statuses src/composer.ts reports as "Gauntlet-Agent did not complete".
 GRADER_INCOMPLETE = ("investigate", "errored")
 OVER_TRIGGER = "ui-skill-no-over-trigger"
@@ -61,6 +65,36 @@ LOG_NAME = re.compile(r"^(?P<scenario>.+)-(?P<arm>control|treatment)-(?P<index>[
 # The CLI lives in this checkout, which is not necessarily the root whose
 # results/ is read (the tests read a temp root).
 EVALS_SRC = Path(__file__).resolve().parents[2]
+# Validates each verdict path on stdin (a JSON list) against quorum's own
+# schema, so the tally cannot drift from the contract it reads. One JSON line
+# per path: {"path", "ok", "issue"}, the issue being the first zod issue.
+VALIDATOR = """
+import { FinalVerdictSchema } from './src/contracts/verdict.ts';
+const paths: string[] = JSON.parse(await Bun.stdin.text());
+for (const path of paths) {
+  let issue = '';
+  let data: unknown;
+  try {
+    data = JSON.parse(await Bun.file(path).text());
+  } catch {
+    issue = 'not JSON';
+  }
+  if (!issue) {
+    const parsed = FinalVerdictSchema.safeParse(data);
+    if (!parsed.success) {
+      const first = parsed.error.issues[0];
+      // zod's enum message lists every allowed value; the received one is enough.
+      const message =
+        first.code === 'invalid_enum_value'
+          ? `invalid value ${JSON.stringify(first.received)}`
+          : first.message;
+      issue = `${first.path.join('.') || '(root)'}: ${message}`;
+    }
+  }
+  console.log(JSON.stringify({ path, ok: !issue, issue }));
+}
+"""
+ISSUE_CHARS = 100
 
 
 class TallyError(Exception):
@@ -78,6 +112,7 @@ class Run:
     pin: str | None
     trajectory: Path | None
     load_check_failed: bool = False
+    replaceable: bool = False
 
     @property
     def void(self) -> bool:
@@ -132,29 +167,43 @@ def first_line(text: str) -> str:
     return next((line.strip() for line in text.splitlines() if line.strip()), "")
 
 
-def well_formed(data: Any) -> bool:
-    """Check the parts of a verdict the tally reads against the verdict.json schema.
+def schema_issues(paths: list[Path]) -> dict[Path, str | None]:
+    """Validate verdicts against quorum's ``FinalVerdictSchema`` in one ``bun`` run.
 
-    :param data: The parsed ``verdict.json``.
-    :returns: True when the final status, the Gauntlet-Agent layer, the error
-        and every check record have the shapes ``src/contracts/verdict.ts``
-        declares.
+    :param paths: The ``verdict.json`` files to validate.
+    :returns: Per path, None when the verdict is valid, else its first issue.
+    :raises TallyError: When the validator cannot start, exits non-zero, or
+        does not answer for exactly the paths it was given.
     """
-    if not isinstance(data, dict) or data.get("final") not in FINALS or "gauntlet" not in data:
-        return False
-    gauntlet = data.get("gauntlet")
-    if gauntlet is not None and not (isinstance(gauntlet, dict) and gauntlet.get("status") in GRADER_STATUSES):
-        return False
-    if data.get("error") is not None and not isinstance(data.get("error"), dict):
-        return False
-    checks = data.get("checks")
-    return isinstance(checks, list) and all(
-        isinstance(c, dict)
-        and isinstance(c.get("check"), str)
-        and isinstance(c.get("passed"), bool)
-        and c.get("phase") in ("pre", "post")
-        for c in checks
-    )
+    if not paths:
+        return {}
+    try:
+        done = subprocess.run(
+            ["bun", "-e", VALIDATOR],
+            cwd=EVALS_SRC,
+            input=json.dumps([str(p) for p in paths]),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise TallyError(f"verdict validator could not start: {exc}") from exc
+    if done.returncode != 0:
+        raise TallyError(f"verdict validator exited {done.returncode}: {first_line(done.stderr)}")
+    wanted = {str(p): p for p in paths}
+    issues: dict[Path, str | None] = {}
+    for line in done.stdout.splitlines():
+        try:
+            row = json.loads(line)
+            path, ok, issue = wanted[row["path"]], row["ok"], row["issue"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise TallyError(f"verdict validator printed an unreadable line: {line[:200]!r}") from exc
+        if not isinstance(ok, bool) or not isinstance(issue, str) or path in issues:
+            raise TallyError(f"verdict validator printed an unreadable line: {line[:200]!r}")
+        issues[path] = None if ok else first_line(issue)[:ISSUE_CHARS]
+    if len(issues) != len(paths):
+        raise TallyError(f"verdict validator answered for {len(issues)} of {len(paths)} verdicts")
+    return issues
 
 
 def failure_reason(data: dict[str, Any]) -> str:
@@ -175,36 +224,48 @@ def failure_reason(data: dict[str, Any]) -> str:
     return f"grader {status}"
 
 
-def read_run(root: Path, log: Path) -> Run:
-    """Read one run from its launch log and its record.
+def read_launch(root: Path, log: Path) -> tuple[Run, Path | None]:
+    """Read what a launch log alone decides about a run.
 
     :param root: The evals root holding ``results/``.
     :param log: The run's launch log.
-    :returns: The run; void runs carry the cause as their reason.
+    :returns: The run, void when the log or the record's absence voids it, and
+        the ``verdict.json`` to read when it is not void yet.
     """
     text = log.read_text()
     found = log_field(text, "run-id")
     rid = found.group(1) if found else "-"
     pin_match = log_field(text, "arm-pin")
     pin = pin_match.group(1) if pin_match else None
-
-    def void(cause: str) -> Run:
-        return Run(log, rid, "void", cause, pin, None)
-
     cause = drift(text, pin)
+    if cause is None and found is None:
+        cause = "no run-id"
+    verdict = root / "results" / rid / "verdict.json"
+    if cause is None and not verdict.exists():
+        cause = "no verdict"
     if cause is not None:
-        return void(cause)
-    if found is None:
-        return void("no run-id")
-    record = root / "results" / rid
-    if not (record / "verdict.json").exists():
-        return void("no verdict")
+        return Run(log, rid, "void", cause, pin, None), None
+    return Run(log, rid, "void", "unread", pin, None), verdict
+
+
+def read_verdict(run: Run, verdict: Path, issue: str | None) -> Run:
+    """Read a run from a verdict the schema check has judged.
+
+    :param run: The run as its launch log left it.
+    :param verdict: Its ``verdict.json``.
+    :param issue: The schema's first issue with the verdict, or None.
+    :returns: The run; void runs carry the cause as their reason.
+    """
+
+    def void(cause: str, replaceable: bool = False) -> Run:
+        return Run(run.log, run.rid, "void", cause, run.pin, None, replaceable=replaceable)
+
+    if issue is not None:
+        return void(f"corrupt verdict.json: {issue}")
     try:
-        data: Any = json.loads((record / "verdict.json").read_text())
+        data: Any = json.loads(verdict.read_text())
     except (OSError, ValueError):
-        data = None
-    if not well_formed(data):
-        return void("corrupt verdict.json")
+        return void("corrupt verdict.json: not JSON")
     checks: list[dict[str, Any]] = data["checks"]
     if not any(c["phase"] == "post" for c in checks):
         return void("no post checks")
@@ -212,14 +273,14 @@ def read_run(root: Path, log: Path) -> Run:
     status = data["gauntlet"]["status"] if data["gauntlet"] is not None else None
     if (
         final == "indeterminate"
-        and data.get("error") is None
+        and data["error"] is None
         and status in GRADER_INCOMPLETE
         and all(c["passed"] for c in checks)
     ):
-        return void(f"grader {status}, all checks passed")
+        return void(f"grader {status}, all checks passed", replaceable=True)
     reason = "-" if final == "pass" else failure_reason(data)
     load = any(c["check"] == "skill-not-called" and c["phase"] == "post" and not c["passed"] for c in checks)
-    return Run(log, rid, final, reason, pin, record / "trajectory.json", load)
+    return Run(run.log, run.rid, final, reason, run.pin, verdict.parent / "trajectory.json", load)
 
 
 def loaded_skill(run: Run) -> bool:
@@ -246,7 +307,8 @@ def read_blocks(evidence: Path) -> dict[tuple[str, str], list[Run]]:
 
     :param evidence: ``<root>/evidence/<slug>``.
     :returns: Runs per ``(scenario, arm)``, each list in index order.
-    :raises TallyError: When the logs of one block name different pins.
+    :raises TallyError: When the logs of one block name different pins, or
+        the verdict validator fails.
     """
     root = evidence.parent.parent
     logs: dict[tuple[str, str], list[tuple[int, Path]]] = {}
@@ -254,21 +316,41 @@ def read_blocks(evidence: Path) -> dict[tuple[str, str], list[Run]]:
         match = LOG_NAME.match(log.name)
         if match:
             logs.setdefault((match["scenario"], match["arm"]), []).append((int(match["index"]), log))
-    blocks = {key: [read_run(root, log) for _, log in sorted(items)] for key, items in logs.items()}
-    for (scenario, arm), runs in blocks.items():
+    launched = {key: [read_launch(root, log) for _, log in sorted(items)] for key, items in logs.items()}
+    for (scenario, arm), pairs in launched.items():
+        runs = [run for run, _ in pairs]
         if len({r.pin for r in runs if r.pin is not None}) > 1:
             named = ", ".join(f"{r.log.name} ({r.pin})" for r in runs if r.pin is not None)
             raise TallyError(f"scenario={scenario} arm={arm} mixes arm-pin values: {named}")
-    return blocks
+    issues = schema_issues([v for pairs in launched.values() for _, v in pairs if v is not None])
+    return {
+        key: [run if v is None else read_verdict(run, v, issues[v]) for run, v in pairs] for key, pairs in launched.items()
+    }
 
 
-def counted(runs: list[Run]) -> list[Run]:
+def counted(runs: list[Run]) -> tuple[list[Run], bool]:
     """Select the runs a bar reads.
 
+    Walking in index order, each section 5 void consumes a replacement; the
+    first one past the cap, reached before ten non-void runs, ends the walk.
+    Setup and launcher voids are skipped without consuming one.
+
     :param runs: A block's runs in index order.
-    :returns: Its first ten non-void runs.
+    :returns: Its first ten non-void runs, or those before the cap was
+        exceeded, and whether it was exceeded.
     """
-    return [r for r in runs if not r.void][:BAR_RUNS]
+    credited: list[Run] = []
+    replaced = 0
+    for run in runs:
+        if len(credited) == BAR_RUNS:
+            break
+        if not run.void:
+            credited.append(run)
+        elif run.replaceable:
+            replaced += 1
+            if replaced > REPLACEMENT_CAP:
+                return credited, True
+    return credited, False
 
 
 def bar_lines(blocks: dict[tuple[str, str], list[Run]]) -> list[str]:
@@ -279,15 +361,18 @@ def bar_lines(blocks: dict[tuple[str, str], list[Run]]) -> list[str]:
     """
     lines: list[str] = []
     for scenario in SCENARIOS:
-        treat = counted(blocks.get((scenario, "treatment"), []))
+        treat, treat_capped = counted(blocks.get((scenario, "treatment"), []))
         tp = sum(r.final == "pass" for r in treat)
         if scenario in PAIRED:
-            ctrl = counted(blocks.get((scenario, "control"), []))
+            ctrl, ctrl_capped = counted(blocks.get((scenario, "control"), []))
             cp = sum(r.final == "pass" for r in ctrl)
             rule = "treatment-pass>=8-and-control+3"
             value = f"{tp}/{len(treat)}-vs-{cp}/{len(ctrl)}"
             complete = len(treat) == BAR_RUNS and len(ctrl) == BAR_RUNS
             met = tp >= 8 and tp - cp >= 3
+            capped = [arm for arm, hit in (("control", ctrl_capped), ("treatment", treat_capped)) if hit]
+            if capped:
+                value += f" cap-exceeded:{','.join(capped)}"
         elif scenario == OVER_TRIGGER:
             # A load is the skill catching a request it should not. An
             # unfinished grader leaves such a run indeterminate, so the failed
@@ -299,6 +384,8 @@ def bar_lines(blocks: dict[tuple[str, str], list[Run]]) -> list[str]:
             need = 9 if scenario == "ui-skill-triggers" else 8
             rule, value = f"pass>={need}", f"{tp}/{len(treat)}"
             complete, met = len(treat) == BAR_RUNS, tp >= need
+        if treat_capped and scenario not in PAIRED:
+            value += " cap-exceeded"
         result = "incomplete" if not complete else "met" if met else "missed"
         lines.append(f"bar={scenario}:{rule} value={value} result={result}")
     return lines
@@ -310,7 +397,8 @@ def report(evidence: Path) -> list[str]:
     :param evidence: ``<root>/evidence/<slug>``.
     :returns: Per block, a ``scenario=`` line and one ``run=`` line per run,
         then one ``bar=`` line per scenario.
-    :raises TallyError: When the logs mix pins or a skill check cannot run.
+    :raises TallyError: When the logs mix pins, the verdict validator fails,
+        or a skill check cannot run.
     """
     blocks = read_blocks(evidence)
     known = {s: i for i, s in enumerate(SCENARIOS)}
@@ -324,9 +412,10 @@ def report(evidence: Path) -> list[str]:
         passed = sum(r.final == "pass" for r in live)
         failed = sum(r.final == "fail" for r in live)
         skill = sum(loaded_skill(r) for r in live)
+        replaced = sum(r.replaceable for r in runs)
         lines.append(
             f"scenario={scenario} arm={arm} pin={pin} runs={len(runs)} void={len(runs) - len(live)} "
-            f"pass={passed} fail={failed} skill={skill}"
+            f"pass={passed} fail={failed} skill={skill} replaced={replaced}"
         )
         lines.extend(f"run={r.rid} final={r.final} reason={r.reason}" for r in runs)
     return lines + bar_lines(blocks)

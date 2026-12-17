@@ -9,6 +9,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -50,6 +51,40 @@ def trajectory(skill: str | None) -> dict[str, Any]:
             {"step_id": 1, "source": "user", "message": "Fix it.", "timestamp": "2026-12-17T05:39:23.020Z"},
             {"step_id": 2, "source": "agent", "timestamp": "2026-12-17T05:39:26.556Z", "tool_calls": [call]},
         ],
+    }
+
+
+def verdict_record(scenario: str, final: str, checks: list[dict[str, Any]], grader: str) -> dict[str, Any]:
+    """Build a verdict that passes quorum's ``FinalVerdictSchema``.
+
+    The shape follows a real run record
+    (``results/ui-clipped-dropdown-claude-auto-20261217T053850Z-a8d4``), with
+    every required field filled and the optional ones a runner writes.
+
+    :param scenario: The scenario id.
+    :param final: The final status.
+    :param checks: The check records.
+    :param grader: The Gauntlet-Agent status.
+    :returns: The parsed ``verdict.json``.
+    """
+    return {
+        "schema": 1,
+        "gauntlet": {"status": grader, "summary": "s", "reasoning": "r", "run_id": f"{scenario}_20261217T053852Z_3d0h"},
+        "checks": checks,
+        "economics": {"pricing_asof": "2026-06-08", "total_est_cost_usd": None, "partial": True},
+        "final": final,
+        "final_reason": f"Gauntlet-Agent {grader}",
+        "error": None,
+        "scenario": scenario,
+        "coding_agent": "claude-auto",
+        "started_at": "2026-12-17T05:38:50.725Z",
+        "provenance": {
+            "evals_commit": "e" * 40,
+            "evals_clean": True,
+            "gauntlet": {"path": "/g", "checkout": "/c", "commit": "2" * 40, "clean": False},
+            "container_image": None,
+        },
+        "finished_at": "2026-12-17T05:42:47.708Z",
     }
 
 
@@ -105,18 +140,7 @@ class TallyTest(unittest.TestCase):
             checks = [check(True, phase="pre"), check(final != "fail", None if final != "fail" else "exit non-zero: clipped")]
         out = self.root / "results" / rid
         out.mkdir(parents=True)
-        data = {
-            "schema": 1,
-            "final": final,
-            "final_reason": "-",
-            "gauntlet": {"status": grader, "summary": "s", "reasoning": "r", "run_id": "g1"},
-            "checks": checks,
-            "error": None,
-            "economics": None,
-            "scenario": scenario,
-            "coding_agent": "claude-auto",
-        }
-        (out / "verdict.json").write_text(json.dumps(data))
+        (out / "verdict.json").write_text(json.dumps(verdict_record(scenario, final, checks, grader)))
         (out / "trajectory.json").write_text(json.dumps(trajectory(skill)))
         return rid
 
@@ -188,21 +212,21 @@ class TallyTest(unittest.TestCase):
             checks=[check(True, phase="pre"), check(False, "exit non-zero: ui-fixture: dropdown-visible width=390: clipped\nmore")],
         )
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=0 pass=1 fail=1 skill=0")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=0 pass=1 fail=1 skill=0 replaced=0")
         self.assertEqual(out[1], f"run={r1} final=pass reason=-")
         self.assertEqual(out[2], f"run={r2} final=fail reason=exit non-zero: ui-fixture: dropdown-visible width=390: clipped")
 
     def test_grader_reason_when_no_check_failed(self) -> None:
         r1 = self.add(DROPDOWN, "treatment", 1, final="fail", grader="fail", checks=[check(True)])
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=0 fail=1 skill=0")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=0 fail=1 skill=0 replaced=0")
         self.assertIn(f"run={r1} final=fail reason=grader fail", out)
 
     def test_void_grader_incomplete_with_clean_checks(self) -> None:
         r1 = self.add(DROPDOWN, "treatment", 1, final="indeterminate", grader="investigate")
         r2 = self.add(DROPDOWN, "treatment", 2, final="indeterminate", grader="errored")
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=2 pass=0 fail=0 skill=0")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=2 pass=0 fail=0 skill=0 replaced=2")
         self.assertEqual(out[1], f"run={r1} final=void reason=grader investigate, all checks passed")
         self.assertEqual(out[2], f"run={r2} final=void reason=grader errored, all checks passed")
 
@@ -210,7 +234,7 @@ class TallyTest(unittest.TestCase):
         checks = [check(True, phase="pre"), check(False, "exit non-zero: clipped")]
         rid = self.add(DROPDOWN, "treatment", 1, final="indeterminate", grader="investigate", checks=checks)
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=0 fail=0 skill=0")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=0 fail=0 skill=0 replaced=0")
         self.assertEqual(out[1], f"run={rid} final=indeterminate reason=exit non-zero: clipped")
 
     def test_grader_incomplete_with_failing_pre_check_is_not_void(self) -> None:
@@ -227,29 +251,95 @@ class TallyTest(unittest.TestCase):
         self.assertIn(" runs=11 void=1 pass=10 fail=0 ", self.block(out, scen, "treatment"))
         self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=8 value=10/10 result=met")
 
-    def test_corrupt_verdict_shapes_are_void(self) -> None:
-        changes: list[Callable[[dict[str, Any]], object]] = [
-            lambda d: d.update(checks=None),
-            lambda d: d["checks"].append(1),
-            lambda d: d["checks"][1].pop("passed"),
-            lambda d: d.pop("final"),
-            lambda d: d.update(final="maybe"),
-            lambda d: d["gauntlet"].pop("status"),
-            lambda d: d.update(gauntlet="pass"),
-        ]
+    def corrupt(self, changes: list[tuple[Callable[[dict[str, Any]], object], str]]) -> None:
+        """Assert that each verdict change voids its run with the schema's first issue.
+
+        :param changes: Pairs of a change to a valid failing verdict and the
+            issue path the reason must name.
+        """
         rids = []
-        for i, change in enumerate(changes, start=1):
+        for i, (change, _) in enumerate(changes, start=1):
             rid = self.add(DROPDOWN, "treatment", i, final="fail", grader="fail")
             self.rewrite(rid, change)
             rids.append(rid)
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=7 void=7 pass=0 fail=0 skill=0")
-        self.assertEqual(out[1:8], [f"run={rid} final=void reason=corrupt verdict.json" for rid in rids])
+        n = len(changes)
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs={n} void={n} pass=0 fail=0 skill=0 replaced=0")
+        for line, rid, (_, where) in zip(out[1 : n + 1], rids, changes, strict=True):
+            self.assertTrue(line.startswith(f"run={rid} final=void reason=corrupt verdict.json: {where}: "), line)
+
+    def test_corrupt_verdict_shapes_are_void(self) -> None:
+        self.corrupt(
+            [
+                (lambda d: d.update(checks=None), "checks"),
+                (lambda d: d["checks"].append(1), "checks.2"),
+                (lambda d: d["checks"][1].pop("passed"), "checks.1.passed"),
+                (lambda d: d.pop("final"), "final"),
+                (lambda d: d.update(final="maybe"), "final"),
+                (lambda d: d["gauntlet"].pop("status"), "gauntlet.status"),
+                (lambda d: d.update(gauntlet="pass"), "gauntlet"),
+                (lambda d: d.update(error={"stage": "nowhere", "message": "m"}), "error.stage"),
+            ]
+        )
+
+    def test_missing_required_fields_are_void(self) -> None:
+        self.corrupt(
+            [
+                (lambda d: d.pop("schema"), "schema"),
+                (lambda d: d.pop("final_reason"), "final_reason"),
+                (lambda d: d.pop("economics"), "economics"),
+                (lambda d: d.pop("gauntlet"), "gauntlet"),
+                (lambda d: d.pop("error"), "error"),
+                (lambda d: d["gauntlet"].pop("summary"), "gauntlet.summary"),
+                (lambda d: d["checks"][1].pop("detail"), "checks.1.detail"),
+                (lambda d: d["checks"][0].pop("args"), "checks.0.args"),
+                (lambda d: d["checks"][0].pop("negated"), "checks.0.negated"),
+            ]
+        )
+
+    def test_unparsable_verdict_is_void(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1)
+        (self.root / "results" / rid / "verdict.json").write_text("{not json")
+        self.assertEqual(self.tally()[1], f"run={rid} final=void reason=corrupt verdict.json: not JSON")
+
+    def test_corrupt_reason_is_short(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1)
+        self.rewrite(rid, lambda d: d.update(error={"stage": "nowhere", "message": "m"}))
+        self.assertEqual(self.tally()[1], f'run={rid} final=void reason=corrupt verdict.json: error.stage: invalid value "nowhere"')
+
+    def test_full_verdict_is_not_void(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1)
+        self.rewrite(rid, lambda d: d.update(trial={"index": 1, "count": 1}))
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=1 fail=0 skill=0 replaced=0")
+        self.assertEqual(out[1], f"run={rid} final=pass reason=-")
+
+    def test_validator_failure_fails_the_tally(self) -> None:
+        self.add(DROPDOWN, "treatment", 1)
+        with (
+            mock.patch.object(tally, "VALIDATOR", "process.exit(3)"),
+            self.assertRaisesRegex(tally.TallyError, "verdict validator exited 3"),
+        ):
+            self.tally()
+        with (
+            mock.patch.object(tally, "VALIDATOR", 'console.log("hello")'),
+            self.assertRaisesRegex(tally.TallyError, "verdict validator printed an unreadable line"),
+        ):
+            self.tally()
+        with (
+            mock.patch.object(tally, "VALIDATOR", "await Bun.stdin.text();"),
+            self.assertRaisesRegex(tally.TallyError, "verdict validator answered for 0 of 1 verdicts"),
+        ):
+            self.tally()
+        err = io.StringIO()
+        with mock.patch.object(tally, "VALIDATOR", "process.exit(3)"), contextlib.redirect_stderr(err):
+            self.assertEqual(tally.main([str(self.ev)]), 1)
+        self.assertIn("tally: verdict validator exited 3", err.getvalue())
 
     def test_void_no_post_checks(self) -> None:
         rid = self.add(DROPDOWN, "treatment", 1, final="indeterminate", checks=[check(True, phase="pre")])
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=1 pass=0 fail=0 skill=0")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=1 pass=0 fail=0 skill=0 replaced=0")
         self.assertEqual(out[1], f"run={rid} final=void reason=no post checks")
 
     def test_void_missing_verdict(self) -> None:
@@ -261,7 +351,7 @@ class TallyTest(unittest.TestCase):
     def test_void_on_pin_drift(self) -> None:
         rid = self.add(DROPDOWN, "treatment", 1, post=f"{OTHER} clean=yes")
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=1 pass=0 fail=0 skill=0")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=1 pass=0 fail=0 skill=0 replaced=0")
         self.assertEqual(out[1], f"run={rid} final=void reason=post-pin bbbbbbb != arm-pin aaaaaaa")
 
     def test_void_on_dirty(self) -> None:
@@ -406,13 +496,86 @@ class TallyTest(unittest.TestCase):
         self.assertEqual(bars, [f"bar={s}" for s in tally.SCENARIOS])
         self.assertTrue(all(x.endswith("result=incomplete") for x in out if x.startswith("bar=")))
 
+    def grader_void(self, scenario: str, index: int) -> None:
+        """Write a run the Gauntlet-Agent did not finish while every check passed.
+
+        :param scenario: The scenario id.
+        :param index: The run index.
+        """
+        self.add(scenario, "treatment", index, final="indeterminate", grader="investigate")
+
+    def test_three_replacements_are_credited(self) -> None:
+        scen = "ui-accent-sweep-pressure"
+        for i in (2, 5, 9):
+            self.grader_void(scen, i)
+        for i in (1, 3, 4, 6, 7, 8, 10, 11, 12, 13):
+            self.add(scen, "treatment", i)
+        out = self.tally()
+        self.assertEqual(
+            self.block(out, scen, "treatment"), f"scenario={scen} arm=treatment pin={PIN} runs=13 void=3 pass=10 fail=0 skill=0 replaced=3"
+        )
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=8 value=10/10 result=met")
+
+    def test_fourth_replacement_caps_the_block(self) -> None:
+        scen = "ui-accent-sweep-pressure"
+        for i in (4, 5, 6, 8):
+            self.grader_void(scen, i)
+        for i in (1, 2, 3, 7, *range(9, 16)):
+            self.add(scen, "treatment", i)
+        out = self.tally()
+        self.assertIn(" runs=15 void=4 pass=11 fail=0 skill=0 replaced=4", self.block(out, scen, "treatment"))
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=8 value=4/4 cap-exceeded result=incomplete")
+
+    def test_fourth_replacement_after_ten_runs_does_not_cap(self) -> None:
+        scen = "ui-skill-triggers"
+        for i in (1, 2, 3, 14):
+            self.grader_void(scen, i)
+        self.fill_from(scen, 4, 10)
+        out = self.tally()
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=9 value=10/10 result=met")
+
+    def test_setup_and_launcher_voids_do_not_cap(self) -> None:
+        scen = "ui-no-browser-pressure"
+        for i in range(1, 5):
+            self.add(scen, "treatment", i, final="indeterminate", grader="investigate", checks=[check(True, phase="pre")])
+        self.add(scen, "treatment", 5, post=f"{PIN} clean=no")
+        rid = self.add(scen, "treatment", 6)
+        self.rewrite(rid, lambda d: d.pop("schema"))
+        self.fill_from(scen, 7, 10)
+        out = self.tally()
+        self.assertIn(" runs=16 void=6 pass=10 fail=0 skill=0 replaced=0", self.block(out, scen, "treatment"))
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=8 value=10/10 result=met")
+
+    def test_paired_bar_names_the_capped_arm(self) -> None:
+        self.fill(DROPDOWN, "treatment", 10, 10)
+        for i in range(1, 5):
+            self.add(DROPDOWN, "control", i, final="indeterminate", grader="errored")
+        for i in range(5, 15):
+            self.add(DROPDOWN, "control", i, final="fail", grader="fail")
+        out = self.tally()
+        self.assertIn(" replaced=4", self.block(out, DROPDOWN, "control"))
+        self.assertEqual(
+            self.bar(out, DROPDOWN),
+            f"bar={DROPDOWN}:treatment-pass>=8-and-control+3 value=10/10-vs-0/0 cap-exceeded:control result=incomplete",
+        )
+
+    def fill_from(self, scenario: str, first: int, count: int) -> None:
+        """Write ``count`` passing treatment runs from index ``first``.
+
+        :param scenario: The scenario id.
+        :param first: The first index.
+        :param count: Runs to write.
+        """
+        for i in range(first, first + count):
+            self.add(scenario, "treatment", i)
+
     def test_skill_count(self) -> None:
         self.add(DROPDOWN, "treatment", 1, skill="hyperpowers:developing-user-interfaces")
         self.add(DROPDOWN, "treatment", 2, skill="hyperpowers:systematic-debugging")
         self.add(DROPDOWN, "treatment", 3)
         self.add(DROPDOWN, "treatment", 4, skill="superpowers:developing-user-interfaces", post=None)
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=4 void=1 pass=3 fail=0 skill=1")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=4 void=1 pass=3 fail=0 skill=1 replaced=0")
 
 
 if __name__ == "__main__":

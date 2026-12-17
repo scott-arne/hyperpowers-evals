@@ -38,16 +38,22 @@ Scenarios 1-4 are `ui-clipped-dropdown`, `ui-accent-sweep`,
 
 A bar reads the verdict's final status. An indeterminate run with a failing
 check is not void (see rule 4 below) and is not a pass. Each bar reads the
-first 10 non-void runs of its block in index order; a block with fewer reads
-`incomplete`, and so does a scenario 1-4 bar whose control block is short.
+first 10 non-void runs of its block in index order, stopping early when the
+replacement cap below is exceeded; a block with fewer reads `incomplete`, and
+so does a scenario 1-4 bar whose control block is short.
 
 ## Void runs
 
 A run is void when:
 
 1. its verdict has no post-phase checks (a setup or transport failure), or no
-   verdict exists, or `verdict.json` is unreadable or off its schema
-   (`reason=corrupt verdict.json`);
+   verdict exists, or `verdict.json` is not JSON or fails quorum's own
+   `FinalVerdictSchema` (`src/contracts/verdict.ts`), which the tally runs
+   once per tally in a `bun` process from the evals root
+   (`reason=corrupt verdict.json: <first issue>`, for example
+   `economics: Required`). If that validator cannot run or answers out of
+   shape, the tally exits 1 naming the problem; it never counts an
+   unvalidated verdict;
 2. its log has no `post-pin:` line;
 3. its `post-pin:` is unreadable, reads `clean=no`, or names a sha other than
    the log's `arm-pin:`;
@@ -59,9 +65,19 @@ A run is void when:
 
 The run line then reads `final=void` with the cause in `reason=`. Logs of one
 block that name different `arm-pin:` values make the tally exit 1, naming them.
-A void run is replaced by a fresh one under the rule in
-`docs/scenario-authoring.md` section 5: at most 3 replacements per block. The
-bar reads the replacement in the void run's place.
+
+Replacements are capped under `docs/scenario-authoring.md` section 5: at most
+3 per block. Only a rule 4 void (grader `investigate` or `errored` with every
+check passed) consumes one. Setup voids (no post checks) and launcher voids
+(no `post-pin:`, pin drift, a dirty or unreadable root, no run id, no verdict,
+a corrupt verdict) do not. Launch a fresh run for any void, at the next index;
+there is no replacement ledger, and the tally reads a block's runs in launcher
+index order. Walking that order, the bar credits non-void runs until it has
+10. If a fourth rule 4 void is reached before then, the block is capped: no run
+after it is credited, and the bar reads `incomplete` with `cap-exceeded` in its
+value (`value=4/4 cap-exceeded`; on a scenario 1-4 bar,
+`cap-exceeded:<arm>[,<arm>]` names the capped arm or arms). A rule 4 void after
+the tenth credited run cannot cap the block.
 
 ## Seed
 
@@ -102,14 +118,15 @@ Read the campaigns with:
     python3 tally.py .
 
 It prints one block per scenario and arm,
-`scenario=<id> arm=<arm> pin=<sha> runs=<n> void=<v> pass=<p> fail=<f> skill=<s>`,
+`scenario=<id> arm=<arm> pin=<sha> runs=<n> void=<v> pass=<p> fail=<f> skill=<s> replaced=<r>`,
 then `run=<run-id> final=<pass|fail|indeterminate|void> reason=<...>` per run.
 `reason=` is the first failing check's detail, the grader status when no check
 failed, the void cause, or `-` on a pass. `skill=` counts the non-void runs
 whose `trajectory.json` shows `hyperpowers:developing-user-interfaces` (or its
 `superpowers:` name) loaded, read by `src/cli/check-transcript.ts
-skill-called`. Then one line per bar,
+skill-called`. `replaced=` counts the block's rule 4 voids, every one of them,
+including any past the tenth credited run. Then one line per bar,
 `bar=<scenario>:<rule> value=<counts> result=<met|missed|incomplete>`.
 
 Tests: `python3 -m unittest test_tally.py` (they run `bun`, from the evals
-root, for the skill count).
+root, for the schema check and the skill count).
