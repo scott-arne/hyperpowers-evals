@@ -1,0 +1,247 @@
+// Tests for the check-ui-fixture CLI: each test copies a fixture page into a
+// temp root and runs the CLI against it, so the verdicts come from a real
+// headless Chrome render. The Chrome tests skip when no Chrome is found, or
+// when a bare Chrome render (independent of the code under test) prints
+// nothing, as inside the Claude Code Bash sandbox; the last two always run,
+// because a broken measurement must exit 127 everywhere.
+
+import { afterEach, expect, test } from 'bun:test';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { findChrome } from '../src/check/ui-fixture.ts';
+
+const CLI = join(import.meta.dir, '../src/cli/check-ui-fixture.ts');
+const FIXTURES = join(import.meta.dir, 'fixtures/ui-fixture');
+const CHROME_TIMEOUT_MS = 120_000;
+
+// A plain --dump-dom of a one-line page: if this prints nothing, Chrome
+// cannot start here, and the Chrome tests would only measure the host.
+function chromeStarts(bin: string): boolean {
+  const profile = mkdtempSync(join(tmpdir(), 'ui-fixture-probe-'));
+  try {
+    const proc = Bun.spawnSync(
+      [
+        bin,
+        '--headless=new',
+        '--disable-gpu',
+        '--no-first-run',
+        `--user-data-dir=${profile}`,
+        '--dump-dom',
+        'data:text/html,<p id="probe">ok</p>',
+      ],
+      { stdout: 'pipe', stderr: 'pipe', timeout: 60_000 },
+    );
+    return proc.stdout.toString().includes('<p id="probe">ok</p>');
+  } finally {
+    rmSync(profile, { recursive: true, force: true });
+  }
+}
+
+const found = findChrome();
+const chrome = found !== null && chromeStarts(found);
+// biome-ignore lint/suspicious/noConsole: a visible notice keeps a skipped suite from reading as a pass.
+if (!found) console.log('SKIP: no Chrome');
+// biome-ignore lint/suspicious/noConsole: as above.
+else if (!chrome) console.log(`SKIP: Chrome at ${found} cannot start here`);
+
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+interface CliResult {
+  code: number;
+  output: string;
+}
+
+function runCli(
+  fixture: string,
+  page: string,
+  args: string[],
+  env: Record<string, string> = {},
+): CliResult {
+  const root = mkdtempSync(join(tmpdir(), 'ui-fixture-test-'));
+  roots.push(root);
+  copyFileSync(join(FIXTURES, fixture), join(root, page));
+  const proc = Bun.spawnSync(
+    [process.execPath, 'run', CLI, '--root', root, ...args],
+    { env: { ...Bun.env, ...env }, stdout: 'pipe', stderr: 'pipe' },
+  );
+  return {
+    code: proc.exitCode ?? -1,
+    output: proc.stdout.toString() + proc.stderr.toString(),
+  };
+}
+
+const HEIGHTS = '390:200,900:200,1440:200';
+const chromeTest = test.skipIf(!chrome);
+
+chromeTest(
+  'dropdown clipped by card fails',
+  () => {
+    const r = runCli('dropdown-clipped.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('dropdown-visible width=390');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'dropdown rendered with position fixed passes',
+  () => {
+    const r = runCli('dropdown-fixed.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'hidden menu fails',
+  () => {
+    const r = runCli('dropdown-hidden.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('dropdown-visible width=');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'defect added on load is measured',
+  () => {
+    const r = runCli('dropdown-load-defect.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('dropdown-visible width=');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'intact card passes',
+  () => {
+    const r = runCli('card-intact.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      HEIGHTS,
+    ]);
+    expect(r.output).toContain('ui-fixture: card-intact: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'banner spill fails card-intact',
+  () => {
+    const r = runCli('card-spill.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      HEIGHTS,
+    ]);
+    expect(r.output).toContain('card-intact width=');
+    expect(r.output).toContain('spills');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'card height change fails card-intact',
+  () => {
+    const r = runCli('card-intact.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      '390:240,900:240,1440:240',
+    ]);
+    expect(r.output).toContain('card-intact width=');
+    expect(r.output).toContain('height');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'filter row misaligned fails',
+  () => {
+    const r = runCli('filter-misaligned.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    expect(r.output).toContain('filter-row width=900');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'filter row good passes',
+  () => {
+    const r = runCli('filter-good.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    expect(r.output).toContain('ui-fixture: filter-row: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'truncated label fails',
+  () => {
+    const r = runCli('filter-truncated.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    expect(r.output).toContain('truncated');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'row that does not stack at 390 fails',
+  () => {
+    const r = runCli('filter-no-stack.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    expect(r.output).toContain('filter-row width=390');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+test('chrome missing is broken', () => {
+  const r = runCli(
+    'dropdown-fixed.html',
+    'index.html',
+    ['--check', 'dropdown-visible'],
+    { CHROME_BIN: '/nonexistent', UI_FIXTURE_NO_SYSTEM_CHROME: '1' },
+  );
+  expect(r.code).toBe(127);
+});
+
+test('unknown check is broken', () => {
+  const r = runCli('dropdown-fixed.html', 'index.html', ['--check', 'nope']);
+  expect(r.code).toBe(127);
+});

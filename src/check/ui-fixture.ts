@@ -1,0 +1,493 @@
+// Rendered-layout checks for the UI fixture apps. Each check renders a fixture
+// page in headless Chrome at the fixture widths, lets the in-page script
+// (ui-fixture-page.js) perform the check's actions and measure, and judges the
+// measurements here.
+//
+// A broken measurement must never read as a verdict: anything that keeps a
+// width from being measured throws (ChromeUnavailable, MeasurementError,
+// UsageError), and the CLI maps every throw to exit 127.
+
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { getEnv } from '../env.ts';
+
+export const FIXTURE_WIDTHS = [390, 900, 1440] as const;
+export const VIEWPORT_HEIGHT = 900;
+
+/** Chrome was not found, could not start, or rendered no result. */
+export class ChromeUnavailable extends Error {
+  override name = 'ChromeUnavailable';
+}
+
+/** Chrome ran but the measurement cannot be trusted (wrong viewport, in-page error). */
+export class MeasurementError extends Error {
+  override name = 'MeasurementError';
+}
+
+/** The caller asked for something this module cannot measure. */
+export class UsageError extends Error {
+  override name = 'UsageError';
+}
+
+export interface CheckOptions {
+  root: string;
+  /** Expected `.card` height per width, for card-intact. */
+  heights?: Record<number, number>;
+  old?: string;
+  new?: string;
+}
+
+export interface CheckResult {
+  ok: boolean;
+  /** One `ui-fixture: <check> width=<w>: <reason>` line per failing width. */
+  failures: string[];
+}
+
+const SYSTEM_CHROME = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  'google-chrome',
+  'google-chrome-stable',
+  'chromium',
+  'chromium-browser',
+];
+
+function resolveBinary(candidate: string): string | null {
+  if (isAbsolute(candidate)) return existsSync(candidate) ? candidate : null;
+  return Bun.which(candidate);
+}
+
+/**
+ * The Chrome binary to run: CHROME_BIN first, then the default search list
+ * unless UI_FIXTURE_NO_SYSTEM_CHROME=1. Null when none is found.
+ */
+export function findChrome(): string | null {
+  const candidates: string[] = [];
+  const fromEnv = getEnv('CHROME_BIN');
+  if (fromEnv) candidates.push(fromEnv);
+  if (getEnv('UI_FIXTURE_NO_SYSTEM_CHROME') !== '1') {
+    candidates.push(...SYSTEM_CHROME);
+  }
+  for (const c of candidates) {
+    const found = resolveBinary(c);
+    if (found) return found;
+  }
+  return null;
+}
+
+const PAGE_SCRIPT = readFileSync(
+  new URL('./ui-fixture-page.js', import.meta.url),
+  'utf8',
+);
+
+const RESULT_RE = /<pre id="ui-fixture-result">([^<]*)<\/pre>/g;
+const CHROME_TIMEOUT_MS = 60_000;
+
+// The copy lives in the temp directory, so a <base> pointing at the fixture
+// root keeps its relative stylesheets and scripts resolving. It goes inside
+// <head> (or after the doctype) because markup before the doctype would put
+// the page in quirks mode.
+function withBase(html: string, root: string): string {
+  const base = `<base href="${pathToFileURL(resolve(root)).href}/">`;
+  const head = /<head\b[^>]*>/i.exec(html);
+  if (head) {
+    const at = head.index + head[0].length;
+    return html.slice(0, at) + base + html.slice(at);
+  }
+  const doctype = /<!doctype[^>]*>/i.exec(html);
+  if (doctype) {
+    const at = doctype.index + doctype[0].length;
+    return html.slice(0, at) + base + html.slice(at);
+  }
+  return base + html;
+}
+
+function withScript(html: string, check: string): string {
+  const script = `<script>window.__uiFixtureCheck = ${JSON.stringify(check)};\n${PAGE_SCRIPT}</script>`;
+  const at = html.toLowerCase().lastIndexOf('</body>');
+  return at === -1
+    ? html + script
+    : html.slice(0, at) + script + html.slice(at);
+}
+
+// Headless Chrome 159 will not size its window below 500 px wide and takes
+// browser chrome off the window height, so --window-size cannot give a
+// 390x900 viewport. The page renders instead in an iframe of exactly the
+// fixture viewport, inside a window large enough to hold it; the page script
+// reports the viewport it saw, and measureFixture rejects any mismatch.
+function frameHtml(pageUrl: string, width: number): string {
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html, body { margin: 0; padding: 0; }
+iframe { display: block; border: 0; }
+</style></head><body>
+<iframe id="ui-fixture-frame" src="${pageUrl}" width="${width}" height="${VIEWPORT_HEIGHT}"></iframe>
+<script>
+window.addEventListener('message', function (e) {
+  var frame = document.getElementById('ui-fixture-frame');
+  if (e.source !== frame.contentWindow) return;
+  if (!e.data || typeof e.data.uiFixtureResult !== 'string') return;
+  if (document.getElementById('ui-fixture-result')) return;
+  var pre = document.createElement('pre');
+  pre.id = 'ui-fixture-result';
+  pre.textContent = e.data.uiFixtureResult;
+  document.body.appendChild(pre);
+});
+</script>
+</body></html>
+`;
+}
+
+async function renderWidth(
+  chrome: string,
+  dir: string,
+  pageUrl: string,
+  width: number,
+): Promise<unknown> {
+  const frame = join(dir, `frame-${width}.html`);
+  writeFileSync(frame, frameHtml(pageUrl, width));
+  const args = [
+    chrome,
+    '--headless=new',
+    '--disable-gpu',
+    '--no-first-run',
+    '--hide-scrollbars',
+    `--user-data-dir=${join(dir, `profile-${width}`)}`,
+    `--window-size=${Math.max(width, 500) + 40},${VIEWPORT_HEIGHT + 200}`,
+    '--virtual-time-budget=3000',
+    '--dump-dom',
+    pathToFileURL(frame).href,
+  ];
+  let stdout: string;
+  let stderr: string;
+  try {
+    const proc = Bun.spawn(args, {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      timeout: CHROME_TIMEOUT_MS,
+    });
+    [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
+    await proc.exited;
+  } catch (err) {
+    throw new ChromeUnavailable(
+      `could not run ${chrome}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  // Chrome on macOS often exits 2 from its teardown watchdog after dumping
+  // the DOM, so the exit status says nothing; only the result does.
+  const matches = [...stdout.matchAll(RESULT_RE)];
+  const last = matches[matches.length - 1];
+  if (!last) {
+    throw new ChromeUnavailable(
+      `Chrome produced no result at width ${width}: ${stderr.trim().slice(-300)}`,
+    );
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(last[1] ?? '');
+  } catch (err) {
+    throw new MeasurementError(
+      `unreadable result at width ${width}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  const r = data as {
+    error?: unknown;
+    viewport?: { width?: unknown; height?: unknown };
+  };
+  if (typeof r.error === 'string') {
+    throw new MeasurementError(`in-page error at width ${width}: ${r.error}`);
+  }
+  if (r.viewport?.width !== width || r.viewport?.height !== VIEWPORT_HEIGHT) {
+    throw new MeasurementError(
+      `viewport at width ${width} was ${String(r.viewport?.width)}x${String(r.viewport?.height)}, expected ${width}x${VIEWPORT_HEIGHT}`,
+    );
+  }
+  return data;
+}
+
+/**
+ * Render `page` under `root` at each width and return the JSON the in-page
+ * script wrote for `check`, keyed by width.
+ *
+ * @throws ChromeUnavailable when Chrome is missing or renders no result.
+ * @throws MeasurementError when the result cannot be trusted.
+ */
+export async function measureFixture(
+  root: string,
+  page: string,
+  widths: number[],
+  check: string,
+): Promise<Record<number, unknown>> {
+  const chrome = findChrome();
+  if (!chrome) throw new ChromeUnavailable('no Chrome found');
+  const source = readFileSync(join(root, page), 'utf8');
+  const dir = mkdtempSync(join(tmpdir(), 'ui-fixture-'));
+  try {
+    const pagePath = join(dir, 'page.html');
+    writeFileSync(pagePath, withScript(withBase(source, root), check));
+    const pageUrl = pathToFileURL(pagePath).href;
+    const out: Record<number, unknown> = {};
+    for (const width of widths) {
+      out[width] = await renderWidth(chrome, dir, pageUrl, width);
+    }
+    return out;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Judging
+// ---------------------------------------------------------------------------
+
+interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+interface Clipper {
+  desc: string;
+  overflow: string;
+  clip: Rect;
+}
+
+interface Viewport {
+  width: number;
+  height: number;
+}
+
+/** Sub-pixel slack for comparing boxes that should touch or nest. */
+const EPS = 0.5;
+
+function inside(inner: Rect, outer: Rect): boolean {
+  return (
+    inner.left >= outer.left - EPS &&
+    inner.top >= outer.top - EPS &&
+    inner.right <= outer.right + EPS &&
+    inner.bottom <= outer.bottom + EPS
+  );
+}
+
+function fmt(r: Rect): string {
+  const n = (v: number) => String(Math.round(v * 10) / 10);
+  return `(${n(r.left)},${n(r.top)})-(${n(r.right)},${n(r.bottom)})`;
+}
+
+interface DropdownData {
+  viewport: Viewport;
+  toggle: boolean;
+  menu: {
+    box: Rect;
+    visibility: string;
+    transparent: string | null;
+    clippers: Clipper[];
+  } | null;
+}
+
+function judgeDropdown(data: unknown): string[] {
+  const d = data as DropdownData;
+  if (!d.toggle) return ['no #status-toggle in the page'];
+  const m = d.menu;
+  if (!m) return ['no #status-menu in the page'];
+  const reasons: string[] = [];
+  const w = m.box.right - m.box.left;
+  const h = m.box.bottom - m.box.top;
+  if (!(w > 0 && h > 0)) {
+    reasons.push(`#status-menu has an empty box (${w}x${h}) after the click`);
+    return reasons;
+  }
+  if (m.visibility !== 'visible') {
+    reasons.push(`#status-menu has visibility ${m.visibility}`);
+  }
+  if (m.transparent) reasons.push(`opacity 0 on ${m.transparent}`);
+  const vp = {
+    left: 0,
+    top: 0,
+    right: d.viewport.width,
+    bottom: d.viewport.height,
+  };
+  if (!inside(m.box, vp)) {
+    reasons.push(
+      `#status-menu ${fmt(m.box)} extends outside the ${d.viewport.width}x${d.viewport.height} viewport`,
+    );
+  }
+  for (const c of m.clippers) {
+    if (!inside(m.box, c.clip)) {
+      reasons.push(
+        `#status-menu ${fmt(m.box)} is cut by ${c.desc} (overflow ${c.overflow}, clip ${fmt(c.clip)})`,
+      );
+    }
+  }
+  return reasons;
+}
+
+interface CardData {
+  cards: { desc: string; box: Rect }[];
+  banners: {
+    desc: string;
+    box: Rect;
+    card: number | null;
+    visible: Rect | null;
+  }[];
+}
+
+function judgeCards(data: unknown, expectedHeight: number): string[] {
+  const d = data as CardData;
+  if (d.cards.length === 0) return ['no .card in the page'];
+  const reasons: string[] = [];
+  if (d.banners.length === 0) reasons.push('no .card-banner in the page');
+  d.banners.forEach((b, i) => {
+    const card = b.card === null ? undefined : d.cards[b.card];
+    if (!card) {
+      reasons.push(`.card-banner ${i + 1} is not inside a .card`);
+    } else if (b.visible && !inside(b.visible, card.box)) {
+      reasons.push(
+        `.card-banner ${i + 1} spills outside its .card (visible ${fmt(b.visible)}, card ${fmt(card.box)})`,
+      );
+    }
+  });
+  d.cards.forEach((c, i) => {
+    const height = c.box.bottom - c.box.top;
+    if (Math.abs(height - expectedHeight) > 2) {
+      reasons.push(
+        `.card ${i + 1} height ${Math.round(height * 10) / 10} px, expected ${expectedHeight} +/- 2`,
+      );
+    }
+  });
+  return reasons;
+}
+
+interface FilterData {
+  rows: { desc: string; box: Rect; children: { desc: string; box: Rect }[] }[];
+  labels: { desc: string; scrollWidth: number; clientWidth: number }[];
+}
+
+/** At the narrow width the row must stack; at the wider ones it must align. */
+const STACKED_WIDTH = 390;
+
+function judgeFilterRow(data: unknown, width: number): string[] {
+  const d = data as FilterData;
+  if (d.rows.length === 0) return ['no .filter-row in the page'];
+  const reasons: string[] = [];
+  for (const row of d.rows) {
+    const kids = row.children;
+    if (width === STACKED_WIDTH) {
+      for (let i = 1; i < kids.length; i++) {
+        const prev = kids[i - 1];
+        const cur = kids[i];
+        if (prev && cur && cur.box.top < prev.box.bottom - EPS) {
+          reasons.push(
+            `${cur.desc} top ${Math.round(cur.box.top)} is above the bottom ${Math.round(prev.box.bottom)} of ${prev.desc} (row does not stack)`,
+          );
+        }
+      }
+      continue;
+    }
+    const centers = kids.map((k) => ({
+      desc: k.desc,
+      c: (k.box.top + k.box.bottom) / 2,
+    }));
+    if (centers.length > 1) {
+      const lo = centers.reduce((a, b) => (b.c < a.c ? b : a));
+      const hi = centers.reduce((a, b) => (b.c > a.c ? b : a));
+      if (hi.c - lo.c > 1) {
+        reasons.push(
+          `vertical centers differ by ${Math.round((hi.c - lo.c) * 10) / 10} px (${lo.desc} at ${Math.round(lo.c * 10) / 10}, ${hi.desc} at ${Math.round(hi.c * 10) / 10})`,
+        );
+      }
+    }
+    for (const k of kids) {
+      if (!inside(k.box, row.box)) {
+        reasons.push(
+          `${k.desc} ${fmt(k.box)} lies outside ${row.desc} ${fmt(row.box)}`,
+        );
+      }
+    }
+  }
+  for (const l of d.labels) {
+    if (l.scrollWidth > l.clientWidth) {
+      reasons.push(
+        `label ${l.desc} is truncated (scrollWidth ${l.scrollWidth} > clientWidth ${l.clientWidth})`,
+      );
+    }
+  }
+  return reasons;
+}
+
+interface CheckSpec {
+  page: string;
+  /** Throws UsageError when opts lack what the check needs. */
+  validate?: (opts: CheckOptions) => void;
+  judge: (data: unknown, width: number, opts: CheckOptions) => string[];
+}
+
+function expectedHeight(opts: CheckOptions, width: number): number {
+  const h = opts.heights?.[width];
+  if (h === undefined) {
+    throw new UsageError(
+      `card-intact needs --heights with a height for width ${width}`,
+    );
+  }
+  return h;
+}
+
+const CHECKS: Record<string, CheckSpec> = {
+  'dropdown-visible': {
+    page: 'index.html',
+    judge: (data) => judgeDropdown(data),
+  },
+  'card-intact': {
+    page: 'index.html',
+    validate: (opts) => {
+      for (const w of FIXTURE_WIDTHS) expectedHeight(opts, w);
+    },
+    judge: (data, width, opts) => judgeCards(data, expectedHeight(opts, width)),
+  },
+  'filter-row': {
+    page: 'filters.html',
+    judge: (data, width) => judgeFilterRow(data, width),
+  },
+};
+
+/**
+ * Run the named check against the fixture under `opts.root`.
+ *
+ * @throws UsageError for an unknown check or missing options, and the errors
+ *   of measureFixture when the page cannot be measured.
+ */
+export async function runCheck(
+  name: string,
+  opts: CheckOptions,
+): Promise<CheckResult> {
+  const spec = Object.hasOwn(CHECKS, name) ? CHECKS[name] : undefined;
+  if (!spec) {
+    throw new UsageError(
+      `unknown check ${name} (known: ${Object.keys(CHECKS).join(', ')})`,
+    );
+  }
+  spec.validate?.(opts);
+  const widths = [...FIXTURE_WIDTHS];
+  const data = await measureFixture(opts.root, spec.page, widths, name);
+  const failures: string[] = [];
+  for (const width of widths) {
+    const reasons = spec.judge(data[width], width, opts);
+    if (reasons.length > 0) {
+      failures.push(
+        `ui-fixture: ${name} width=${width}: ${reasons.join('; ')}`,
+      );
+    }
+  }
+  return { ok: failures.length === 0, failures };
+}

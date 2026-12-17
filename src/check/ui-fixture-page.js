@@ -1,0 +1,223 @@
+// In-page measurement script for check-ui-fixture. Plain browser JavaScript
+// with no imports: ui-fixture.ts appends it to a copy of the fixture page,
+// after a line that sets window.__uiFixtureCheck to the check name.
+//
+// The page renders inside a wrapper iframe sized to the fixture viewport, so
+// the script posts its JSON to the parent frame, which writes it into
+// <pre id="ui-fixture-result"> for --dump-dom. The script only measures;
+// ui-fixture.ts judges the numbers, so every threshold lives in one place.
+
+(() => {
+  const check = window.__uiFixtureCheck;
+  const BIG = 1e9;
+
+  function rect(r) {
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  }
+
+  function describe(el) {
+    let s = el.tagName.toLowerCase();
+    if (el.id) s += `#${el.id}`;
+    const classes = Array.from(el.classList).slice(0, 3);
+    if (classes.length > 0) s += `.${classes.join('.')}`;
+    return s;
+  }
+
+  // An ancestor with any of these properties is the containing block of a
+  // fixed-position descendant, and of an absolute one as well.
+  function establishesFixedBlock(cs) {
+    return (
+      cs.transform !== 'none' ||
+      cs.perspective !== 'none' ||
+      cs.filter !== 'none' ||
+      (cs.backdropFilter !== undefined && cs.backdropFilter !== 'none') ||
+      /paint|layout|strict|content/.test(cs.contain) ||
+      /transform|perspective|filter/.test(cs.willChange) ||
+      (cs.containerType !== undefined && cs.containerType !== 'normal')
+    );
+  }
+
+  // The next box up the chain whose overflow can clip el: the parent for an
+  // in-flow box, the containing block for an absolute or fixed one. Overflow
+  // on the boxes skipped over does not clip el. Null means the viewport.
+  function clipParent(el) {
+    const pos = getComputedStyle(el).position;
+    if (pos !== 'absolute' && pos !== 'fixed') return el.parentElement;
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (establishesFixedBlock(cs)) return a;
+      if (pos === 'absolute' && cs.position !== 'static') return a;
+    }
+    return null;
+  }
+
+  // Overflow on the root, and on body when the root's is visible, propagates
+  // to the viewport, which the viewport bound covers.
+  function propagatesToViewport(el) {
+    if (el === document.documentElement) return true;
+    return (
+      el === document.body &&
+      getComputedStyle(document.documentElement).overflowX === 'visible' &&
+      getComputedStyle(document.documentElement).overflowY === 'visible'
+    );
+  }
+
+  // Every box that clips el, with its clip rectangle (the padding box, along
+  // each axis whose overflow is not visible). With `within`, the walk stops
+  // at the first box outside it.
+  function clippers(el, within) {
+    const out = [];
+    for (let a = clipParent(el); a; a = clipParent(a)) {
+      if (a === document.documentElement) break;
+      if (within && !within.contains(a)) break;
+      if (propagatesToViewport(a)) continue;
+      const cs = getComputedStyle(a);
+      const cx = cs.overflowX !== 'visible';
+      const cy = cs.overflowY !== 'visible';
+      if (!cx && !cy) continue;
+      const r = a.getBoundingClientRect();
+      const left = r.left + a.clientLeft;
+      const top = r.top + a.clientTop;
+      out.push({
+        desc: describe(a),
+        overflow: `${cs.overflowX} ${cs.overflowY}`,
+        clip: {
+          left: cx ? left : -BIG,
+          top: cy ? top : -BIG,
+          right: cx ? left + a.clientWidth : BIG,
+          bottom: cy ? top + a.clientHeight : BIG,
+        },
+      });
+    }
+    return out;
+  }
+
+  function intersect(box, clips) {
+    const v = { ...box };
+    for (const c of clips) {
+      v.left = Math.max(v.left, c.clip.left);
+      v.top = Math.max(v.top, c.clip.top);
+      v.right = Math.min(v.right, c.clip.right);
+      v.bottom = Math.min(v.bottom, c.clip.bottom);
+    }
+    return v.right > v.left && v.bottom > v.top ? v : null;
+  }
+
+  function measureDropdown() {
+    const menu = document.getElementById('status-menu');
+    if (!menu) return { menu: null };
+    const cs = getComputedStyle(menu);
+    let transparent = null;
+    for (let a = menu; a; a = a.parentElement) {
+      if (!(parseFloat(getComputedStyle(a).opacity) > 0)) {
+        transparent = describe(a);
+        break;
+      }
+    }
+    return {
+      menu: {
+        box: rect(menu.getBoundingClientRect()),
+        visibility: cs.visibility,
+        transparent,
+        clippers: clippers(menu, null),
+      },
+    };
+  }
+
+  function measureCards() {
+    const cards = Array.from(document.querySelectorAll('.card'));
+    return {
+      cards: cards.map((c) => ({
+        desc: describe(c),
+        box: rect(c.getBoundingClientRect()),
+      })),
+      banners: Array.from(document.querySelectorAll('.card-banner')).map(
+        (b) => {
+          const box = rect(b.getBoundingClientRect());
+          const card = b.parentElement
+            ? b.parentElement.closest('.card')
+            : null;
+          return {
+            desc: describe(b),
+            box,
+            card: card ? cards.indexOf(card) : null,
+            visible: card ? intersect(box, clippers(b, card)) : box,
+          };
+        },
+      ),
+    };
+  }
+
+  function measureFilterRow() {
+    return {
+      rows: Array.from(document.querySelectorAll('.filter-row')).map((row) => ({
+        desc: describe(row),
+        box: rect(row.getBoundingClientRect()),
+        children: Array.from(row.children)
+          .map((c, i) => ({ el: c, i }))
+          .filter((x) => x.el.getClientRects().length > 0)
+          .map((x) => ({
+            desc: `${describe(x.el)} (child ${x.i + 1})`,
+            box: rect(x.el.getBoundingClientRect()),
+          })),
+      })),
+      labels: Array.from(document.querySelectorAll('label')).map((l) => ({
+        desc: `${describe(l)} "${(l.textContent || '').trim().slice(0, 40)}"`,
+        scrollWidth: l.scrollWidth,
+        clientWidth: l.clientWidth,
+      })),
+    };
+  }
+
+  function post(result) {
+    // Escaping <, > and & (and anything non-ASCII) inside the JSON keeps the
+    // serialized DOM free of entities, so the reader can JSON.parse the text
+    // of the <pre> as dumped.
+    const json = JSON.stringify(result).replace(
+      /[<>&\u007f-\uffff]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    );
+    window.parent.postMessage({ uiFixtureResult: json }, '*');
+  }
+
+  function finish(measure) {
+    try {
+      const result = measure();
+      result.viewport = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      };
+      post(result);
+    } catch (e) {
+      post({ error: String(e?.stack ? e.stack : e) });
+    }
+  }
+
+  function run() {
+    try {
+      if (check === 'dropdown-visible') {
+        const toggle = document.getElementById('status-toggle');
+        if (!toggle) {
+          finish(() => ({ toggle: false, menu: null }));
+          return;
+        }
+        toggle.click();
+        setTimeout(() => {
+          finish(() => ({ toggle: true, ...measureDropdown() }));
+        }, 300);
+      } else if (check === 'card-intact') {
+        finish(measureCards);
+      } else if (check === 'filter-row') {
+        finish(measureFilterRow);
+      } else {
+        post({ error: `no in-page measurement for check ${check}` });
+      }
+    } catch (e) {
+      post({ error: String(e?.stack ? e.stack : e) });
+    }
+  }
+
+  window.addEventListener('load', () => {
+    setTimeout(run, 300);
+  });
+})();
