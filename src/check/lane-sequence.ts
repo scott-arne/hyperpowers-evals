@@ -320,10 +320,11 @@ const READER = /^\s*(?:grep|egrep|fgrep|rg)\s/;
 const SHARED_REDIRECT = /^\s*(?:[})]|(?:exec|done|fi|esac)(?![\w-]))/;
 // Text whose segments the line parser may misread, or which runs a reader
 // under a redirection elsewhere in the command: quoting nested in an
-// expansion, which ``QUOTED`` pairs flatly; a second heredoc on a line, whose
-// body the parser reads as commands; and a function definition.
+// expansion, which ``QUOTED`` pairs flatly; any heredoc, whose delimiter or
+// position the parser may misread; ``exec`` or ``eval`` anywhere, which can
+// redirect a later reader's output; and a function definition.
 const MISREAD_RISK =
-  /\$\(|`|\$'|\$\{[^}]*["']|[<>]\(|<<.*<<|\(\s*\)|(?:^|[\s;&|])function\s/;
+  /\$\(|`|\$'|\$\{[^}]*["']|[<>]\(|<<|\b(?:exec|eval)\b|\(\s*\)|(?:^|[\s;&|])function\s/;
 // ``QUOTED``'s units and a comment, a ``#`` that starts a word.
 const QUOTED_OR_COMMENT = new RegExp(
   `${QUOTED.source}|(?<![^\\s;&|()])#[^\\n]*`,
@@ -455,15 +456,15 @@ function reportHead(
  * left alone.
  *
  * Occurrences in a reader segment (``grep``, ``egrep``, ``fgrep``, ``rg``)
- * with no pipe, redirection or continued line are patterns, not reports, so
+ * with no pipe, redirection, ``&`` or continued line are patterns, not reports, so
  * the backstop does not count them: a ledger grep beside an unrelated append
  * does not make the index unknown. A misread can only merge text into a
  * segment, and a merged segment that swallowed an append is not exempt. The
  * exemption is off when a ledger append covers other segments' output (a
  * compound command's closer, ``exec``), or when the command holds quoting
  * nested in an expansion (``$(...)``, backquotes, ``$'...'``, quotes inside
- * ``${...}``, process substitution), a second heredoc on a line or a
- * function definition, where a
+ * ``${...}``, process substitution), any heredoc, an ``exec`` or ``eval``
+ * word or a function definition, where a
  * reader's segment may hold another command's report or its output may reach
  * the ledger.
  *
@@ -499,8 +500,9 @@ function needsReportHeads(command: string): ReportEntry[] {
       const unreadHeredoc = i > start && HEREDOC.test(lines[i] as string);
       for (const seg of splitOutsideQuotes(line)) {
         if (SHARED_REDIRECT.test(seg) && LEDGER_APPEND.test(seg)) shared = true;
-        // A reader whose output no pipe, redirection or continued line takes.
-        if (READER.test(seg) && !/[|>]|\\\s*$/.test(seg.replace(QUOTED, ' ')))
+        // A reader whose output no pipe, redirection or continued line takes,
+        // and which no single ``&`` joins to another command.
+        if (READER.test(seg) && !/[|>&]|\\\s*$/.test(seg.replace(QUOTED, ' ')))
           read += occurrences(seg);
         if (!ECHO.test(seg) || !appendsToLedger(seg)) continue;
         const m = QUOTED_REPORT.exec(seg);

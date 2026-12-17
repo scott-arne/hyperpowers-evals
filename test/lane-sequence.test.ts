@@ -1417,6 +1417,26 @@ test('later fails closed after a ledger grep whose output may reach the ledger',
   }
 });
 
+test('later fails closed after a ledger grep beside a heredoc, exec or &', () => {
+  for (const earlier of [
+    // The shell's delimiter is ``EOF``; the parser's is ``E``, so it ends the
+    // body early and reads the rest as a grep that swallows the report.
+    'cat >> "$W/progress.md" <<"E"OF\nE\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=1234567 x"\nEOF',
+    // A heredoc opened on the middle line of a quote join goes unread.
+    'echo "x\ny"; cat >> "$W/progress.md" <<EOF; echo "z\nw"\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=1234567 x"\nEOF',
+    // A single ``&`` puts the grep and the sed in one segment.
+    'echo ok >> "$W/progress.md"; grep -q x f & sed -i \'$a Task 2: report NEEDS_CONTEXT head=1234567 x\' "$W/progress.md"',
+    // ``exec`` behind a prefix word redirects the rg's output to the ledger.
+    'command exec >> "$W/progress.md"; rg -m1 -o -r "Task 2: report NEEDS_CONTEXT head=1234567 x" "^." plan.md',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['1234567', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {
