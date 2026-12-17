@@ -94,8 +94,10 @@ function pidGone(pid: number): boolean {
   }
 }
 
-test('quorum run forwards SIGINT and writes a stopped verdict (exit 2)', async () => {
-  const outRoot = mkdtempSync(join(tmpdir(), 'out-sigint-'));
+// Shared by the SIGINT and SIGTERM tests: the launcher forwards SIGTERM when
+// it is stopped, so quorum must write the same stopped verdict for both.
+async function runStopsOnSignal(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
+  const outRoot = mkdtempSync(join(tmpdir(), `out-${signal.toLowerCase()}-`));
   const child = spawn(
     'bun',
     [
@@ -164,9 +166,9 @@ test('quorum run forwards SIGINT and writes a stopped verdict (exit 2)', async (
       }),
     );
 
-    // Signal the CLI. onSigint forwards SIGINT to the gauntlet child, writes the
-    // stopped verdict, and exits 2.
-    child.kill('SIGINT');
+    // Signal the CLI. The handler forwards the signal to the gauntlet child,
+    // writes the stopped verdict, and exits 2.
+    child.kill(signal);
 
     const code = await exited;
     expect(code).toBe(2);
@@ -179,6 +181,7 @@ test('quorum run forwards SIGINT and writes a stopped verdict (exit 2)', async (
     );
     expect(verdict.final).toBe('indeterminate');
     expect(verdict.error?.stage).toBe('stopped');
+    expect(verdict.error?.message).toBe(`run interrupted by ${signal}`);
     // Identity is stamped on the stopped verdict (the scenario dir's name, the
     // agent, and the run-start time the CLI shares with the happy path).
     const {
@@ -195,7 +198,7 @@ test('quorum run forwards SIGINT and writes a stopped verdict (exit 2)', async (
     // forged file.
     expect(verdict.provenance).toEqual(captured);
 
-    // No orphaned mock gauntlet: the forwarded SIGINT terminated it. Bounded
+    // No orphaned mock gauntlet: the forwarded signal terminated it. Bounded
     // poll — the child's exit is asynchronous after the forward.
     const gone = await pollFor(
       () => (pidGone(mockPid) ? true : undefined),
@@ -210,6 +213,14 @@ test('quorum run forwards SIGINT and writes a stopped verdict (exit 2)', async (
     }
     await exited;
   }
+}
+
+test('quorum run forwards SIGINT and writes a stopped verdict (exit 2)', async () => {
+  await runStopsOnSignal('SIGINT');
+}, 60_000);
+
+test('quorum run forwards SIGTERM and writes a stopped verdict (exit 2)', async () => {
+  await runStopsOnSignal('SIGTERM');
 }, 60_000);
 
 test('SIGINT mid-sequence stops the run and stamps the interrupted trial', async () => {

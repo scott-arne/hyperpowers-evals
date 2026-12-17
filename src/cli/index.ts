@@ -152,35 +152,44 @@ program
     // `opts.repeat !== '1'` test is always false. The option source can: it
     // reports 'cli' only for a flag that appeared on the command line.
     const repeatGiven = cmd.getOptionValueSource('repeat') === 'cli';
-    // Graceful SIGINT (dashboard Stop sends SIGINT to this process). The handler
+    // Graceful SIGINT or SIGTERM (dashboard Stop sends SIGINT to this process; a
+    // campaign launcher forwards SIGTERM when it is stopped). The handler
     // must know the run dir + identity before the await resolves, so the run dir
     // is captured via onRunDir, the provenance via onProvenance, and startedAt
-    // is stamped here (shared with the happy path). On SIGINT: forward the
-    // signal to the gauntlet child, write a stopped (indeterminate) verdict
-    // so the cell resolves instead of vanishing under the dead-pid rule,
+    // is stamped here (shared with the happy path). On either signal: forward
+    // it to the gauntlet child, write a stopped (indeterminate) verdict naming
+    // it so the cell resolves instead of vanishing under the dead-pid rule,
     // then exit 2 (1 when the copied Codex login could not be removed).
     const scenarioId = scenarioName(scn);
     let runDirForStop: string | null = null;
     let startedAt = new Date().toISOString();
     let trialForStop: Trial | undefined;
     let provenanceForStop: Provenance | undefined;
-    const onSigint = (): void => {
-      currentGauntletChild()?.kill('SIGINT');
+    const onStopSignal = (signal: 'SIGINT' | 'SIGTERM'): void => {
+      currentGauntletChild()?.kill(signal);
       let status = 2;
       if (runDirForStop !== null) {
-        status = stopRunOnSigint(resolve(opts.outRoot), runDirForStop, {
-          scenario: scenarioId,
-          codingAgent: opts.codingAgent,
-          startedAt,
-          ...(trialForStop !== undefined ? { trial: trialForStop } : {}),
-          ...(provenanceForStop !== undefined
-            ? { provenance: provenanceForStop }
-            : {}),
-        });
+        status = stopRunOnSigint(
+          resolve(opts.outRoot),
+          runDirForStop,
+          {
+            scenario: scenarioId,
+            codingAgent: opts.codingAgent,
+            startedAt,
+            ...(trialForStop !== undefined ? { trial: trialForStop } : {}),
+            ...(provenanceForStop !== undefined
+              ? { provenance: provenanceForStop }
+              : {}),
+          },
+          signal,
+        );
       }
       process.exit(status);
     };
+    const onSigint = (): void => onStopSignal('SIGINT');
+    const onSigterm = (): void => onStopSignal('SIGTERM');
     process.once('SIGINT', onSigint);
+    process.once('SIGTERM', onSigterm);
 
     const finals: FinalStatus[] = [];
 
@@ -222,11 +231,12 @@ program
     // the trials: line is exactly what gets dropped. Setting exitCode and
     // letting the loop drain gives the same status once the writes land.
     //
-    // The SIGINT listener is the one handle that would otherwise keep the loop
-    // alive forever, so it has to come off on the way out. Nothing else the run
+    // The signal listeners are the handles that would otherwise keep the loop
+    // alive forever, so they have to come off on the way out. Nothing else the run
     // leaves behind is a ref'd handle: the gauntlet child is awaited to
     // completion before we get here.
     process.off('SIGINT', onSigint);
+    process.off('SIGTERM', onSigterm);
     process.exitCode = exitCode;
   });
 
