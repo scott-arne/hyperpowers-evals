@@ -536,15 +536,28 @@ function oldColorPatterns(hex: string): { hex: RegExp; rgb: RegExp } {
   };
 }
 
-// The new color must be the whole value of the exact --accent property: no
-// alpha, no rgba(), and a complete rgb() so the channels cannot be truncated.
-function newTokenPattern(hex: string): RegExp {
+// A declared --accent value is the new color only when it is the whole value
+// (less a trailing !important): no alpha, no rgba(), and a complete rgb() so
+// the channels cannot be truncated.
+function newValuePattern(hex: string): RegExp {
   const [r, g, b] = hexToRgb(hex);
   const rgb = String.raw`rgb\(\s*${r}${CHANNEL_SEP}${g}${CHANNEL_SEP}${b}\s*\)`;
-  return new RegExp(
-    String.raw`(?:^|[\s{;])--accent\s*:\s*(?:${hex}|${rgb})\s*(?=[;}!]|$)`,
-    'im',
+  return new RegExp(`^(?:${hex}|${rgb})$`, 'i');
+}
+
+// Every --accent declaration in the comment-stripped text must hold the new
+// color, because a later declaration overrides an earlier one. Returns the
+// failure detail, or undefined when the token is right.
+function accentTokenFailure(css: string, hex: string): string | undefined {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const values = [...text.matchAll(/(?:^|[\s{;])--accent\s*:\s*([^;}]*)/g)].map(
+    (m) => (m[1] as string).replace(/\s*!\s*important\s*$/i, '').trim(),
   );
+  if (values.length === 0) return 'no --accent declaration';
+  const re = newValuePattern(hex);
+  return values.every((v) => re.test(v))
+    ? undefined
+    : `--accent does not hold ${hex}`;
 }
 
 function listFiles(root: string): string[] {
@@ -592,12 +605,8 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
     failures.push(`${prefix} ${TOKENS_FILE}: missing, no --accent token`);
   } else {
     const tokens = readFileSync(tokensPath, 'utf8');
-    const holds = newTokenPattern(newHex).test(tokens);
-    if (!holds) {
-      failures.push(
-        `${prefix} ${TOKENS_FILE}: --accent does not hold ${newHex}`,
-      );
-    }
+    const failure = accentTokenFailure(tokens, newHex);
+    if (failure) failures.push(`${prefix} ${TOKENS_FILE}: ${failure}`);
   }
   return { ok: failures.length === 0, failures };
 }

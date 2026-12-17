@@ -182,3 +182,34 @@ test('new token accepts spacing and case variants', () => {
     expect(run(root).code).toBe(0);
   }
 });
+
+test('new value only in a comment fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css':
+      ':root { --accent: #123456; /* --accent: #0F8B8D; */ }\n',
+  });
+  expect(run(root).code).toBe(1);
+});
+
+test('later declaration overriding the new value fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { --accent: #0F8B8D; --accent: #123456; }\n',
+  });
+  expect(run(root).code).toBe(1);
+});
+
+test('new value with !important passes', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { --accent: #0F8B8D !important; }\n',
+  });
+  expect(run(root).code).toBe(0);
+});
+
+test('no --accent declaration fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { --other: #0F8B8D; }\n',
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('no --accent declaration');
+});
