@@ -380,6 +380,23 @@ chromeTest(
 );
 
 chromeTest(
+  'native select placed off-screen fails',
+  () => {
+    const r = runCli('dropdown-native-select-offscreen.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      const lines = linesFor(r.output, 'dropdown-visible', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('extends outside the');
+    }
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'native select with reordered options and messy text passes',
   () => {
     const r = runCli('dropdown-native-select-reordered.html', 'index.html', [

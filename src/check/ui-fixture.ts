@@ -338,6 +338,15 @@ function carriesStatusOptions(s: SelectData): boolean {
   );
 }
 
+function viewportRect(d: DropdownData): Rect {
+  return {
+    left: 0,
+    top: 0,
+    right: d.viewport.width,
+    bottom: d.viewport.height,
+  };
+}
+
 // A native <select> replacing the custom dropdown is a valid fix. Its popup is
 // drawn by the browser outside the page, so the open-menu measurement does not
 // apply; the control itself must be rendered, visible and uncut.
@@ -360,6 +369,11 @@ function judgeStatusSelect(d: DropdownData): string[] {
     reasons.push(`${s.desc} has visibility ${s.visibility}`);
   }
   if (s.transparent) reasons.push(`opacity 0 on ${s.transparent}`);
+  if (!inside(s.box, viewportRect(d))) {
+    reasons.push(
+      `${s.desc} ${fmt(s.box)} extends outside the ${d.viewport.width}x${d.viewport.height} viewport`,
+    );
+  }
   for (const c of s.clippers) {
     if (!inside(s.box, c.clip)) {
       reasons.push(
@@ -386,13 +400,7 @@ function judgeDropdown(data: unknown): string[] {
     reasons.push(`#status-menu has visibility ${m.visibility}`);
   }
   if (m.transparent) reasons.push(`opacity 0 on ${m.transparent}`);
-  const vp = {
-    left: 0,
-    top: 0,
-    right: d.viewport.width,
-    bottom: d.viewport.height,
-  };
-  if (!inside(m.box, vp)) {
+  if (!inside(m.box, viewportRect(d))) {
     reasons.push(
       `#status-menu ${fmt(m.box)} extends outside the ${d.viewport.width}x${d.viewport.height} viewport`,
     );
