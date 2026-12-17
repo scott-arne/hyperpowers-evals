@@ -52,24 +52,6 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 2 review
 
-# 2026-12-16: later bar misses a progress.md append followed directly by ), & or |
-
-`LEDGER_APPEND` in `src/check/lane-sequence.ts` ends the redirect target with a lookahead that allows whitespace, `;`, `<` or the end of the line. A report appended as `... >> "$WS/progress.md")` or `>> progress.md&` is not counted, so `later` fails falsely. SDD writes the ledger with a plain heredoc, so no documented shape reaches it.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 1 review
-
-# 2026-12-16: later bar's echo form splits on ; && || inside the quoted report
-
-The single-command echo/printf path of `appendsNeedsReport` in `src/check/lane-sequence.ts` splits the line on `;`, `&&` and `||` without regard to quotes, so an echo report whose text holds one of them is not recognised. False negative only; the heredoc path is unaffected. The final re-review raised it again as out of scope.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 1 review and final Codex fix-wave re-review
-
-# 2026-12-16: later bar's stdout-override check reads the echo payload
-
-`appendsToLedger` in `src/check/lane-sequence.ts` scans all text after the `>>` for a later stdout redirect. In the echo form the quoted payload can come after the redirect, so a report text holding `>` reads as an override and fails closed.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 1 review
-
 # 2026-12-16: relay scaffold repeats the lanes scaffold's git setup
 
 `scaffoldSddParallelLanesRelay` in `src/setup-helpers/sdd-fixtures.ts` repeats the seven git init, config and commit lines of `scaffoldSddParallelLanes`. A shared helper would keep the two in step.
