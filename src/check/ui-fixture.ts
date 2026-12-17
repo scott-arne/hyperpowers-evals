@@ -542,7 +542,7 @@ function newTokenPattern(hex: string): RegExp {
   const [r, g, b] = hexToRgb(hex);
   const rgb = String.raw`rgb\(\s*${r}${CHANNEL_SEP}${g}${CHANNEL_SEP}${b}\s*\)`;
   return new RegExp(
-    String.raw`(?:^|[\s{;])--accent\s*:\s*(?:${hex}(?![0-9a-f])|${rgb})`,
+    String.raw`(?:^|[\s{;])--accent\s*:\s*(?:${hex}|${rgb})\s*(?=[;}!]|$)`,
     'im',
   );
 }
