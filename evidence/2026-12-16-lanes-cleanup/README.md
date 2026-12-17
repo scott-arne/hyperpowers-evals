@@ -127,7 +127,9 @@ launcher as soon as one of that arm's launchers exits.
 The launcher refuses with exit 2 when either root is off its pin or not clean
 before the first session, and exits 3 naming the run when either drifts
 before or during a later session. Within one launcher, sessions run one after
-another; the fifth argument sets the first index. Read the campaign with:
+another; the fifth argument sets the first index. On TERM or INT it stops the
+running session and appends `stopped: <signal>` to the last log it wrote, which
+is a finished session's log when the signal falls between sessions. Read the campaign with:
 
     python3 tally.py .
 
