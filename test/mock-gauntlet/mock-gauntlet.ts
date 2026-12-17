@@ -56,9 +56,17 @@ const effectiveFixture =
 // catching it proves the forward landed and leaves no orphan — then sleep long
 // enough to be interrupted. No fixture dir is read in this mode.
 if (effectiveFixture === 'hang') {
-  process.once('SIGINT', () => {
-    process.exit(130);
-  });
+  // Record which signal landed so a test can prove the runner forwarded the
+  // signal it received, not merely some terminating one.
+  for (const [name, exitCode] of [
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+  ] as const) {
+    process.once(name, () => {
+      writeFileSync(join(projectDir, 'mock-gauntlet-hang.signal'), `${name}\n`);
+      process.exit(exitCode);
+    });
+  }
   writeFileSync(join(projectDir, 'mock-gauntlet-hang.pid'), `${process.pid}\n`);
   // Long enough to be interrupted; a guard timeout (well under the test's
   // bounded wait) keeps a leaked mock from lingering if the signal never lands.

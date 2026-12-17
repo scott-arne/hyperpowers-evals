@@ -205,6 +205,12 @@ async function runStopsOnSignal(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
       10_000,
     );
     expect(gone).toBe(true);
+
+    // The mock handles both signals and records the one it got, so a runner
+    // that forwarded a different terminating signal fails here.
+    expect(
+      readFileSync(join(runDir, 'mock-gauntlet-hang.signal'), 'utf8').trim(),
+    ).toBe(signal);
   } finally {
     // Belt and suspenders: if anything above threw before the CLI exited, make
     // sure neither the CLI nor a leaked mock survives the test.
