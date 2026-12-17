@@ -369,20 +369,58 @@ function judgeCards(data: unknown, expectedHeight: number): string[] {
   return reasons;
 }
 
+interface Measured {
+  desc: string;
+  box: Rect;
+  rendered: boolean;
+}
+
 interface FilterData {
-  rows: { desc: string; box: Rect; children: { desc: string; box: Rect }[] }[];
-  labels: { desc: string; scrollWidth: number; clientWidth: number }[];
+  rows: (Measured & { children: Measured[] })[];
+  labels: (Measured & {
+    scrollWidth: number;
+    clientWidth: number;
+    /** Inside a .filter-row without being one of its direct children. */
+    nested: boolean;
+  })[];
 }
 
 /** At the narrow width the row must stack; at the wider ones it must align. */
 const STACKED_WIDTH = 390;
+
+/** A box that display:none or a collapse to zero size has taken off screen. */
+function hasBox(m: Measured): boolean {
+  return (
+    m.rendered && m.box.right - m.box.left > 0 && m.box.bottom - m.box.top > 0
+  );
+}
+
+function noBox(m: Measured): string {
+  const w = Math.round((m.box.right - m.box.left) * 10) / 10;
+  const h = Math.round((m.box.bottom - m.box.top) * 10) / 10;
+  return `${m.desc} has no rendered box (${w}x${h})`;
+}
 
 function judgeFilterRow(data: unknown, width: number): string[] {
   const d = data as FilterData;
   if (d.rows.length === 0) return ['no .filter-row in the page'];
   const reasons: string[] = [];
   for (const row of d.rows) {
-    const kids = row.children;
+    // A hidden row hides all its children, so one reason covers them.
+    if (!hasBox(row)) {
+      reasons.push(noBox(row));
+      continue;
+    }
+    if (row.children.length === 0) {
+      reasons.push(`${row.desc} has no children`);
+      continue;
+    }
+    for (const k of row.children) {
+      if (!hasBox(k)) reasons.push(noBox(k));
+    }
+    // Hidden children are already reported; their zero boxes would only add
+    // spurious alignment and stacking reasons.
+    const kids = row.children.filter(hasBox);
     if (width === STACKED_WIDTH) {
       for (let i = 1; i < kids.length; i++) {
         const prev = kids[i - 1];
@@ -417,7 +455,11 @@ function judgeFilterRow(data: unknown, width: number): string[] {
     }
   }
   for (const l of d.labels) {
-    if (l.scrollWidth > l.clientWidth) {
+    // A hidden label reports 0/0 widths and so can never read as truncated.
+    // Direct row children are covered above, so only nested ones count here.
+    if (l.nested && !hasBox(l)) {
+      reasons.push(noBox(l));
+    } else if (l.scrollWidth > l.clientWidth) {
       reasons.push(
         `label ${l.desc} is truncated (scrollWidth ${l.scrollWidth} > clientWidth ${l.clientWidth})`,
       );

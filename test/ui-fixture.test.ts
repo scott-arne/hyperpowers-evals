@@ -231,6 +231,85 @@ chromeTest(
   CHROME_TIMEOUT_MS,
 );
 
+chromeTest(
+  'fixed dropdown clipped by a content-visibility card fails',
+  () => {
+    const r = runCli('dropdown-content-visibility.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('dropdown-visible width=390');
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'hidden filter control fails',
+  () => {
+    const r = runCli('filter-hidden-child.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      expect(r.output).toContain(`filter-row width=${w}`);
+    }
+    expect(r.output).toContain('select#s (child 4) has no rendered box');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'hidden filter row fails',
+  () => {
+    const r = runCli('filter-hidden-row.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      expect(r.output).toContain(`filter-row width=${w}`);
+    }
+    expect(r.output).toContain('div.filter-row.advanced has no rendered box');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'hidden nested filter label fails',
+  () => {
+    const r = runCli('filter-hidden-label.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    expect(r.output).toContain('filter-row width=900');
+    expect(r.output).toContain('label "Status" has no rendered box');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+// An empty set must never pass: a page that lost the measured elements fails
+// each check honestly (exit 1), not with a vacuous pass.
+chromeTest(
+  'page without the measured elements fails every check',
+  () => {
+    const cases: [string, string, string[], string][] = [
+      ['index.html', 'dropdown-visible', [], 'no #status-toggle'],
+      ['index.html', 'card-intact', ['--heights', HEIGHTS], 'no .card'],
+      ['filters.html', 'filter-row', [], 'no .filter-row'],
+    ];
+    for (const [page, check, extra, reason] of cases) {
+      const r = runCli('empty-page.html', page, ['--check', check, ...extra]);
+      expect(r.output).toContain(`ui-fixture: ${check} width=390: ${reason}`);
+      expect(r.code).toBe(1);
+    }
+  },
+  CHROME_TIMEOUT_MS * 3,
+);
+
 test('chrome missing is broken', () => {
   const r = runCli(
     'dropdown-fixed.html',

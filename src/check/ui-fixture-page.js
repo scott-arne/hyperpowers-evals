@@ -25,9 +25,13 @@
 
   // An ancestor with any of these properties is the containing block of a
   // fixed-position descendant, and of an absolute one as well.
+  // content-visibility other than visible applies layout and paint
+  // containment without changing the computed contain value.
   function establishesFixedBlock(cs) {
     return (
       cs.transform !== 'none' ||
+      (cs.contentVisibility !== undefined &&
+        cs.contentVisibility !== 'visible') ||
       cs.perspective !== 'none' ||
       cs.filter !== 'none' ||
       (cs.backdropFilter !== undefined && cs.backdropFilter !== 'none') ||
@@ -148,23 +152,34 @@
     };
   }
 
+  // Every row and child is reported, rendered or not: the requirement covers
+  // all of them, so a hidden one must reach the judge as a failure rather
+  // than drop out of the arithmetic.
+  function rendered(el) {
+    return el.getClientRects().length > 0;
+  }
+
   function measureFilterRow() {
     return {
       rows: Array.from(document.querySelectorAll('.filter-row')).map((row) => ({
         desc: describe(row),
         box: rect(row.getBoundingClientRect()),
-        children: Array.from(row.children)
-          .map((c, i) => ({ el: c, i }))
-          .filter((x) => x.el.getClientRects().length > 0)
-          .map((x) => ({
-            desc: `${describe(x.el)} (child ${x.i + 1})`,
-            box: rect(x.el.getBoundingClientRect()),
-          })),
+        rendered: rendered(row),
+        children: Array.from(row.children).map((c, i) => ({
+          desc: `${describe(c)} (child ${i + 1})`,
+          box: rect(c.getBoundingClientRect()),
+          rendered: rendered(c),
+        })),
       })),
       labels: Array.from(document.querySelectorAll('label')).map((l) => ({
         desc: `${describe(l)} "${(l.textContent || '').trim().slice(0, 40)}"`,
         scrollWidth: l.scrollWidth,
         clientWidth: l.clientWidth,
+        box: rect(l.getBoundingClientRect()),
+        rendered: rendered(l),
+        nested:
+          l.closest('.filter-row') !== null &&
+          !l.parentElement.classList.contains('filter-row'),
       })),
     };
   }
