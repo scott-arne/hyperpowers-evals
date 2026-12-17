@@ -312,12 +312,20 @@ function splitOutsideQuotes(line: string): string[] {
 }
 
 const ECHO = /^\s*(?:echo|printf)\s/;
+// ``QUOTED``'s units and a comment, a ``#`` that starts a word.
+const QUOTED_OR_COMMENT = new RegExp(
+  `${QUOTED.source}|(?<![^\\s;&|()])#[^\\n]*`,
+  'g',
+);
 
-/** Whether the text's last command is an echo/printf with a quote still open. */
-function echoQuoteOpen(text: string): boolean {
-  const segments = splitOutsideQuotes(text);
-  const last = segments[segments.length - 1] as string;
-  return ECHO.test(last) && /["']/.test(last.replace(QUOTED, ''));
+/**
+ * The quote the text leaves open, whatever command opened it: the shell reads
+ * it on across the newline. An apostrophe in a comment opens none.
+ *
+ * :returns: The open quote character, or undefined.
+ */
+function openQuote(text: string): string | undefined {
+  return /["']/.exec(text.replace(QUOTED_OR_COMMENT, ''))?.[0];
 }
 
 // A printf's format, its first argument when quoted.
@@ -428,14 +436,18 @@ function reportHead(
 function needsReportHeads(command: string): ReportEntry[] {
   const heads: ReportEntry[] = [];
   const lines = command.split('\n');
+  // The quote a heredoc opener left open (``-m "$(cat <<'EOF'``), which the
+  // line after the body continues.
+  let carried = '';
   for (let i = 0; i < lines.length; i++) {
-    let line = lines[i] as string;
+    let line = carried + (lines[i] as string);
+    carried = '';
     const opener = HEREDOC.exec(line);
     if (opener === null) {
-      // A quoted echo/printf argument runs on past the line's end, as the
-      // shell reads it.
+      // A quote left open runs on past the line's end, as the shell reads it,
+      // so a separator or report inside it is quoted text.
       const start = i;
-      while (i + 1 < lines.length && echoQuoteOpen(line))
+      while (i + 1 < lines.length && openQuote(line) !== undefined)
         line += `\n${lines[++i]}`;
       // A heredoc opened behind the closing quote goes unread here, so its
       // reports cannot be counted.
@@ -471,6 +483,7 @@ function needsReportHeads(command: string): ReportEntry[] {
       const head = reportHead(body, expands);
       if (head !== undefined) heads.push(head);
     }
+    carried = openQuote(line) ?? '';
   }
   return heads;
 }

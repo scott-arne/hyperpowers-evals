@@ -1296,6 +1296,38 @@ test('later fails closed after a heredoc opened behind a quote spanning lines', 
   ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+// A commit message left open on the line before: the shell reads the quote on
+// across the newline, so the echo after it is a command of its own.
+const OPEN_QUOTE_BEFORE_REPORT = (head: string): string =>
+  `git -C wt commit -qm "fix\nmore" && echo "Task 2: report NEEDS_CONTEXT head=${head} a" >> "$W/progress.md"`;
+
+test('later counts a report behind a quote another command left open', () => {
+  expect(
+    laneBar(laterAfterEarlier(OPEN_QUOTE_BEFORE_REPORT('$H1')), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  expect(
+    laneBar(laterReporting(OPEN_QUOTE_BEFORE_REPORT(HEAD)), 'later'),
+  ).toEqual(LATER_PASS);
+});
+
+test('later counts a report after a comment or a heredoc inside quotes', () => {
+  for (const earlier of [
+    // An apostrophe in a comment opens no quote.
+    '# the lane\'s report\necho "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+    // The heredoc body sits inside the quote its opener left open, and the
+    // line after the delimiter closes that quote.
+    'git -C wt commit -qm "$(cat <<\'EOF\'\nfix\nEOF\n)"\necho "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {
