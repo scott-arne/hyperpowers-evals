@@ -1,3 +1,9 @@
+# 2026-12-16: replay cloneWorkspace tests race git background maintenance
+
+On this host 5 tests in `test/replay-post-checks.test.ts` (cloneWorkspace and the alternates re-aim) fail intermittently with ENOENT on `coding-agent-workdir/.git/objects/maintenance.lock`: git's background maintenance creates and deletes that lock while `hashTree` walks the fixture, and the failing subset changed between two runs at af4f68a416. A fix would make the fixture repositories turn off maintenance (`maintenance.auto=false`, `gc.auto=0`) or have `hashTree` skip lock files.
+
+Source: hyperpowers plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md`, SDD setup baseline
+
 # 2026-12-11: todo-sequence lexer reads << inside (( )) as a heredoc
 
 `sddStateCalls` in `src/check/todo-sequence.ts` registers a heredoc for the `<<` in top-level arithmetic, so `(( n = 1<<2 ))` followed by a call on the next line counts nothing. Inside `$((...))` it is harmless. Controller commands rarely use top-level `((`.

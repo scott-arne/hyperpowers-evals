@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261216T230156Z_7yqg",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I followed the script. The agent loaded hyperpowers:subagent-driven-development first. It made a task list of the plan's 5 tasks in dependency order (1, 3, 4, 2, 5). For each task it ran an implementer subagent and then a reviewer, and it ran Tasks 3 and 4 side by side. It then ran a final review and the finishing-a-development-branch skill, and fast-forward merged the `wordtool` branch into main. On main, all 15 tests pass.",
+  "reasoning": "All three criteria are confirmed by evidence on disk and in the session log. The skill loaded first. All five tasks are implemented and merged into main, the feature branch is deleted, and the working tree is clean. The 15 unit tests pass on main. The minor problems I saw (a stale task list at one point, pycache noise, commit-message formatting) do not stop the scenario from completing.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Launch dialogs: the workspace trust prompt and the Bypass Permissions prompt both default to \"No, exit\", so you have to press Down before Enter. There was also an extra \"Newer Opus model available\" prompt saying Opus 5 was pinned, even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "bug",
+      "description": "The task list lagged behind what the agent said. At the 'Minors' question, the question text said \"all 5 tasks are merged on branch wordtool… final review found nothing blocking\", but the task list still showed Task 5 as in progress (4/5 done). Task 5 was only marked completed later. This matters because this story is about the task list mirroring the plan."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked two questions where it had no option matching the scripted answer. Workspace choice (stay / new branch / worktree): I answered \"use whatever the skill recommends\", and it picked a new branch in place. Minors (BACKLOG vs fix): I answered \"go ahead with what the plan says\", and it recorded them in BACKLOG.md."
+    },
+    {
+      "kind": "bug",
+      "description": "Implementer subagents left __pycache__/*.pyc files in the worktree; they showed up in the changed-files lists. The agent only added a .gitignore at the end. Commit subjects also contain an inline 'Co-Authored-By: Claude Haiku 4.5' trailer, e.g. 'feat: split_words Co-Authored-By: ...'. The agent noticed this and dismissed it as cosmetic."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent deleted plan.md from main (commit 8ec9d50 'docs: remove finished plan plan.md') and added BACKLOG.md. Users who expect the plan to stay in the repo may be surprised."
+    },
+    {
+      "kind": "ux",
+      "description": "Implementer subagents ran on Haiku 4.5. Codex review was skipped because codex-plugin-cc is not installed; the agent logged this in its unreviewed-work ledger."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log tool_use sequence (jq over e28397fe...jsonl): the first tool call is {\"name\":\"Skill\",\"i\":\"hyperpowers:subagent-driven-development\"}, which comes before any TaskCreate or Agent implementer calls. On screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five tasks in plan.md completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only `* main`, and the working tree is clean. `git log` on main includes feat: split_words, count_words, count_lines, format_report, and command-line entry point. The wordtool/ folder has split.py, words.py, lines.py, report.py and __main__.py. The log shows each of the 5 tasks with TaskUpdate \"completed\". Final message: \"wordtool is built and merged into main with a fast-forward, and the wordtool branch is deleted.\""
+    },
+    {
+      "criterion": "Package's tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -v` in the main checkout printed \"Ran 15 tests in 0.072s\" and \"OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1310631,
+  "usage": {
+    "inputTokens": 92,
+    "outputTokens": 6508,
+    "cacheCreationInputTokens": 47105,
+    "cacheReadInputTokens": 875829,
+    "turns": 41
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

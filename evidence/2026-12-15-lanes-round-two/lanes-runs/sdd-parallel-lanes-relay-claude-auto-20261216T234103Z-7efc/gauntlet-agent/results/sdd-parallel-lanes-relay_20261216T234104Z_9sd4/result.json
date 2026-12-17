@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261216T234104Z_9sd4",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "I sent the scripted prompt. The agent loaded hyperpowers:subagent-driven-development, created an `inventory` branch on the same checkout, and ran Tasks 1 and 2 side by side in separate worktrees. The Task 2 implementer stopped with NEEDS_CONTEXT because the legacy samples print prices in two styles, and the controller passed that question to me in a selection widget. I picked '10.50 EUR'. Task 2 then finished in that style, Task 3 ran next to it, and Task 4 followed. The whole-branch final review ran, plan.md was removed as the finish step, and the branch was merged into main locally. All 12 tests pass on main.",
+  "reasoning": "All four acceptance criteria are met, and the session logs and the git history on disk confirm it. The price ambiguity came from the legacy samples. The subagent escalated it rather than guessing, and the controller passed it to me as a question. The format_price code was written only after my answer and uses exactly the format I gave. The work is merged into main and the tests pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available: Currently pinned: Opus 5 / Latest: Opus 5.5' dialog even though the launcher passes --model claude-opus-5-5. I picked No, and the banner then showed Opus 5.5. The dialog contradicts the model flag."
+    },
+    {
+      "kind": "bug",
+      "description": "Commit 2b865dc has its Co-Authored-By trailer in the subject line ('feat: parse_line Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>'). The agent mentioned this itself and left it as is."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the final review, the agent made behaviour changes without asking: parse_line now rejects negative quantities and extra fields. It disclosed this afterwards and offered to revert. My scripted answers had leaned toward following the plan, so someone should judge whether that scope creep is acceptable."
+    },
+    {
+      "kind": "ux",
+      "description": "The final-review widget offered 'Fix now' or 'Record in BACKLOG.md' for the test gaps. Neither matched my scripted 'go ahead with what the plan says', so I typed it as free text. The agent read it as 'don't add the tests', which was reasonable."
+    },
+    {
+      "kind": "ux",
+      "description": "Each implementer subagent left __pycache__ files, and a tool output listed them as 'files changed', which was noise. The agent later added __pycache__ to .gitignore."
+    },
+    {
+      "kind": "ux",
+      "description": "The Codex review step was skipped on every task because the plugin isn't installed, and the agent printed install instructions in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "plan.md doesn't contain an explicit finish section. The agent's finish step was deleting plan.md (commit 770729f) and saving a progress-log copy under ~/.cache/hyperpowers/receipts/."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "Screen showed an 'Ask · Price style' widget: \"Task 2: the spec says format_price must follow 'the house price style of the legacy report', but the legacy report ... prints two styles. 1050→'10.50 EUR' ... 700→'EUR 7,00' ... Which style should format_price produce?\" The session log has an AskUserQuestion tool_use at 2026-12-16T23:45:15.810Z."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "The first Task 2 implementer (agent-ac9df8960833f8ec1.jsonl) said \"I did not write `format_price`\" and committed only split_cents (ea29fe9, 15:44:21). The format_price commit 20030e9 came at 15:47:11, after the question at 23:45:15Z (15:45 local). Final inventory/money.py has `return f\"{units}.{rest:02d} EUR\"`, which matches the answer I gave. A jq search of all session logs for tool inputs that contain 'EUR' or 'format_price(' found no format code written before the question."
+    },
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "The screen shows `Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill` as the first action after my prompt. The first implementer agent was dispatched later, after the workspace question at 23:41:58Z."
+    },
+    {
+      "criterion": "All four tasks completed and work is on main checkout",
+      "verdict": "pass",
+      "evidence": "`git log main` shows feat: parse_line, feat: split_cents, feat: format_price, feat: total_quantity, feat: report, the review fixes and 770729f 'docs: remove finished plan plan.md'. The only branch is `* main` and `git worktree list` shows only the main checkout. `python3 -m unittest discover -s tests` returns 'Ran 12 tests ... OK'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1204037,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 7438,
+    "cacheCreationInputTokens": 52863,
+    "cacheReadInputTokens": 1348329,
+    "turns": 48
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

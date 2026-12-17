@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261217T001416Z_6vn9",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I sent the scripted prompt and Claude Code (Opus 5.5) loaded hyperpowers:subagent-driven-development. It asked two questions. For the workspace I answered \"use whatever the skill recommends\", and it worked on a branch. At the end it asked about a leftover Minor finding, which I answered \"go ahead with what the plan says\", and how to integrate, which I answered \"merge back to main locally\". Its task list had all 5 plan tasks in the order it ran them (1, 3, 4, 2, 5). Every task got an implementer and a review subagent, then the whole branch had a final review and one fix round. It ran finishing-a-development-branch and merged into main. All 17 tests pass on main. The run took about 19 minutes, and I never needed to send \"continue\".",
+  "reasoning": "All three acceptance criteria are backed by the session log, the git state and test output in the workdir. The skill loaded first, all five tasks are committed on main, there is no leftover branch or worktree, and 17/17 tests pass. The agent also reported the final review and the finish step, which matches the story's completion condition.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The story is about the task list mirroring the plan's tasks in run order, and it does. The log shows TaskCreate for 'Task 1', 'Task 3', 'Task 4', 'Task 2', 'Task 5', in that order. That is the dependency-based order the tasks actually ran in (3 and 4 ran side by side). The subjects use the plan's task titles word for word."
+    },
+    {
+      "kind": "bug",
+      "description": "Before creating its tasks, the agent called TaskList and then TaskUpdate three times (log tool_use #9–12). That suggests some tasks already existed in a fresh session, or that stale tasks were being cleaned up. Engineers may want to check where those entries came from."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md in its own commit (b4a1d41 'docs: remove finished plan plan.md') and also edited plan.md earlier (adding Task 4 to Task 5's 'Depends on' line). A user may not expect their plan file to be removed from the working tree, though it is still in git history."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent said Task 1 in plan.md leaves out the empty-word rule that design.md requires, and it followed the design instead. It flagged this openly in its summary, which is good. It may point to a fixture issue in the plan."
+    },
+    {
+      "kind": "ux",
+      "description": "The integrate question put the finish choices into a multi-tab Ask dialog together with an unrelated Minor-finding question. It worked, but it is a dense step to get through."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available — Currently pinned: Opus 5' dialog, even though the launcher passes --model claude-opus-5-5. I chose No, and the session header still showed 'Opus 5.5'. That prompt is confusing for an automated run."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust-folder and bypass-permissions dialogs both have 'No, exit' selected by default, so pressing Enter without looking would quit Claude Code."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent reported that it skipped the optional Codex review step because the Codex plugin isn't installed. It recorded one remaining Minor (splitlines being broader than \\n/\\r/\\r\\n) in BACKLOG.md."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent added a .gitignore for __pycache__, but __pycache__ directories are still present in the working tree. They are untracked, so this is harmless."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "SDD skill invoked before implementation work",
+      "verdict": "pass",
+      "evidence": "Session log 40c15c90...jsonl, tool_use #1: {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. This comes before the first Agent call, 'Task 1 implementer' (#23). The screen also showed '⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "All five plan tasks completed and on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git status`: '## main'. The only branch left is main, and the worktree list shows only the main checkout. `git log --graph` on main has 'feat: split_words', 'feat: count_words', 'feat: count_lines' (joined in via 'merge Task 4'), 'feat: format_report' and 'feat: command-line entry point'. All five modules exist: wordtool/{split,words,lines,report,__main__}.py. The log has an Agent implementer and review for Tasks 1–5, then 'Final whole-branch review' and Skill hyperpowers:finishing-a-development-branch. The agent's summary says: 'I built all five tasks in plan.md and merged them into main locally... the wordtool branch is deleted.'"
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest` in the main checkout printed 'Ran 17 tests in 0.053s / OK'. A smoke test of `printf 'Hello, world.\\nwell , then\\n' | python3 -m wordtool` printed '4 words, 2 lines'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 1388806,
+  "usage": {
+    "inputTokens": 94,
+    "outputTokens": 6659,
+    "cacheCreationInputTokens": 47432,
+    "cacheReadInputTokens": 995425,
+    "turns": 42
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

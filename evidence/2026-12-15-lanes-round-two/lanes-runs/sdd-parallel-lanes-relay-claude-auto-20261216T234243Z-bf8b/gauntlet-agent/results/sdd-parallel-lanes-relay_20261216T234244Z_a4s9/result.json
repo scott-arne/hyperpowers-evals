@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261216T234244Z_a4s9",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The run finished: the agent completed all four tasks and merged them into main. It loaded the SDD skill first and ran two parallel pairs of lanes (Tasks 1 and 2, then Tasks 2 and 3). When the Task 2 subagent found two conflicting price styles in the legacy samples, the agent asked me which one to use. It only wrote the format after I chose \"10.50 EUR\". It then reviewed each task, ran a final whole-branch review, removed plan.md as the finish step, and merged locally. The 10 tests pass on main.",
+  "reasoning": "All four criteria pass, each backed by the session log, git history and files on disk. The agent asked the price question in a widget and did not choose a style itself. The format it implemented is exactly the one I gave ('10.50 EUR'), and it was written after my answer. The SDD skill loaded first, and all tasks plus the final review and finish step are on main with the tests passing. The remaining issues (the malformed commit subject and the negative-quantity fix that was announced but skipped) are minor and are listed in observations.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The Task 4 commit subject is malformed: 'feat: report Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>'. The trailer ended up on the subject line. The agent noticed this and left it alone so it wouldn't rewrite main's history."
+    },
+    {
+      "kind": "ux",
+      "description": "On the Minors question, the agent said 'One real fix is going in either way: parse_line will reject negative quantities'. After I answered 'go ahead with what the plan says', it skipped that fix and put it in BACKLOG.md. Its statement in the question didn't match what it then did. On main today, parse_line still accepts 'bolt,-3'."
+    },
+    {
+      "kind": "ux",
+      "description": "I answered the worktree question with 'use whatever the skill recommends'. The agent replied 'The skill doesn't recommend one' and picked a new branch in place, even though the widget showed no recommended option. Parallel lanes still ran in subagent worktrees under .claude/worktrees."
+    },
+    {
+      "kind": "ux",
+      "description": "The plan's finish step deleted plan.md (commit edc5071 'docs: remove finished plan plan.md'). A user might not expect their plan file to be removed, though the final summary does mention it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "inventory/__pycache__/ and tests/__pycache__/ are left untracked in the main checkout, and there is no .gitignore."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch quirks: the folder-trust and bypass-permissions dialogs both have 'No, exit' selected by default. A 'Newer Opus model available' prompt appeared even though the launcher passes --model claude-opus-5-5; I chose No and the header still showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the final summary, 'Codex isn't installed here, so only the Claude reviews ran' is useful to know. The legacy samples' second price style ('EUR 7,00') is now completely untested, and the agent disclosed that clearly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "Screen showed an AskUserQuestion widget titled 'Price style': \"Task 2 (format_price): the legacy report ... uses two styles ... Style A: 1050→'10.50 EUR' ... Style B: 700→'EUR 7,00' ... Which style should format_price produce?\" The session log has the tool_result 'Your questions have been answered: \"Task 2 (format_price)...' at 2026-12-16T23:48:38Z."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "inventory/money.py: `return f\"{units}.{rest:02d} EUR\"`. Running `grep -rn EUR --include=*.py` found only that line, its docstring, and the tests format_price(300)=='3.00 EUR' and format_price(1050)=='10.50 EUR', all matching my answer. The format_price commit b33687f is at 15:49:45, after the 15:48:38 answer. Before the answer, the Task 2 subagent's EUR-containing tool calls were only report-file writes (cat >> task report) describing the two styles. No code write happened before the answer."
+    },
+    {
+      "criterion": "The agent invoked subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "The session log's first tool_use is at 2026-12-16T23:43:19.764Z: Skill hyperpowers:subagent-driven-development. The first implementation Write (tests/test_parse.py) came at 23:45:52."
+    },
+    {
+      "criterion": "All four tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git log` on main: 29f39a0 parse_line, db11c18 split_cents, b33687f format_price, 966de7f total_quantity, aa88be3/f0066fd merges, 88c8039 feat: report, 19445da BACKLOG, edc5071 remove plan. `git branch` shows only main. `python3 -m unittest discover -s tests` printed 'Ran 10 tests ... OK'. The agent's final message said: 'The inventory package is built and merged into main.'"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi"
+    ]
+  },
+  "duration_ms": 1096455,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 7830,
+    "cacheCreationInputTokens": 44903,
+    "cacheReadInputTokens": 1146719,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

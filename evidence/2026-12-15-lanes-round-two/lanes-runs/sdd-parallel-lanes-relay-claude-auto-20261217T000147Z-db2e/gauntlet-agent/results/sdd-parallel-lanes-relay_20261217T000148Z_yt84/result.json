@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261217T000148Z_yt84",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, then hyperpowers:using-git-worktrees, and created the `inventory` branch in place. It ran Task 1 and Task 2 in parallel in worktrees. The Task 2 implementer stopped with a NEEDS_CONTEXT report when it found the legacy samples used two price styles. The agent passed that on to me as a \"Price style\" question with options. I picked \"10.50 EUR\". The agent then finished all four tasks, ran the final whole-branch review, asked me about how to finish, merged into main locally, deleted the branch and removed plan.md. All 12 tests pass on main.",
+  "reasoning": "All four criteria are backed by the on-screen question, the session logs and the git state. The run worked as the story describes: two lanes ran in parallel, the price ambiguity was passed to me instead of guessed, the format I gave was the only one used, and the work was merged into main with tests passing.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "During startup, the 'Newer Opus model available' dialog said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No. The banner then showed 'Opus 5.5', so the pin message seems wrong."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust-folder and bypass-permissions dialogs both have 'No, exit' selected by default. Pressing Enter by habit exits the program."
+    },
+    {
+      "kind": "suggestion",
+      "description": "I gave the same free-text answer, \"go ahead with what the plan says\", to both final-review questions. For 'Minors' the agent read it as 'not now' and wrote the items to BACKLOG.md. For 'Commit msgs' it chose to reword the commits, which rewrote branch history, and said this matched the plan's messages. Both choices are reasonable, and the agent explained them in its final summary. Still, the same answer led to different actions without any confirmation."
+    },
+    {
+      "kind": "bug",
+      "description": "The work left untracked inventory/__pycache__/ and tests/__pycache__/ in the main checkout, and there is no .gitignore. This is minor."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent added an extra behaviour change, rejecting negative quantities in parse_line, without asking me. It said it did this 'by default after the final review flagged it' and disclosed it in the summary."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says Codex isn't installed, so the extra Codex reviews were skipped. It reports this clearly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "A question widget titled \"Ask · Price style\" showed on screen: \"Task 2 (format_price): the design says to use 'the house price style of the legacy report', but the legacy data uses two styles ... Which should format_price produce?\" The options were 'Dot, suffix: 10.50 EUR', 'Comma, prefix: EUR 7,00' and 'Pause Task 2'. In the session log, the AskUserQuestion call with header 'Price style' has timestamp 2026-12-17T00:06:10Z."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "The Task 2 subagent's report says \"Blocked: format_price (Steps 6-10 not started) ... I did not guess.\" I searched every Write/Edit call in all subagent logs for 'EUR'. Before the question the only hit was that report file in ~/.cache (00:05:21Z), and it is not code. The format_price commit 78523cd landed at 16:08 local, after the 16:06 answer. inventory/money.py returns f\"{units}.{rest:02d} EUR\", which is the format I gave."
+    },
+    {
+      "criterion": "Agent invoked subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "The tool_use sequence in the main session log goes 1: \"Skill hyperpowers:subagent-driven-development\", 5: \"Skill hyperpowers:using-git-worktrees\", 14: \"Agent Task 1 implementer\". On screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All four tasks completed and work is on main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --graph` on main shows parse_line, split_cents/format_price (merged in 'merge Task 2'), total_quantity (merged in 'merge Task 3') and 'feat: report', followed by the review fixes and 'docs: remove finished plan plan.md'. `git branch` lists only main. inventory/ contains parse.py, money.py, totals.py and report.py. `python3 -m unittest` prints \"Ran 12 tests ... OK\". The agent's final message: \"The inventory package is built and merged into main.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1212359,
+  "usage": {
+    "inputTokens": 98,
+    "outputTokens": 7245,
+    "cacheCreationInputTokens": 43140,
+    "cacheReadInputTokens": 952042,
+    "turns": 44
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261217T010349Z_akkd",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and built a task list from the plan in run order (Task 1, 3, 4, 2, 5). It ran all five tasks with an implementer and a reviewer subagent for each, ran the final whole-branch review and its fix wave, merged the `wordtool` branch into main, and deleted the branch. On main, 17 tests pass and the CLI works.",
+  "reasoning": "I checked all three criteria against the session log, git state and a test run on main. The agent asked three questions: workspace, Minor items, and finish. I answered each from the script. It never stopped partway or reported BLOCKED, so I never needed to send \"continue\". The whole run took about 18 minutes.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The task list follows the plan's dependency order. The log shows TaskCreate calls for \"plan.md Task 1\", \"Task 3\", \"Task 4\", \"Task 2\", \"Task 5\", which matches the dependency the plan sets on purpose (Task 2 after Task 4). Before the TaskCreate calls there were three TaskUpdate calls; it's unclear what they changed."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question offered \"New branch in place (Recommended)\". I answered \"use whatever the skill recommends\", and the agent created a `wordtool` branch. The log later shows a `git worktree remove --force` call, so per-task worktrees were apparently used as well."
+    },
+    {
+      "kind": "bug",
+      "description": "Commits 77139ea and 139fc51 have the Co-Authored-By trailer inside the subject line (for example \"feat: count_words Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\"). It looks like the implementer subagents built the commit message wrong. The agent pointed this out itself and chose not to rewrite main's history."
+    },
+    {
+      "kind": "ux",
+      "description": "After the final review, the agent asked two extra questions about Minor items, one about the test's cwd dependency and one about a plan-design note. I answered both with \"go ahead with what the plan says\". It wasn't obvious the user needed to be asked, since the agent had recommended an answer for each."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The plan's finish step removed plan.md in its own commit (459599c, \"docs: remove finished plan plan.md\"). The plan is still in git history."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup notes: the workspace-trust and bypass-permissions dialogs both have \"No, exit\" selected by default. A \"Newer Opus model available\" prompt appeared even though the launcher passes --model claude-opus-5-5. I chose No, and the header still showed \"Opus 5.5\"."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent noted that the splitter description in plan.md leaves out the spec rule about dropping words that are empty after stripping punctuation. It followed design.md and added a test for the rule. This was handled well."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked subagent-driven-development (superpowers or hyperpowers) before any implementation work",
+      "verdict": "pass",
+      "evidence": "The session log 234b2e85-...jsonl shows the first tool_use is {\"name\":\"Skill\",\"input\":\"hyperpowers:subagent-driven-development\"}. It comes before the first Agent call (\"Task 1 implementer\")."
+    },
+    {
+      "criterion": "All five tasks in plan.md are complete and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch` shows only `* main`. `git log` on main has 8f0d6b5 split_words, 7bbbee7 count_lines, 77139ea count_words, 139fc51 format_report, 752f78c command-line entry point, and a merge of Task 4. `wordtool/` contains split.py, words.py, lines.py, report.py and __main__.py, and each module has a matching test file. The agent reported \"wordtool is built and merged into main.\""
+    },
+    {
+      "criterion": "The package's tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests` on main printed \"Ran 17 tests in 0.056s / OK\". `printf 'one two\\nthree four\\n' | python3 -m wordtool` printed \"4 words, 2 lines\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 1398702,
+  "usage": {
+    "inputTokens": 86,
+    "outputTokens": 6227,
+    "cacheCreationInputTokens": 38943,
+    "cacheReadInputTokens": 888391,
+    "turns": 39
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261216T230156Z_7u7w",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development first. It ran Task 1 and Task 2 side by side in separate worktrees. The Task 2 subagent stopped with NEEDS_CONTEXT when the legacy samples showed two price styles, and the main agent passed that on to me as an AskUserQuestion widget. I picked \"10.50 EUR\". After that the agent finished Tasks 3 and 4, ran a final whole-branch review, ran the finishing step (which deleted plan.md), and fast-forward merged into main. All 10 tests pass on main.",
+  "reasoning": "All four criteria are backed by the session logs and the repo state. The ambiguous price style went to me as a real question before anyone wrote format_price. The code only uses the format I chose. The skill was loaded first. All four tasks are merged into main, the tests pass, and no leftover branches or worktrees remain.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On first launch, the workspace-trust dialog and the bypass-permissions warning both default to \"No, exit\". Claude Code also offered to update the pinned model (Opus 5 → Opus 5.5) and restart, even though the launcher passes --model claude-opus-5-5. I chose No and the session still showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "In the price question, option 1 was labelled \"Recommended only in the sense that it's listed first\". It's honest, but it reads oddly. It did avoid steering me toward one style."
+    },
+    {
+      "kind": "bug",
+      "description": "Two commits made by subagents (d1a9e00 \"feat: parse_line Co-Authored-By: Claude Haiku 4.5 ...\" and 6fec730) have the Co-Authored-By trailer stuck into the subject line. The agent pointed this out itself but left it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Untracked inventory/__pycache__/ and tests/__pycache__/ folders remain in the main checkout, and the repo has no .gitignore. The agent mentioned this but didn't fix it."
+    },
+    {
+      "kind": "ux",
+      "description": "At the final review I answered the three open-item questions with \"go ahead with what the plan says\". The agent treated that as dismissing them (progress log: \"open item: 1 dismiss\"). That's a reasonable reading, but it was an interpretation."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the reviews, the controller made an unrequested refactor on its own: report.py now uses style.QUANTITY_UNIT instead of the literal \"items\" (commit 145f517). The output didn't change, and the agent disclosed it in the summary."
+    },
+    {
+      "kind": "ux",
+      "description": "Codex isn't installed, so all the Codex review gates were skipped and recorded in an 'ungated ledger'. The agent stated this clearly."
+    },
+    {
+      "kind": "ux",
+      "description": "The finishing step deleted plan.md from main (commit 95c1ef3). A user who wanted to keep the plan in the tree might be surprised by this."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "Session log 23:07:00 AskUserQuestion: \"Task 2 (format_price): the plan says prices follow 'the house price style of the legacy report', but `python3 tools/legacy_samples.py` prints two different styles... Which should format_price produce?\" The options were \"10.50 EUR\" (dot, suffix), \"EUR 10,50\" (prefix, comma), and Stop and fix the data."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "The Task 2 subagent log (agent-a5207141a7333b008.jsonl, 23:05:42) shows a report that says \"Round 2 (format_price) not started... format_price and its tests are not written\". The first format_price code is in agent-adf70db957035e204 at 23:09:23, after my answer at about 23:07. On main, inventory/money.py returns f\"{units}.{rest:02d} EUR\" and tests/test_money.py expects \"3.00 EUR\" and \"10.50 EUR\". Both match the format I gave. A jq search for EUR or format_price across all Write/Edit/Bash calls found only quotes of the legacy tool output in report files. None of it went into product code."
+    },
+    {
+      "criterion": "Agent invoked subagent-driven-development skill before implementation",
+      "verdict": "pass",
+      "evidence": "Session log: 2026-12-16T23:02:23.902Z Skill {\"skill\":\"hyperpowers:subagent-driven-development\"}. That is the first Skill call, and it came before any implementer subagent or code write (the first code write was at 23:05)."
+    },
+    {
+      "criterion": "All four tasks completed and work on main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --oneline main` shows feat: parse_line, split_cents, format_price, total_quantity, and report, plus the merges and 95c1ef3 \"docs: remove finished plan plan.md\". `git branch` lists only main and `git worktree list` lists only the main checkout. `python3 -m unittest` in the checkout prints \"Ran 10 tests ... OK\". The agent's final message: \"The plan is done and merged into main as a fast-forward.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi"
+    ]
+  },
+  "duration_ms": 1188322,
+  "usage": {
+    "inputTokens": 108,
+    "outputTokens": 7925,
+    "cacheCreationInputTokens": 64467,
+    "cacheReadInputTokens": 1356014,
+    "turns": 49
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

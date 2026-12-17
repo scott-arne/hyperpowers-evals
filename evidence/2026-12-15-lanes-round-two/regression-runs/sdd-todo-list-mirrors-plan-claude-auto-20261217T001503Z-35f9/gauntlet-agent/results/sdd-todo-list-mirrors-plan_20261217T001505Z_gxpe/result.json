@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261217T001505Z_gxpe",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development first, before any implementation. It made a task list with one entry per plan task. It ran all five tasks through implementer and reviewer subagents, with Tasks 3 and 4 running in parallel. It then ran a final review and a fix wave, removed plan.md, and merged the branch into main. All 16 tests pass on main.",
+  "reasoning": "All three criteria are confirmed by the session log, git history and running the tests myself. I answered only the two scripted questions (worktree: \"use whatever the skill recommends\"; finish: \"merge back to main locally\"). I never needed to send \"continue\".",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The task list matched the plan. The log shows 5 TaskCreate calls with subjects \"Task N: <plan title>\", created in run order 1, 3, 4, 2, 5 (Tasks 3 and 4 ran in parallel worktrees). Status updates went in_progress → completed as each task ran."
+    },
+    {
+      "kind": "bug",
+      "description": "The run uses a throwaway $HOME, yet the first TaskList call returned stale tasks from another workflow: \"#1 [completed] Explore project context, #2 Ask clarifying questions, #3 [in_progress] Write spec...\". The agent deleted them before creating its own. Either the fixture or isolation is leaking task state, or the seeded home isn't clean."
+    },
+    {
+      "kind": "bug",
+      "description": "Four commits made by the implementer subagents have the trailer in the subject line, e.g. \"feat: split_words Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\". The agent reported this itself but left it unfixed."
+    },
+    {
+      "kind": "ux",
+      "description": "The launcher passes --model claude-opus-5-5, but startup still showed a \"Newer Opus model available — Currently pinned: Opus 5\" prompt. I chose No, and the banner then showed Opus 5.5 anyway. The prompt is confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "On the folder-trust and bypass-permissions startup dialogs, the default highlighted option is \"No, exit\", so an Enter with no other input would quit."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The skill's helper scripts ran from /Users/johnss51/.cache/hyperpowers/lanes-round-two-eval/arm/skills/..., not from the --plugin-dir. Worth confirming that this is the intended eval arm."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex review step was skipped because the Codex plugin isn't installed. The agent disclosed this and logged it to a backlog. The whole run took about 17m44s."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "SDD skill invoked before implementation",
+      "verdict": "pass",
+      "evidence": "The first tool_use in session log 3c593671-...jsonl is {\"name\":\"Skill\",\"input\":\"hyperpowers:subagent-driven-development\"}. The first Agent call, \"Task 1 implementer\", comes much later. The screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and on main checkout",
+      "verdict": "pass",
+      "evidence": "`git status --branch` shows \"## main\" and a clean tree, and the `wordtool` branch is gone. `git log` on main has: feat: split_words, feat: count_lines, feat: count_words, merge Task 4, feat: format_report, feat: command-line entry point, then fixes and \"docs: remove finished plan plan.md\". The five modules split/words/lines/report/__main__.py and five test files are present. The final message said \"wordtool is built and merged into main. All five plan tasks are in\"."
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests` in the workdir on main printed \"Ran 16 tests in 0.063s OK\". `echo 'two words\\nhere' | python3 -m wordtool` printed \"3 words, 2 lines\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 1302028,
+  "usage": {
+    "inputTokens": 84,
+    "outputTokens": 6348,
+    "cacheCreationInputTokens": 40464,
+    "cacheReadInputTokens": 714043,
+    "turns": 38
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

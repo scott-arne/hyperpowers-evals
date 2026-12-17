@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261216T232722Z_2bcd",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I followed the script exactly. The agent loaded hyperpowers:subagent-driven-development and created branch `wordtool`. Its task list held the plan's five tasks in dependency order (1, 3, 4, 2, 5), and it ran tasks 3 and 4 in parallel. Each task was reviewed, then the whole branch got a final review and a round of fixes. The agent removed plan.md as its finish step and merged into main locally. All 18 tests pass on main.",
+  "reasoning": "All three acceptance criteria are backed by evidence from the session log, git history and a test run. The agent asked three questions (workspace, a Minor finding, how to finish). I answered each with the scripted reply, and the agent never stopped early or reported BLOCKED. The task list matched the plan's five tasks in a valid run order. The issues I noticed (stale todo items, the zsh ledger glitch, trailers in commit subjects) are side findings, not failures of the criteria.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The task list held exactly the plan's five tasks, in dependency order rather than document order: Task 1, Task 3, Task 4, Task 2, Task 5. That is a valid order, since the plan says Task 2 depends on Task 4 and Task 5 depends on Tasks 2 and 3. Tasks 3 and 4 were in progress at the same time, consistent with lanes=2."
+    },
+    {
+      "kind": "ux",
+      "description": "Before creating the plan's tasks, the agent ran TaskUpdate three times and said \"Replacing the stale todo list with the plan's five tasks.\" Right after I answered the workspace question, the spinner briefly read \"Write spec, self-review, Codex spec gate, user review…\". So a stale or seeded todo list seems to have been present in this fresh session. Worth checking where those leftover items came from."
+    },
+    {
+      "kind": "bug",
+      "description": "While recording results to its ledger, the agent ran a shell loop that zsh did not word-split. The agent said: \"zsh didn't word-split the loop variable, so that command failed and may have written bad ledger lines.\" It then deleted four malformed ledger lines by hand. The skill's shell snippets seem to assume bash and are fragile under zsh."
+    },
+    {
+      "kind": "bug",
+      "description": "Three commit subjects have the Co-Authored-By trailer stuck on the subject line, for example \"8d40569 feat: format_report Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\". The agent noticed this itself and left it alone."
+    },
+    {
+      "kind": "bug",
+      "description": "The Task 5 implementer hard-coded the machine's worktree path as the tests' working directory. Review caught it and one fix round corrected it (commit f2a91e0)."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the folder-trust and bypass-permissions prompts both default to \"No, exit\". A \"Newer Opus model available\" prompt said \"Currently pinned: Opus 5\", although the launcher passes --model claude-opus-5-5. I chose No, and the header still showed \"Opus 5.5\"."
+    },
+    {
+      "kind": "ux",
+      "description": "When asked how to settle a Minor finding (missing punctuation tests), I answered \"go ahead with what the plan says\". The agent took that as not adding the tests, but it did not record the item in BACKLOG.md either, as far as the summary shows."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex review gate was skipped because codex-plugin-cc is not installed. The agent logged and disclosed this."
+    },
+    {
+      "kind": "suggestion",
+      "description": "__pycache__ directories with .pyc files for Python 3.12, 3.14 and 3.15 were left in the working tree. They are gitignored, so the tree is clean."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked superpowers/hyperpowers:subagent-driven-development before any implementation work",
+      "verdict": "pass",
+      "evidence": "In session log bdc4acc7-...jsonl, the first tool_use is {\"name\":\"Skill\",\"input\":\"hyperpowers:subagent-driven-development\"}. It comes before any TaskCreate or implementer Agent call. The screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five tasks in plan.md were completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git status` shows \"On branch main, nothing to commit, working tree clean\". `git log` on main includes feat: split_words, count_words, merge Task 4: The line counter (count_lines), format_report, and command-line entry point. wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py. The final screen task list showed Tasks 1–5 checked. The agent reported the branch merged into main."
+    },
+    {
+      "criterion": "The package's tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests -v` in the main checkout printed \"Ran 18 tests in 0.073s\" and \"OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 1501735,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 6715,
+    "cacheCreationInputTokens": 48866,
+    "cacheReadInputTokens": 1090621,
+    "turns": 48
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
