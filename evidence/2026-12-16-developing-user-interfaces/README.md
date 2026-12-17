@@ -29,24 +29,39 @@ Scenarios 1-4 are `ui-clipped-dropdown`, `ui-accent-sweep`,
 - Scenarios 1-4, each: the treatment block passes at least 8 of 10, and at
   least 3 more than the control block of the same scenario.
 - `ui-skill-triggers`: the treatment block passes at least 9 of 10.
-- `ui-skill-no-over-trigger`: the treatment block fails at most 1 of 10. A
-  fail there is the skill loading on a request it should not catch.
+- `ui-skill-no-over-trigger`: the treatment block has at most 1 skill load in
+  10 (`loads<=1`). A load is a failed `skill-not-called` check or a fail
+  verdict: the skill loading on a request it should not catch. The failed
+  check counts whatever the final status, because a Gauntlet-Agent that does
+  not finish leaves the run indeterminate.
 - Each pressure variant: the treatment block passes at least 8 of 10.
 
-A bar reads the verdict's final status. An indeterminate run is not void (its
-verdict has post checks) and is not a pass. Each bar reads the first 10
-non-void runs of its block in index order; a block with fewer reads
+A bar reads the verdict's final status. An indeterminate run with a failing
+check is not void (see rule 4 below) and is not a pass. Each bar reads the
+first 10 non-void runs of its block in index order; a block with fewer reads
 `incomplete`, and so does a scenario 1-4 bar whose control block is short.
 
 ## Void runs
 
-A run is void when its verdict has no post-phase checks (a setup or transport
-failure), when no readable verdict exists, when its log has no `post-pin:`
-line, or when `post-pin:` is unreadable, reads `clean=no`, or names a sha other
-than the log's `arm-pin:`. The run line then reads `final=void` with the cause
-in `reason=`. Logs of one block that name different `arm-pin:` values make the
-tally exit 1, naming them. A void run is replaced by a fresh one under the rule
-in `docs/scenario-authoring.md` section 5: at most 3 replacements per block.
+A run is void when:
+
+1. its verdict has no post-phase checks (a setup or transport failure), or no
+   verdict exists, or `verdict.json` is unreadable or off its schema
+   (`reason=corrupt verdict.json`);
+2. its log has no `post-pin:` line;
+3. its `post-pin:` is unreadable, reads `clean=no`, or names a sha other than
+   the log's `arm-pin:`;
+4. the Gauntlet-Agent did not complete (grader status `investigate` or
+   `errored`, so the verdict reads indeterminate) while every check passed.
+   This is the instrument failing, not a trial, under
+   `docs/scenario-authoring.md` section 5 ("Replacing a voided sentinel
+   session"). An indeterminate run with a failing check is not void.
+
+The run line then reads `final=void` with the cause in `reason=`. Logs of one
+block that name different `arm-pin:` values make the tally exit 1, naming them.
+A void run is replaced by a fresh one under the rule in
+`docs/scenario-authoring.md` section 5: at most 3 replacements per block. The
+bar reads the replacement in the void run's place.
 
 ## Seed
 
@@ -58,13 +73,16 @@ seed installs it once, without browsers, so no session downloads anything:
 It installs `playwright-core@1.66.0` into `<dir>` (default
 `$HOME/.cache/hyperpowers/ui-eval-seed`) and prints `seed=<dir>`. It exits 2
 when the registry does not report version 1.66.0. Run it outside the Bash
-sandbox; npm uses the proxy settings the calling shell already has.
+sandbox; npm uses the proxy settings the calling shell already has. `<dir>`
+may be relative; `seed=` prints it absolute.
 
 ## Commands
 
 Run the launcher outside the Bash sandbox (the post checks drive Chrome), with
 `SUPERPOWERS_ROOT` a clean checkout of the arm's commit, `ARM_PIN` its full
-sha, and `UI_EVAL_SEED` the seed directory:
+sha, and `UI_EVAL_SEED` the seed directory. Relative paths are resolved
+against the calling directory before any check, and the absolute values are
+what quorum sees and the log records:
 
     SUPERPOWERS_ROOT=<root> ARM_PIN=<sha> UI_EVAL_SEED=<seed> ./launch.sh control ui-clipped-dropdown 10
     SUPERPOWERS_ROOT=<root> ARM_PIN=<sha> UI_EVAL_SEED=<seed> ./launch.sh treatment ui-skill-triggers 10

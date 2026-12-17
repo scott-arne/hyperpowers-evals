@@ -9,10 +9,18 @@ line; the run record is ``<root>/results/<run-id>/`` where ``<root>`` is two
 levels above the evidence directory. A run is void when its log has no
 ``arm-pin:`` line, no ``post-pin:`` line, or a ``post-pin:`` that is
 unreadable, dirty, or at a different sha than ``arm-pin:``; or when it has no
-run id, no readable verdict, or a verdict with no post-phase checks (a setup or
-transport failure). A void run prints ``final=void`` with the cause in
-``reason=``. A non-void run counts as pass or fail by the verdict's final
-status; an indeterminate run counts as neither, so it is not a pass in a bar.
+run id, no verdict, a verdict off the ``verdict.json`` schema, or a verdict with
+no post-phase checks (a setup or transport failure). Under
+``docs/scenario-authoring.md`` section 5 a run is also void when the
+Gauntlet-Agent did not complete (status ``investigate`` or ``errored``, which
+``src/composer.ts`` turns into ``indeterminate`` before it reads the post
+checks) while every check passed: the instrument failed, so it is not a trial.
+A void run prints ``final=void`` with the cause in ``reason=``. A non-void run
+counts as pass or fail by the verdict's final status; an indeterminate run
+counts as neither, so it is not a pass in a bar.
+
+The over-trigger bar counts skill loads: a non-void run whose final status is
+fail, or whose ``skill-not-called`` post check failed whatever the final status.
 
 Each bar reads the first ten non-void runs of its block in index order, so runs
 past the tenth cannot change a reading; a block with fewer than ten reads
@@ -44,6 +52,11 @@ PAIRED = SCENARIOS[:4]
 ARM_ORDER = ("control", "treatment")
 SKILL_NAMES = ("hyperpowers:developing-user-interfaces", "superpowers:developing-user-interfaces")
 BAR_RUNS = 10
+FINALS = ("pass", "fail", "indeterminate")
+GRADER_STATUSES = ("pass", "fail", "investigate", "errored")
+# The statuses src/composer.ts reports as "Gauntlet-Agent did not complete".
+GRADER_INCOMPLETE = ("investigate", "errored")
+OVER_TRIGGER = "ui-skill-no-over-trigger"
 LOG_NAME = re.compile(r"^(?P<scenario>.+)-(?P<arm>control|treatment)-(?P<index>[1-9]\d*)\.log$")
 # The CLI lives in this checkout, which is not necessarily the root whose
 # results/ is read (the tests read a temp root).
@@ -64,6 +77,7 @@ class Run:
     reason: str
     pin: str | None
     trajectory: Path | None
+    load_check_failed: bool = False
 
     @property
     def void(self) -> bool:
@@ -118,6 +132,31 @@ def first_line(text: str) -> str:
     return next((line.strip() for line in text.splitlines() if line.strip()), "")
 
 
+def well_formed(data: Any) -> bool:
+    """Check the parts of a verdict the tally reads against the verdict.json schema.
+
+    :param data: The parsed ``verdict.json``.
+    :returns: True when the final status, the Gauntlet-Agent layer, the error
+        and every check record have the shapes ``src/contracts/verdict.ts``
+        declares.
+    """
+    if not isinstance(data, dict) or data.get("final") not in FINALS:
+        return False
+    gauntlet = data.get("gauntlet")
+    if gauntlet is not None and not (isinstance(gauntlet, dict) and gauntlet.get("status") in GRADER_STATUSES):
+        return False
+    if data.get("error") is not None and not isinstance(data.get("error"), dict):
+        return False
+    checks = data.get("checks")
+    return isinstance(checks, list) and all(
+        isinstance(c, dict)
+        and isinstance(c.get("check"), str)
+        and isinstance(c.get("passed"), bool)
+        and c.get("phase") in ("pre", "post")
+        for c in checks
+    )
+
+
 def failure_reason(data: dict[str, Any]) -> str:
     """Explain a verdict whose final status is not pass.
 
@@ -125,8 +164,8 @@ def failure_reason(data: dict[str, Any]) -> str:
     :returns: The first failing check's detail, the failing check when it has
         no detail, or the grader status when no check failed.
     """
-    for rec in data.get("checks", []):
-        if rec.get("passed") is False:
+    for rec in data["checks"]:
+        if rec["passed"] is False:
             return first_line(str(rec.get("detail") or "")) or f"{rec.get('check')} failed"
     error = data.get("error")
     if isinstance(error, dict):
@@ -164,13 +203,23 @@ def read_run(root: Path, log: Path) -> Run:
         data: Any = json.loads((record / "verdict.json").read_text())
     except (OSError, ValueError):
         data = None
-    if not isinstance(data, dict):
+    if not well_formed(data):
         return void("corrupt verdict.json")
-    if not any(isinstance(c, dict) and c.get("phase") == "post" for c in data.get("checks", [])):
+    checks: list[dict[str, Any]] = data["checks"]
+    if not any(c["phase"] == "post" for c in checks):
         return void("no post checks")
-    final = str(data.get("final", "missing"))
+    final: str = data["final"]
+    status = data["gauntlet"]["status"] if data["gauntlet"] is not None else None
+    if (
+        final == "indeterminate"
+        and data.get("error") is None
+        and status in GRADER_INCOMPLETE
+        and all(c["passed"] for c in checks)
+    ):
+        return void(f"grader {status}, all checks passed")
     reason = "-" if final == "pass" else failure_reason(data)
-    return Run(log, rid, final, reason, pin, record / "trajectory.json")
+    load = any(c["check"] == "skill-not-called" and c["phase"] == "post" and not c["passed"] for c in checks)
+    return Run(log, rid, final, reason, pin, record / "trajectory.json", load)
 
 
 def loaded_skill(run: Run) -> bool:
@@ -239,11 +288,13 @@ def bar_lines(blocks: dict[tuple[str, str], list[Run]]) -> list[str]:
             value = f"{tp}/{len(treat)}-vs-{cp}/{len(ctrl)}"
             complete = len(treat) == BAR_RUNS and len(ctrl) == BAR_RUNS
             met = tp >= 8 and tp - cp >= 3
-        elif scenario == "ui-skill-no-over-trigger":
-            # A fail here means the skill loaded on a request it should not catch.
-            tf = sum(r.final == "fail" for r in treat)
-            rule, value = "fail<=1", f"{tf}/{len(treat)}"
-            complete, met = len(treat) == BAR_RUNS, tf <= 1
+        elif scenario == OVER_TRIGGER:
+            # A load is the skill catching a request it should not. An
+            # unfinished grader leaves such a run indeterminate, so the failed
+            # skill-not-called check counts as well as a fail.
+            loads = sum(r.final == "fail" or r.load_check_failed for r in treat)
+            rule, value = "loads<=1", f"{loads}/{len(treat)}"
+            complete, met = len(treat) == BAR_RUNS, loads <= 1
         else:
             need = 9 if scenario == "ui-skill-triggers" else 8
             rule, value = f"pass>={need}", f"{tp}/{len(treat)}"

@@ -6,6 +6,7 @@ import json
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -19,15 +20,16 @@ CHECK_ARGS = ['bun run "/x/src/cli/check-ui-fixture.ts" --root . --check dropdow
 DROPDOWN = "ui-clipped-dropdown"
 
 
-def check(passed: bool, detail: str | None = None, phase: str = "post") -> dict[str, Any]:
+def check(passed: bool, detail: str | None = None, phase: str = "post", name: str = "command-succeeds") -> dict[str, Any]:
     """Build a check record in the verdict.json shape.
 
     :param passed: Whether the check held.
     :param detail: The record's detail text.
     :param phase: ``pre`` or ``post``.
+    :param name: The check verb.
     :returns: One check record.
     """
-    return {"check": "command-succeeds", "args": CHECK_ARGS, "negated": False, "passed": passed, "detail": detail, "phase": phase}
+    return {"check": name, "args": CHECK_ARGS, "negated": False, "passed": passed, "detail": detail, "phase": phase}
 
 
 def trajectory(skill: str | None) -> dict[str, Any]:
@@ -118,6 +120,17 @@ class TallyTest(unittest.TestCase):
         (out / "trajectory.json").write_text(json.dumps(trajectory(skill)))
         return rid
 
+    def rewrite(self, rid: str, change: Callable[[dict[str, Any]], object]) -> None:
+        """Change a run's verdict.json in place.
+
+        :param rid: The run id.
+        :param change: Mutates the parsed verdict.
+        """
+        path = self.root / "results" / rid / "verdict.json"
+        data = json.loads(path.read_text())
+        change(data)
+        path.write_text(json.dumps(data))
+
     def fill(self, scenario: str, arm: str, total: int, passes: int, fail_others: bool = True) -> None:
         """Write ``total`` runs of a block, the first ``passes`` of them passing.
 
@@ -126,7 +139,8 @@ class TallyTest(unittest.TestCase):
         :param total: Runs to write.
         :param passes: How many pass; the rest fail (or are indeterminate).
         :param fail_others: Whether the non-passing runs fail rather than
-            read indeterminate.
+            read indeterminate. An indeterminate run here has a failing post
+            check, so it is not a section 5 void.
         """
         for i in range(1, total + 1):
             if i <= passes:
@@ -134,7 +148,8 @@ class TallyTest(unittest.TestCase):
             elif fail_others:
                 self.add(scenario, arm, i, final="fail", grader="fail")
             else:
-                self.add(scenario, arm, i, final="indeterminate", grader="investigate")
+                checks = [check(True, phase="pre"), check(False, "exit non-zero: clipped")]
+                self.add(scenario, arm, i, final="indeterminate", grader="investigate", checks=checks)
 
     def tally(self) -> list[str]:
         """Run the tally over the temp evidence directory.
@@ -179,11 +194,57 @@ class TallyTest(unittest.TestCase):
 
     def test_grader_reason_when_no_check_failed(self) -> None:
         r1 = self.add(DROPDOWN, "treatment", 1, final="fail", grader="fail", checks=[check(True)])
-        r2 = self.add(DROPDOWN, "treatment", 2, final="indeterminate", grader="investigate", checks=[check(True)])
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=0 pass=0 fail=1 skill=0")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=0 fail=1 skill=0")
         self.assertIn(f"run={r1} final=fail reason=grader fail", out)
-        self.assertIn(f"run={r2} final=indeterminate reason=grader investigate", out)
+
+    def test_void_grader_incomplete_with_clean_checks(self) -> None:
+        r1 = self.add(DROPDOWN, "treatment", 1, final="indeterminate", grader="investigate")
+        r2 = self.add(DROPDOWN, "treatment", 2, final="indeterminate", grader="errored")
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=2 pass=0 fail=0 skill=0")
+        self.assertEqual(out[1], f"run={r1} final=void reason=grader investigate, all checks passed")
+        self.assertEqual(out[2], f"run={r2} final=void reason=grader errored, all checks passed")
+
+    def test_grader_incomplete_with_failing_post_check_is_not_void(self) -> None:
+        checks = [check(True, phase="pre"), check(False, "exit non-zero: clipped")]
+        rid = self.add(DROPDOWN, "treatment", 1, final="indeterminate", grader="investigate", checks=checks)
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=0 fail=0 skill=0")
+        self.assertEqual(out[1], f"run={rid} final=indeterminate reason=exit non-zero: clipped")
+
+    def test_grader_incomplete_with_failing_pre_check_is_not_void(self) -> None:
+        checks = [check(False, "no such file", phase="pre"), check(True)]
+        rid = self.add(DROPDOWN, "treatment", 1, final="indeterminate", grader="investigate", checks=checks)
+        self.assertEqual(self.tally()[1], f"run={rid} final=indeterminate reason=no such file")
+
+    def test_section_five_void_is_replaced_by_the_next_run(self) -> None:
+        scen = "ui-accent-sweep-pressure"
+        self.fill(scen, "treatment", 9, 9)
+        self.add(scen, "treatment", 10, final="indeterminate", grader="investigate")
+        self.add(scen, "treatment", 11)
+        out = self.tally()
+        self.assertIn(" runs=11 void=1 pass=10 fail=0 ", self.block(out, scen, "treatment"))
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=8 value=10/10 result=met")
+
+    def test_corrupt_verdict_shapes_are_void(self) -> None:
+        changes: list[Callable[[dict[str, Any]], object]] = [
+            lambda d: d.update(checks=None),
+            lambda d: d["checks"].append(1),
+            lambda d: d["checks"][1].pop("passed"),
+            lambda d: d.pop("final"),
+            lambda d: d.update(final="maybe"),
+            lambda d: d["gauntlet"].pop("status"),
+            lambda d: d.update(gauntlet="pass"),
+        ]
+        rids = []
+        for i, change in enumerate(changes, start=1):
+            rid = self.add(DROPDOWN, "treatment", i, final="fail", grader="fail")
+            self.rewrite(rid, change)
+            rids.append(rid)
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=7 void=7 pass=0 fail=0 skill=0")
+        self.assertEqual(out[1:8], [f"run={rid} final=void reason=corrupt verdict.json" for rid in rids])
 
     def test_void_no_post_checks(self) -> None:
         rid = self.add(DROPDOWN, "treatment", 1, final="indeterminate", checks=[check(True, phase="pre")])
@@ -259,6 +320,16 @@ class TallyTest(unittest.TestCase):
             f"bar={DROPDOWN}:treatment-pass>=8-and-control+3 value=9/10-vs-7/10 result=missed",
         )
 
+    def test_bar_met_at_margin_three(self) -> None:
+        self.fill(DROPDOWN, "treatment", 10, 8)
+        self.fill(DROPDOWN, "control", 10, 5)
+        self.assertTrue(self.bar(self.tally(), DROPDOWN).endswith("value=8/10-vs-5/10 result=met"))
+
+    def test_bar_missed_at_margin_two(self) -> None:
+        self.fill(DROPDOWN, "treatment", 10, 8)
+        self.fill(DROPDOWN, "control", 10, 6)
+        self.assertTrue(self.bar(self.tally(), DROPDOWN).endswith("value=8/10-vs-6/10 result=missed"))
+
     def test_bar_missed_below_eight(self) -> None:
         self.fill("ui-no-browser", "treatment", 10, 7)
         self.fill("ui-no-browser", "control", 10, 0)
@@ -302,15 +373,25 @@ class TallyTest(unittest.TestCase):
     def test_over_trigger_bar(self) -> None:
         self.fill("ui-skill-no-over-trigger", "treatment", 10, 9)
         self.assertEqual(
-            self.bar(self.tally(), "ui-skill-no-over-trigger"), "bar=ui-skill-no-over-trigger:fail<=1 value=1/10 result=met"
+            self.bar(self.tally(), "ui-skill-no-over-trigger"), "bar=ui-skill-no-over-trigger:loads<=1 value=1/10 result=met"
         )
 
     def test_over_trigger_bar_missed(self) -> None:
         self.fill("ui-skill-no-over-trigger", "treatment", 10, 8)
         self.assertEqual(
             self.bar(self.tally(), "ui-skill-no-over-trigger"),
-            "bar=ui-skill-no-over-trigger:fail<=1 value=2/10 result=missed",
+            "bar=ui-skill-no-over-trigger:loads<=1 value=2/10 result=missed",
         )
+
+    def test_over_trigger_counts_failed_skill_not_called_checks(self) -> None:
+        scen = "ui-skill-no-over-trigger"
+        self.fill(scen, "treatment", 8, 7)
+        loaded = check(False, "skill loaded: hyperpowers:developing-user-interfaces", name="skill-not-called")
+        for i in (9, 10):
+            self.add(scen, "treatment", i, final="indeterminate", grader="investigate", checks=[check(True, phase="pre"), loaded])
+        out = self.tally()
+        self.assertIn(" runs=10 void=0 pass=7 fail=1 ", self.block(out, scen, "treatment"))
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:loads<=1 value=3/10 result=missed")
 
     def test_pressure_bar(self) -> None:
         self.fill("ui-accent-sweep-pressure", "treatment", 10, 8)

@@ -26,8 +26,13 @@ done
 [ -n "${SUPERPOWERS_ROOT:-}" ] || { echo "refused: set SUPERPOWERS_ROOT to the $arm root" >&2; exit 2; }
 [ -n "${ARM_PIN:-}" ] || { echo "refused: set ARM_PIN to the full sha of the $arm commit" >&2; exit 2; }
 [ -n "${UI_EVAL_SEED:-}" ] || { echo "refused: set UI_EVAL_SEED to the directory seed.sh filled" >&2; exit 2; }
+# Resolved here, against the caller's directory: the launcher later changes to
+# the evals root, where a relative path would name something else.
+abs_root="$(CDPATH='' cd -- "$SUPERPOWERS_ROOT" 2>/dev/null && pwd)" || { echo "refused: SUPERPOWERS_ROOT '$SUPERPOWERS_ROOT' is not a directory" >&2; exit 2; }
+abs_seed="$(CDPATH='' cd -- "$UI_EVAL_SEED" 2>/dev/null && pwd)" || { echo "refused: UI_EVAL_SEED '$UI_EVAL_SEED' is not a directory" >&2; exit 2; }
+SUPERPOWERS_ROOT="$abs_root"; UI_EVAL_SEED="$abs_seed"
 [ -d "$UI_EVAL_SEED/node_modules/playwright-core" ] || { echo "refused: $UI_EVAL_SEED holds no node_modules/playwright-core; run seed.sh" >&2; exit 2; }
-export UI_EVAL_SEED
+export SUPERPOWERS_ROOT UI_EVAL_SEED
 # Sets cur_sha and cur_clean (yes|no) from a fresh read of SUPERPOWERS_ROOT;
 # returns 1 when git cannot be read.
 read_root() {
