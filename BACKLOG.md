@@ -105,3 +105,75 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md
 `read_evals` in `evidence/2026-12-15-lanes-round-two/launch.sh` captures `git status` with stderr merged, as `read_root` does, so a git warning makes the tree read as dirty. It fails closed (the run is voided), never open.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 4 review
+
+# 2026-12-17: UI fixture check 127 paths have no always-run test
+
+The check CLI's exit-127 paths for a Chrome run that prints no `<pre>` result and for a wrong-sized viewport are tested only where Chrome is present; a fake `CHROME_BIN` script would make them always-run (`test/ui-fixture.test.ts`).
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
+
+# 2026-12-17: UI fixture clip model ignores contain: paint and clip-path
+
+`src/check/ui-fixture-page.js` counts only overflow clipping when deciding whether the open menu is visible; an ancestor clipping through `contain: paint` or `clip-path` is not detected.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
+
+# 2026-12-17: card-intact passes a fully clipped banner
+
+A banner hidden entirely by a clipping element between it and its card still passes `card-intact` (`src/check/ui-fixture.ts`); the height check still applies.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
+
+# 2026-12-17: check-ui-fixture argument parser swallows a missing flag value
+
+`src/cli/check-ui-fixture.ts` parses flags pairwise, so a flag with no value takes the next flag as its value. It still exits 127, but the message names the wrong problem.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
+
+# 2026-12-17: accent sweep follows a symlink out of the root untested
+
+The `tokens.css` read in `src/check/ui-fixture.ts` follows a symlink, and no test pins that a symlink pointing out of `--root` is not followed.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 3 review
+
+# 2026-12-17: no recorded RED run for the dropdown fixture tests
+
+`test/ui-apps-dropdown.test.ts` was written after the fixture, so no failing run was recorded before the fixture existed.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 4 review
+
+# 2026-12-17: filter-app reference fix duplicates unchanged files
+
+`test/fixtures/ui-apps/ui-filter-app-fixed` copies the shipped filter app's unchanged files, which can drift from `fixtures/ui-filter-app`.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 6 review
+
+# 2026-12-17: UI scenario checks.sh files carry no header comment
+
+The `scenarios/ui-*/checks.sh` files do not open with a comment saying what the scenario measures, as the `sdd-todo-list-mirrors-plan` Mirror does.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 7 review
+
+# 2026-12-17: UI tally counts a missing trajectory as skill not loaded
+
+`evidence/2026-12-16-developing-user-interfaces/tally.py` counts a non-void run with no `trajectory.json` as not having loaded the skill, without a warning. `skill=` is a diagnostic; the bars read the checks.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 10 review
+
+# 2026-12-17: UI launcher refusal and drift paths have no automated test
+
+`evidence/2026-12-16-developing-user-interfaces/launch.sh` refusal (exit 2) and drift (exit 3) paths were tested by hand with fake binaries only. Do one manual refusal dry run before the first campaign.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 10 review
+
+# 2026-12-17: UI tally replaced= counts voids the walk never reaches
+
+`replaced=` in `evidence/2026-12-16-developing-user-interfaces/tally.py` counts every grader-incomplete void in a block, including ones after the tenth credited run, so it can exceed the replacements consumed. The README documents it.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 10 review
+
+# 2026-12-17: UI tally misreports duplicate run ids
+
+Two logs naming the same run id make the tally exit 1 with an unreadable-validator-line message instead of naming the duplicate. It fails closed.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 10 review
