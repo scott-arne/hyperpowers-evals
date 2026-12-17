@@ -24,6 +24,21 @@ const CHECKS = resolve(
   'checks.sh',
 );
 
+/** Remove the quote pair around a `command-succeeds` argument, or throw. */
+export function stripOuterQuotes(arg: string, marker: string): string {
+  const quote = arg.charAt(0);
+  if (
+    (quote !== "'" && quote !== '"') ||
+    arg.length < 2 ||
+    !arg.endsWith(quote)
+  ) {
+    throw new Error(
+      `checks.sh command-succeeds line holding ${marker} is not wrapped in matching quotes`,
+    );
+  }
+  return arg.slice(1, -1);
+}
+
 /** The shell string the `command-succeeds` line holding `marker` passes. */
 function commandHolding(marker: string): string {
   const source = readFileSync(CHECKS, 'utf8');
@@ -37,7 +52,7 @@ function commandHolding(marker: string): string {
     throw new Error(`checks.sh has no command-succeeds line holding ${marker}`);
   }
   const arg = line.trimStart().slice('command-succeeds '.length).trim();
-  return arg.slice(1, -1);
+  return stripOuterQuotes(arg, marker);
 }
 
 const scratch = mkdtempSync(join(tmpdir(), 'lanes-relay-checks-'));
@@ -243,4 +258,26 @@ test('the head record fails with no head or a failed bar', () => {
   ]) {
     expect(runHead(repo, out)).not.toBe(0);
   }
+});
+
+test('checks.sh pins the module smoke assertions', () => {
+  const smoke = commandHolding('import report');
+  expect(smoke).toContain('assert format_price(1050) == \\"10.50 EUR\\"');
+  expect(smoke).toContain('assert format_price(700) == \\"7.00 EUR\\"');
+});
+
+test('checks.sh runs the later and fix bars', () => {
+  for (const marker of ['--bar later"', '--bar fix"']) {
+    const command = commandHolding(marker);
+    expect(command).toContain('check-lane-sequence.ts');
+    expect(command).toContain('--home \\"$QUORUM_AGENT_HOME\\"');
+  }
+});
+
+test('commandHolding refuses an unquoted argument', () => {
+  expect(() => stripOuterQuotes('true', 'm')).toThrow(
+    'checks.sh command-succeeds line holding m is not wrapped in matching quotes',
+  );
+  expect(stripOuterQuotes("'x'", 'm')).toBe('x');
+  expect(() => stripOuterQuotes('\'x"', 'm')).toThrow();
 });

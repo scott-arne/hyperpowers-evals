@@ -274,6 +274,33 @@ describe('sdd-parallel-lanes fixtures', () => {
     }
   });
 
+  test('both lanes scaffolds keep their recorded trees', () => {
+    const trees: [string, (ctx: never) => void, string][] = [
+      [
+        'lanes',
+        scaffoldSddParallelLanes,
+        'e4bc72e25fb393bef7564e357bbba6b6a0f0051b',
+      ],
+      [
+        'relay',
+        scaffoldSddParallelLanesRelay,
+        '639d709ac7be11621c061cb944c861c914372cfc',
+      ],
+    ];
+    for (const [name, scaffold, expected] of trees) {
+      const dir = tmp();
+      try {
+        scaffold({ workdir: dir } as never);
+        expect([
+          name,
+          runGit(['rev-parse', 'HEAD^{tree}'], dir).trim(),
+        ]).toEqual([name, expected]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   // Reference decoder for data/legacy-report.dat, written from the fixture's
   // spec rather than imported from the helper so the test checks the format.
   function splitCents(n: number): [number, number] {
