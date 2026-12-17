@@ -11,11 +11,14 @@ levels above the evidence directory. A run is void when its log has no
 unreadable, dirty, or at a different sha than ``arm-pin:``; or when it has no
 run id, no verdict, a verdict that quorum's own ``FinalVerdictSchema`` rejects
 (read by one ``bun`` process per tally), or a verdict with no post-phase
-checks (a setup or transport failure). Under
-``docs/scenario-authoring.md`` section 5 a run is also void when the
-Gauntlet-Agent did not complete (status ``investigate`` or ``errored``, which
-``src/composer.ts`` turns into ``indeterminate`` before it reads the post
-checks) while every check passed: the instrument failed, so it is not a trial.
+checks (a setup or transport failure); or when a post check's command
+crashed (the check CLI printed ``check-ui-fixture:`` on stderr instead of a
+judgment), or the tool-call capture was empty so the trace checks judged
+nothing. Under ``docs/scenario-authoring.md`` section 5 a run is also void
+when the Gauntlet-Agent exited without writing a result (quorum synthesizes an
+``investigate`` layer with a null ``run_id``) while every check passed: the
+instrument failed, so it is not a trial. A Gauntlet-Agent that finished and
+judged ``investigate`` or ``errored`` made a judgment, so that run counts.
 A void run prints ``final=void`` with the cause in ``reason=``. A non-void run
 counts as pass or fail by the verdict's final status; an indeterminate run
 counts as neither, so it is not a pass in a bar.
@@ -29,6 +32,10 @@ past the tenth cannot change a reading; a block with fewer than ten reads
 walking the block in index order, each one consumes a replacement, and the
 fourth reached before the tenth non-void run caps the block, so no later run is
 credited and the bar reads ``incomplete`` with ``cap-exceeded`` in its value.
+
+After the bars, a ``warning:`` line names a scenario whose control and
+treatment blocks share a pin, and an arm whose pin differs across scenarios.
+Warnings do not change the exit status.
 """
 
 import json
@@ -60,6 +67,17 @@ BAR_RUNS = 10
 REPLACEMENT_CAP = 3
 # The statuses src/composer.ts reports as "Gauntlet-Agent did not complete".
 GRADER_INCOMPLETE = ("investigate", "errored")
+# command-succeeds (src/check/fs-verbs.ts) records a non-zero exit as this
+# prefix plus stdout and stderr. An honest check-ui-fixture failure prints
+# `ui-fixture: ...` on stdout; a crash (exit 127) prints only
+# `check-ui-fixture: ...` on stderr, so the detail starts with this.
+CHECK_CRASH = "exit non-zero: check-ui-fixture: "
+# src/composer.ts's reason when the capture is empty and a trace check ran, and
+# the trace verbs' detail (src/check/verbs.ts) for the same condition. The
+# composer checks the grader first, so a run whose grader wrote no result shows
+# only the verb detail.
+CAPTURE_EMPTY_REASON = "tool-call capture was empty"
+CAPTURE_EMPTY_DETAIL = "tool-calls file missing or empty"
 OVER_TRIGGER = "ui-skill-no-over-trigger"
 LOG_NAME = re.compile(r"^(?P<scenario>.+)-(?P<arm>control|treatment)-(?P<index>[1-9]\d*)\.log$")
 # The CLI lives in this checkout, which is not necessarily the root whose
@@ -270,14 +288,28 @@ def read_verdict(run: Run, verdict: Path, issue: str | None) -> Run:
     if not any(c["phase"] == "post" for c in checks):
         return void("no post checks")
     final: str = data["final"]
-    status = data["gauntlet"]["status"] if data["gauntlet"] is not None else None
+    failed = [c for c in checks if not c["passed"]]
+    crash = next((str(c["detail"]) for c in failed if str(c["detail"] or "").startswith(CHECK_CRASH)), None)
+    if crash is not None:
+        # The agent's work was never judged; the launcher environment needs
+        # fixing, so this does not consume a section 5 replacement.
+        return void(f"check broke: {first_line(crash[len(CHECK_CRASH) :])[:ISSUE_CHARS]}")
+    if str(data["final_reason"]).startswith(CAPTURE_EMPTY_REASON) or any(c["detail"] == CAPTURE_EMPTY_DETAIL for c in failed):
+        return void("empty tool-call capture")
+    gauntlet = data["gauntlet"]
+    # src/runner/index.ts writes run_id from the result directory whenever a
+    # result exists, and null only when it synthesizes the layer because the
+    # Gauntlet-Agent exited without one; the summary can be empty, so it is
+    # not the test.
     if (
         final == "indeterminate"
         and data["error"] is None
-        and status in GRADER_INCOMPLETE
-        and all(c["passed"] for c in checks)
+        and gauntlet is not None
+        and gauntlet["status"] in GRADER_INCOMPLETE
+        and gauntlet["run_id"] is None
+        and not failed
     ):
-        return void(f"grader {status}, all checks passed", replaceable=True)
+        return void("grader wrote no result, all checks passed", replaceable=True)
     reason = "-" if final == "pass" else failure_reason(data)
     load = any(c["check"] == "skill-not-called" and c["phase"] == "post" and not c["passed"] for c in checks)
     return Run(run.log, run.rid, final, reason, run.pin, verdict.parent / "trajectory.json", load)
@@ -391,12 +423,49 @@ def bar_lines(blocks: dict[tuple[str, str], list[Run]]) -> list[str]:
     return lines
 
 
+def block_pin(runs: list[Run]) -> str | None:
+    """Return the pin a block's logs name.
+
+    :param runs: A block's runs; ``read_blocks`` has refused mixed pins.
+    :returns: The pin, or None when no log names one.
+    """
+    return next((r.pin for r in runs if r.pin is not None), None)
+
+
+def pin_warnings(blocks: dict[tuple[str, str], list[Run]], order: list[tuple[str, str]]) -> list[str]:
+    """Warn about pins that undermine the comparison between arms.
+
+    The tally refuses mixed pins within a block; across blocks it only warns,
+    since a deliberate re-pin is possible but a mistaken one silently compares
+    the wrong commits.
+
+    :param blocks: Runs per ``(scenario, arm)``.
+    :param order: The block keys in report order.
+    :returns: The ``warning:`` lines, possibly none.
+    """
+    pins = {key: pin for key in order if (pin := block_pin(blocks[key])) is not None}
+    lines: list[str] = []
+    for scenario in dict.fromkeys(s for s, _ in order):
+        shared = pins.get((scenario, "control"))
+        if shared is not None and shared == pins.get((scenario, "treatment")):
+            lines.append(f"warning: scenario={scenario} control and treatment share pin={shared}")
+    for arm in ARM_ORDER:
+        by_pin: dict[str, list[str]] = {}
+        for (scenario, block_arm), pin in pins.items():
+            if block_arm == arm:
+                by_pin.setdefault(pin, []).append(scenario)
+        if len(by_pin) > 1:
+            named = ", ".join(f"{pin} ({', '.join(scenarios)})" for pin, scenarios in by_pin.items())
+            lines.append(f"warning: arm={arm} pins differ across scenarios: {named}")
+    return lines
+
+
 def report(evidence: Path) -> list[str]:
     """Build the tally lines for an evidence directory.
 
     :param evidence: ``<root>/evidence/<slug>``.
     :returns: Per block, a ``scenario=`` line and one ``run=`` line per run,
-        then one ``bar=`` line per scenario.
+        then one ``bar=`` line per scenario, then any ``warning:`` lines.
     :raises TallyError: When the logs mix pins, the verdict validator fails,
         or a skill check cannot run.
     """
@@ -407,8 +476,7 @@ def report(evidence: Path) -> list[str]:
     for scenario, arm in order:
         runs = blocks[(scenario, arm)]
         live = [r for r in runs if not r.void]
-        pins = {r.pin for r in runs if r.pin is not None}
-        pin = pins.pop() if pins else "-"
+        pin = block_pin(runs) or "-"
         passed = sum(r.final == "pass" for r in live)
         failed = sum(r.final == "fail" for r in live)
         skill = sum(loaded_skill(r) for r in live)
@@ -418,7 +486,7 @@ def report(evidence: Path) -> list[str]:
             f"pass={passed} fail={failed} skill={skill} replaced={replaced}"
         )
         lines.extend(f"run={r.rid} final={r.final} reason={r.reason}" for r in runs)
-    return lines + bar_lines(blocks)
+    return lines + bar_lines(blocks) + pin_warnings(blocks, order)
 
 
 def main(argv: list[str]) -> int:

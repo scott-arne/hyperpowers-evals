@@ -57,22 +57,42 @@ A run is void when:
 2. its log has no `post-pin:` line;
 3. its `post-pin:` is unreadable, reads `clean=no`, or names a sha other than
    the log's `arm-pin:`;
-4. the Gauntlet-Agent did not complete (grader status `investigate` or
-   `errored`, so the verdict reads indeterminate) while every check passed.
-   This is the instrument failing, not a trial, under
+4. the Gauntlet-Agent exited without writing a result while every check
+   passed (`reason=grader wrote no result, all checks passed`). quorum then
+   synthesizes an `investigate` layer with a null `run_id`
+   (`src/runner/index.ts`); a written result always carries its run id, so the
+   null is the test. This is the instrument failing, not a trial, under
    `docs/scenario-authoring.md` section 5 ("Replacing a voided sentinel
-   session"). An indeterminate run with a failing check is not void.
+   session"). A Gauntlet-Agent that finished and judged `investigate` or
+   `errored` (a borderline criterion, with its reasoning) made a judgment: that
+   run is a non-void indeterminate, not a pass. An indeterminate run with a
+   failing check is not void either;
+5. a post check's command crashed instead of judging: its detail starts
+   `exit non-zero: check-ui-fixture:` (`reason=check broke: <message>`). The
+   check CLI prints an honest failure as `ui-fixture: ...` lines on stdout, and
+   a crash (exit 127: no Chrome, no result, a usage error) only as
+   `check-ui-fixture: ...` on stderr, which `command-succeeds` records after
+   `exit non-zero: `;
+6. the tool-call capture was empty, so the trace checks judged nothing
+   (`reason=empty tool-call capture`): the verdict's `final_reason` starts
+   `tool-call capture was empty`, or a check failed with the trace verbs'
+   detail `tool-calls file missing or empty` (the composer tests the grader
+   first, so a run whose grader also wrote no result shows only the detail).
+   Without this, an over-trigger run would count a load and a trigger run a
+   non-pass.
 
 The run line then reads `final=void` with the cause in `reason=`. Logs of one
 block that name different `arm-pin:` values make the tally exit 1, naming them.
 
 Replacements are capped under `docs/scenario-authoring.md` section 5: at most
-3 per block. Only a rule 4 void (grader `investigate` or `errored` with every
-check passed) consumes one. Setup voids (no post checks) and launcher voids
-(no `post-pin:`, pin drift, a dirty or unreadable root, no run id, no verdict,
-a corrupt verdict) do not. Launch a fresh run for any void, at the next index;
-there is no replacement ledger, and the tally reads a block's runs in launcher
-index order. Walking that order, the bar credits non-void runs until it has
+3 per block. Only a rule 4 void (the Gauntlet-Agent wrote no result, every
+check passed) consumes one. Setup voids (no post checks), launcher voids (no
+`post-pin:`, pin drift, a dirty or unreadable root, no run id, no verdict, a
+corrupt verdict), a crashed check (rule 5) and an empty capture (rule 6) do
+not. Under rules 5 and 6 the agent's work was never judged, and the launcher
+environment needs fixing before more runs are worth launching. Launch a fresh
+run for any void, at the next index; there is no replacement ledger, and the
+tally reads a block's runs in launcher index order. Walking that order, the bar credits non-void runs until it has
 10. If a fourth rule 4 void is reached before then, the block is capped: no run
 after it is credited, and the bar reads `incomplete` with `cap-exceeded` in its
 value (`value=4/4 cap-exceeded`; on a scenario 1-4 bar,
@@ -127,6 +147,13 @@ whose `trajectory.json` shows `hyperpowers:developing-user-interfaces` (or its
 skill-called`. `replaced=` counts the block's rule 4 voids, every one of them,
 including any past the tenth credited run. Then one line per bar,
 `bar=<scenario>:<rule> value=<counts> result=<met|missed|incomplete>`.
+
+Last come any warnings, which do not change the exit status:
+`warning: scenario=<id> control and treatment share pin=<sha>` when a
+scenario's two arms name the same `arm-pin:`, and
+`warning: arm=<arm> pins differ across scenarios: <sha> (<id>, ...), ...` when
+one arm's blocks name different pins across scenarios. Either usually means a
+launch used the wrong `ARM_PIN`.
 
 Tests: `python3 -m unittest test_tally.py` (they run `bun`, from the evals
 root, for the schema check and the skill count).

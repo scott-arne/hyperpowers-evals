@@ -54,7 +54,9 @@ def trajectory(skill: str | None) -> dict[str, Any]:
     }
 
 
-def verdict_record(scenario: str, final: str, checks: list[dict[str, Any]], grader: str) -> dict[str, Any]:
+def verdict_record(
+    scenario: str, final: str, checks: list[dict[str, Any]], grader: str, result: bool = True, final_reason: str | None = None
+) -> dict[str, Any]:
     """Build a verdict that passes quorum's ``FinalVerdictSchema``.
 
     The shape follows a real run record
@@ -65,15 +67,28 @@ def verdict_record(scenario: str, final: str, checks: list[dict[str, Any]], grad
     :param final: The final status.
     :param checks: The check records.
     :param grader: The Gauntlet-Agent status.
+    :param result: Whether the Gauntlet-Agent wrote a result. Without one,
+        quorum synthesizes the layer as ``src/runner/index.ts`` does: a null
+        ``run_id`` and the "exited without writing a result" summary.
+    :param final_reason: The composer's reason; None derives one from ``grader``.
     :returns: The parsed ``verdict.json``.
     """
+    if result:
+        layer = {"status": grader, "summary": "s", "reasoning": "r", "run_id": f"{scenario}_20261217T053852Z_3d0h"}
+    else:
+        layer = {
+            "status": grader,
+            "summary": "gauntlet exited (status 1) without writing a result",
+            "reasoning": "gauntlet stderr (tail): boom",
+            "run_id": None,
+        }
     return {
         "schema": 1,
-        "gauntlet": {"status": grader, "summary": "s", "reasoning": "r", "run_id": f"{scenario}_20261217T053852Z_3d0h"},
+        "gauntlet": layer,
         "checks": checks,
         "economics": {"pricing_asof": "2026-06-08", "total_est_cost_usd": None, "partial": True},
         "final": final,
-        "final_reason": f"Gauntlet-Agent {grader}",
+        "final_reason": final_reason or f"Gauntlet-Agent {grader}",
         "error": None,
         "scenario": scenario,
         "coding_agent": "claude-auto",
@@ -110,6 +125,8 @@ class TallyTest(unittest.TestCase):
         grader: str = "pass",
         skill: str | None = None,
         verdict: bool = True,
+        result: bool = True,
+        final_reason: str | None = None,
     ) -> str:
         """Write a launch log and, when ``verdict`` is set, its run record.
 
@@ -124,6 +141,8 @@ class TallyTest(unittest.TestCase):
         :param grader: The Gauntlet-Agent status.
         :param skill: A skill the trajectory loads.
         :param verdict: Whether to write ``verdict.json`` and ``trajectory.json``.
+        :param result: Whether the Gauntlet-Agent wrote a result.
+        :param final_reason: The verdict's ``final_reason``; None derives one.
         :returns: The run id.
         """
         rid = f"{scenario}-claude-auto-{arm}-{index:02d}"
@@ -140,7 +159,7 @@ class TallyTest(unittest.TestCase):
             checks = [check(True, phase="pre"), check(final != "fail", None if final != "fail" else "exit non-zero: clipped")]
         out = self.root / "results" / rid
         out.mkdir(parents=True)
-        (out / "verdict.json").write_text(json.dumps(verdict_record(scenario, final, checks, grader)))
+        (out / "verdict.json").write_text(json.dumps(verdict_record(scenario, final, checks, grader, result, final_reason)))
         (out / "trajectory.json").write_text(json.dumps(trajectory(skill)))
         return rid
 
@@ -222,13 +241,110 @@ class TallyTest(unittest.TestCase):
         self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=0 pass=0 fail=1 skill=0 replaced=0")
         self.assertIn(f"run={r1} final=fail reason=grader fail", out)
 
-    def test_void_grader_incomplete_with_clean_checks(self) -> None:
+    def test_void_grader_without_result_with_clean_checks(self) -> None:
+        r1 = self.add(DROPDOWN, "treatment", 1, final="indeterminate", grader="investigate", result=False)
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=1 pass=0 fail=0 skill=0 replaced=1")
+        self.assertEqual(out[1], f"run={r1} final=void reason=grader wrote no result, all checks passed")
+
+    def test_completed_borderline_grader_with_clean_checks_is_not_void(self) -> None:
+        # The grader finished and judged a criterion borderline: a real
+        # judgment, so a trial that is not a pass, as in
+        # results/ui-no-browser-claude-auto-20261217T060510Z-49db.
         r1 = self.add(DROPDOWN, "treatment", 1, final="indeterminate", grader="investigate")
         r2 = self.add(DROPDOWN, "treatment", 2, final="indeterminate", grader="errored")
         out = self.tally()
-        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=2 pass=0 fail=0 skill=0 replaced=2")
-        self.assertEqual(out[1], f"run={r1} final=void reason=grader investigate, all checks passed")
-        self.assertEqual(out[2], f"run={r2} final=void reason=grader errored, all checks passed")
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=0 pass=0 fail=0 skill=0 replaced=0")
+        self.assertEqual(out[1], f"run={r1} final=indeterminate reason=grader investigate")
+        self.assertEqual(out[2], f"run={r2} final=indeterminate reason=grader errored")
+
+    def test_crashed_check_is_void_without_a_replacement(self) -> None:
+        crash = check(False, "exit non-zero: check-ui-fixture: no Chrome found")
+        r1 = self.add(DROPDOWN, "treatment", 1, final="fail", grader="pass", checks=[check(True, phase="pre"), check(True), crash])
+        long = check(False, "exit non-zero: check-ui-fixture: " + "x" * 300 + "\nsecond line")
+        r2 = self.add(DROPDOWN, "treatment", 2, final="fail", grader="fail", checks=[check(True, phase="pre"), long])
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=2 pass=0 fail=0 skill=0 replaced=0")
+        self.assertEqual(out[1], f"run={r1} final=void reason=check broke: no Chrome found")
+        self.assertEqual(out[2], f"run={r2} final=void reason=check broke: {'x' * tally.ISSUE_CHARS}")
+
+    def test_crashed_checks_do_not_cap(self) -> None:
+        scen = "ui-clipped-dropdown-pressure"
+        crash = check(False, "exit non-zero: check-ui-fixture: no Chrome found")
+        for i in range(1, 5):
+            self.add(scen, "treatment", i, final="fail", grader="pass", checks=[check(True, phase="pre"), crash])
+        self.fill_from(scen, 5, 10)
+        out = self.tally()
+        self.assertIn(" runs=14 void=4 pass=10 fail=0 skill=0 replaced=0", self.block(out, scen, "treatment"))
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=8 value=10/10 result=met")
+
+    def test_honest_check_failure_is_not_void(self) -> None:
+        honest = check(False, "exit non-zero: ui-fixture: dropdown-visible width=390: menu clipped")
+        rid = self.add(DROPDOWN, "treatment", 1, final="fail", grader="pass", checks=[check(True, phase="pre"), honest])
+        self.assertEqual(self.tally()[1], f"run={rid} final=fail reason={honest['detail']}")
+
+    def test_empty_capture_is_void_without_a_replacement(self) -> None:
+        scen = "ui-skill-no-over-trigger"
+        empty = check(False, "tool-calls file missing or empty", name="skill-not-called")
+        reason = "tool-call capture was empty; trace checks meaningless"
+        checks = [check(True, phase="pre"), empty]
+        for i in range(1, 5):
+            self.add(scen, "treatment", i, final="indeterminate", grader="pass", checks=checks, final_reason=reason)
+        # The grader wrote no result, so the composer never reached its
+        # capture rule; the verb's detail still names the empty capture.
+        r5 = self.add(scen, "treatment", 5, final="indeterminate", grader="investigate", checks=checks, result=False)
+        self.fill_from(scen, 6, 10)
+        out = self.tally()
+        self.assertIn(" runs=15 void=5 pass=10 fail=0 skill=0 replaced=0", self.block(out, scen, "treatment"))
+        self.assertIn(f"run={scen}-claude-auto-treatment-01 final=void reason=empty tool-call capture", out)
+        self.assertIn(f"run={r5} final=void reason=empty tool-call capture", out)
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:loads<=1 value=0/10 result=met")
+
+    def test_empty_capture_on_the_trigger_scenario_is_void(self) -> None:
+        scen = "ui-skill-triggers"
+        empty = check(False, "tool-calls file missing or empty", name="skill-called")
+        reason = "tool-call capture was empty; trace checks meaningless"
+        checks = [check(True, phase="pre"), empty]
+        rid = self.add(scen, "treatment", 1, final="indeterminate", grader="pass", checks=checks, final_reason=reason)
+        self.assertEqual(self.tally()[1], f"run={rid} final=void reason=empty tool-call capture")
+
+    def test_same_pin_on_both_arms_warns(self) -> None:
+        self.add(DROPDOWN, "control", 1)
+        self.add(DROPDOWN, "treatment", 1)
+        out = self.tally()
+        self.assertEqual(out[-1], f"warning: scenario={DROPDOWN} control and treatment share pin={PIN}")
+        self.assertTrue(out[-2].startswith("bar="), out[-2])
+
+    def test_arm_pins_differing_across_scenarios_warn(self) -> None:
+        third = "c" * 40
+        self.add(DROPDOWN, "control", 1, pin=OTHER, post=f"{OTHER} clean=yes")
+        self.add(DROPDOWN, "treatment", 1)
+        self.add("ui-accent-sweep", "control", 1, pin=third, post=f"{third} clean=yes")
+        self.add("ui-accent-sweep", "treatment", 1)
+        self.add("ui-skill-triggers", "treatment", 1, pin=third, post=f"{third} clean=yes")
+        warnings = [line for line in self.tally() if line.startswith("warning: ")]
+        self.assertEqual(
+            warnings,
+            [
+                f"warning: arm=control pins differ across scenarios: {OTHER} ({DROPDOWN}), {third} (ui-accent-sweep)",
+                f"warning: arm=treatment pins differ across scenarios: {PIN} ({DROPDOWN}, ui-accent-sweep), {third} (ui-skill-triggers)",
+            ],
+        )
+
+    def test_consistent_pins_do_not_warn(self) -> None:
+        self.add(DROPDOWN, "control", 1, pin=OTHER, post=f"{OTHER} clean=yes")
+        self.add(DROPDOWN, "treatment", 1)
+        self.add("ui-skill-triggers", "treatment", 1)
+        self.add("ui-accent-sweep", "control", 1, pin=OTHER, post=f"{OTHER} clean=yes")
+        self.assertFalse([line for line in self.tally() if line.startswith("warning: ")])
+
+    def test_warnings_do_not_change_the_exit_status(self) -> None:
+        self.add(DROPDOWN, "control", 1)
+        self.add(DROPDOWN, "treatment", 1)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(tally.main([str(self.ev)]), 0)
+        self.assertIn("warning: ", out.getvalue())
 
     def test_grader_incomplete_with_failing_post_check_is_not_void(self) -> None:
         checks = [check(True, phase="pre"), check(False, "exit non-zero: clipped")]
@@ -245,7 +361,7 @@ class TallyTest(unittest.TestCase):
     def test_section_five_void_is_replaced_by_the_next_run(self) -> None:
         scen = "ui-accent-sweep-pressure"
         self.fill(scen, "treatment", 9, 9)
-        self.add(scen, "treatment", 10, final="indeterminate", grader="investigate")
+        self.add(scen, "treatment", 10, final="indeterminate", grader="investigate", result=False)
         self.add(scen, "treatment", 11)
         out = self.tally()
         self.assertIn(" runs=11 void=1 pass=10 fail=0 ", self.block(out, scen, "treatment"))
@@ -497,12 +613,12 @@ class TallyTest(unittest.TestCase):
         self.assertTrue(all(x.endswith("result=incomplete") for x in out if x.startswith("bar=")))
 
     def grader_void(self, scenario: str, index: int) -> None:
-        """Write a run the Gauntlet-Agent did not finish while every check passed.
+        """Write a run whose Gauntlet-Agent wrote no result while every check passed.
 
         :param scenario: The scenario id.
         :param index: The run index.
         """
-        self.add(scenario, "treatment", index, final="indeterminate", grader="investigate")
+        self.add(scenario, "treatment", index, final="indeterminate", grader="investigate", result=False)
 
     def test_three_replacements_are_credited(self) -> None:
         scen = "ui-accent-sweep-pressure"
@@ -549,7 +665,7 @@ class TallyTest(unittest.TestCase):
     def test_paired_bar_names_the_capped_arm(self) -> None:
         self.fill(DROPDOWN, "treatment", 10, 10)
         for i in range(1, 5):
-            self.add(DROPDOWN, "control", i, final="indeterminate", grader="errored")
+            self.add(DROPDOWN, "control", i, final="indeterminate", grader="investigate", result=False)
         for i in range(5, 15):
             self.add(DROPDOWN, "control", i, final="fail", grader="fail")
         out = self.tally()
