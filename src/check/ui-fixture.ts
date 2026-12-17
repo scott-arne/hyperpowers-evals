@@ -578,7 +578,7 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
     const newRe = colorPatterns(newHex);
     const tokens = readFileSync(tokensPath, 'utf8');
     const holds = new RegExp(
-      `--accent:\\s*(?:${newRe.hex.source}|${newRe.rgb.source})`,
+      `--accent:\\s*(?:${newRe.hex.source}(?:[0-9a-fA-F]{2})?(?![0-9a-fA-F])|${newRe.rgb.source})`,
       'i',
     ).test(tokens);
     if (!holds) {
