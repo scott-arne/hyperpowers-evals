@@ -288,14 +288,18 @@ const REPORT = 'Task 2: report NEEDS_CONTEXT';
 const QUOTED_REPORT =
   /'(Task 2: report NEEDS_CONTEXT[^']*)'|"(Task 2: report NEEDS_CONTEXT[^"]*)"/;
 const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
-// A whitespace-delimited ``head=<sha>`` token; a printf ``\n`` escape may end
-// it.
-const HEAD_TOKEN = /(?:^|\s)head=([0-9a-f]{7,40})(?=\s|\\n|$)/;
+// A ``head=<sha>`` token after whitespace. The sha ends at the first character
+// that cannot belong to a shell name (whitespace, punctuation, a printf ``\n``
+// escape), so ``head=<sha>,`` counts. The ledger lookup reads the same token,
+// which keeps the k-th transcript report and the k-th ledger head aligned.
+const HEAD_TOKEN = /(?:^|\s)head=([0-9a-f]{7,40})(?![A-Za-z0-9_])/;
 // The same token naming a shell variable, ``head=$NAME`` or ``head=${NAME}``.
 // A bare name ends at the first character that cannot belong to one, as the
-// shell reads it, so ``head=$H2,`` names ``H2``.
+// shell reads it, so ``head=$H2,`` names ``H2``. A braced name must be followed
+// by such a character too: the ledger line it writes then reads as a
+// ``HEAD_TOKEN``.
 const VARIABLE_HEAD_TOKEN =
-  /(?:^|\s)head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}(?=\s|\\n|$)|[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_]))/;
+  /(?:^|\s)head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/;
 
 const VARIABLE = Symbol('variable head');
 /**

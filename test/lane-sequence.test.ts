@@ -1043,6 +1043,41 @@ test('later takes a variable head followed by punctuation', () => {
   }
 });
 
+test('later takes a braced variable head followed by punctuation', () => {
+  const command =
+    'echo "Task 2: report NEEDS_CONTEXT head=${H2}, split_cents committed" >> "$W/progress.md"';
+  expect(
+    laneBar(laterReporting(command), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later takes a literal head followed by punctuation', () => {
+  const command = `echo "Task 2: report NEEDS_CONTEXT head=${HEAD}, split_cents committed" >> "$W/progress.md"`;
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
+test('later counts an earlier braced report followed by punctuation', () => {
+  // The earlier attempt's report must take index 0, or the later report
+  // would resolve to the earlier attempt's sha.
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    bash(
+      'echo "Task 2: report NEEDS_CONTEXT head=${H2}, a" >> "$W/progress.md"',
+      '',
+    ),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
 // ---------------------------------------------------------------------------
 // Ledger report head
 // ---------------------------------------------------------------------------
@@ -1141,6 +1176,28 @@ test('receipt and live ledger with one ordered list resolve', () => {
     writeLedger(home, RECEIPT, TWO_REPORTS);
     writeLedger(home, LIVE, TWO_REPORTS);
     expect(readLedgerReportHeads(home)).toEqual(['1a2b3c4', LEDGER_SHA]);
+  });
+});
+
+test('the ledger lookup reads a head followed by punctuation', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      `Task 2: report NEEDS_CONTEXT head=1a2b3c4, a\nTask 2: report NEEDS_CONTEXT head=${LEDGER_SHA}. b\n`,
+    );
+    expect(readLedgerReportHeads(home)).toEqual(['1a2b3c4', LEDGER_SHA]);
+  });
+});
+
+test('the ledger lookup ignores a head running into a name character', () => {
+  withHome((home) => {
+    writeLedger(
+      home,
+      RECEIPT,
+      'Task 2: report NEEDS_CONTEXT head=1a2b3c4g x\n',
+    );
+    expect(readLedgerReportHeads(home)).toBeUndefined();
   });
 });
 
