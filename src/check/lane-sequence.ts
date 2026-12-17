@@ -429,12 +429,27 @@ function reportHead(
  * - a report whose ``head=`` token is neither a hex sha nor a plain variable
  *   writes a head only the shell knows.
  *
+ * Those rules name shapes, and the line parser misreads others (quotes nested
+ * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
+ * occurrence the parser examined on a ledger-append report line, whatever it
+ * made of it, against the occurrences in the whole command. When the command
+ * appends to the ledger anywhere and holds more occurrences than were
+ * examined, one may have written a ledger line the parser did not count, so
+ * ``UNKNOWN`` leads the list: no variable head of this call resolves by an
+ * index the missed report may have shifted. The call's literal heads are still
+ * returned, since a literal head names its sha without the index. A command
+ * that mentions the report without appending to the ledger (a grep of it) is
+ * left alone.
+ *
  * :param command: A Bash call's command text.
  * :returns: Every reported head, or ``UNKNOWN`` for a report the transcript
  *   cannot count exactly, in command order.
  */
 function needsReportHeads(command: string): ReportEntry[] {
   const heads: ReportEntry[] = [];
+  const occurrences = (text: string): number =>
+    text.split(`${REPORT} `).length - 1;
+  let examined = 0;
   const lines = command.split('\n');
   // The quote a heredoc opener left open (``-m "$(cat <<'EOF'``), which the
   // line after the body continues.
@@ -456,6 +471,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         if (!ECHO.test(seg) || !appendsToLedger(seg)) continue;
         const m = QUOTED_REPORT.exec(seg);
         if (m === null) continue;
+        examined += occurrences(seg);
         if (
           seg.split(`${REPORT} `).length > 2 ||
           seg.includes('\n') ||
@@ -480,11 +496,14 @@ function needsReportHeads(command: string): ReportEntry[] {
       const body = lines[i] as string;
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
       if (!toLedger || !body.startsWith(REPORT)) continue;
+      examined += occurrences(body);
       const head = reportHead(body, expands);
       if (head !== undefined) heads.push(head);
     }
     carried = openQuote(line) ?? '';
   }
+  if (occurrences(command) > examined && LEDGER_APPEND.test(command))
+    heads.unshift(UNKNOWN);
   return heads;
 }
 

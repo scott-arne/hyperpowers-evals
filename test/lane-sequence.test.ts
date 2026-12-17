@@ -1328,6 +1328,45 @@ test('later counts a report after a comment or a heredoc inside quotes', () => {
   }
 });
 
+// The parser cannot count the report, and no shape rule names it; the call
+// still appends to the ledger, so the index is unknown from it on.
+test('later fails closed after a report a nested quote hides', () => {
+  // ``QUOTED`` pairs quotes flatly, so the apostrophe inside ``$(...)`` reads
+  // as an open quote and swallows the echo into the commit.
+  const earlier =
+    'git -C wt commit -qm "$(printf "it\'s")"\necho "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed after an echoed heredoc report', () => {
+  // The heredoc's opener line does not append; the ``)"`` line does.
+  const earlier =
+    'echo "$(cat <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 a\nEOF\n)" >> "$W/progress.md"';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later resolves after a call that only reads the report text', () => {
+  for (const earlier of [
+    'grep "Task 2: report NEEDS_CONTEXT" "$W/progress.md"',
+    // The text the backstop counts, with no ledger append in the command.
+    'grep -c "Task 2: report NEEDS_CONTEXT head=" "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: [LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {
