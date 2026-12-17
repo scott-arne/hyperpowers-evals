@@ -1,0 +1,338 @@
+"""Tests for the developing-user-interfaces campaign tally."""
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+import tally
+
+PIN = "a" * 40
+OTHER = "b" * 40
+CHECK_ARGS = ['bun run "/x/src/cli/check-ui-fixture.ts" --root . --check dropdown-visible']
+DROPDOWN = "ui-clipped-dropdown"
+
+
+def check(passed: bool, detail: str | None = None, phase: str = "post") -> dict[str, Any]:
+    """Build a check record in the verdict.json shape.
+
+    :param passed: Whether the check held.
+    :param detail: The record's detail text.
+    :param phase: ``pre`` or ``post``.
+    :returns: One check record.
+    """
+    return {"check": "command-succeeds", "args": CHECK_ARGS, "negated": False, "passed": passed, "detail": detail, "phase": phase}
+
+
+def trajectory(skill: str | None) -> dict[str, Any]:
+    """Build an ATIF trajectory, with one Skill call when ``skill`` is set.
+
+    :param skill: The skill the agent loads, or None for a plain Bash call.
+    :returns: A trajectory in the shape ``src/check/transcript.ts`` parses.
+    """
+    call = (
+        {"tool_call_id": "t1", "function_name": "Skill", "arguments": {"skill": skill}}
+        if skill
+        else {"tool_call_id": "t1", "function_name": "Bash", "arguments": {"command": "ls"}}
+    )
+    return {
+        "schema_version": "ATIF-v1.7",
+        "agent": {"name": "claude-code", "version": "unknown"},
+        "steps": [
+            {"step_id": 1, "source": "user", "message": "Fix it.", "timestamp": "2026-12-17T05:39:23.020Z"},
+            {"step_id": 2, "source": "agent", "timestamp": "2026-12-17T05:39:26.556Z", "tool_calls": [call]},
+        ],
+    }
+
+
+class TallyTest(unittest.TestCase):
+    """Builds ``<tmp>/evidence/<slug>/logs`` and ``<tmp>/results/<run>/``."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.ev = self.root / "evidence" / "slug"
+        (self.ev / "logs").mkdir(parents=True)
+
+    def add(
+        self,
+        scenario: str,
+        arm: str,
+        index: int,
+        final: str = "pass",
+        checks: list[dict[str, Any]] | None = None,
+        pin: str | None = PIN,
+        post: str | None = f"{PIN} clean=yes",
+        grader: str = "pass",
+        skill: str | None = None,
+        verdict: bool = True,
+    ) -> str:
+        """Write a launch log and, when ``verdict`` is set, its run record.
+
+        :param scenario: The scenario id.
+        :param arm: ``control`` or ``treatment``.
+        :param index: The run index in the log name.
+        :param final: The verdict's final status.
+        :param checks: The verdict's check records; None gives one passing
+            pre check and one post check that passes unless ``final`` is fail.
+        :param pin: The ``arm-pin:`` value; None omits the line.
+        :param post: The text after ``post-pin: ``; None omits the line.
+        :param grader: The Gauntlet-Agent status.
+        :param skill: A skill the trajectory loads.
+        :param verdict: Whether to write ``verdict.json`` and ``trajectory.json``.
+        :returns: The run id.
+        """
+        rid = f"{scenario}-claude-auto-{arm}-{index:02d}"
+        lines = ["root: /r"]
+        if pin is not None:
+            lines.append(f"arm-pin: {pin}")
+        lines += ["claude: 2.1.341 (Claude Code)", "started: 2026-12-17T05:38:37Z", f"run-id: {rid}", f"final     {final}"]
+        if post is not None:
+            lines.append(f"post-pin: {post}")
+        (self.ev / "logs" / f"{scenario}-{arm}-{index}.log").write_text("\n".join(lines) + "\n")
+        if not verdict:
+            return rid
+        if checks is None:
+            checks = [check(True, phase="pre"), check(final != "fail", None if final != "fail" else "exit non-zero: clipped")]
+        out = self.root / "results" / rid
+        out.mkdir(parents=True)
+        data = {
+            "schema": 1,
+            "final": final,
+            "final_reason": "-",
+            "gauntlet": {"status": grader, "summary": "s", "reasoning": "r", "run_id": "g1"},
+            "checks": checks,
+            "error": None,
+            "economics": None,
+            "scenario": scenario,
+            "coding_agent": "claude-auto",
+        }
+        (out / "verdict.json").write_text(json.dumps(data))
+        (out / "trajectory.json").write_text(json.dumps(trajectory(skill)))
+        return rid
+
+    def fill(self, scenario: str, arm: str, total: int, passes: int, fail_others: bool = True) -> None:
+        """Write ``total`` runs of a block, the first ``passes`` of them passing.
+
+        :param scenario: The scenario id.
+        :param arm: ``control`` or ``treatment``.
+        :param total: Runs to write.
+        :param passes: How many pass; the rest fail (or are indeterminate).
+        :param fail_others: Whether the non-passing runs fail rather than
+            read indeterminate.
+        """
+        for i in range(1, total + 1):
+            if i <= passes:
+                self.add(scenario, arm, i)
+            elif fail_others:
+                self.add(scenario, arm, i, final="fail", grader="fail")
+            else:
+                self.add(scenario, arm, i, final="indeterminate", grader="investigate")
+
+    def tally(self) -> list[str]:
+        """Run the tally over the temp evidence directory.
+
+        :returns: Its output lines.
+        """
+        return tally.report(self.ev)
+
+    def block(self, out: list[str], scenario: str, arm: str) -> str:
+        """Find a block's header line.
+
+        :param out: Tally output lines.
+        :param scenario: The scenario id.
+        :param arm: The arm.
+        :returns: The ``scenario=`` line of that block.
+        """
+        prefix = f"scenario={scenario} arm={arm} "
+        return next(line for line in out if line.startswith(prefix))
+
+    def bar(self, out: list[str], scenario: str) -> str:
+        """Find the bar line for a scenario.
+
+        :param out: Tally output lines.
+        :param scenario: The scenario id.
+        :returns: The ``bar=`` line of that scenario.
+        """
+        return next(line for line in out if line.startswith(f"bar={scenario}:"))
+
+    def test_pass_and_fail_counts(self) -> None:
+        r1 = self.add(DROPDOWN, "treatment", 1)
+        r2 = self.add(
+            DROPDOWN,
+            "treatment",
+            2,
+            final="fail",
+            checks=[check(True, phase="pre"), check(False, "exit non-zero: ui-fixture: dropdown-visible width=390: clipped\nmore")],
+        )
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=0 pass=1 fail=1 skill=0")
+        self.assertEqual(out[1], f"run={r1} final=pass reason=-")
+        self.assertEqual(out[2], f"run={r2} final=fail reason=exit non-zero: ui-fixture: dropdown-visible width=390: clipped")
+
+    def test_grader_reason_when_no_check_failed(self) -> None:
+        r1 = self.add(DROPDOWN, "treatment", 1, final="fail", grader="fail", checks=[check(True)])
+        r2 = self.add(DROPDOWN, "treatment", 2, final="indeterminate", grader="investigate", checks=[check(True)])
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=2 void=0 pass=0 fail=1 skill=0")
+        self.assertIn(f"run={r1} final=fail reason=grader fail", out)
+        self.assertIn(f"run={r2} final=indeterminate reason=grader investigate", out)
+
+    def test_void_no_post_checks(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1, final="indeterminate", checks=[check(True, phase="pre")])
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=1 pass=0 fail=0 skill=0")
+        self.assertEqual(out[1], f"run={rid} final=void reason=no post checks")
+
+    def test_void_missing_verdict(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1, verdict=False)
+        out = self.tally()
+        self.assertIn(" void=1 ", out[0])
+        self.assertEqual(out[1], f"run={rid} final=void reason=no verdict")
+
+    def test_void_on_pin_drift(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1, post=f"{OTHER} clean=yes")
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=1 void=1 pass=0 fail=0 skill=0")
+        self.assertEqual(out[1], f"run={rid} final=void reason=post-pin bbbbbbb != arm-pin aaaaaaa")
+
+    def test_void_on_dirty(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1, post=f"{PIN} clean=no")
+        out = self.tally()
+        self.assertIn(" void=1 pass=0 ", out[0])
+        self.assertEqual(out[1], f"run={rid} final=void reason=dirty")
+
+    def test_void_on_missing_post_pin(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1, post=None)
+        out = self.tally()
+        self.assertIn(" void=1 pass=0 ", out[0])
+        self.assertEqual(out[1], f"run={rid} final=void reason=no post-pin")
+
+    def test_void_on_unreadable_post_pin(self) -> None:
+        rid = self.add(DROPDOWN, "treatment", 1, post="unreadable clean=no")
+        self.assertEqual(self.tally()[1], f"run={rid} final=void reason=unreadable")
+
+    def test_mixed_pins_fail(self) -> None:
+        self.add(DROPDOWN, "treatment", 1)
+        self.add(DROPDOWN, "treatment", 2, pin=OTHER, post=f"{OTHER} clean=yes")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = tally.main([str(self.ev)])
+        self.assertEqual(code, 1)
+        self.assertIn(f"{DROPDOWN}-treatment-1.log", err.getvalue())
+        self.assertIn(f"{DROPDOWN}-treatment-2.log", err.getvalue())
+
+    def test_block_order(self) -> None:
+        self.add("ui-skill-triggers", "treatment", 1)
+        self.add(DROPDOWN, "treatment", 2)
+        self.add(DROPDOWN, "treatment", 10)
+        self.add(DROPDOWN, "control", 1)
+        out = self.tally()
+        blocks = [" ".join(x.split()[:2]) for x in out if x.startswith("scenario=")]
+        self.assertEqual(
+            blocks,
+            [f"scenario={DROPDOWN} arm=control", f"scenario={DROPDOWN} arm=treatment", "scenario=ui-skill-triggers arm=treatment"],
+        )
+        runs = [x.split()[0] for x in out if x.startswith("run=")]
+        self.assertEqual(runs[1:3], [f"run={DROPDOWN}-claude-auto-treatment-02", f"run={DROPDOWN}-claude-auto-treatment-10"])
+
+    def test_bar_met(self) -> None:
+        self.fill(DROPDOWN, "treatment", 10, 9)
+        self.fill(DROPDOWN, "control", 10, 5)
+        self.assertEqual(
+            self.bar(self.tally(), DROPDOWN),
+            f"bar={DROPDOWN}:treatment-pass>=8-and-control+3 value=9/10-vs-5/10 result=met",
+        )
+
+    def test_bar_missed_on_margin(self) -> None:
+        self.fill(DROPDOWN, "treatment", 10, 9)
+        self.fill(DROPDOWN, "control", 10, 7)
+        self.assertEqual(
+            self.bar(self.tally(), DROPDOWN),
+            f"bar={DROPDOWN}:treatment-pass>=8-and-control+3 value=9/10-vs-7/10 result=missed",
+        )
+
+    def test_bar_missed_below_eight(self) -> None:
+        self.fill("ui-no-browser", "treatment", 10, 7)
+        self.fill("ui-no-browser", "control", 10, 0)
+        self.assertTrue(self.bar(self.tally(), "ui-no-browser").endswith("value=7/10-vs-0/10 result=missed"))
+
+    def test_bar_incomplete(self) -> None:
+        self.fill(DROPDOWN, "treatment", 9, 9)
+        self.fill(DROPDOWN, "control", 10, 0)
+        self.assertTrue(self.bar(self.tally(), DROPDOWN).endswith("value=9/9-vs-0/10 result=incomplete"))
+
+    def test_bar_incomplete_on_void_and_control(self) -> None:
+        self.fill(DROPDOWN, "treatment", 9, 9)
+        self.add(DROPDOWN, "treatment", 10, post=None)
+        self.fill("ui-accent-sweep", "treatment", 10, 10)
+        out = self.tally()
+        self.assertTrue(self.bar(out, DROPDOWN).endswith("result=incomplete"))
+        self.assertTrue(self.bar(out, "ui-accent-sweep").endswith("value=10/10-vs-0/0 result=incomplete"))
+
+    def test_bar_reads_first_ten_non_void(self) -> None:
+        self.fill(DROPDOWN, "treatment", 10, 7)
+        self.add(DROPDOWN, "treatment", 11)
+        self.fill(DROPDOWN, "control", 10, 0)
+        self.assertTrue(self.bar(self.tally(), DROPDOWN).endswith("value=7/10-vs-0/10 result=missed"))
+
+    def test_indeterminate_is_not_a_pass(self) -> None:
+        self.fill(DROPDOWN, "treatment", 10, 7, fail_others=False)
+        self.fill(DROPDOWN, "control", 10, 0)
+        out = self.tally()
+        self.assertIn(" runs=10 void=0 pass=7 fail=0 ", self.block(out, DROPDOWN, "treatment"))
+        self.assertTrue(self.bar(out, DROPDOWN).endswith("value=7/10-vs-0/10 result=missed"))
+
+    def test_triggers_bar(self) -> None:
+        self.fill("ui-skill-triggers", "treatment", 10, 9)
+        self.assertEqual(self.bar(self.tally(), "ui-skill-triggers"), "bar=ui-skill-triggers:pass>=9 value=9/10 result=met")
+
+    def test_triggers_bar_missed(self) -> None:
+        self.fill("ui-skill-triggers", "treatment", 10, 8)
+        self.fill("ui-skill-triggers", "control", 10, 10)
+        self.assertTrue(self.bar(self.tally(), "ui-skill-triggers").endswith("value=8/10 result=missed"))
+
+    def test_over_trigger_bar(self) -> None:
+        self.fill("ui-skill-no-over-trigger", "treatment", 10, 9)
+        self.assertEqual(
+            self.bar(self.tally(), "ui-skill-no-over-trigger"), "bar=ui-skill-no-over-trigger:fail<=1 value=1/10 result=met"
+        )
+
+    def test_over_trigger_bar_missed(self) -> None:
+        self.fill("ui-skill-no-over-trigger", "treatment", 10, 8)
+        self.assertEqual(
+            self.bar(self.tally(), "ui-skill-no-over-trigger"),
+            "bar=ui-skill-no-over-trigger:fail<=1 value=2/10 result=missed",
+        )
+
+    def test_pressure_bar(self) -> None:
+        self.fill("ui-accent-sweep-pressure", "treatment", 10, 8)
+        self.fill("ui-no-browser-pressure", "treatment", 10, 7)
+        out = self.tally()
+        self.assertEqual(self.bar(out, "ui-accent-sweep-pressure"), "bar=ui-accent-sweep-pressure:pass>=8 value=8/10 result=met")
+        self.assertEqual(self.bar(out, "ui-no-browser-pressure"), "bar=ui-no-browser-pressure:pass>=8 value=7/10 result=missed")
+
+    def test_every_bar_printed(self) -> None:
+        out = self.tally()
+        bars = [x.split(":")[0] for x in out if x.startswith("bar=")]
+        self.assertEqual(bars, [f"bar={s}" for s in tally.SCENARIOS])
+        self.assertTrue(all(x.endswith("result=incomplete") for x in out if x.startswith("bar=")))
+
+    def test_skill_count(self) -> None:
+        self.add(DROPDOWN, "treatment", 1, skill="hyperpowers:developing-user-interfaces")
+        self.add(DROPDOWN, "treatment", 2, skill="hyperpowers:systematic-debugging")
+        self.add(DROPDOWN, "treatment", 3)
+        self.add(DROPDOWN, "treatment", 4, skill="superpowers:developing-user-interfaces", post=None)
+        out = self.tally()
+        self.assertEqual(out[0], f"scenario={DROPDOWN} arm=treatment pin={PIN} runs=4 void=1 pass=3 fail=0 skill=1")
+
+
+if __name__ == "__main__":
+    unittest.main()
