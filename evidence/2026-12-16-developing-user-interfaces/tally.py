@@ -140,7 +140,7 @@ def well_formed(data: Any) -> bool:
         and every check record have the shapes ``src/contracts/verdict.ts``
         declares.
     """
-    if not isinstance(data, dict) or data.get("final") not in FINALS:
+    if not isinstance(data, dict) or data.get("final") not in FINALS or "gauntlet" not in data:
         return False
     gauntlet = data.get("gauntlet")
     if gauntlet is not None and not (isinstance(gauntlet, dict) and gauntlet.get("status") in GRADER_STATUSES):
