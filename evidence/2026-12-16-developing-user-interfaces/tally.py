@@ -20,10 +20,13 @@ instrument failed, so it is not a trial. A Gauntlet-Agent that finished and
 judged ``investigate`` or ``errored`` made a judgment, so that run counts.
 
 An empty tool-call capture is read from the run's Claude session logs, since
-quorum keeps no ``trajectory.json`` without a tool call. When quorum's Claude
-normalizer finds an agent reply there, the run is a text-only reply: a real
-trial that reads ``indeterminate``, with no skill call. Otherwise the capture
-failed, and the run is a section 5 void.
+quorum keeps no ``trajectory.json`` without a tool call. A run that left no
+session log (quorum then reports ``no Claude transcript captured``) never
+started its agent: a setup void. When quorum's Claude normalizer finds an
+agent reply in a log, ignoring ``<synthetic>`` entries (provider errors and
+harness notices), the run is a text-only reply: a real trial that reads
+``indeterminate``, with no skill call. Otherwise the capture failed while the
+agent may have run, and the run is a section 5 void.
 
 A void run prints ``final=void`` with the cause in ``reason=``. A non-void run
 counts as pass or fail by the verdict's final status; an indeterminate run
@@ -94,9 +97,15 @@ CAPTURE_EMPTY_DETAIL = "tool-calls file missing or empty"
 # for them (coding-agents/claude-auto.yaml). The campaigns run claude-auto only.
 SESSION_LOGS = (".claude", "projects")
 SESSION_GLOB = "**/*.jsonl"
+# quorum writes this capture error only when the run left no session log, which
+# happens when the Coding-Agent never started (captureCascadeVerdict).
+CAPTURE_NO_LOG = CAPTURE_EMPTY_ERRORS[0]
 # Answers, per session log on stdin (a JSON list of paths), whether quorum's own
 # Claude normalizer finds an agent step with a message in it. One JSON line per
-# path: {"path", "reply"}; an unreadable or unparsable log has no reply.
+# path: {"path", "reply"}; an unreadable or unparsable log has no reply. Claude
+# Code writes provider errors and harness notices (`API Error: 529 Overloaded`)
+# as assistant entries with model "<synthetic>", which the normalizer keeps as
+# agent steps with that model_name; the agent never answered in them.
 REPLY_FINDER = """
 import { readFileSync } from 'node:fs';
 import { normalizeClaudeLegacy } from './src/normalize/claude.ts';
@@ -108,6 +117,7 @@ for (const path of paths) {
     reply = trajectory.steps.some(
       (step) =>
         step.source === 'agent' &&
+        step.model_name !== '<synthetic>' &&
         (typeof step.message === 'string' ? step.message.trim() !== '' : (step.message ?? []).length > 0),
     );
   } catch {
@@ -337,17 +347,21 @@ def session_logs(root: Path, rid: str) -> list[Path]:
     return logs
 
 
-def replied(root: Path, verdicts: list[tuple[str, Path]], issues: dict[Path, str | None]) -> dict[Path, bool]:
+def replied(
+    root: Path, verdicts: list[tuple[str, Path]], issues: dict[Path, str | None]
+) -> dict[Path, bool | None]:
     """Find which empty-capture runs hold an agent reply, in one ``bun`` run.
 
     :param root: The evals root holding ``results/``.
     :param verdicts: Run ids and their ``verdict.json`` files.
     :param issues: The schema's issues per verdict; corrupt ones are skipped.
-    :returns: Per empty-capture verdict, whether a session log of its run
-        holds an agent reply.
-    :raises TallyError: When the reply finder fails.
+    :returns: Per empty-capture verdict, None when its run left no session log
+        or quorum reports none, else whether a session log holds an agent
+        reply.
+    :raises TallyError: When the reply finder fails, or prints a line without
+        a boolean ``reply``.
     """
-    logs: dict[Path, list[Path]] = {}
+    logs: dict[Path, list[Path] | None] = {}
     for rid, verdict in verdicts:
         if issues[verdict] is not None:
             continue
@@ -356,9 +370,16 @@ def replied(root: Path, verdicts: list[tuple[str, Path]], issues: dict[Path, str
         except (OSError, ValueError):
             continue
         if capture_empty(data):
-            logs[verdict] = session_logs(root, rid)
-    rows = bun_lines(REPLY_FINDER, [log for paths in logs.values() for log in paths], "reply finder")
-    return {verdict: any(rows[log]["reply"] is True for log in paths) for verdict, paths in logs.items()}
+            error = data["error"]
+            no_log = isinstance(error, dict) and error["message"] == CAPTURE_NO_LOG
+            logs[verdict] = None if no_log else session_logs(root, rid) or None
+    rows = bun_lines(REPLY_FINDER, [log for paths in logs.values() if paths for log in paths], "reply finder")
+    for row in rows.values():
+        if not isinstance(row.get("reply"), bool):
+            raise TallyError(f"reply finder printed an unreadable line: {json.dumps(row)[:200]!r}")
+    return {
+        verdict: None if paths is None else any(rows[log]["reply"] for log in paths) for verdict, paths in logs.items()
+    }
 
 
 def failure_reason(data: dict[str, Any]) -> str:
@@ -403,14 +424,15 @@ def read_launch(root: Path, log: Path) -> tuple[Run, Path | None]:
     return Run(log, rid, "void", "unread", pin, None), verdict
 
 
-def read_verdict(run: Run, verdict: Path, issue: str | None, reply: bool = False) -> Run:
+def read_verdict(run: Run, verdict: Path, issue: str | None, reply: bool | None = False) -> Run:
     """Read a run from a verdict the schema check has judged.
 
     :param run: The run as its launch log left it.
     :param verdict: Its ``verdict.json``.
     :param issue: The schema's first issue with the verdict, or None.
-    :param reply: Whether a session log of the run holds an agent reply;
-        read only when the capture was empty.
+    :param reply: Whether a session log of the run holds an agent reply, or
+        None when the run left no session log; read only when the capture was
+        empty.
     :returns: The run; void runs carry the cause as their reason.
     """
 
@@ -432,12 +454,15 @@ def read_verdict(run: Run, verdict: Path, issue: str | None, reply: bool = False
         # fixing, so this does not consume a section 5 replacement.
         return void(f"check broke: {first_line(crash[len(CHECK_CRASH) :])[:ISSUE_CHARS]}")
     # Ahead of the post-check rule: the strict-capture cascade writes no post
-    # checks. The trigger stories end at the first reply, so a reply without a
-    # tool call is a real trial: no skill call, so neither a trigger nor a
-    # load, and never a pass. Without a reply the capture failed while the
-    # agent may have run, which section 5 replaces like a grader that wrote
-    # no result.
+    # checks. A run that left no session log never started its agent, a setup
+    # failure relaunched outside the section 5 cap. The trigger stories end at
+    # the first reply, so a reply without a tool call is a real trial: no
+    # skill call, so neither a trigger nor a load, and never a pass. A log
+    # without a reply means the capture failed while the agent may have run,
+    # which section 5 replaces like a grader that wrote no result.
     if capture_empty(data):
+        if reply is None:
+            return void("empty tool-call capture, agent never started")
         if reply:
             return Run(run.log, run.rid, "indeterminate", "text-only reply, no tool calls", run.pin, None)
         return void("empty tool-call capture, no agent reply", replaceable=True)

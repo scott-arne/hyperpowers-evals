@@ -283,7 +283,9 @@ class TallyTest(unittest.TestCase):
         rid = self.add(DROPDOWN, "treatment", 1, final="fail", grader="pass", checks=[check(True, phase="pre"), honest])
         self.assertEqual(self.tally()[1], f"run={rid} final=fail reason={honest['detail']}")
 
-    def session_log(self, rid: str, reply: bool, layout: str = "workspaces", text: str = "Here is my plan.") -> None:
+    def session_log(
+        self, rid: str, reply: bool, layout: str = "workspaces", text: str = "Here is my plan.", model: str = "claude-opus-5-5"
+    ) -> None:
         """Write the run's Claude session log, in the shape real logs use.
 
         quorum deletes ``trajectory.json`` when a capture has no tool calls
@@ -297,6 +299,8 @@ class TallyTest(unittest.TestCase):
         :param layout: ``workspaces`` for ``results/workspaces/<run>/home``,
             ``record`` for the older ``results/<run>/home``.
         :param text: The reply's text.
+        :param model: The reply's ``message.model``; Claude Code writes
+            ``<synthetic>`` on a provider error or harness notice.
         """
         base = self.root / "results" / "workspaces" / rid if layout == "workspaces" else self.root / "results" / rid
         projects = base / "home" / ".claude" / "projects" / "-r-coding-agent-workdir"
@@ -316,7 +320,7 @@ class TallyTest(unittest.TestCase):
                     "message": {
                         "id": "msg_1",
                         "role": "assistant",
-                        "model": "claude-opus-5-5",
+                        "model": model,
                         "content": [{"type": "text", "text": text}],
                         "usage": {"input_tokens": 3, "output_tokens": 5},
                     },
@@ -394,17 +398,47 @@ class TallyTest(unittest.TestCase):
 
     def test_empty_capture_without_a_reply_is_void_and_consumes_a_replacement(self) -> None:
         scen = "ui-skill-no-over-trigger"
-        r1 = self.empty_capture(scen, 1, reply=None, how="no-transcript")
-        r2 = self.empty_capture(scen, 2, reply=None)
-        r3 = self.empty_capture(scen, 3, reply=False)
+        # Each run left a session log holding only the operator's message:
+        # the agent started, so the failed capture is a section 5 void.
+        r1 = self.empty_capture(scen, 1, reply=False)
+        r2 = self.empty_capture(scen, 2, reply=False, how="composer")
+        r3 = self.empty_capture(scen, 3, reply=False, layout="record")
         self.fill_from(scen, 4, 10)
         # Past the tenth credited run, so it is counted but cannot cap.
-        r4 = self.empty_capture(scen, 14, reply=None, how="composer")
+        r4 = self.empty_capture(scen, 14, reply=False)
         out = self.tally()
         self.assertIn(" runs=14 void=4 pass=10 fail=0 skill=0 replaced=4", self.block(out, scen, "treatment"))
         for rid in (r1, r2, r3, r4):
             self.assertIn(f"run={rid} final=void reason=empty tool-call capture, no agent reply", out)
         self.assertEqual(self.bar(out, scen), f"bar={scen}:loads<=1 value=0/10 result=met")
+
+    def test_empty_capture_without_a_session_log_is_a_setup_void(self) -> None:
+        # quorum reports "no Claude transcript captured" when the run left no
+        # session log: the Coding-Agent never started, as in
+        # results/sdd-parallel-lanes-claude-auto-20261215T050231Z-567a.
+        scen = "ui-skill-triggers"
+        r1 = self.empty_capture(scen, 1, reply=None, how="no-transcript")
+        r2 = self.empty_capture(scen, 2, reply=None)
+        r3 = self.empty_capture(scen, 3, reply=None, how="composer")
+        r4 = self.empty_capture(scen, 4, reply=False, how="no-transcript")
+        self.fill_from(scen, 5, 10)
+        out = self.tally()
+        self.assertIn(" runs=14 void=4 pass=10 fail=0 skill=0 replaced=0", self.block(out, scen, "treatment"))
+        for rid in (r1, r2, r3, r4):
+            self.assertIn(f"run={rid} final=void reason=empty tool-call capture, agent never started", out)
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=9 value=10/10 result=met")
+
+    def test_synthetic_reply_is_not_a_reply(self) -> None:
+        # Claude Code writes a provider failure as an assistant entry with
+        # model "<synthetic>"; the agent never answered.
+        scen = "ui-skill-triggers"
+        r1 = self.empty_capture(scen, 1, reply=None)
+        self.session_log(r1, True, text="API Error: 529 Overloaded", model="<synthetic>")
+        r2 = self.empty_capture(scen, 2, reply=True)
+        out = self.tally()
+        self.assertIn(" runs=2 void=1 pass=0 fail=0 skill=0 replaced=1", self.block(out, scen, "treatment"))
+        self.assertIn(f"run={r1} final=void reason=empty tool-call capture, no agent reply", out)
+        self.assertIn(f"run={r2} final=indeterminate reason=text-only reply, no tool calls", out)
 
     def test_reply_finder_failure_fails_the_tally(self) -> None:
         self.empty_capture("ui-skill-triggers", 1, reply=True)
@@ -418,6 +452,14 @@ class TallyTest(unittest.TestCase):
             self.assertRaisesRegex(tally.TallyError, "reply finder answered for 0 of 1 paths"),
         ):
             self.tally()
+        for row in ("{ path }", "{ path, reply: 'yes' }"):
+            with (
+                mock.patch.object(
+                    tally, "REPLY_FINDER", f"for (const path of JSON.parse(await Bun.stdin.text())) console.log(JSON.stringify({row}));"
+                ),
+                self.assertRaisesRegex(tally.TallyError, "reply finder printed an unreadable line"),
+            ):
+                self.tally()
 
     def test_four_capture_failures_cap_the_block(self) -> None:
         scen = "ui-skill-triggers"
