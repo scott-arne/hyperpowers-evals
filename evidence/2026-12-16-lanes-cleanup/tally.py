@@ -1,4 +1,4 @@
-"""Tally the lanes round two campaigns from their launch logs and verdicts.
+"""Tally the lanes cleanup campaigns from their launch logs, verdicts and transcripts.
 
 Usage::
 
@@ -31,10 +31,21 @@ has no reason, or has any line that is not one of the four replay reason forms
 fragment a cut detail ends in (see ``cut_reasons``). A detail that may have
 been cut (499 or 500 characters after ``exit non-zero: ``) and holds no
 ``final list:`` reason also fails ``inprogress`` (see ``regression_bars``).
+
+Each non-void run also reports two counts from the subagent transcripts in
+its workspace home, ``<root>/results/workspaces/<run-id>/home`` (see
+``red_counts``): ``red-git``, the git commands that restore files and can
+destroy uncommitted work (``git restore`` without ``--staged``,
+``git stash``, ``git checkout ... -- <path>``), and ``red-copy``, the ``cp``
+commands between the SDD scratch cache (``.cache/hyperpowers/``) and
+elsewhere, the restore the implementer and fix-subagent prompts ask a RED
+check to use instead. Each ``arm=`` line sums them over its non-void runs.
+They are reported only and set no bar.
 """
 
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -56,6 +67,8 @@ BAR_ARG = re.compile(r"--bar (\w+)\s*$")
 CUT_PREFIX = "exit non-zero: "
 CUT_LENGTH = 500
 FINAL_LIST = "final list:"
+COMMAND_SEPARATORS = ("&&", "||", ";", "|", "&")
+SCRATCH = ".cache/hyperpowers/"
 Run = tuple[str, dict[str, str], str | None]
 
 
@@ -67,6 +80,98 @@ def run_id(log: Path) -> str | None:
     """
     match = re.search(r"^run-id: (\S+)\s*$", log.read_text(), re.MULTILINE)
     return match.group(1) if match else None
+
+
+def commands(line: str) -> list[list[str]]:
+    """Split one line of a Bash command string into its simple commands.
+
+    A line that does not lex (an unclosed quote, as in a heredoc body) falls
+    back to a whitespace split as one command.
+
+    :param line: One line of a Bash tool call's ``command``.
+    :returns: Each command's words, split at ``&&``, ``||``, ``;``, ``|``
+        and ``&``; words after a redirection are left out.
+    """
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+    # Keeps ``$HOME/...`` one word rather than ``$`` and ``HOME/...``.
+    lexer.wordchars += "$%{}"
+    try:
+        words = list(lexer)
+    except ValueError:
+        return [line.split()]
+    out: list[list[str]] = [[]]
+    redirected = False
+    for word in words:
+        if word in COMMAND_SEPARATORS:
+            out.append([])
+            redirected = False
+        elif word[0] in "<>":
+            # ``2>/dev/null`` lexes as ``2``, ``>``, ``/dev/null``.
+            if out[-1] and out[-1][-1].isdigit():
+                out[-1].pop()
+            redirected = True
+        elif not redirected:
+            out[-1].append(word)
+    return [c for c in out if c]
+
+
+def red_git(words: list[str]) -> bool:
+    """Tell whether a command restores files by a git form the RED rule discourages."""
+    if words[:1] != ["git"]:
+        return False
+    rest = words[3:] if words[1:2] == ["-C"] else words[1:]
+    if not rest:
+        return False
+    sub, args = rest[0], rest[1:]
+    return (sub == "restore" and "--staged" not in args) or sub == "stash" or (sub == "checkout" and "--" in args)
+
+
+def red_copy(words: list[str]) -> bool:
+    """Tell whether a command copies between the SDD scratch cache and elsewhere."""
+    if words[:1] != ["cp"]:
+        return False
+    paths = [w for w in words[1:] if not w.startswith("-")]
+    return any(SCRATCH in p for p in paths) and any(SCRATCH not in p for p in paths)
+
+
+def red_counts(workspace_home: Path) -> tuple[int, int]:
+    """Count a run's RED-restore commands in its subagent transcripts.
+
+    Implementers and fix subagents are subagents, so only
+    ``<workspace_home>/.claude/projects/*/*/subagents/*.jsonl`` is read, and
+    in it only the ``command`` of ``Bash`` tool calls in assistant messages.
+    Each simple command in a compound command string counts once.
+
+    :param workspace_home: The run's ``results/workspaces/<run-id>/home``.
+    :returns: ``(red-git, red-copy)``: commands running ``git restore``
+        without ``--staged``, ``git stash``, or ``git checkout`` with a
+        ``--`` separator (each optionally after ``git -C <dir>``); and ``cp``
+        commands with one path argument under ``.cache/hyperpowers/`` and
+        another outside it.
+    """
+    git = copy = 0
+    for transcript in sorted(workspace_home.glob(".claude/projects/*/*/subagents/*.jsonl")):
+        for raw in transcript.read_text(errors="replace").splitlines():
+            try:
+                entry: Any = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict) or entry.get("type") != "assistant":
+                continue
+            message = entry.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
+            for block in content if isinstance(content, list) else []:
+                if not (isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Bash"):
+                    continue
+                tool_input = block.get("input")
+                command = tool_input.get("command") if isinstance(tool_input, dict) else None
+                if not isinstance(command, str):
+                    continue
+                for line in command.splitlines():
+                    for words in commands(line):
+                        git += red_git(words)
+                        copy += red_copy(words)
+    return git, copy
 
 
 def drift(log: Path) -> str | None:
@@ -282,7 +387,9 @@ def report(evidence: Path) -> list[str]:
     """Build the tally lines for an evidence directory.
 
     :param evidence: ``<root>/evidence/<slug>``.
-    :returns: One ``run=`` line per run, then one ``arm=`` line per arm.
+    :returns: One ``run=`` line per run, then one ``arm=`` line per arm;
+        non-void ``run=`` lines and ``arm=`` lines end with
+        ``red-git=<n> red-copy=<n>``.
     """
     root = evidence.parent.parent
     arms: dict[str, list[tuple[int, Path]]] = {"lanes": [], "regression": []}
@@ -296,14 +403,19 @@ def report(evidence: Path) -> list[str]:
         if not arms[arm]:
             continue
         runs = [read_run(root, arm, log) for _, log in sorted(arms[arm])]
+        git = copy = 0
         for rid, scores, void in runs:
             if void is not None:
                 run_lines.append(f"run={rid} arm={arm} void reason={void}")
-            else:
-                run_lines.append(f"run={rid} arm={arm} " + " ".join(f"{b}={scores[b]}" for b in bars))
+                continue
+            run_git, run_copy = red_counts(root / "results" / "workspaces" / rid / "home")
+            git += run_git
+            copy += run_copy
+            run_bars = " ".join(f"{b}={scores[b]}" for b in bars)
+            run_lines.append(f"run={rid} arm={arm} {run_bars} red-git={run_git} red-copy={run_copy}")
         live = [r for r in runs if r[2] is None]
         counts = " ".join(f"{b}={sum(r[1][b] == 'pass' for r in live)}/{len(live)}" for b in bars)
-        arm_lines.append(f"arm={arm} runs={len(runs)} void={len(runs) - len(live)} {counts}")
+        arm_lines.append(f"arm={arm} runs={len(runs)} void={len(runs) - len(live)} {counts} red-git={git} red-copy={copy}")
     return run_lines + arm_lines
 
 

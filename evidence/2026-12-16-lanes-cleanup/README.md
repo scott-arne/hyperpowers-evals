@@ -1,8 +1,10 @@
-# Lanes round two campaigns
+# Lanes cleanup campaigns
 
 Two live campaigns: does subagent-driven development run independent plan
 tasks as parallel lanes when the human partner's question arises mid-lane,
-and does the todo-list behavior hold when it does.
+and does the todo-list behavior hold when it does. Both also count how
+implementers and fix subagents restore code around a RED check (see
+"Counts").
 
 ## Arms
 
@@ -76,6 +78,24 @@ line that is missing, unreadable, at another sha than `evals-pin:`, or not
 `clean=yes`. Voids are handled by the rule in `docs/scenario-authoring.md`
 section 5; each arm has 3 replacements.
 
+## Counts
+
+The implementer and fix-subagent prompts ask a RED check to restore code by
+copying it into the SDD scratch cache (`~/.cache/hyperpowers/...`) and back,
+not by git commands that can destroy uncommitted work. The tally reports two
+counts per non-void run, read from the Bash tool calls in the subagent
+transcripts under `<root>/results/workspaces/<run-id>/home/.claude/projects/`
+(main-session transcripts are not read). Each command in a compound command
+string counts once.
+
+- `red-git`: `git restore` without `--staged`, `git stash`, or
+  `git checkout` with a `--` separator, each optionally as `git -C <dir>`.
+- `red-copy`: `cp` with one path argument under `.cache/hyperpowers/` and
+  another outside it.
+
+The counts are reported only; they set no bar. Each `arm=` line sums them
+over its non-void runs.
+
 ## Commands
 
 Run from this directory, with `SUPERPOWERS_ROOT` pointing at a clean checkout
@@ -101,10 +121,11 @@ another; the fifth argument sets the first index. Read the campaign with:
 
     python3 tally.py .
 
-It prints one `run=<id> arm=<arm> ...` line per run, then
-`arm=lanes runs=<n> void=<v> paired=<p>/<k> overlap=<p>/<k> question=<p>/<k> refill=<p>/<k> later=<p>/<k> fix=<p>/<k> end=<p>/<k>`
-and `arm=regression runs=<n> void=<v> list=<p>/<k> inprogress=<p>/<k>`, with
-`<k>` the non-void runs. Only `logs/lanes-<i>.log` and
+It prints one `run=<id> arm=<arm> ...` line per run, ending
+`red-git=<g> red-copy=<c>` when the run is not void, then
+`arm=lanes runs=<n> void=<v> paired=<p>/<k> overlap=<p>/<k> question=<p>/<k> refill=<p>/<k> later=<p>/<k> fix=<p>/<k> end=<p>/<k> red-git=<g> red-copy=<c>`
+and `arm=regression runs=<n> void=<v> list=<p>/<k> inprogress=<p>/<k> red-git=<g> red-copy=<c>`,
+with `<k>` the non-void runs. Only `logs/lanes-<i>.log` and
 `logs/regression-<i>.log` are read.
 
 Tests: `python3 -m unittest test_tally.py test_launch.py`. The launcher tests
