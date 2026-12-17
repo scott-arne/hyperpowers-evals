@@ -52,23 +52,8 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 2 review
 
-# 2026-12-16: relay scaffold repeats the lanes scaffold's git setup
 
-`scaffoldSddParallelLanesRelay` in `src/setup-helpers/sdd-fixtures.ts` repeats the seven git init, config and commit lines of `scaffoldSddParallelLanes`. A shared helper would keep the two in step.
 
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 2 review
-
-# 2026-12-16: relay scenario test does not pin the smoke or the later and fix lines
-
-`test/scenario-sdd-parallel-lanes-relay.test.ts` pins the end check and the ancestry and head records, but not the module smoke assertions or the `--bar later` and `--bar fix` lines of `scenarios/sdd-parallel-lanes-relay/checks.sh`. An edit that drops one would go unnoticed until a campaign.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 3 review
-
-# 2026-12-16: relay test's commandHolding strips outer quotes unchecked
-
-`commandHolding` in `test/scenario-sdd-parallel-lanes-relay.test.ts` removes the first and last characters with `slice(1, -1)` without checking that they are quotes. A checks.sh record written without outer quotes would be read wrongly by the test.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 3 review
 
 # 2026-12-16: tally voids a post-evals-pin with no evals-pin line untested
 
