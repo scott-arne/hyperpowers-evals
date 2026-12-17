@@ -82,7 +82,9 @@ for i in $(seq "$first" $((first + count - 1))); do
   [ ! -e "$logs/$arm-$i.log" ] || { echo "log exists: $logs/$arm-$i.log; nothing was launched" >&2; exit 1; }
 done
 # qpid is the running session's pid, set only between its start and the end
-# of its wait; last_log is the last log opened for writing.
+# of its wait; last_log is the last log opened for writing. A signal in the
+# instant before qpid is set leaves that session running unsignalled, and one
+# after the wait returns but before qpid is cleared signals a reaped pid.
 qpid=; last_log=
 on_signal() {
   if [ -n "$qpid" ]; then kill -TERM "$qpid" 2>/dev/null; wait "$qpid"; fi
