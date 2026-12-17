@@ -96,7 +96,14 @@ function pidGone(pid: number): boolean {
 
 // Shared by the SIGINT and SIGTERM tests: the launcher forwards SIGTERM when
 // it is stopped, so quorum must write the same stopped verdict for both.
-async function runStopsOnSignal(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
+// `count` sends the signal that many times back to back: a stop sent to the
+// launcher's process group reaches quorum two or three times (directly, via
+// `bun run`, and via the launcher's trap), and a repeat must not kill quorum
+// before the stopped verdict is written.
+async function runStopsOnSignal(
+  signal: 'SIGINT' | 'SIGTERM',
+  count = 1,
+): Promise<void> {
   const outRoot = mkdtempSync(join(tmpdir(), `out-${signal.toLowerCase()}-`));
   const child = spawn(
     'bun',
@@ -168,7 +175,9 @@ async function runStopsOnSignal(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
 
     // Signal the CLI. The handler forwards the signal to the gauntlet child,
     // writes the stopped verdict, and exits 2.
-    child.kill(signal);
+    for (let i = 0; i < count; i++) {
+      child.kill(signal);
+    }
 
     const code = await exited;
     expect(code).toBe(2);
@@ -227,6 +236,10 @@ test('quorum run forwards SIGINT and writes a stopped verdict (exit 2)', async (
 
 test('quorum run forwards SIGTERM and writes a stopped verdict (exit 2)', async () => {
   await runStopsOnSignal('SIGTERM');
+}, 60_000);
+
+test('SIGTERM repeated back to back (a group stop) still leaves the stopped verdict (exit 2)', async () => {
+  await runStopsOnSignal('SIGTERM', 3);
 }, 60_000);
 
 test('SIGINT mid-sequence stops the run and stamps the interrupted trial', async () => {

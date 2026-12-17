@@ -165,7 +165,17 @@ program
     let startedAt = new Date().toISOString();
     let trialForStop: Trial | undefined;
     let provenanceForStop: Provenance | undefined;
+    // `on`, not `once`, with a guard: a stop sent to the launcher's process
+    // group reaches quorum two or three times. Under `once` the listener is
+    // gone after the first, so Bun restores the default action and a repeat
+    // kills quorum before the stopped verdict is written. The guard ignores
+    // every signal after the first, so the verdict names the first.
+    let stopping = false;
     const onStopSignal = (signal: 'SIGINT' | 'SIGTERM'): void => {
+      if (stopping) {
+        return;
+      }
+      stopping = true;
       currentGauntletChild()?.kill(signal);
       let status = 2;
       if (runDirForStop !== null) {
@@ -188,8 +198,8 @@ program
     };
     const onSigint = (): void => onStopSignal('SIGINT');
     const onSigterm = (): void => onStopSignal('SIGTERM');
-    process.once('SIGINT', onSigint);
-    process.once('SIGTERM', onSigterm);
+    process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
 
     const finals: FinalStatus[] = [];
 
