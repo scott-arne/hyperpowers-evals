@@ -548,8 +548,40 @@ function newValuePattern(hex: string): RegExp {
 // Every --accent declaration in the comment-stripped text must hold the new
 // color, because a later declaration overrides an earlier one. Returns the
 // failure detail, or undefined when the token is right.
+/**
+ * Copy `css` without comments and with each string emptied to its quotes, so
+ * the declaration scan sees only real declarations. A comment opener counts
+ * only outside strings and a quote only outside comments.
+ */
+function stripCommentsAndStrings(css: string): string {
+  let out = '';
+  let i = 0;
+  while (i < css.length) {
+    const ch = css[i] as string;
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end === -1 ? css.length : end + 2;
+    } else if (ch === '"' || ch === "'") {
+      out += ch;
+      i++;
+      // An unterminated string ends at the line break, as in CSS.
+      while (i < css.length && css[i] !== ch && css[i] !== '\n') {
+        i += css[i] === '\\' ? 2 : 1;
+      }
+      if (css[i] === ch) {
+        out += ch;
+        i++;
+      }
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
 function accentTokenFailure(css: string, hex: string): string | undefined {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const text = stripCommentsAndStrings(css);
   const values = [...text.matchAll(/(?:^|[\s{;])--accent\s*:\s*([^;}]*)/g)].map(
     (m) => (m[1] as string).replace(/\s*!\s*important\s*$/i, '').trim(),
   );

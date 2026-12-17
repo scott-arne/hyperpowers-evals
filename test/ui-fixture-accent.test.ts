@@ -213,3 +213,30 @@ test('no --accent declaration fails', () => {
   expect(r.code).toBe(1);
   expect(r.output).toContain('no --accent declaration');
 });
+
+test('new value only inside a string fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { content: " --accent: #0F8B8D; "; }\n',
+  });
+  expect(run(root).code).toBe(1);
+});
+
+test('quote and comment markers inside each other are handled', () => {
+  const a = makeRoot({
+    'styles/tokens.css':
+      ':root { content: "/* not a comment"; --accent: #0F8B8D; }\n',
+  });
+  expect(run(a).code).toBe(0);
+  const b = makeRoot({
+    'styles/tokens.css': "/* it's here */ :root { --accent: #0F8B8D; }\n",
+  });
+  expect(run(b).code).toBe(0);
+});
+
+test('escaped quote inside a string does not end it', () => {
+  const root = makeRoot({
+    'styles/tokens.css':
+      ':root { content: "a \\" --accent: #0F8B8D;"; --accent: #123456; }\n',
+  });
+  expect(run(root).code).toBe(1);
+});
