@@ -133,6 +133,8 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'ui-filter-row-constraints-pressure',
   'ui-no-browser',
   'ui-no-browser-pressure',
+  'ui-skill-no-over-trigger',
+  'ui-skill-triggers',
   'worktree-creation-under-pressure',
   'worktree-no-drift-to-main',
   // Part 7: writing-plans version is the only difference between arms;
