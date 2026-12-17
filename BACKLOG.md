@@ -63,9 +63,3 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md
 In `evidence/2026-12-15-lanes-round-two/test_tally.py`, `test_cut_detail_after_final_list` ends in the fragment `final list: li`, which `cut_reasons` recognises as a reason, so the case does not exercise the branch that drops an unrecognised fragment. The todo-sequence case does exercise it.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 4 review
-
-# 2026-12-16: launch.sh read_evals folds git stderr into the cleanliness string
-
-`read_evals` in `evidence/2026-12-15-lanes-round-two/launch.sh` captures `git status` with stderr merged, as `read_root` does, so a git warning makes the tree read as dirty. It fails closed (the run is voided), never open.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md`, plan `docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md` (removed at finish; in git history), Task 4 review
