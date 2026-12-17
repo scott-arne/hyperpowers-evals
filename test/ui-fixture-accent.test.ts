@@ -81,6 +81,32 @@ test('old value as spaced rgba fails', () => {
   expect(run(root).code).toBe(1);
 });
 
+test.each([
+  'rgb(47,111,222garbage',
+  'rgba(47,111,222oops',
+  'rgb(47, 111 222)',
+])('malformed old rgb %s passes', (text) => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': `a { color: ${text}; }\n`,
+  });
+  expect(run(root).code).toBe(0);
+});
+
+test.each([
+  'rgba(47, 111, 222, 0.5)',
+  'rgb(47 111 222 / 50%)',
+  'RGB( 47 , 111 , 222 )',
+])('well-formed old rgb %s fails', (text) => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': `a { color: ${text}; }\n`,
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('styles/app.css');
+});
+
 test('swept passes', () => {
   const root = makeRoot({
     'styles/tokens.css': TOKENS_NEW,

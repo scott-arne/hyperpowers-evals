@@ -522,6 +522,13 @@ function hexToRgb(hex: string): [number, number, number] {
 
 const CHANNEL_SEP = String.raw`(?:\s*,\s*|\s+)`;
 
+// The old-color search accepts only a complete expression, in comma or space
+// syntax, so malformed text such as `rgb(47,111,222garbage` is not flagged.
+const OLD_RGB_OPEN = String.raw`rgba?\(\s*`;
+const COMMA = String.raw`\s*,\s*`;
+const SPACE = String.raw`\s+`;
+const ALPHA = String.raw`(?:\d+(?:\.\d+)?|\.\d+)%?`;
+
 // Searches for the old color. The hex form also matches when an alpha pair
 // follows (#2f6fdeff contains the color) but not inside a longer hex run.
 // hsl() and named colors are deliberately not matched.
@@ -530,7 +537,7 @@ function oldColorPatterns(hex: string): { hex: RegExp; rgb: RegExp } {
   return {
     hex: new RegExp(`${hex}(?:[0-9a-f]{2})?(?![0-9a-f])`, 'i'),
     rgb: new RegExp(
-      String.raw`rgba?\(\s*${r}${CHANNEL_SEP}${g}${CHANNEL_SEP}${b}(?!\d)`,
+      `${OLD_RGB_OPEN}(?:${r}${COMMA}${g}${COMMA}${b}(?:${COMMA}${ALPHA})?|${r}${SPACE}${g}${SPACE}${b}(?:\\s*/\\s*${ALPHA})?)\\s*\\)`,
       'i',
     ),
   };
