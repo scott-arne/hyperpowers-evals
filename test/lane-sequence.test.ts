@@ -1403,6 +1403,69 @@ test('later fails closed after a report joined to text before its quote', () => 
   ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+test('later fails closed after a report behind another echo argument', () => {
+  // echo joins its arguments with a space, so the ledger line starts
+  // "a Task 2" (or the date), which the ledger lookup skips. A printf whose
+  // format puts both arguments on one line does the same.
+  for (const earlier of [
+    'echo a "Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+    'echo "$(date)" "Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+    'printf \'%s %s\\n\' a "Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+  ]) {
+    const [first, , price, again, merge] = laterCalls();
+    const records = laterRun([
+      bash(earlier, ''),
+      first,
+      bash(VARIABLE_REPORT, ''),
+      price,
+      again,
+      merge,
+      bash(VARIABLE_REPORT, ''),
+    ] as Call[]).records;
+    expect(
+      laneBar(records, 'later', { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later counts a report printf writes on a line of its own', () => {
+  for (const earlier of [
+    'printf \'%s\\n\' a "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+    // The lane shape: the implementer's line, then the report.
+    'printf \'%s\\n\' "Task 2: implementer dispatched" "Task 2: report NEEDS_CONTEXT head=$H1 asks about split" >> $W/progress.md',
+    'echo -e "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
+test('later reads past an escaped double quote in a report', () => {
+  // The report counts with its head, and keeps the next report's index.
+  expect(
+    laneBar(
+      laterAfterEarlier(
+        'echo "Task 2: report NEEDS_CONTEXT head=$H1 asks whether \\"split\\" rounds half-up" >> "$W/progress.md"',
+      ),
+      'later',
+      { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] },
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  // Without a head it is not a report, and the ledger holds no place for it.
+  expect(
+    laneBar(
+      laterAfterEarlier(
+        'echo "Task 2: report NEEDS_CONTEXT formatDuration(125) -> \\"2m 5s\\"" >> $W/progress.md',
+      ),
+      'later',
+      { ledgerReportHeads: [LEDGER_SHA] },
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
 test('later still counts a quoted report followed by a separate plain argument', () => {
   const command = `echo "Task 2: report NEEDS_CONTEXT head=${HEAD}" split_cents >> "$W/progress.md"`;
   expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);

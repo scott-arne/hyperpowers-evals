@@ -358,18 +358,30 @@ function printfConverts(segment: string): boolean {
   return format.replace(/%%/g, '').includes('%');
 }
 const REPORT = 'Task 2: report NEEDS_CONTEXT';
-// The report's quoted echo/printf argument, closed on the same segment.
+// The report's quoted echo/printf argument, closed on the same segment. A
+// backslash escapes the next character inside double quotes, as in ``QUOTED``,
+// so ``\"split\"`` does not close the argument.
 const QUOTED_REPORT =
-  /'(Task 2: report NEEDS_CONTEXT[^']*)'|"(Task 2: report NEEDS_CONTEXT[^"]*)"/;
+  /'(Task 2: report NEEDS_CONTEXT[^']*)'|"(Task 2: report NEEDS_CONTEXT(?:[^"\\]|\\[\s\S])*)"/;
+// A redirection word (``>> "$W/progress.md"``, ``2>&1``) before the report.
+const REDIRECTION_WORD =
+  /\s\d*>>?\s*(?:"(?:[^"\\]|\\[\s\S])*"|'[^']*'|[^\s'"]+)/g;
+// What may stand before the report so that it starts its own ledger line: an
+// echo with only -n/-e/-E flags, a printf whose format is the report, or a
+// ``printf '%s\n'`` with any arguments, each of which it writes on a line.
+const BEFORE_REPORT =
+  /^\s*(?:\(\s*)*(?:echo(?:\s+-[neE]+)*\s+$|printf(?:\s+--)?\s+$|printf(?:\s+--)?\s+(?:'%s\\n'|"%s\\n")\s)/;
 /**
- * Whether the quoted report argument is only part of a shell word: text
- * touching either quote (``'...'"head=$H"``, ``x'...'``) joins it, so the
- * ledger line holds more than the quotes show.
+ * Whether the quoted report argument is only part of a ledger line: text
+ * touching either quote (``'...'"head=$H"``, ``x'...'``) joins it to the word,
+ * and an argument before it (``echo a "..."``) starts the line, so the ledger
+ * line holds more than the quotes show, or does not start with the report.
  *
  * :param before: The segment text before the opening quote.
  * :param after: The segment text after the closing quote.
  */
 function joinsWord(before: string, after: string): boolean {
+  if (!BEFORE_REPORT.test(before.replace(REDIRECTION_WORD, ''))) return true;
   return /[^\s(]$/.test(before) || /^[^\s;&|<>()]/.test(after);
 }
 const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
@@ -455,9 +467,12 @@ function reportHead(
  * - a report whose ``head=`` token is neither a hex sha nor a plain variable
  *   writes a head only the shell knows;
  * - a quoted report joined to adjacent text in one word
- *   (``'Task 2: ... '"head=$H"``) writes more than the quotes show, and a
- *   headless quoted report followed by a ``head=`` elsewhere in its segment
- *   (a separate argument) may write a head the quotes do not show.
+ *   (``'Task 2: ... '"head=$H"``) writes more than the quotes show; an
+ *   argument before the report (``echo a "Task 2: ..."``, other than a
+ *   ``printf '%s\n'`` that writes each argument on its own line) starts the
+ *   ledger line, which the ledger lookup then skips; and a headless quoted
+ *   report followed by a ``head=`` elsewhere in its segment (a separate
+ *   argument) may write a head the quotes do not show.
  *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
