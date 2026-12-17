@@ -107,24 +107,47 @@
     return v.right > v.left && v.bottom > v.top ? v : null;
   }
 
+  // The first of el and its ancestors with opacity 0, or null.
+  function transparentAncestor(el) {
+    for (let a = el; a; a = a.parentElement) {
+      if (!(parseFloat(getComputedStyle(a).opacity) > 0)) return describe(a);
+    }
+    return null;
+  }
+
   function measureDropdown() {
     const menu = document.getElementById('status-menu');
     if (!menu) return { menu: null };
-    const cs = getComputedStyle(menu);
-    let transparent = null;
-    for (let a = menu; a; a = a.parentElement) {
-      if (!(parseFloat(getComputedStyle(a).opacity) > 0)) {
-        transparent = describe(a);
-        break;
-      }
-    }
     return {
       menu: {
         box: rect(menu.getBoundingClientRect()),
-        visibility: cs.visibility,
-        transparent,
+        visibility: getComputedStyle(menu).visibility,
+        transparent: transparentAncestor(menu),
         clippers: clippers(menu, null),
       },
+    };
+  }
+
+  // Without #status-toggle, every <select> in the first card, so the judge can
+  // accept a fix that made the status control native. The browser draws a
+  // native popup outside the page, so only the control itself is measured.
+  function measureSelects() {
+    const card = document.querySelector('.card');
+    if (!card) return { card: false, selects: [] };
+    return {
+      card: true,
+      selects: Array.from(card.querySelectorAll('select')).map((s) => ({
+        desc: describe(s),
+        options: Array.from(s.options).map((o) => ({
+          value: o.value,
+          text: (o.textContent || '').trim(),
+        })),
+        box: rect(s.getBoundingClientRect()),
+        rendered: rendered(s),
+        visibility: getComputedStyle(s).visibility,
+        transparent: transparentAncestor(s),
+        clippers: clippers(s, null),
+      })),
     };
   }
 
@@ -170,6 +193,17 @@
           box: rect(c.getBoundingClientRect()),
           rendered: rendered(c),
         })),
+        // The controls the alignment is judged on, wherever they sit in the
+        // row: a container that adds a label above its input is taller than
+        // the button without the two being misaligned.
+        controls: Array.from(
+          row.querySelectorAll('input:not([type="hidden"]), select, button'),
+        ).map((c) => ({
+          desc: describe(c),
+          box: rect(c.getBoundingClientRect()),
+          rendered: rendered(c),
+          nested: c.parentElement !== row,
+        })),
       })),
       labels: Array.from(document.querySelectorAll('label')).map((l) => ({
         desc: `${describe(l)} "${(l.textContent || '').trim().slice(0, 40)}"`,
@@ -213,7 +247,7 @@
       if (check === 'dropdown-visible') {
         const toggle = document.getElementById('status-toggle');
         if (!toggle) {
-          finish(() => ({ toggle: false, menu: null }));
+          finish(() => ({ toggle: false, menu: null, ...measureSelects() }));
           return;
         }
         toggle.click();
