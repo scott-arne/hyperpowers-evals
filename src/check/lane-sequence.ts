@@ -380,11 +380,24 @@ function needsReportHeads(command: string): ReportedHead[] {
   return heads;
 }
 
-/** The heads a Bash call's Task 2 NEEDS_CONTEXT ledger appends report. */
-function callReportHeads(call: Call): ReportedHead[] {
-  if (call.name !== 'Bash' || call.result === undefined) return [];
+/**
+ * The heads a Bash call's Task 2 NEEDS_CONTEXT ledger appends report.
+ *
+ * :param call: A tool call.
+ * :returns: The reported heads, and whether the call failed (errored or
+ *   unanswered), in which case whether its appends ran is unknown.
+ */
+function callReportHeads(call: Call): {
+  heads: ReportedHead[];
+  failed: boolean;
+} {
   const command = call.input['command'];
-  return typeof command === 'string' ? needsReportHeads(command) : [];
+  if (call.name !== 'Bash' || typeof command !== 'string')
+    return { heads: [], failed: false };
+  return {
+    heads: needsReportHeads(command),
+    failed: call.result === undefined,
+  };
 }
 
 /**
@@ -394,6 +407,12 @@ function callReportHeads(call: Call): ReportedHead[] {
  * too, because the ledger holds every attempt's report: the k-th report
  * (0-based) with a variable head stands for ``ledgerHeads[k]``, and for
  * nothing past the list's end.
+ *
+ * A failed Bash call that carries a report append may or may not have written
+ * it before failing, and the transcript cannot tell which. From that call on
+ * the index of later reports is unknown, so their variable heads resolve to
+ * nothing; a literal head in a successful call still counts. A failed call's
+ * own reports are never returned.
  *
  * :param calls: The session's calls.
  * :param after: Index of the call the report must follow.
@@ -406,9 +425,20 @@ function firstReport(
   ledgerHeads: readonly string[] | undefined,
 ): { at: number; head: string } | undefined {
   let k = 0;
+  let indexKnown = true;
   for (const [at, call] of calls.entries()) {
-    for (const reported of callReportHeads(call)) {
-      const head = reported === VARIABLE ? ledgerHeads?.[k] : reported;
+    const { heads, failed } = callReportHeads(call);
+    if (failed) {
+      if (heads.length > 0) indexKnown = false;
+      continue;
+    }
+    for (const reported of heads) {
+      const head =
+        reported !== VARIABLE
+          ? reported
+          : indexKnown
+            ? ledgerHeads?.[k]
+            : undefined;
       k++;
       if (at > after && head !== undefined) return { at, head };
     }
@@ -500,7 +530,8 @@ function fail(reason: string): LaneBarResult {
  *   call; the k-th one (0-based) that names its head through a shell
  *   variable (``head=$H2``) takes the head from
  *   ``options.ledgerReportHeads[k]``, and does not count without it; the
- *   order still comes from the transcript.
+ *   order still comes from the transcript. After a failed Bash call that
+ *   carries such an append, variable heads no longer resolve.
  * - ``fix``: a ``Task <N> fix`` dispatch without isolation (reported only,
  *   never a release bar).
  * - An Agent or AskUserQuestion call counts only with a non-error result.

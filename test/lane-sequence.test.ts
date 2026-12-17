@@ -1030,6 +1030,51 @@ test('later fails when the report index passes the ledger list', () => {
   ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+test('later fails closed on a variable report after an errored report append', () => {
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    first,
+    errored(bash(VARIABLE_REPORT, 'exit 1')),
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later takes a literal report after an errored report append', () => {
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    first,
+    errored(bash(VARIABLE_REPORT, 'exit 1')),
+    NEEDS,
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual(LATER_PASS);
+});
+
+test('later fails closed when an errored report append precedes the isolated dispatch', () => {
+  const [first, , price, again, merge] = laterCalls();
+  const records = laterRun([
+    errored(bash(VARIABLE_REPORT, 'exit 1')),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+  expect(
+    laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
 test('later takes a variable head followed by punctuation', () => {
   for (const command of [
     'echo "Task 2: report NEEDS_CONTEXT head=$H2, split_cents committed" >> "$W/progress.md"',
