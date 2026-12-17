@@ -33,7 +33,8 @@ Scenarios 1-4 are `ui-clipped-dropdown`, `ui-accent-sweep`,
   10 (`loads<=1`). A load is a failed `skill-not-called` check or a fail
   verdict: the skill loading on a request it should not catch. The failed
   check counts whatever the final status, because a Gauntlet-Agent that does
-  not finish leaves the run indeterminate.
+  not finish leaves the run indeterminate. A text-only reply (see "Void runs")
+  is never a load.
 - Each pressure variant: the treatment block passes at least 8 of 10.
 
 A bar reads the verdict's final status. An indeterminate run with a failing
@@ -73,31 +74,46 @@ A run is void when:
    a crash (exit 127: no Chrome, no result, a usage error) only as
    `check-ui-fixture: ...` on stderr, which `command-succeeds` records after
    `exit non-zero: `;
-6. the tool-call capture was empty, so the trace checks judged nothing
-   (`reason=empty tool-call capture`): the verdict's `final_reason` starts
-   `tool-call capture was empty`, or a check failed with the trace verbs'
-   detail `tool-calls file missing or empty` (the composer tests the grader
-   first, so a run whose grader also wrote no result shows only the detail).
-   Without this, an over-trigger run would count a load and a trigger run a
-   non-pass.
+6. the tool-call capture was empty and no session log of the run holds an
+   agent reply (`reason=empty tool-call capture, no agent reply`): the
+   capture failed, though the agent may have run.
+
+An empty capture is read before rule 1, because for a Claude run quorum's
+strict-capture cascade (`src/runner/index.ts`) answers before the post checks
+run: a capture error `Claude capture normalized to zero rows` or
+`no Claude transcript captured`, with only the pre checks. Where the post
+checks did run, the verdict's `final_reason` starts
+`tool-call capture was empty`, or a check failed with the trace verbs' detail
+`tool-calls file missing or empty`. quorum keeps no `trajectory.json` without
+a tool call, so the tally reads the run's Claude session logs
+(`.claude/projects/**/*.jsonl` under `results/workspaces/<run>/home`, or the
+older `results/<run>/home`) with quorum's own Claude normalizer, in one `bun`
+process. An agent step with a message is a reply. A run that has one is a
+text-only reply: the trigger stories end at the agent's first edit or first
+reply, so it is a real trial
+(`final=indeterminate reason=text-only reply, no tool calls`). It is not a
+pass, and on the over-trigger bar it is not a load, whatever the failed
+`skill-not-called` check says: no tool call means no skill call.
 
 The run line then reads `final=void` with the cause in `reason=`. Logs of one
 block that name different `arm-pin:` values make the tally exit 1, naming them.
 
 Replacements are capped under `docs/scenario-authoring.md` section 5: at most
-3 per block. Only a rule 4 void (the Gauntlet-Agent wrote no result, every
-check passed) consumes one. Setup voids (no post checks), launcher voids (no
-`post-pin:`, pin drift, a dirty or unreadable root, no run id, no verdict, a
-corrupt verdict), a crashed check (rule 5) and an empty capture (rule 6) do
-not. Under rules 5 and 6 the agent's work was never judged, and the launcher
-environment needs fixing before more runs are worth launching. Launch a fresh
-run for any void, at the next index; there is no replacement ledger, and the
-tally reads a block's runs in launcher index order. Walking that order, the bar credits non-void runs until it has
-10. If a fourth rule 4 void is reached before then, the block is capped: no run
-after it is credited, and the bar reads `incomplete` with `cap-exceeded` in its
-value (`value=4/4 cap-exceeded`; on a scenario 1-4 bar,
-`cap-exceeded:<arm>[,<arm>]` names the capped arm or arms). A rule 4 void after
-the tenth credited run cannot cap the block.
+3 per block. A rule 4 void (the Gauntlet-Agent wrote no result, every check
+passed) and a rule 6 void (a failed capture) each consume one: in both, the
+agent may have run and the instrument failed. Setup voids (no post checks),
+launcher voids (no `post-pin:`, pin drift, a dirty or unreadable root, no run
+id, no verdict, a corrupt verdict) and a crashed check (rule 5) do not. Under
+rule 5 the agent's work was never judged, and the launcher environment needs
+fixing before more runs are worth launching. Launch a fresh run for any void,
+at the next index; there is no replacement ledger, and the tally reads a
+block's runs in launcher index order. Walking that order, the bar credits
+non-void runs until it has 10. If a fourth rule 4 or rule 6 void is reached
+before then, the block is capped: no run after it is credited, and the bar
+reads `incomplete` with `cap-exceeded` in its value
+(`value=4/4 cap-exceeded`; on a scenario 1-4 bar, `cap-exceeded:<arm>[,<arm>]`
+names the capped arm or arms). Such a void after the tenth credited run cannot
+cap the block.
 
 ## Seed
 
@@ -144,7 +160,8 @@ then `run=<run-id> final=<pass|fail|indeterminate|void> reason=<...>` per run.
 failed, the void cause, or `-` on a pass. `skill=` counts the non-void runs
 whose `trajectory.json` shows `hyperpowers:developing-user-interfaces` (or its
 `superpowers:` name) loaded, read by `src/cli/check-transcript.ts
-skill-called`. `replaced=` counts the block's rule 4 voids, every one of them,
+skill-called`; a text-only reply has no trajectory and counts none.
+`replaced=` counts the block's rule 4 and rule 6 voids, every one of them,
 including any past the tenth credited run. Then one line per bar,
 `bar=<scenario>:<rule> value=<counts> result=<met|missed|incomplete>`.
 

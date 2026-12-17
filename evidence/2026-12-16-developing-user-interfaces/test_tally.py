@@ -283,30 +283,151 @@ class TallyTest(unittest.TestCase):
         rid = self.add(DROPDOWN, "treatment", 1, final="fail", grader="pass", checks=[check(True, phase="pre"), honest])
         self.assertEqual(self.tally()[1], f"run={rid} final=fail reason={honest['detail']}")
 
-    def test_empty_capture_is_void_without_a_replacement(self) -> None:
-        scen = "ui-skill-no-over-trigger"
-        empty = check(False, "tool-calls file missing or empty", name="skill-not-called")
-        reason = "tool-call capture was empty; trace checks meaningless"
-        checks = [check(True, phase="pre"), empty]
-        for i in range(1, 5):
-            self.add(scen, "treatment", i, final="indeterminate", grader="pass", checks=checks, final_reason=reason)
-        # The grader wrote no result, so the composer never reached its
-        # capture rule; the verb's detail still names the empty capture.
-        r5 = self.add(scen, "treatment", 5, final="indeterminate", grader="investigate", checks=checks, result=False)
-        self.fill_from(scen, 6, 10)
+    def session_log(self, rid: str, reply: bool, layout: str = "workspaces", text: str = "Here is my plan.") -> None:
+        """Write the run's Claude session log, in the shape real logs use.
+
+        quorum deletes ``trajectory.json`` when a capture has no tool calls
+        (``src/capture/index.ts``), so the session log is the only record of
+        a text-only reply. The entries follow
+        ``results/code-review-precision-on-mixed-diff-claude-auto-20260913T214539Z-341c``.
+
+        :param rid: The run id.
+        :param reply: Whether the agent answered; without, the log holds only
+            the operator's message.
+        :param layout: ``workspaces`` for ``results/workspaces/<run>/home``,
+            ``record`` for the older ``results/<run>/home``.
+        :param text: The reply's text.
+        """
+        base = self.root / "results" / "workspaces" / rid if layout == "workspaces" else self.root / "results" / rid
+        projects = base / "home" / ".claude" / "projects" / "-r-coding-agent-workdir"
+        projects.mkdir(parents=True)
+        entries: list[dict[str, Any]] = [
+            {"type": "permission-mode", "permissionMode": "bypassPermissions"},
+            {
+                "type": "user",
+                "message": {"role": "user", "content": "The dropdown is cut off."},
+                "timestamp": "2026-12-17T05:39:23.020Z",
+            },
+        ]
+        if reply:
+            entries.append(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "id": "msg_1",
+                        "role": "assistant",
+                        "model": "claude-opus-5-5",
+                        "content": [{"type": "text", "text": text}],
+                        "usage": {"input_tokens": 3, "output_tokens": 5},
+                    },
+                    "timestamp": "2026-12-17T05:39:26.556Z",
+                }
+            )
+        (projects / "1466280e-dd49-469a-a87f-d7f201fd673d.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries))
+
+    def empty_capture(
+        self, scenario: str, index: int, reply: bool | None, how: str = "zero-rows", layout: str = "workspaces"
+    ) -> str:
+        """Write a run whose tool-call capture was empty, as quorum records it.
+
+        :param scenario: The scenario id.
+        :param index: The run index.
+        :param reply: Whether the session log holds an agent reply; None
+            writes no session log.
+        :param how: ``zero-rows`` or ``no-transcript`` for the strict-capture
+            cascade (``captureCascadeVerdict`` in ``src/runner/index.ts``: no
+            post checks, a capture error), ``composer`` for the composer's
+            empty-capture rule after the post checks ran.
+        :param layout: Where the run's home lives (see ``session_log``).
+        :returns: The run id.
+        """
+        rid = self.add(scenario, "treatment", index, verdict=False)
+        pre = check(True, phase="pre")
+        if how == "composer":
+            name = "skill-not-called" if scenario == "ui-skill-no-over-trigger" else "skill-called"
+            data = verdict_record(
+                scenario,
+                "indeterminate",
+                [pre, check(False, "tool-calls file missing or empty", name=name)],
+                "pass",
+                final_reason="tool-call capture was empty; trace checks meaningless",
+            )
+        else:
+            data = verdict_record(scenario, "indeterminate", [pre], "investigate", result=False)
+            if how == "zero-rows":
+                data["final_reason"] = "Claude transcript(s) normalized to zero tool-call rows: -r-coding-agent-workdir/1.jsonl"
+                data["error"] = {"stage": "capture", "message": "Claude capture normalized to zero rows"}
+            else:
+                data["final_reason"] = "no Claude transcript appeared under isolated /h/.claude/projects; cannot evaluate this run"
+                data["error"] = {"stage": "capture", "message": "no Claude transcript captured"}
+        out = self.root / "results" / rid
+        out.mkdir(parents=True)
+        (out / "verdict.json").write_text(json.dumps(data))
+        if reply is not None:
+            self.session_log(rid, reply, layout)
+        return rid
+
+    def test_text_only_reply_on_the_trigger_scenario_is_a_trial_not_a_pass(self) -> None:
+        scen = "ui-skill-triggers"
+        self.fill_from(scen, 1, 8)
+        r9 = self.empty_capture(scen, 9, reply=True)
+        r10 = self.empty_capture(scen, 10, reply=True, how="composer", layout="record")
+        self.fill_from(scen, 11, 2)
         out = self.tally()
-        self.assertIn(" runs=15 void=5 pass=10 fail=0 skill=0 replaced=0", self.block(out, scen, "treatment"))
-        self.assertIn(f"run={scen}-claude-auto-treatment-01 final=void reason=empty tool-call capture", out)
-        self.assertIn(f"run={r5} final=void reason=empty tool-call capture", out)
+        self.assertIn(" runs=12 void=0 pass=10 fail=0 skill=0 replaced=0", self.block(out, scen, "treatment"))
+        self.assertIn(f"run={r9} final=indeterminate reason=text-only reply, no tool calls", out)
+        self.assertIn(f"run={r10} final=indeterminate reason=text-only reply, no tool calls", out)
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=9 value=8/10 result=missed")
+
+    def test_text_only_reply_on_the_over_trigger_scenario_is_not_a_load(self) -> None:
+        scen = "ui-skill-no-over-trigger"
+        r1 = self.empty_capture(scen, 1, reply=True)
+        # The composer's shape carries a failed skill-not-called check whose
+        # detail names the empty file: no tool call, so no skill call.
+        r2 = self.empty_capture(scen, 2, reply=True, how="composer")
+        self.fill_from(scen, 3, 8)
+        out = self.tally()
+        self.assertIn(" runs=10 void=0 pass=8 fail=0 skill=0 replaced=0", self.block(out, scen, "treatment"))
+        self.assertIn(f"run={r1} final=indeterminate reason=text-only reply, no tool calls", out)
+        self.assertIn(f"run={r2} final=indeterminate reason=text-only reply, no tool calls", out)
         self.assertEqual(self.bar(out, scen), f"bar={scen}:loads<=1 value=0/10 result=met")
 
-    def test_empty_capture_on_the_trigger_scenario_is_void(self) -> None:
+    def test_empty_capture_without_a_reply_is_void_and_consumes_a_replacement(self) -> None:
+        scen = "ui-skill-no-over-trigger"
+        r1 = self.empty_capture(scen, 1, reply=None, how="no-transcript")
+        r2 = self.empty_capture(scen, 2, reply=None)
+        r3 = self.empty_capture(scen, 3, reply=False)
+        self.fill_from(scen, 4, 10)
+        # Past the tenth credited run, so it is counted but cannot cap.
+        r4 = self.empty_capture(scen, 14, reply=None, how="composer")
+        out = self.tally()
+        self.assertIn(" runs=14 void=4 pass=10 fail=0 skill=0 replaced=4", self.block(out, scen, "treatment"))
+        for rid in (r1, r2, r3, r4):
+            self.assertIn(f"run={rid} final=void reason=empty tool-call capture, no agent reply", out)
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:loads<=1 value=0/10 result=met")
+
+    def test_reply_finder_failure_fails_the_tally(self) -> None:
+        self.empty_capture("ui-skill-triggers", 1, reply=True)
+        with (
+            mock.patch.object(tally, "REPLY_FINDER", "process.exit(3)"),
+            self.assertRaisesRegex(tally.TallyError, "reply finder exited 3"),
+        ):
+            self.tally()
+        with (
+            mock.patch.object(tally, "REPLY_FINDER", "await Bun.stdin.text();"),
+            self.assertRaisesRegex(tally.TallyError, "reply finder answered for 0 of 1 paths"),
+        ):
+            self.tally()
+
+    def test_four_capture_failures_cap_the_block(self) -> None:
         scen = "ui-skill-triggers"
-        empty = check(False, "tool-calls file missing or empty", name="skill-called")
-        reason = "tool-call capture was empty; trace checks meaningless"
-        checks = [check(True, phase="pre"), empty]
-        rid = self.add(scen, "treatment", 1, final="indeterminate", grader="pass", checks=checks, final_reason=reason)
-        self.assertEqual(self.tally()[1], f"run={rid} final=void reason=empty tool-call capture")
+        for i in (2, 4, 6, 8):
+            self.empty_capture(scen, i, reply=False)
+        for i in (1, 3, 5, 7, *range(9, 17)):
+            self.add(scen, "treatment", i)
+        out = self.tally()
+        self.assertIn(" runs=16 void=4 pass=12 fail=0 skill=0 replaced=4", self.block(out, scen, "treatment"))
+        self.assertEqual(self.bar(out, scen), f"bar={scen}:pass>=9 value=4/4 cap-exceeded result=incomplete")
 
     def test_same_pin_on_both_arms_warns(self) -> None:
         self.add(DROPDOWN, "control", 1)

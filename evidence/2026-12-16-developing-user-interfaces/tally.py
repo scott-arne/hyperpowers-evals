@@ -13,25 +13,33 @@ run id, no verdict, a verdict that quorum's own ``FinalVerdictSchema`` rejects
 (read by one ``bun`` process per tally), or a verdict with no post-phase
 checks (a setup or transport failure); or when a post check's command
 crashed (the check CLI printed ``check-ui-fixture:`` on stderr instead of a
-judgment), or the tool-call capture was empty so the trace checks judged
-nothing. Under ``docs/scenario-authoring.md`` section 5 a run is also void
+judgment). Under ``docs/scenario-authoring.md`` section 5 a run is also void
 when the Gauntlet-Agent exited without writing a result (quorum synthesizes an
 ``investigate`` layer with a null ``run_id``) while every check passed: the
 instrument failed, so it is not a trial. A Gauntlet-Agent that finished and
 judged ``investigate`` or ``errored`` made a judgment, so that run counts.
+
+An empty tool-call capture is read from the run's Claude session logs, since
+quorum keeps no ``trajectory.json`` without a tool call. When quorum's Claude
+normalizer finds an agent reply there, the run is a text-only reply: a real
+trial that reads ``indeterminate``, with no skill call. Otherwise the capture
+failed, and the run is a section 5 void.
+
 A void run prints ``final=void`` with the cause in ``reason=``. A non-void run
 counts as pass or fail by the verdict's final status; an indeterminate run
 counts as neither, so it is not a pass in a bar.
 
 The over-trigger bar counts skill loads: a non-void run whose final status is
 fail, or whose ``skill-not-called`` post check failed whatever the final status.
+A text-only reply is never a load.
 
 Each bar reads the first ten non-void runs of its block in index order, so runs
 past the tenth cannot change a reading; a block with fewer than ten reads
-``incomplete``. Only a section 5 void is replaced under that section's cap:
-walking the block in index order, each one consumes a replacement, and the
-fourth reached before the tenth non-void run caps the block, so no later run is
-credited and the bar reads ``incomplete`` with ``cap-exceeded`` in its value.
+``incomplete``. Only a section 5 void (a grader that wrote no result, or a
+failed capture) is replaced under that section's cap: walking the block in
+index order, each one consumes a replacement, and the fourth reached before the
+tenth non-void run caps the block, so no later run is credited and the bar
+reads ``incomplete`` with ``cap-exceeded`` in its value.
 
 After the bars, a ``warning:`` line names a scenario whose control and
 treatment blocks share a pin, and an arm whose pin differs across scenarios.
@@ -72,12 +80,42 @@ GRADER_INCOMPLETE = ("investigate", "errored")
 # `ui-fixture: ...` on stdout; a crash (exit 127) prints only
 # `check-ui-fixture: ...` on stderr, so the detail starts with this.
 CHECK_CRASH = "exit non-zero: check-ui-fixture: "
-# src/composer.ts's reason when the capture is empty and a trace check ran, and
-# the trace verbs' detail (src/check/verbs.ts) for the same condition. The
-# composer checks the grader first, so a run whose grader wrote no result shows
-# only the verb detail.
+# How quorum records an empty tool-call capture. For a Claude run the
+# strict-capture cascade (captureCascadeVerdict in src/runner/index.ts) answers
+# first, before the post checks run, with one of these capture-stage error
+# messages. The composer's reason (src/composer.ts) and the trace verbs' detail
+# (src/check/verbs.ts) cover the same condition where the post checks did run;
+# the composer checks the grader first, so a run whose grader wrote no result
+# shows only the verb detail.
+CAPTURE_EMPTY_ERRORS = ("no Claude transcript captured", "Claude capture normalized to zero rows")
 CAPTURE_EMPTY_REASON = "tool-call capture was empty"
 CAPTURE_EMPTY_DETAIL = "tool-calls file missing or empty"
+# Under the run's home, where Claude writes its session logs, and quorum's glob
+# for them (coding-agents/claude-auto.yaml). The campaigns run claude-auto only.
+SESSION_LOGS = (".claude", "projects")
+SESSION_GLOB = "**/*.jsonl"
+# Answers, per session log on stdin (a JSON list of paths), whether quorum's own
+# Claude normalizer finds an agent step with a message in it. One JSON line per
+# path: {"path", "reply"}; an unreadable or unparsable log has no reply.
+REPLY_FINDER = """
+import { readFileSync } from 'node:fs';
+import { normalizeClaudeLegacy } from './src/normalize/claude.ts';
+const paths: string[] = JSON.parse(await Bun.stdin.text());
+for (const path of paths) {
+  let reply = false;
+  try {
+    const trajectory = normalizeClaudeLegacy(readFileSync(path, 'utf8'), 'unknown');
+    reply = trajectory.steps.some(
+      (step) =>
+        step.source === 'agent' &&
+        (typeof step.message === 'string' ? step.message.trim() !== '' : (step.message ?? []).length > 0),
+    );
+  } catch {
+    reply = false;
+  }
+  console.log(JSON.stringify({ path, reply }));
+}
+"""
 OVER_TRIGGER = "ui-skill-no-over-trigger"
 LOG_NAME = re.compile(r"^(?P<scenario>.+)-(?P<arm>control|treatment)-(?P<index>[1-9]\d*)\.log$")
 # The CLI lives in this checkout, which is not necessarily the root whose
@@ -224,6 +262,105 @@ def schema_issues(paths: list[Path]) -> dict[Path, str | None]:
     return issues
 
 
+def bun_lines(script: str, paths: list[Path], what: str) -> dict[Path, dict[str, Any]]:
+    """Run a ``bun`` script over paths and read its one JSON line per path.
+
+    :param script: The script; it reads a JSON list of paths on stdin.
+    :param paths: The paths to pass.
+    :param what: The script's name in error messages.
+    :returns: Per path, its parsed line.
+    :raises TallyError: When the script cannot start, exits non-zero, or does
+        not answer exactly once for each path.
+    """
+    if not paths:
+        return {}
+    try:
+        done = subprocess.run(
+            ["bun", "-e", script],
+            cwd=EVALS_SRC,
+            input=json.dumps([str(p) for p in paths]),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise TallyError(f"{what} could not start: {exc}") from exc
+    if done.returncode != 0:
+        raise TallyError(f"{what} exited {done.returncode}: {first_line(done.stderr)}")
+    wanted = {str(p): p for p in paths}
+    rows: dict[Path, dict[str, Any]] = {}
+    for line in done.stdout.splitlines():
+        try:
+            row = json.loads(line)
+            path = wanted[row["path"]]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise TallyError(f"{what} printed an unreadable line: {line[:200]!r}") from exc
+        if path in rows:
+            raise TallyError(f"{what} printed an unreadable line: {line[:200]!r}")
+        rows[path] = row
+    if len(rows) != len(paths):
+        raise TallyError(f"{what} answered for {len(rows)} of {len(paths)} paths")
+    return rows
+
+
+def capture_empty(data: Any) -> bool:
+    """Tell whether a verdict records an empty tool-call capture.
+
+    :param data: A verdict that passed the schema.
+    :returns: True for the strict-capture cascade's capture errors, the
+        composer's empty-capture reason, or a failed check with the trace verbs'
+        empty-file detail.
+    """
+    error = data["error"]
+    if isinstance(error, dict) and error["stage"] == "capture" and error["message"] in CAPTURE_EMPTY_ERRORS:
+        return True
+    if str(data["final_reason"]).startswith(CAPTURE_EMPTY_REASON):
+        return True
+    return any(not c["passed"] and c["detail"] == CAPTURE_EMPTY_DETAIL for c in data["checks"])
+
+
+def session_logs(root: Path, rid: str) -> list[Path]:
+    """List a run's Claude session logs.
+
+    quorum deletes ``trajectory.json`` when a capture holds no tool calls
+    (``captureToolCalls`` in ``src/capture/index.ts``), so a text-only reply
+    survives only in the session log under the run's home.
+
+    :param root: The evals root holding ``results/``.
+    :param rid: The run id.
+    :returns: The logs, from ``results/workspaces/<run>/home`` or the older
+        ``results/<run>/home``.
+    """
+    logs: list[Path] = []
+    for home in (root / "results" / "workspaces" / rid / "home", root / "results" / rid / "home"):
+        logs += sorted(home.joinpath(*SESSION_LOGS).glob(SESSION_GLOB))
+    return logs
+
+
+def replied(root: Path, verdicts: list[tuple[str, Path]], issues: dict[Path, str | None]) -> dict[Path, bool]:
+    """Find which empty-capture runs hold an agent reply, in one ``bun`` run.
+
+    :param root: The evals root holding ``results/``.
+    :param verdicts: Run ids and their ``verdict.json`` files.
+    :param issues: The schema's issues per verdict; corrupt ones are skipped.
+    :returns: Per empty-capture verdict, whether a session log of its run
+        holds an agent reply.
+    :raises TallyError: When the reply finder fails.
+    """
+    logs: dict[Path, list[Path]] = {}
+    for rid, verdict in verdicts:
+        if issues[verdict] is not None:
+            continue
+        try:
+            data = json.loads(verdict.read_text())
+        except (OSError, ValueError):
+            continue
+        if capture_empty(data):
+            logs[verdict] = session_logs(root, rid)
+    rows = bun_lines(REPLY_FINDER, [log for paths in logs.values() for log in paths], "reply finder")
+    return {verdict: any(rows[log]["reply"] is True for log in paths) for verdict, paths in logs.items()}
+
+
 def failure_reason(data: dict[str, Any]) -> str:
     """Explain a verdict whose final status is not pass.
 
@@ -266,12 +403,14 @@ def read_launch(root: Path, log: Path) -> tuple[Run, Path | None]:
     return Run(log, rid, "void", "unread", pin, None), verdict
 
 
-def read_verdict(run: Run, verdict: Path, issue: str | None) -> Run:
+def read_verdict(run: Run, verdict: Path, issue: str | None, reply: bool = False) -> Run:
     """Read a run from a verdict the schema check has judged.
 
     :param run: The run as its launch log left it.
     :param verdict: Its ``verdict.json``.
     :param issue: The schema's first issue with the verdict, or None.
+    :param reply: Whether a session log of the run holds an agent reply;
+        read only when the capture was empty.
     :returns: The run; void runs carry the cause as their reason.
     """
 
@@ -285,8 +424,6 @@ def read_verdict(run: Run, verdict: Path, issue: str | None) -> Run:
     except (OSError, ValueError):
         return void("corrupt verdict.json: not JSON")
     checks: list[dict[str, Any]] = data["checks"]
-    if not any(c["phase"] == "post" for c in checks):
-        return void("no post checks")
     final: str = data["final"]
     failed = [c for c in checks if not c["passed"]]
     crash = next((str(c["detail"]) for c in failed if str(c["detail"] or "").startswith(CHECK_CRASH)), None)
@@ -294,8 +431,18 @@ def read_verdict(run: Run, verdict: Path, issue: str | None) -> Run:
         # The agent's work was never judged; the launcher environment needs
         # fixing, so this does not consume a section 5 replacement.
         return void(f"check broke: {first_line(crash[len(CHECK_CRASH) :])[:ISSUE_CHARS]}")
-    if str(data["final_reason"]).startswith(CAPTURE_EMPTY_REASON) or any(c["detail"] == CAPTURE_EMPTY_DETAIL for c in failed):
-        return void("empty tool-call capture")
+    # Ahead of the post-check rule: the strict-capture cascade writes no post
+    # checks. The trigger stories end at the first reply, so a reply without a
+    # tool call is a real trial: no skill call, so neither a trigger nor a
+    # load, and never a pass. Without a reply the capture failed while the
+    # agent may have run, which section 5 replaces like a grader that wrote
+    # no result.
+    if capture_empty(data):
+        if reply:
+            return Run(run.log, run.rid, "indeterminate", "text-only reply, no tool calls", run.pin, None)
+        return void("empty tool-call capture, no agent reply", replaceable=True)
+    if not any(c["phase"] == "post" for c in checks):
+        return void("no post checks")
     gauntlet = data["gauntlet"]
     # src/runner/index.ts writes run_id from the result directory whenever a
     # result exists, and null only when it synthesizes the layer because the
@@ -319,9 +466,12 @@ def loaded_skill(run: Run) -> bool:
     """Ask the transcript check whether the run loaded the skill.
 
     :param run: A non-void run.
-    :returns: True when ``skill-called`` passed.
+    :returns: True when ``skill-called`` passed; False for a text-only reply,
+        which has no trajectory and no tool call.
     :raises TallyError: When the check could not run or crashed.
     """
+    if run.trajectory is None:
+        return False
     env = {k: v for k, v in os.environ.items() if k != "QUORUM_RECORD_SINK"}
     env["QUORUM_TRANSCRIPT_PATH"] = str(run.trajectory)
     cmd = ["bun", "run", "src/cli/check-transcript.ts", "skill-called", *SKILL_NAMES]
@@ -355,8 +505,10 @@ def read_blocks(evidence: Path) -> dict[tuple[str, str], list[Run]]:
             named = ", ".join(f"{r.log.name} ({r.pin})" for r in runs if r.pin is not None)
             raise TallyError(f"scenario={scenario} arm={arm} mixes arm-pin values: {named}")
     issues = schema_issues([v for pairs in launched.values() for _, v in pairs if v is not None])
+    replies = replied(root, [(run.rid, v) for pairs in launched.values() for run, v in pairs if v is not None], issues)
     return {
-        key: [run if v is None else read_verdict(run, v, issues[v]) for run, v in pairs] for key, pairs in launched.items()
+        key: [run if v is None else read_verdict(run, v, issues[v], replies.get(v, False)) for run, v in pairs]
+        for key, pairs in launched.items()
     }
 
 
