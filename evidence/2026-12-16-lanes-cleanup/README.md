@@ -96,7 +96,7 @@ string counts once.
 The counts are approximate. They miss a cache path held in a shell variable
 (`D=~/.cache/hyperpowers/...; cp a.py "$D/"`), and may miss a command
 continued onto the next line with a backslash, and miss a git command after
-a variable assignment or inside parentheses (`X=1 git stash`, `(git stash)`).
+a variable assignment or inside a brace group (`X=1 git stash`, `{ git stash; }`).
 They may over-count a line inside a heredoc
 body or a multi-line quoted argument, which is read as a command, and
 read-only stash forms such as `git stash list`, which count because every
