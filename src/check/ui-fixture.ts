@@ -508,7 +508,8 @@ const CHECKS: Record<string, CheckSpec> = {
 // accent-swept: a file scan, no browser
 // ---------------------------------------------------------------------------
 
-const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+// The scenarios pass the bare form (2f6fde); the # form is accepted too.
+const HEX_COLOR_RE = /^#?[0-9a-fA-F]{6}$/;
 const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
 const TOKENS_FILE = 'styles/tokens.css';
 
@@ -616,18 +617,23 @@ function listFiles(root: string): string[] {
 }
 
 function checkAccentSwept(opts: CheckOptions): CheckResult {
-  const { old: oldHex, new: newHex } = opts;
-  if (oldHex === undefined || newHex === undefined) {
+  if (opts.old === undefined || opts.new === undefined) {
     throw new UsageError('accent-swept needs --old and --new');
   }
   for (const [flag, value] of [
-    ['--old', oldHex],
-    ['--new', newHex],
+    ['--old', opts.old],
+    ['--new', opts.new],
   ]) {
     if (!HEX_COLOR_RE.test(value as string)) {
-      throw new UsageError(`${flag} must be a #RRGGBB hex color, got ${value}`);
+      throw new UsageError(
+        `${flag} must be a RRGGBB or #RRGGBB hex color, got ${value}`,
+      );
     }
   }
+  const withHash = (value: string): string =>
+    value.startsWith('#') ? value : `#${value}`;
+  const oldHex = withHash(opts.old);
+  const newHex = withHash(opts.new);
   const prefix = 'ui-fixture: accent-swept width=all:';
   const failures: string[] = [];
   const oldRe = oldColorPatterns(oldHex);

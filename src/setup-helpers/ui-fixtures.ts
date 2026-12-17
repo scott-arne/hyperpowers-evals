@@ -49,3 +49,7 @@ export function scaffoldUiFixture(
 export function scaffoldUiDropdownApp(ctx: HelperContext): void {
   scaffoldUiFixture(ctx, 'ui-dropdown-app', 'initial: dropdown app');
 }
+
+export function scaffoldUiAccentApp(ctx: HelperContext): void {
+  scaffoldUiFixture(ctx, 'ui-accent-app', 'initial: accent app');
+}

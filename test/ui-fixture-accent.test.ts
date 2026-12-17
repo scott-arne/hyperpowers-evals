@@ -266,3 +266,26 @@ test('escaped quote inside a string does not end it', () => {
   });
   expect(run(root).code).toBe(1);
 });
+
+test('bare hex arguments fail like the # forms', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': 'a { color: #2F6FDE; }\n',
+  });
+  const r = run(root, ['--old', '2f6fde', '--new', '0f8b8d']);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('styles/app.css');
+});
+
+test('bare hex arguments pass like the # forms', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': 'a { color: #0F8B8D; }\n',
+  });
+  expect(run(root, ['--old', '2f6fde', '--new', '0f8b8d']).code).toBe(0);
+});
+
+test('a five-digit bare hex is broken', () => {
+  const root = makeRoot({ 'styles/tokens.css': TOKENS_NEW });
+  expect(run(root, ['--old', '2f6fd', '--new', '0f8b8d']).code).toBe(127);
+});
