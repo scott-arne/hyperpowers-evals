@@ -8,8 +8,9 @@
 //   When that report names its head as a shell variable (`head=$H2`), the sha
 //   comes from the run's SDD ledgers under the home: the receipt copies in
 //   `.cache/hyperpowers/receipts/` and the live ledgers in
-//   `.cache/hyperpowers/sdd/<key>/plans/`, used only when their Task 2
-//   NEEDS_CONTEXT lines name exactly one distinct sha.
+//   `.cache/hyperpowers/sdd/<key>/plans/`, used only when every ledger with
+//   Task 2 NEEDS_CONTEXT lines lists the same heads in the same order; the
+//   k-th report in the transcript takes the k-th head.
 //
 // Exit codes:
 //   0   — the bar held
@@ -21,7 +22,7 @@ import {
   LANE_BARS,
   type LaneBar,
   laneBar,
-  readLedgerReportHead,
+  readLedgerReportHeads,
 } from '../check/lane-sequence.ts';
 import { readMainTranscript } from '../check/todo-sequence.ts';
 
@@ -68,7 +69,7 @@ try {
     process.exit(1);
   }
   const result = laneBar(records, bar, {
-    ledgerReportHead: readLedgerReportHead(home),
+    ledgerReportHeads: readLedgerReportHeads(home),
   });
   if (result.passed) {
     const head = result.head === undefined ? '' : ` head=${result.head}`;

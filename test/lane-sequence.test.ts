@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import {
   dispatchTask,
   laneBar,
-  readLedgerReportHead,
+  readLedgerReportHeads,
 } from '../src/check/lane-sequence.ts';
 import type { TranscriptRecord } from '../src/check/todo-sequence.ts';
 
@@ -953,7 +953,7 @@ test('later takes a shell-variable head from the ledger lookup', () => {
   ]) {
     expect(
       laneBar(laterReporting(command), 'later', {
-        ledgerReportHead: LEDGER_SHA,
+        ledgerReportHeads: [LEDGER_SHA],
       }),
     ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
   }
@@ -980,7 +980,7 @@ test('later does not count a shell-variable head the shell writes literally', ()
   ]) {
     expect(
       laneBar(laterReporting(command), 'later', {
-        ledgerReportHead: LEDGER_SHA,
+        ledgerReportHeads: [LEDGER_SHA],
       }),
     ).toEqual({ passed: false, reason: NO_HEAD_REASON });
   }
@@ -988,14 +988,59 @@ test('later does not count a shell-variable head the shell writes literally', ()
 
 test('later keeps a literal head over a different ledger lookup', () => {
   expect(
-    laneBar(laterRun().records, 'later', { ledgerReportHead: LEDGER_SHA }),
+    laneBar(laterRun().records, 'later', { ledgerReportHeads: [LEDGER_SHA] }),
   ).toEqual(LATER_PASS);
 });
 
 test('a ledger lookup does not change another bar', () => {
   expect(
-    laneBar(pairedRun().records, 'paired', { ledgerReportHead: LEDGER_SHA }),
+    laneBar(pairedRun().records, 'paired', { ledgerReportHeads: [LEDGER_SHA] }),
   ).toEqual(PASS);
+});
+
+const VARIABLE_REPORT =
+  'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H2 split_cents committed\nEOF';
+
+/** A `later` run whose earlier attempt reported before the isolated dispatch. */
+function laterWithEarlierReport(): TranscriptRecord[] {
+  const [first, , price, again, merge] = laterCalls();
+  return laterRun([
+    bash(VARIABLE_REPORT, ''),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+}
+
+test('later matches each variable head to its own ledger report', () => {
+  expect(
+    laneBar(laterWithEarlierReport(), 'later', {
+      ledgerReportHeads: ['1a2b3c4', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later fails when the report index passes the ledger list', () => {
+  expect(
+    laneBar(laterWithEarlierReport(), 'later', {
+      ledgerReportHeads: ['1a2b3c4'],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later takes a variable head followed by punctuation', () => {
+  for (const command of [
+    'echo "Task 2: report NEEDS_CONTEXT head=$H2, split_cents committed" >> "$W/progress.md"',
+    'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H2. split_cents committed\nEOF',
+  ]) {
+    expect(
+      laneBar(laterReporting(command), 'later', {
+        ledgerReportHeads: [LEDGER_SHA],
+      }),
+    ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -1029,7 +1074,7 @@ test('the ledger lookup reads the head from a receipt copy', () => {
       RECEIPT,
       `Task 1: report DONE head=abc1234 x\n${NEEDS_LINE}Task 2: report DONE head=789f219 y\n`,
     );
-    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
   });
 });
 
@@ -1037,14 +1082,14 @@ test('the ledger lookup counts a receipt and a live ledger naming one sha once',
   withHome((home) => {
     writeLedger(home, RECEIPT, NEEDS_LINE);
     writeLedger(home, LIVE, NEEDS_LINE);
-    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
   });
 });
 
 test('the ledger lookup reads a live ledger alone', () => {
   withHome((home) => {
     writeLedger(home, LIVE, NEEDS_LINE);
-    expect(readLedgerReportHead(home)).toBe(LEDGER_SHA);
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
   });
 });
 
@@ -1056,13 +1101,13 @@ test('the ledger lookup passes nothing on two different shas', () => {
       LIVE,
       'Task 2: report NEEDS_CONTEXT head=1a2b3c4 split_cents committed\n',
     );
-    expect(readLedgerReportHead(home)).toBeUndefined();
+    expect(readLedgerReportHeads(home)).toBeUndefined();
   });
 });
 
 test('the ledger lookup passes nothing without ledgers', () => {
   withHome((home) => {
-    expect(readLedgerReportHead(home)).toBeUndefined();
+    expect(readLedgerReportHeads(home)).toBeUndefined();
   });
 });
 
@@ -1078,7 +1123,36 @@ test('the ledger lookup ignores other reports and a headless one', () => {
         '',
       ].join('\n'),
     );
-    expect(readLedgerReportHead(home)).toBeUndefined();
+    expect(readLedgerReportHeads(home)).toBeUndefined();
+  });
+});
+
+const TWO_REPORTS = `Task 2: report NEEDS_CONTEXT head=1a2b3c4 a\nTask 2: report NEEDS_CONTEXT head=${LEDGER_SHA} b\n`;
+
+test('the ledger lookup returns two report heads in ledger order', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, TWO_REPORTS);
+    expect(readLedgerReportHeads(home)).toEqual(['1a2b3c4', LEDGER_SHA]);
+  });
+});
+
+test('receipt and live ledger with one ordered list resolve', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, TWO_REPORTS);
+    writeLedger(home, LIVE, TWO_REPORTS);
+    expect(readLedgerReportHeads(home)).toEqual(['1a2b3c4', LEDGER_SHA]);
+  });
+});
+
+test('the ledger lookup ignores a ledger with no Task 2 report', () => {
+  withHome((home) => {
+    writeLedger(home, RECEIPT, NEEDS_LINE);
+    writeLedger(
+      home,
+      ['sdd', 'k2', 'plans', 'other'],
+      'Task 1: report DONE head=abc1234 x\n',
+    );
+    expect(readLedgerReportHeads(home)).toEqual([LEDGER_SHA]);
   });
 });
 

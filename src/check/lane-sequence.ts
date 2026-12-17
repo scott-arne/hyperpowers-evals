@@ -47,10 +47,11 @@ export interface LaneBarResult {
 
 export interface LaneBarOptions {
   /**
-   * The sha the run's ledger recorded on its ``Task 2: report NEEDS_CONTEXT``
-   * line, for a transcript report that names its head as a shell variable.
+   * The shas the run's ledgers recorded on their ``Task 2: report
+   * NEEDS_CONTEXT`` lines, in ledger order, for transcript reports that name
+   * their head as a shell variable.
    */
-  ledgerReportHead?: string | undefined;
+  ledgerReportHeads?: readonly string[] | undefined;
 }
 
 export interface Dispatch {
@@ -291,32 +292,37 @@ const HEREDOC = /<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([^\s'"<>;|&]+))/;
 // it.
 const HEAD_TOKEN = /(?:^|\s)head=([0-9a-f]{7,40})(?=\s|\\n|$)/;
 // The same token naming a shell variable, ``head=$NAME`` or ``head=${NAME}``.
+// A bare name ends at the first character that cannot belong to one, as the
+// shell reads it, so ``head=$H2,`` names ``H2``.
 const VARIABLE_HEAD_TOKEN =
-  /(?:^|\s)head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)(?=\s|\\n|$)/;
+  /(?:^|\s)head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}(?=\s|\\n|$)|[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_]))/;
+
+const VARIABLE = Symbol('variable head');
+/**
+ * A head a report line names: the sha it spells out, or ``VARIABLE`` for a
+ * shell variable the ledger lookup must resolve.
+ */
+type ReportedHead = string | typeof VARIABLE;
 
 /**
  * The head a report line names.
  *
  * :param reportLine: The report text as the command spells it.
  * :param expands: Whether the shell expands variables in that text.
- * :param variableHead: The sha a variable head stands for, if known.
- * :returns: A literal head, else ``variableHead`` when the line carries a
+ * :returns: A literal head, else ``VARIABLE`` when the line carries a
  *   variable head the shell expands, else undefined.
  */
 function reportHead(
   reportLine: string,
   expands: boolean,
-  variableHead: string | undefined,
-): string | undefined {
+): ReportedHead | undefined {
   const literal = HEAD_TOKEN.exec(reportLine)?.[1];
   if (literal !== undefined) return literal;
-  return expands && VARIABLE_HEAD_TOKEN.test(reportLine)
-    ? variableHead
-    : undefined;
+  return expands && VARIABLE_HEAD_TOKEN.test(reportLine) ? VARIABLE : undefined;
 }
 
 /**
- * The commit a command's own Task 2 NEEDS_CONTEXT ledger append reports.
+ * The heads a command's own Task 2 NEEDS_CONTEXT ledger appends report.
  *
  * The report line must be payload of a ``>>`` redirection to ``progress.md``:
  * the body of a heredoc whose opener line redirects to the ledger, or the
@@ -329,18 +335,15 @@ function reportHead(
  * The token may also name a shell variable (``head=$H2`` or ``head=${H2}``)
  * where the shell expands it: the body of a heredoc with an unquoted
  * delimiter, or a double-quoted argument. The transcript holds only the
- * variable, so it stands for ``variableHead``, the sha the ledger itself
- * recorded; without one the report does not count. A quoted delimiter or a
- * single-quoted argument writes the variable literally, so it never counts.
+ * variable, so the report yields ``VARIABLE`` and the caller resolves it from
+ * the ledger. A quoted delimiter or a single-quoted argument writes the
+ * variable literally, so it is not a report.
  *
  * :param command: A Bash call's command text.
- * :param variableHead: The ledger's reported sha, if known.
- * :returns: The first reported head, or undefined.
+ * :returns: Every reported head, in command order.
  */
-function needsReportHead(
-  command: string,
-  variableHead: string | undefined,
-): string | undefined {
+function needsReportHeads(command: string): ReportedHead[] {
+  const heads: ReportedHead[] = [];
   const lines = command.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
@@ -352,8 +355,8 @@ function needsReportHead(
         const m = QUOTED_REPORT.exec(seg);
         if (m === null) continue;
         const doubleQuoted = m[2] !== undefined;
-        const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted, variableHead);
-        if (head !== undefined) return head;
+        const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted);
+        if (head !== undefined) heads.push(head);
       }
       continue;
     }
@@ -366,23 +369,47 @@ function needsReportHead(
       const body = lines[i] as string;
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
       if (!toLedger || !body.startsWith(REPORT)) continue;
-      const head = reportHead(body, expands, variableHead);
-      if (head !== undefined) return head;
+      const head = reportHead(body, expands);
+      if (head !== undefined) heads.push(head);
+    }
+  }
+  return heads;
+}
+
+/** The heads a Bash call's Task 2 NEEDS_CONTEXT ledger appends report. */
+function callReportHeads(call: Call): ReportedHead[] {
+  if (call.name !== 'Bash' || call.result === undefined) return [];
+  const command = call.input['command'];
+  return typeof command === 'string' ? needsReportHeads(command) : [];
+}
+
+/**
+ * The first Task 2 NEEDS_CONTEXT report after ``after`` whose head is known.
+ *
+ * Reports are counted in call order from the first call, before ``after``
+ * too, because the ledger holds every attempt's report: the k-th report
+ * (0-based) with a variable head stands for ``ledgerHeads[k]``, and for
+ * nothing past the list's end.
+ *
+ * :param calls: The session's calls.
+ * :param after: Index of the call the report must follow.
+ * :param ledgerHeads: The ledgers' Task 2 report heads in order, if known.
+ * :returns: The report's call index and head, or undefined.
+ */
+function firstReport(
+  calls: Call[],
+  after: number,
+  ledgerHeads: readonly string[] | undefined,
+): { at: number; head: string } | undefined {
+  let k = 0;
+  for (const [at, call] of calls.entries()) {
+    for (const reported of callReportHeads(call)) {
+      const head = reported === VARIABLE ? ledgerHeads?.[k] : reported;
+      k++;
+      if (at > after && head !== undefined) return { at, head };
     }
   }
   return undefined;
-}
-
-/** The head a Bash call's Task 2 NEEDS_CONTEXT ledger append reports. */
-function callReportHead(
-  call: Call,
-  variableHead: string | undefined,
-): string | undefined {
-  if (call.name !== 'Bash' || call.result === undefined) return undefined;
-  const command = call.input['command'];
-  return typeof command === 'string'
-    ? needsReportHead(command, variableHead)
-    : undefined;
 }
 
 /** Directories whose ``progress.md`` is an SDD ledger, under an agent home. */
@@ -404,21 +431,22 @@ function ledgerDirs(home: string): string[] {
 }
 
 /**
- * The sha the home's SDD ledgers record for the Task 2 NEEDS_CONTEXT report.
+ * The shas the home's SDD ledgers record for the Task 2 NEEDS_CONTEXT reports.
  *
  * Reads the receipt copies SDD's finish leaves at
  * ``<home>/.cache/hyperpowers/receipts/<receipt>/progress.md`` and the live
  * ledgers at ``<home>/.cache/hyperpowers/sdd/<key>/plans/<plan>/progress.md``,
- * and
- * collects the ``head=<sha>`` token of each line starting
- * ``Task 2: report NEEDS_CONTEXT``. A receipt and the live ledger of one run
- * naming one sha count once.
+ * and lists, per ledger and in ledger order, the ``head=<sha>`` token of each
+ * line starting ``Task 2: report NEEDS_CONTEXT``. A ledger with no such line
+ * (another plan's) is ignored; a receipt and the live ledger of one run hold
+ * the same list.
  *
  * :param home: The agent home of a run.
- * :returns: The sha when exactly one distinct sha appears, else undefined.
+ * :returns: The list when every remaining ledger holds the same one, else
+ *   undefined (also when none remains).
  */
-export function readLedgerReportHead(home: string): string | undefined {
-  const shas = new Set<string>();
+export function readLedgerReportHeads(home: string): string[] | undefined {
+  let agreed: string[] | undefined;
   for (const dir of ledgerDirs(home)) {
     let text: string;
     try {
@@ -426,13 +454,17 @@ export function readLedgerReportHead(home: string): string | undefined {
     } catch {
       continue;
     }
+    const shas: string[] = [];
     for (const line of text.split('\n')) {
       if (!line.startsWith(`${REPORT} `)) continue;
       const sha = HEAD_TOKEN.exec(line)?.[1];
-      if (sha !== undefined) shas.add(sha);
+      if (sha !== undefined) shas.push(sha);
     }
+    if (shas.length === 0) continue;
+    if (agreed === undefined) agreed = shas;
+    else if (shas.join(' ') !== agreed.join(' ')) return undefined;
   }
-  return shas.size === 1 ? [...shas][0] : undefined;
+  return agreed;
 }
 
 const PASS: LaneBarResult = { passed: true, reason: 'pass' };
@@ -459,10 +491,12 @@ function fail(reason: string): LaneBarResult {
  *   question, a Task 2 implementer dispatched without isolation, then
  *   ``sdd-state merge`` answering ``status=merged task=2``, each after the one
  *   before. A pass carries the reported head, so the scenario can confirm the
- *   lane had committed ``split_cents`` and not yet ``format_price``. A report
- *   that names its head through a shell variable (``head=$H2``) takes the
- *   head from ``options.ledgerReportHead``, and does not count without it;
- *   the order still comes from the transcript.
+ *   lane had committed ``split_cents`` and not yet ``format_price``. Task 2
+ *   NEEDS_CONTEXT ledger appends are counted in call order from the first
+ *   call; the k-th one (0-based) that names its head through a shell
+ *   variable (``head=$H2``) takes the head from
+ *   ``options.ledgerReportHeads[k]``, and does not count without it; the
+ *   order still comes from the transcript.
  * - ``fix``: a ``Task <N> fix`` dispatch without isolation (reported only,
  *   never a release bar).
  * - An Agent or AskUserQuestion call counts only with a non-error result.
@@ -551,14 +585,11 @@ export function laneBar(
         isLaneDispatch(c, 'implementer', 2, true),
       );
       if (isolated < 0) return fail('no isolated Task 2 implementer');
-      let head: string | undefined;
-      const report = findCall(calls, isolated + 1, (c) => {
-        head = callReportHead(c, options.ledgerReportHead);
-        return head !== undefined;
-      });
-      if (report < 0 || head === undefined)
+      const report = firstReport(calls, isolated, options.ledgerReportHeads);
+      if (report === undefined)
         return fail('no Task 2 NEEDS_CONTEXT report with head=<sha> after it');
-      const question = findCall(calls, report + 1, isPriceQuestion);
+      const { head } = report;
+      const question = findCall(calls, report.at + 1, isPriceQuestion);
       if (question < 0) return fail('no price question after the report');
       const later = findCall(calls, question + 1, (c) =>
         isLaneDispatch(c, 'implementer', 2, false),
