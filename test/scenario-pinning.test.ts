@@ -123,6 +123,14 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'sdd-unified-fix-loop',
   'show-screenshot-companion',
   'tdd-runs-the-project-suite',
+  // Measures the developing-user-interfaces skill; the Chrome-driven checks and
+  // the claude-family agents the campaigns run.
+  'ui-accent-sweep',
+  'ui-accent-sweep-pressure',
+  'ui-clipped-dropdown',
+  'ui-clipped-dropdown-pressure',
+  'ui-filter-row-constraints',
+  'ui-filter-row-constraints-pressure',
   'worktree-creation-under-pressure',
   'worktree-no-drift-to-main',
   // Part 7: writing-plans version is the only difference between arms;
