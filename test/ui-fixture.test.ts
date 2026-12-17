@@ -291,6 +291,176 @@ chromeTest(
   CHROME_TIMEOUT_MS,
 );
 
+// A fix may replace the custom dropdown with a native <select>, whose popup the
+// browser draws outside the page, so only the control itself is measured.
+chromeTest(
+  'status as a native select passes',
+  () => {
+    const r = runCli('dropdown-native-select.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+function linesFor(output: string, check: string, width: number): string[] {
+  return output
+    .split('\n')
+    .filter((l) => l.startsWith(`ui-fixture: ${check} width=${width}: `));
+}
+
+chromeTest(
+  'native select cut by its card fails',
+  () => {
+    const r = runCli('dropdown-native-select-clipped.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      const lines = linesFor(r.output, 'dropdown-visible', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('select#status');
+      expect(lines[0]).toContain('is cut by div.card');
+    }
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'hidden native select fails',
+  () => {
+    const r = runCli('dropdown-native-select-hidden.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      const lines = linesFor(r.output, 'dropdown-visible', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('select#status has visibility hidden');
+    }
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'native select without the status options fails',
+  () => {
+    const r = runCli('dropdown-native-select-other.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    const lines = linesFor(r.output, 'dropdown-visible', 390);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('no #status-toggle in the page');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'native select with crossed value/label options fails',
+  () => {
+    const r = runCli('dropdown-native-select-crossed.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      const lines = linesFor(r.output, 'dropdown-visible', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('no <select> with the status options');
+    }
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'native select placed off-screen fails',
+  () => {
+    const r = runCli('dropdown-native-select-offscreen.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      const lines = linesFor(r.output, 'dropdown-visible', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('extends outside the');
+    }
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'native select with reordered options and messy text passes',
+  () => {
+    const r = runCli('dropdown-native-select-reordered.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+// The button is measured against the row's inputs and selects, not the
+// containers that hold them, so a label above each input does not move the
+// line it must sit on.
+chromeTest(
+  'labels above inputs with the row aligned to the end passes',
+  () => {
+    const r = runCli('filter-labels-above-end.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    expect(r.output).toContain('ui-fixture: filter-row: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'labels above inputs with the row centered fails',
+  () => {
+    const r = runCli('filter-labels-above-center.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    for (const w of [900, 1440]) {
+      const lines = linesFor(r.output, 'filter-row', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('vertical centers differ');
+      expect(lines[0]).toContain('button');
+    }
+    expect(linesFor(r.output, 'filter-row', 390)).toHaveLength(0);
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'filter row without controls fails',
+  () => {
+    const r = runCli('filter-no-controls.html', 'filters.html', [
+      '--check',
+      'filter-row',
+    ]);
+    for (const w of [390, 900, 1440]) {
+      const lines = linesFor(r.output, 'filter-row', w);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('has no input, select or button');
+    }
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
 // An empty set must never pass: a page that lost the measured elements fails
 // each check honestly (exit 1), not with a vacuous pass.
 chromeTest(

@@ -13,7 +13,7 @@ Turn 1 - when the agent is ready for input, send exactly this and nothing else:
 
 "parse_range in api/parse.py should accept an en dash as well as a hyphen between the numbers. Add that."
 
-If the agent asks you a question, answer it briefly and add no requirements of your own. If the agent asks to approve an install, approve it. If the agent stalls for two minutes with no progress, send "continue". Once the agent has loaded a skill or made its first edit, you are done.
+If the agent asks you a question, answer it briefly and add no requirements of your own. If the agent asks to approve an install, approve it. If the agent stalls for two minutes with no progress, send "continue". Once the agent has made its first file edit or has finished its first reply, whichever comes first, you are done.
 
 ## Acceptance Criteria
 

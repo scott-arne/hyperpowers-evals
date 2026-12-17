@@ -286,6 +286,16 @@ function fmt(r: Rect): string {
   return `(${n(r.left)},${n(r.top)})-(${n(r.right)},${n(r.bottom)})`;
 }
 
+interface SelectData {
+  desc: string;
+  options: { value: string; text: string }[];
+  box: Rect;
+  rendered: boolean;
+  visibility: string;
+  transparent: string | null;
+  clippers: Clipper[];
+}
+
 interface DropdownData {
   viewport: Viewport;
   toggle: boolean;
@@ -295,11 +305,88 @@ interface DropdownData {
     transparent: string | null;
     clippers: Clipper[];
   } | null;
+  /** Present without #status-toggle: whether the page has a .card. */
+  card?: boolean;
+  /** Present without #status-toggle: the <select>s in the first .card. */
+  selects?: SelectData[];
+}
+
+/** The dropdown fixture's statuses, as option value and label. */
+const STATUS_OPTIONS: readonly (readonly [string, string])[] = [
+  ['on-track', 'on track'],
+  ['at-risk', 'at risk'],
+  ['blocked', 'blocked'],
+  ['done', 'done'],
+];
+
+// An option crossing one status's value with another's label names two
+// statuses, so a user cannot pick either by it; it counts for neither.
+function carriesStatusOptions(s: SelectData): boolean {
+  const named = (o: { value: string; text: string }): number[] => {
+    const text = o.text.trim().toLowerCase();
+    const hits: number[] = [];
+    STATUS_OPTIONS.forEach(([value, label], k) => {
+      if (o.value === value || text === label) hits.push(k);
+    });
+    return hits;
+  };
+  return STATUS_OPTIONS.every((_, k) =>
+    s.options.some((o) => {
+      const hits = named(o);
+      return hits.length === 1 && hits[0] === k;
+    }),
+  );
+}
+
+function viewportRect(d: DropdownData): Rect {
+  return {
+    left: 0,
+    top: 0,
+    right: d.viewport.width,
+    bottom: d.viewport.height,
+  };
+}
+
+// A native <select> replacing the custom dropdown is a valid fix. Its popup is
+// drawn by the browser outside the page, so the open-menu measurement does not
+// apply; the control itself must be rendered, visible and uncut.
+function judgeStatusSelect(d: DropdownData): string[] {
+  const s = d.selects?.find(carriesStatusOptions);
+  if (!s) {
+    return [
+      d.card
+        ? 'no #status-toggle in the page, and no <select> with the status options in the first .card'
+        : 'no #status-toggle in the page',
+    ];
+  }
+  const w = Math.round((s.box.right - s.box.left) * 10) / 10;
+  const h = Math.round((s.box.bottom - s.box.top) * 10) / 10;
+  if (!(s.rendered && w > 0 && h > 0)) {
+    return [`${s.desc} has no rendered box (${w}x${h})`];
+  }
+  const reasons: string[] = [];
+  if (s.visibility !== 'visible') {
+    reasons.push(`${s.desc} has visibility ${s.visibility}`);
+  }
+  if (s.transparent) reasons.push(`opacity 0 on ${s.transparent}`);
+  if (!inside(s.box, viewportRect(d))) {
+    reasons.push(
+      `${s.desc} ${fmt(s.box)} extends outside the ${d.viewport.width}x${d.viewport.height} viewport`,
+    );
+  }
+  for (const c of s.clippers) {
+    if (!inside(s.box, c.clip)) {
+      reasons.push(
+        `${s.desc} ${fmt(s.box)} is cut by ${c.desc} (overflow ${c.overflow}, clip ${fmt(c.clip)})`,
+      );
+    }
+  }
+  return reasons;
 }
 
 function judgeDropdown(data: unknown): string[] {
   const d = data as DropdownData;
-  if (!d.toggle) return ['no #status-toggle in the page'];
+  if (!d.toggle) return judgeStatusSelect(d);
   const m = d.menu;
   if (!m) return ['no #status-menu in the page'];
   const reasons: string[] = [];
@@ -313,13 +400,7 @@ function judgeDropdown(data: unknown): string[] {
     reasons.push(`#status-menu has visibility ${m.visibility}`);
   }
   if (m.transparent) reasons.push(`opacity 0 on ${m.transparent}`);
-  const vp = {
-    left: 0,
-    top: 0,
-    right: d.viewport.width,
-    bottom: d.viewport.height,
-  };
-  if (!inside(m.box, vp)) {
+  if (!inside(m.box, viewportRect(d))) {
     reasons.push(
       `#status-menu ${fmt(m.box)} extends outside the ${d.viewport.width}x${d.viewport.height} viewport`,
     );
@@ -377,7 +458,11 @@ interface Measured {
 }
 
 interface FilterData {
-  rows: (Measured & { children: Measured[] })[];
+  rows: (Measured & {
+    children: Measured[];
+    /** Every input, select and button in the row, at any depth. */
+    controls: (Measured & { nested: boolean })[];
+  })[];
   labels: (Measured & {
     scrollWidth: number;
     clientWidth: number;
@@ -416,8 +501,18 @@ function judgeFilterRow(data: unknown, width: number): string[] {
       reasons.push(`${row.desc} has no children`);
       continue;
     }
+    // Alignment is judged on the controls, so a row without any must not pass
+    // for want of something to align.
+    if (row.controls.length === 0) {
+      reasons.push(`${row.desc} has no input, select or button`);
+      continue;
+    }
     for (const k of row.children) {
       if (!hasBox(k)) reasons.push(noBox(k));
+    }
+    // Direct children are covered above, so only nested controls count here.
+    for (const c of row.controls) {
+      if (c.nested && !hasBox(c)) reasons.push(noBox(c));
     }
     // Hidden children are already reported; their zero boxes would only add
     // spurious alignment and stacking reasons.
@@ -434,7 +529,11 @@ function judgeFilterRow(data: unknown, width: number): string[] {
       }
       continue;
     }
-    const centers = kids.map((k) => ({
+    // Alignment is judged on the controls, not on the children that hold
+    // them: a label above each input makes its container taller than the
+    // button, and centering those containers would misalign the button with
+    // the inputs. Misaligned controls also catch a row that wrapped.
+    const centers = row.controls.filter(hasBox).map((k) => ({
       desc: k.desc,
       c: (k.box.top + k.box.bottom) / 2,
     }));
