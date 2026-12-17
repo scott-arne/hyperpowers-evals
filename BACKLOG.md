@@ -1,6 +1,6 @@
 # 2026-12-16: replay cloneWorkspace tests race git background maintenance
 
-On this host 5 tests in `test/replay-post-checks.test.ts` (cloneWorkspace and the alternates re-aim) fail intermittently with ENOENT on `coding-agent-workdir/.git/objects/maintenance.lock`: git's background maintenance creates and deletes that lock while `hashTree` walks the fixture, and the failing subset changed between two runs at af4f68a416. A fix would make the fixture repositories turn off maintenance (`maintenance.auto=false`, `gc.auto=0`) or have `hashTree` skip lock files.
+On this host 5 tests in `test/replay-post-checks.test.ts` (cloneWorkspace and the alternates re-aim) fail intermittently with ENOENT on `coding-agent-workdir/.git/objects/maintenance.lock`: git's background maintenance creates and deletes that lock while `hashTree` walks the fixture, and the failing subset changed between two runs at af4f68a416. Runs during the lanes cleanup evals plan (2026-12-17) failed two to six such cases, including "refuses a .git/objects that is a relative link to a directory outside the run" with a `.git/objects` EEXIST, and "refuses a .git that is a symlink to a repository outside the run" with a `hashTree(external)` mismatch when maintenance finished a write between the two hashes; no `bun run check` there exited 0. A fix would make the fixture repositories turn off maintenance (`maintenance.auto=false`, `gc.auto=0`) or have `hashTree` skip lock files.
 
 Source: hyperpowers plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md`, SDD setup baseline
 
@@ -123,3 +123,33 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interface
 Two logs naming the same run id make the tally exit 1 with an unreadable-validator-line message instead of naming the duplicate. It fails closed.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 10 review
+
+# 2026-12-17: later check: report shapes that stay fail-open
+
+`src/check/lane-sequence.ts` still lets a few hand-written report shapes through without making the report index unknown, none of them shapes lanes.md invites: a printf format after options (`printf -- "...%s\n" a b`); a quote split before `head=` (`echo 'Task 2: report NEEDS_CONTEXT '"head=$H1 a"`), which the backstop counts as examined; report text in split arguments, a variable, `printf %s` or `tee -a`, or a ledger write the parser cannot see (`tee -a`, `>> "$VAR"`), which skip the backstop as at base; and reader-exemption cases (a compound closer piping to `tee -a` or appending to `>> "$P"`, a continuation line before the reader). The fix for the last: no exemption on `tee`, on a redirected or piped compound closer, or on a line ending in `\`.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), Tasks 1 and 2 reviews and Codex gates
+
+# 2026-12-17: later check: pre-existing misaligned and lost-pass shapes
+
+Pre-existing in `src/check/lane-sequence.ts`: line continuations, `\n` inside printf or `echo -e` text, a word before the report, and `>&2` after the append misalign the report count; `splitOutsideQuotes` ignores comments, so a commented report counts; `HEREDOC` matches `<<<` here-strings and `<<` inside quotes; lines below an unread heredoc opener after a join are parsed as commands. Three shapes now fail closed and lose a pass: a heredoc after a line with an open quote, and a ledger append whose call also greps or echoes the report text. No test mixes a literal report with a variable one, though several tests pass through literal reports.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), Tasks 1 and 2 reviews
+
+# 2026-12-17: relay test: no RED seen for commandHolding's unquoted-argument refusal
+
+`commandHolding` in `test/scenario-sdd-parallel-lanes-relay.test.ts` and its test that it refuses an unquoted argument were written together, so the test was never seen failing. Its assertions pin the behaviour.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), Task 3 review
+
+# 2026-12-17: campaign launcher signal tests are partial
+
+In `evidence/2026-12-16-lanes-cleanup/test_launch.py`: the between-sessions test cannot prove `qpid` is cleared, because bash keeps a reaped pid's status and `wait` on it prints nothing; INT shares the TERM handler but has no test; and no test sends TERM through the production `bun run quorum` path. A probe showed `bun run` forwards TERM to its child, and the live smoke runs exercise the real chain.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), Task 6 review and Codex gate
+
+# 2026-12-17: tally red counts miss some command forms
+
+`red_counts` in `evidence/2026-12-16-lanes-cleanup/tally.py` reads only commands whose first word is `git`, so `X=1 git stash`, `GIT_DIR=x git stash` and `{ git stash; }` count nothing, and a quoted argument starting with `<` or `>` is read as a redirection. Each can only make `red-git` read low; the campaign README states the misses.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), Task 7 reviews
