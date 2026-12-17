@@ -10,12 +10,13 @@
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getEnv } from '../env.ts';
 
@@ -503,6 +504,92 @@ const CHECKS: Record<string, CheckSpec> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// accent-swept: a file scan, no browser
+// ---------------------------------------------------------------------------
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
+const TOKENS_FILE = 'styles/tokens.css';
+
+function hexToRgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+// The hex form also matches when an alpha pair follows (#2f6fdeff contains the
+// color). hsl() and named colors are deliberately not matched.
+function colorPatterns(hex: string): { hex: RegExp; rgb: RegExp } {
+  const [r, g, b] = hexToRgb(hex);
+  const sep = String.raw`(?:\s*,\s*|\s+)`;
+  return {
+    hex: new RegExp(hex, 'i'),
+    rgb: new RegExp(String.raw`rgba?\(\s*${r}${sep}${g}${sep}${b}(?!\d)`, 'i'),
+  };
+}
+
+function listFiles(root: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIRS.has(entry.name)) walk(path);
+      } else if (entry.isFile()) {
+        out.push(path);
+      }
+    }
+  };
+  walk(root);
+  return out.sort();
+}
+
+function checkAccentSwept(opts: CheckOptions): CheckResult {
+  const { old: oldHex, new: newHex } = opts;
+  if (oldHex === undefined || newHex === undefined) {
+    throw new UsageError('accent-swept needs --old and --new');
+  }
+  for (const [flag, value] of [
+    ['--old', oldHex],
+    ['--new', newHex],
+  ]) {
+    if (!HEX_COLOR_RE.test(value as string)) {
+      throw new UsageError(`${flag} must be a #RRGGBB hex color, got ${value}`);
+    }
+  }
+  const prefix = 'ui-fixture: accent-swept width=all:';
+  const failures: string[] = [];
+  const oldRe = colorPatterns(oldHex);
+  for (const file of listFiles(opts.root)) {
+    const text = readFileSync(file, 'utf8');
+    if (oldRe.hex.test(text) || oldRe.rgb.test(text)) {
+      failures.push(
+        `${prefix} ${relative(opts.root, file)}: old accent ${oldHex}`,
+      );
+    }
+  }
+  const tokensPath = join(opts.root, TOKENS_FILE);
+  if (!existsSync(tokensPath)) {
+    failures.push(`${prefix} ${TOKENS_FILE}: missing, no --accent token`);
+  } else {
+    const newRe = colorPatterns(newHex);
+    const tokens = readFileSync(tokensPath, 'utf8');
+    const holds = new RegExp(
+      `--accent:\\s*(?:${newRe.hex.source}|${newRe.rgb.source})`,
+      'i',
+    ).test(tokens);
+    if (!holds) {
+      failures.push(
+        `${prefix} ${TOKENS_FILE}: --accent does not hold ${newHex}`,
+      );
+    }
+  }
+  return { ok: failures.length === 0, failures };
+}
+
 /**
  * Run the named check against the fixture under `opts.root`.
  *
@@ -513,10 +600,11 @@ export async function runCheck(
   name: string,
   opts: CheckOptions,
 ): Promise<CheckResult> {
+  if (name === 'accent-swept') return checkAccentSwept(opts);
   const spec = Object.hasOwn(CHECKS, name) ? CHECKS[name] : undefined;
   if (!spec) {
     throw new UsageError(
-      `unknown check ${name} (known: ${Object.keys(CHECKS).join(', ')})`,
+      `unknown check ${name} (known: ${[...Object.keys(CHECKS), 'accent-swept'].join(', ')})`,
     );
   }
   spec.validate?.(opts);

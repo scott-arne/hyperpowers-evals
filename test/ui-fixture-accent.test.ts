@@ -1,0 +1,148 @@
+// Tests for the accent-swept check. It reads files only and starts no
+// browser, so every test always runs.
+
+import { afterEach, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const CLI = join(import.meta.dir, '../src/cli/check-ui-fixture.ts');
+const OLD = '#2F6FDE';
+const NEW = '#0F8B8D';
+
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function makeRoot(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'ui-accent-'));
+  roots.push(root);
+  for (const [rel, text] of Object.entries(files)) {
+    const path = join(root, rel);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+  return root;
+}
+
+function run(root: string, extra: string[] = ['--old', OLD, '--new', NEW]) {
+  const proc = Bun.spawnSync(
+    ['bun', CLI, '--root', root, '--check', 'accent-swept', ...extra],
+    { stdout: 'pipe', stderr: 'pipe' },
+  );
+  return {
+    code: proc.exitCode,
+    output: proc.stdout.toString() + proc.stderr.toString(),
+  };
+}
+
+const TOKENS_NEW = ':root { --accent: #0F8B8D; }\n';
+
+test('old value in hex fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': 'a { color: #2F6FDE; }\n',
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('styles/app.css');
+  expect(r.output).toContain('width=all');
+});
+
+test('old value in lower-case hex with alpha fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'index.html': '<p style="color:#2f6fdeff">x</p>',
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('index.html');
+});
+
+test('old value as rgb fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': 'a { color: rgb(47,111,222); }\n',
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('styles/app.css');
+});
+
+test('old value as spaced rgba fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': 'a { color: rgba( 47 , 111, 222 , 0.5); }\n',
+  });
+  expect(run(root).code).toBe(1);
+});
+
+test('swept passes', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'styles/app.css': 'a { color: var(--accent); }\n',
+  });
+  expect(run(root).code).toBe(0);
+});
+
+test('new value as rgb passes', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { --accent: rgb(15, 139, 141); }\n',
+  });
+  expect(run(root).code).toBe(0);
+});
+
+test('token still holding the old value fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { --accent: #2F6FDE; }',
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('styles/tokens.css');
+});
+
+test('token holding neither color fails', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { --accent: #123456; }',
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('styles/tokens.css');
+});
+
+test('missing tokens.css fails', () => {
+  const root = makeRoot({ 'index.html': '<p>x</p>' });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('styles/tokens.css');
+});
+
+test('old value under node_modules and .git is ignored', () => {
+  const root = makeRoot({
+    'styles/tokens.css': TOKENS_NEW,
+    'node_modules/pkg/x.css': 'a { color: #2F6FDE; }',
+    'sub/node_modules/y.css': 'a { color: #2F6FDE; }',
+    '.git/config': '#2F6FDE',
+  });
+  expect(run(root).code).toBe(0);
+});
+
+test('missing --new is broken', () => {
+  const root = makeRoot({ 'styles/tokens.css': TOKENS_NEW });
+  expect(run(root, ['--old', OLD]).code).toBe(127);
+});
+
+test('missing --old is broken', () => {
+  const root = makeRoot({ 'styles/tokens.css': TOKENS_NEW });
+  expect(run(root, ['--new', NEW]).code).toBe(127);
+});
+
+test('a value that is not a six-digit hex color is broken', () => {
+  const root = makeRoot({ 'styles/tokens.css': TOKENS_NEW });
+  expect(run(root, ['--old', 'blue', '--new', NEW]).code).toBe(127);
+  expect(run(root, ['--old', OLD, '--new', '#0F8']).code).toBe(127);
+});
