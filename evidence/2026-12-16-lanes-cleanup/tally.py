@@ -67,7 +67,12 @@ BAR_ARG = re.compile(r"--bar (\w+)\s*$")
 CUT_PREFIX = "exit non-zero: "
 CUT_LENGTH = 500
 FINAL_LIST = "final list:"
-COMMAND_SEPARATORS = ("&&", "||", ";", "|", "&")
+# shlex with ``punctuation_chars`` joins a run of ``();<>|&`` into one token
+# (``&>``, ``>&``, ``>>``, ``<<<``, and ``;>`` in ``true;>f``); this splits such
+# a token into Bash's operators, longest first, so ``&>`` is one redirection
+# and not a ``&`` separator.
+OPERATOR = re.compile(r"&&|\|\||\|&|;;|&>>|&>|<<<|<<|>>|<>|>&|<&|>\||[<>]\(|[();<>|&]")
+PUNCTUATION = frozenset("();<>|&")
 SCRATCH = ".cache/hyperpowers/"
 Run = tuple[str, dict[str, str], str | None]
 
@@ -89,8 +94,10 @@ def commands(line: str) -> list[list[str]]:
     back to a whitespace split as one command.
 
     :param line: One line of a Bash tool call's ``command``.
-    :returns: Each command's words, split at ``&&``, ``||``, ``;``, ``|``
-        and ``&``; words after a redirection are left out.
+    :returns: Each command's words, split at ``&&``, ``||``, ``;``, ``|``,
+        ``&``, the other control operators, ``(``, ``)`` and a process
+        substitution's ``<(`` or ``>(``; a redirection's operator and its one
+        target word are left out, and the words on either side of it kept.
     """
     lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
     # Keeps ``$HOME/...`` one word rather than ``$`` and ``HOME/...``.
@@ -100,20 +107,27 @@ def commands(line: str) -> list[list[str]]:
     except ValueError:
         return [line.split()]
     out: list[list[str]] = [[]]
-    redirected = False
+    target = False
     for word in words:
-        if word in COMMAND_SEPARATORS:
-            out.append([])
-            redirected = False
-        # A slice, not ``word[0]``: an empty quoted argument (``sed -i ''``)
-        # lexes as an empty word.
-        elif word[:1] in ("<", ">"):
-            # ``2>/dev/null`` lexes as ``2``, ``>``, ``/dev/null``.
-            if out[-1] and out[-1][-1].isdigit():
-                out[-1].pop()
-            redirected = True
-        elif not redirected:
-            out[-1].append(word)
+        # An empty quoted argument (``sed -i ''``) lexes as an empty word, and
+        # a quoted ``"<msg>"`` as a word holding letters: neither is an operator.
+        if not word or not set(word) <= PUNCTUATION:
+            if target:
+                target = False
+            else:
+                out[-1].append(word)
+            continue
+        for op in OPERATOR.findall(word):
+            # A process substitution, subshell or command substitution runs
+            # its own command, so ``<(`` and ``(`` separate like ``;``.
+            if op.endswith("(") or not ("<" in op or ">" in op):
+                out.append([])
+                target = False
+            else:
+                # ``2>/dev/null`` lexes as ``2``, ``>``, ``/dev/null``.
+                if out[-1] and out[-1][-1].isdigit():
+                    out[-1].pop()
+                target = True
     return [c for c in out if c]
 
 

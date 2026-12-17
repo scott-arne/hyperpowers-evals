@@ -496,6 +496,61 @@ class TallyTest(unittest.TestCase):
         self.transcript(home, "p/s1/subagents/agent-a.jsonl", [bash_entry(c) for c in commands])
         self.assertEqual(tally.red_counts(home), (1, 0))
 
+    def count_one(self, command: str) -> tuple[int, int]:
+        """Count the red commands of one Bash call in a fresh workspace home."""
+        home = self.root / f"home-{self.homes}"
+        self.homes += 1
+        self.transcript(home, "p/s1/subagents/agent-a.jsonl", [bash_entry(command)])
+        return tally.red_counts(home)
+
+    def test_red_counts_around_redirections(self) -> None:
+        # A redirection hides only its operator and its target word; the
+        # command's words on either side of it still count.
+        self.homes = 0
+        forms = {
+            "restore": "git restore src/a.py",
+            "stash": "git stash push -m x",
+            "checkout": "git checkout HEAD -- src/a.py",
+            "-C": "git -C /w restore src/a.py",
+        }
+        for name, form in forms.items():
+            git, verb = form.split(" ", 1)
+            for command in (
+                f"2>/dev/null {form}",
+                f"{git} 2>/dev/null {verb}",
+                f"{form} 2>/dev/null",
+                f"&>/dev/null {form}",
+                f"{git} >>log {verb}",
+                f"{form} >&2",
+            ):
+                with self.subTest(form=name, command=command):
+                    self.assertEqual(self.count_one(command), (1, 0))
+        for command in (
+            "git checkout HEAD 2>&1 -- a",
+            "git -C /w 2>/dev/null stash",
+            "git -C /w checkout HEAD -- a 1>&-",
+            "true;>f git stash",
+            "git status 2>&1| git stash",
+            "echo x > ; git stash",
+            "git status >&2 2>/dev/null && git stash",
+            "diff <(git show HEAD:a) a; git stash",
+            "(git stash) 2>/dev/null",
+            "git status |& git stash",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.count_one(command), (1, 0))
+        for command in (
+            "git restore --staged 2>/dev/null a",
+            "git restore 2>/dev/null --staged a",
+            "cp a.py > ~/.cache/hyperpowers/x",
+            "cp a.py &> ~/.cache/hyperpowers/x",
+            "echo x >",
+            "echo x 2>",
+            "cat <<EOF",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.count_one(command), (0, 0))
+
     def test_red_counts_without_transcripts(self) -> None:
         self.assertEqual(tally.red_counts(self.root / "missing"), (0, 0))
 
