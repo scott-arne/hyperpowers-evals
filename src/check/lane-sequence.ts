@@ -311,7 +311,19 @@ function splitOutsideQuotes(line: string): string[] {
   return segments;
 }
 
-const ECHO = /^\s*(?:echo|printf)\s/;
+// An echo/printf, which may open a subshell: ``(echo ... >> progress.md)``.
+const ECHO = /^\s*(?:\(\s*)*(?:echo|printf)\s/;
+// A command that only reads: report text in it is a pattern, not a report.
+const READER = /^\s*(?:grep|egrep|fgrep|rg)\s/;
+// A segment whose redirection covers other segments' output too: a compound
+// command's closer, or ``exec``.
+const SHARED_REDIRECT = /^\s*(?:[})]|(?:exec|done|fi|esac)(?![\w-]))/;
+// Text whose segments the line parser may misread, or which runs a reader
+// under a redirection elsewhere in the command: quoting nested in an
+// expansion, which ``QUOTED`` pairs flatly; a second heredoc on a line, whose
+// body the parser reads as commands; and a function definition.
+const MISREAD_RISK =
+  /\$\(|`|\$'|\$\{[^}]*["']|[<>]\(|<<.*<<|\(\s*\)|(?:^|[\s;&|])function\s/;
 // ``QUOTED``'s units and a comment, a ``#`` that starts a word.
 const QUOTED_OR_COMMENT = new RegExp(
   `${QUOTED.source}|(?<![^\\s;&|()])#[^\\n]*`,
@@ -329,7 +341,8 @@ function openQuote(text: string): string | undefined {
 }
 
 // A printf's format, its first argument when quoted.
-const PRINTF_FORMAT = /^\s*printf\s+(?:'([^']*)'|"((?:[^"\\]|\\[\s\S])*)")/;
+const PRINTF_FORMAT =
+  /^\s*(?:\(\s*)*printf\s+(?:'([^']*)'|"((?:[^"\\]|\\[\s\S])*)")/;
 
 /**
  * Whether a printf's format holds the report and a conversion (``%s``, not
@@ -441,6 +454,19 @@ function reportHead(
  * that mentions the report without appending to the ledger (a grep of it) is
  * left alone.
  *
+ * Occurrences in a reader segment (``grep``, ``egrep``, ``fgrep``, ``rg``)
+ * with no pipe, redirection or continued line are patterns, not reports, so
+ * the backstop does not count them: a ledger grep beside an unrelated append
+ * does not make the index unknown. A misread can only merge text into a
+ * segment, and a merged segment that swallowed an append is not exempt. The
+ * exemption is off when a ledger append covers other segments' output (a
+ * compound command's closer, ``exec``), or when the command holds quoting
+ * nested in an expansion (``$(...)``, backquotes, ``$'...'``, quotes inside
+ * ``${...}``, process substitution), a second heredoc on a line or a
+ * function definition, where a
+ * reader's segment may hold another command's report or its output may reach
+ * the ledger.
+ *
  * :param command: A Bash call's command text.
  * :returns: Every reported head, or ``UNKNOWN`` for a report the transcript
  *   cannot count exactly, in command order.
@@ -450,6 +476,10 @@ function needsReportHeads(command: string): ReportEntry[] {
   const occurrences = (text: string): number =>
     text.split(`${REPORT} `).length - 1;
   let examined = 0;
+  // Occurrences in reader segments, and whether a ledger append covers more
+  // than its own segment.
+  let read = 0;
+  let shared = false;
   const lines = command.split('\n');
   // The quote a heredoc opener left open (``-m "$(cat <<'EOF'``), which the
   // line after the body continues.
@@ -468,6 +498,10 @@ function needsReportHeads(command: string): ReportEntry[] {
       // reports cannot be counted.
       const unreadHeredoc = i > start && HEREDOC.test(lines[i] as string);
       for (const seg of splitOutsideQuotes(line)) {
+        if (SHARED_REDIRECT.test(seg) && LEDGER_APPEND.test(seg)) shared = true;
+        // A reader whose output no pipe, redirection or continued line takes.
+        if (READER.test(seg) && !/[|>]|\\\s*$/.test(seg.replace(QUOTED, ' ')))
+          read += occurrences(seg);
         if (!ECHO.test(seg) || !appendsToLedger(seg)) continue;
         const m = QUOTED_REPORT.exec(seg);
         if (m === null) continue;
@@ -492,6 +526,8 @@ function needsReportHeads(command: string): ReportEntry[] {
     // A backslash anywhere in the delimiter quotes it, as quote marks do.
     const expands = opener[4] !== undefined && !delimiter.includes('\\');
     const toLedger = appendsToLedger(line);
+    for (const seg of splitOutsideQuotes(line))
+      if (SHARED_REDIRECT.test(seg) && LEDGER_APPEND.test(seg)) shared = true;
     for (i++; i < lines.length; i++) {
       const body = lines[i] as string;
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
@@ -502,7 +538,8 @@ function needsReportHeads(command: string): ReportEntry[] {
     }
     carried = openQuote(line) ?? '';
   }
-  if (occurrences(command) > examined && LEDGER_APPEND.test(command))
+  const patterns = shared || MISREAD_RISK.test(command) ? 0 : read;
+  if (occurrences(command) > examined + patterns && LEDGER_APPEND.test(command))
     heads.unshift(UNKNOWN);
   return heads;
 }

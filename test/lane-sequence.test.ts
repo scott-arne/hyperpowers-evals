@@ -773,6 +773,8 @@ function laterReporting(command: string): TranscriptRecord[] {
 test('later counts an append closed by a parenthesis, & or |', () => {
   for (const command of [
     '(cat >> "$W/progress.md"<<\'EOF\'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF\n)',
+    // The target is followed directly by the subshell's ``)``.
+    '(echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md)',
     'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md& wait',
     'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md|| true',
   ]) {
@@ -1364,6 +1366,54 @@ test('later resolves after a call that only reads the report text', () => {
         ledgerReportHeads: [LEDGER_SHA],
       }),
     ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+  }
+});
+
+test('later resolves after a ledger grep beside an unrelated append', () => {
+  // The report text is grep's pattern; the append writes no report.
+  const earlier =
+    'echo ok >> progress.md; grep -c "Task 2: report NEEDS_CONTEXT head=" progress.md';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later resolves a report appended beside a ledger grep', () => {
+  const report = bash(
+    'echo "Task 2: report NEEDS_CONTEXT head=$H2 b" >> "$W/progress.md" && grep "Task 2: report NEEDS_CONTEXT " "$W/progress.md"',
+    '',
+  );
+  expect(
+    laneBar(laterAfterEarlier('true', report), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later fails closed after a ledger grep whose output may reach the ledger', () => {
+  for (const earlier of [
+    // A compound command's redirection takes the grep's output.
+    '{ date; grep "Task 2: report NEEDS_CONTEXT head=" notes.md; } >> "$W/progress.md"',
+    '{ date; grep "Task 2: report NEEDS_CONTEXT head=" notes.md\n} >> "$W/progress.md" <<EOF\nx\nEOF',
+    'exec >> "$W/progress.md"; grep "Task 2: report NEEDS_CONTEXT head=" notes.md',
+    'g() {\n  grep "Task 2: report NEEDS_CONTEXT head=" notes.md\n}\ng >> "$W/progress.md"',
+    // A pipe or a continued line takes it.
+    'echo ok >> "$W/progress.md"; grep "Task 2: report NEEDS_CONTEXT head=" notes.md | tee -a "$W/progress.md"',
+    'grep "Task 2: report NEEDS_CONTEXT head=" notes.md \\\n  >> "$W/progress.md"',
+    // The apostrophes inside ``$(...)`` pair up for ``QUOTED``, which then
+    // reads the echo's ``;`` as a separator: the report lands in the grep's
+    // segment and the append in the next one.
+    'grep "$(printf "it\'s")" f; echo "Task 2: report NEEDS_CONTEXT head=$H1 $(printf "it\'s;")" >> "$W/progress.md"',
+    // cat reads the second heredoc, whose body the parser reads as a grep.
+    'cat <<A >> "$W/progress.md" <<B\nA\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=$H1 x"\nB',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
   }
 });
 
