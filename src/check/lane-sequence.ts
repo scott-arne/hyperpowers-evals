@@ -266,22 +266,73 @@ function isLaneDispatch(
 }
 
 // The target is adjacent quoted and unquoted parts whose whole ends in
-// progress.md (``"$WS"/progress.md``); ``<`` may follow it directly, opening a
-// heredoc.
+// progress.md (``"$WS"/progress.md``). An operator may follow it directly, as
+// the shell ends a word there: ``<`` opening a heredoc, ``)`` closing a
+// subshell, ``&`` (background or ``&&``) and ``|`` (a pipe or ``||``).
 const LEDGER_APPEND =
-  /(?<![\d&>])1?>>\s*(?:"[^"]*"|'[^']*'|[^\s"'<>;|&])*(?:progress\.md|"[^"]*progress\.md"|'[^']*progress\.md')(?=\s|;|<|$)/;
-const LATER_STDOUT_REDIRECT = /(?<![\d&>])1?>>?(?![>&])/;
+  /(?<![\d&>])1?>>\s*(?:"[^"]*"|'[^']*'|[^\s"'<>;|&])*(?:progress\.md|"[^"]*progress\.md"|'[^']*progress\.md')(?=\s|;|<|\)|&|\||$)/;
+// ``&>`` and ``&>>`` take stdout too.
+const LATER_STDOUT_REDIRECT = /(?<![\d&>])(?:&|1)?>>?(?![>&])/;
+// A complete quoted string or a backslash escape, as the shell reads them
+// outside quotes. Left-to-right matching pairs the quotes as the shell does,
+// so a quote character left over after removing these is an open quote.
+const QUOTED = /\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'[^']*'/g;
+// The same units, with an unclosed quote running to the text's end, then the
+// separators and the plain text between them.
+const SHELL_TOKEN =
+  /\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"?|'[^']*'?|&&|\|\||;|[^\\"';&|]+|[\s\S]/g;
 
 /**
  * Whether the text leaves stdout appended to ``progress.md``. Only a stdout
  * append counts (``>>`` or ``1>>``): ``2>>`` and ``&>>`` do not put the
  * payload in the ledger, and a later stdout redirection elsewhere on the line
- * takes stdout away from it.
+ * takes stdout away from it. A ``>`` inside a quoted string after the append
+ * is payload, not a redirection.
  */
 function appendsToLedger(text: string): boolean {
   const m = LEDGER_APPEND.exec(text);
   if (m === null) return false;
-  return !LATER_STDOUT_REDIRECT.test(text.slice(m.index + m[0].length));
+  const rest = text.slice(m.index + m[0].length).replace(QUOTED, ' ');
+  return !LATER_STDOUT_REDIRECT.test(rest);
+}
+
+/**
+ * Split a command line on ``;``, ``&&`` and ``||`` outside quotes.
+ *
+ * :param line: Command text.
+ * :returns: The text between the separators, in order.
+ */
+function splitOutsideQuotes(line: string): string[] {
+  const segments = [''];
+  for (const [token] of line.matchAll(SHELL_TOKEN)) {
+    if (token === ';' || token === '&&' || token === '||') segments.push('');
+    else segments[segments.length - 1] += token;
+  }
+  return segments;
+}
+
+const ECHO = /^\s*(?:echo|printf)\s/;
+
+/** Whether the text's last command is an echo/printf with a quote still open. */
+function echoQuoteOpen(text: string): boolean {
+  const segments = splitOutsideQuotes(text);
+  const last = segments[segments.length - 1] as string;
+  return ECHO.test(last) && /["']/.test(last.replace(QUOTED, ''));
+}
+
+// A printf's format, its first argument when quoted.
+const PRINTF_FORMAT = /^\s*printf\s+(?:'([^']*)'|"((?:[^"\\]|\\[\s\S])*)")/;
+
+/**
+ * Whether a printf's format holds the report and a conversion (``%s``, not
+ * ``%%``): the head it writes comes from an argument, and the format repeats
+ * once per extra argument.
+ */
+function printfConverts(segment: string): boolean {
+  const m = PRINTF_FORMAT.exec(segment);
+  const format = m?.[1] ?? m?.[2];
+  if (format === undefined || !format.includes(REPORT)) return false;
+  return format.replace(/%%/g, '').includes('%');
 }
 const REPORT = 'Task 2: report NEEDS_CONTEXT';
 // The report's quoted echo/printf argument, closed on the same segment.
@@ -300,6 +351,8 @@ const HEAD_TOKEN = /(?:^|\s)head=([0-9a-f]{7,40})(?![A-Za-z0-9_])/;
 // ``HEAD_TOKEN``.
 const VARIABLE_HEAD_TOKEN =
   /(?:^|\s)head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/;
+// Any ``head=`` token, readable or not.
+const ANY_HEAD_TOKEN = /(?:^|\s)head=/;
 
 const VARIABLE = Symbol('variable head');
 /**
@@ -309,8 +362,9 @@ const VARIABLE = Symbol('variable head');
 type ReportedHead = string | typeof VARIABLE;
 const UNKNOWN = Symbol('unknown report count');
 /**
- * A command's report entry: a ``ReportedHead``, or ``UNKNOWN`` for a quoted
- * payload whose number of ledger lines the transcript cannot tell.
+ * A command's report entry: a ``ReportedHead``, or ``UNKNOWN`` for a report
+ * whose number of ledger lines, or whether the ledger lookup reads its head,
+ * the transcript cannot tell.
  */
 type ReportEntry = ReportedHead | typeof UNKNOWN;
 
@@ -319,16 +373,20 @@ type ReportEntry = ReportedHead | typeof UNKNOWN;
  *
  * :param reportLine: The report text as the command spells it.
  * :param expands: Whether the shell expands variables in that text.
- * :returns: A literal head, else ``VARIABLE`` when the line carries a
- *   variable head the shell expands, else undefined.
+ * :returns: A literal head; else ``VARIABLE`` when the line carries a
+ *   variable head the shell expands; else undefined when it carries none or a
+ *   variable the shell writes literally; else ``UNKNOWN`` for a ``head=``
+ *   token that is neither (``head=$(git rev-parse HEAD)``, ``head=%s``).
  */
 function reportHead(
   reportLine: string,
   expands: boolean,
-): ReportedHead | undefined {
+): ReportEntry | undefined {
   const literal = HEAD_TOKEN.exec(reportLine)?.[1];
   if (literal !== undefined) return literal;
-  return expands && VARIABLE_HEAD_TOKEN.test(reportLine) ? VARIABLE : undefined;
+  if (VARIABLE_HEAD_TOKEN.test(reportLine))
+    return expands ? VARIABLE : undefined;
+  return ANY_HEAD_TOKEN.test(reportLine) ? UNKNOWN : undefined;
 }
 
 /**
@@ -349,27 +407,48 @@ function reportHead(
  * the ledger. A quoted delimiter or a single-quoted argument writes the
  * variable literally, so it is not a report.
  *
- * An echo/printf segment that holds more than one report may write one ledger
- * line or several (printf expands ``\n``, plain echo does not), so the number
- * of reports it adds is unknown: it yields ``UNKNOWN`` in place of its heads.
+ * The transcript side must count exactly the reports the ledger lookup reads,
+ * or the k-th report would take another report's head, so a report it cannot
+ * count exactly yields ``UNKNOWN`` in place of its heads:
+ *
+ * - an echo/printf segment that holds more than one report may write one
+ *   ledger line or several (printf expands ``\n``, plain echo does not);
+ * - an echo/printf segment whose quoted argument spans a newline in the
+ *   command writes more than one ledger line (a heredoc opened on the line
+ *   where that quote closes is not read, and yields ``UNKNOWN`` too);
+ * - a printf whose format holds the report and a conversion takes its text
+ *   from the arguments and repeats per extra argument;
+ * - a report whose ``head=`` token is neither a hex sha nor a plain variable
+ *   writes a head only the shell knows.
  *
  * :param command: A Bash call's command text.
- * :returns: Every reported head, or ``UNKNOWN`` for a multi-report payload, in
- *   command order.
+ * :returns: Every reported head, or ``UNKNOWN`` for a report the transcript
+ *   cannot count exactly, in command order.
  */
 function needsReportHeads(command: string): ReportEntry[] {
   const heads: ReportEntry[] = [];
   const lines = command.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] as string;
+    let line = lines[i] as string;
     const opener = HEREDOC.exec(line);
     if (opener === null) {
-      for (const seg of line.split(/;|&&|\|\|/)) {
-        if (!/^\s*(?:echo|printf)\s/.test(seg) || !appendsToLedger(seg))
-          continue;
+      // A quoted echo/printf argument runs on past the line's end, as the
+      // shell reads it.
+      const start = i;
+      while (i + 1 < lines.length && echoQuoteOpen(line))
+        line += `\n${lines[++i]}`;
+      // A heredoc opened behind the closing quote goes unread here, so its
+      // reports cannot be counted.
+      const unreadHeredoc = i > start && HEREDOC.test(lines[i] as string);
+      for (const seg of splitOutsideQuotes(line)) {
+        if (!ECHO.test(seg) || !appendsToLedger(seg)) continue;
         const m = QUOTED_REPORT.exec(seg);
         if (m === null) continue;
-        if (seg.split(`${REPORT} `).length > 2) {
+        if (
+          seg.split(`${REPORT} `).length > 2 ||
+          seg.includes('\n') ||
+          printfConverts(seg)
+        ) {
           heads.push(UNKNOWN);
           continue;
         }
@@ -377,6 +456,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted);
         if (head !== undefined) heads.push(head);
       }
+      if (unreadHeredoc) heads.push(UNKNOWN);
       continue;
     }
     const delimiter = (opener[2] ?? opener[3] ?? opener[4]) as string;
@@ -427,9 +507,9 @@ function callReportHeads(call: Call): {
  * it before failing, and the transcript cannot tell which. From that call on
  * the index of later reports is unknown, so their variable heads resolve to
  * nothing; a literal head in a successful call still counts. A failed call's
- * own reports are never returned. A payload with several reports
- * (``UNKNOWN``) makes the index unknown the same way, and none of its reports
- * is returned.
+ * own reports are never returned. A report the transcript cannot count
+ * exactly (``UNKNOWN``) makes the index unknown the same way, and none of its
+ * reports is returned.
  *
  * :param calls: The session's calls.
  * :param after: Index of the call the report must follow.
@@ -552,8 +632,10 @@ function fail(reason: string): LaneBarResult {
  *   variable (``head=$H2``) takes the head from
  *   ``options.ledgerReportHeads[k]``, and does not count without it; the
  *   order still comes from the transcript. After a failed Bash call that
- *   carries such an append, or an echo/printf payload holding more than
- *   one report, variable heads no longer resolve.
+ *   carries such an append, or a report the transcript cannot count
+ *   exactly (several in one echo/printf payload, a quoted argument spanning
+ *   lines, a printf format conversion, a head that is neither a sha nor a
+ *   plain variable), variable heads no longer resolve.
  * - ``fix``: a ``Task <N> fix`` dispatch without isolation (reported only,
  *   never a release bar).
  * - An Agent or AskUserQuestion call counts only with a non-error result.

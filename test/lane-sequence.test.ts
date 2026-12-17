@@ -770,6 +770,49 @@ function laterReporting(command: string): TranscriptRecord[] {
   return laterRun(laterWith(1, bash(command, ''))).records;
 }
 
+test('later counts an append closed by a parenthesis, & or |', () => {
+  for (const command of [
+    '(cat >> "$W/progress.md"<<\'EOF\'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF\n)',
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md& wait',
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md|| true',
+  ]) {
+    expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+  }
+});
+
+test('later counts an echo report holding ; && || in its quotes', () => {
+  const command =
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 styles differ; ask && wait || stop" >> "$W/progress.md"';
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
+test('later counts an echo report holding > in a payload after the redirect', () => {
+  const command =
+    'echo >> "$W/progress.md" "Task 2: report NEEDS_CONTEXT head=1a2b3c4 a > b"';
+  expect(laneBar(laterReporting(command), 'later')).toEqual(LATER_PASS);
+});
+
+test('later still fails on a real stdout override after the append', () => {
+  const command =
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> "$W/progress.md" > /dev/null';
+  expect(laneBar(laterReporting(command), 'later')).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test('later fails on an &> override after the append', () => {
+  for (const command of [
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> progress.md&>/dev/null',
+    'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 x" >> "$W/progress.md" &> /dev/null',
+  ]) {
+    expect(laneBar(laterReporting(command), 'later')).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  }
+});
+
 test('later fails on a headless report answered before the lane commits', () => {
   // The implementer asks before committing anything, then the re-dispatch
   // commits split_cents and format_price separately after the answer: the
@@ -1184,6 +1227,81 @@ test('later counts an earlier braced report followed by punctuation', () => {
   expect(
     laneBar(records, 'later', { ledgerReportHeads: ['1a2b3c4', LEDGER_SHA] }),
   ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+/**
+ * A `later` run whose earlier attempt reported with ``earlier`` before the
+ * isolated dispatch, then ``report`` after it.
+ */
+function laterAfterEarlier(
+  earlier: string,
+  report: Call = bash(VARIABLE_REPORT, ''),
+): TranscriptRecord[] {
+  const [first, , price, again, merge] = laterCalls();
+  return laterRun([
+    bash(earlier, ''),
+    first,
+    report,
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+}
+
+const UNCLASSIFIABLE_REPORT =
+  'echo "Task 2: report NEEDS_CONTEXT head=$(git -C wt rev-parse HEAD) a" >> "$W/progress.md"';
+
+test('later fails closed after a report with an unclassifiable head', () => {
+  expect(
+    laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed after a printf report with a format conversion', () => {
+  for (const earlier of [
+    'printf \'Task 2: report NEEDS_CONTEXT head=%s a\\n\' "$H1" >> "$W/progress.md"',
+    // A head the transcript can read, but the conversion repeats the format
+    // once per extra argument.
+    'printf "Task 2: report NEEDS_CONTEXT head=$H1 %s\\n" a b >> "$W/progress.md"',
+  ]) {
+    expect(
+      laneBar(laterAfterEarlier(earlier), 'later', {
+        ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later fails closed after a quoted report spanning lines', () => {
+  expect(
+    laneBar(
+      laterAfterEarlier(
+        'echo "Task 2: report NEEDS_CONTEXT head=$H1 a\nb" >> "$W/progress.md"',
+      ),
+      'later',
+      { ledgerReportHeads: ['aaaaaaa', LEDGER_SHA] },
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed after a heredoc opened behind a quote spanning lines', () => {
+  const earlier =
+    'echo "a\nb" >> notes.md; cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF';
+  expect(
+    laneBar(laterAfterEarlier(earlier), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later takes a literal report after an unclassifiable one', () => {
+  expect(
+    laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {
+      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+    }),
+  ).toEqual(LATER_PASS);
 });
 
 // ---------------------------------------------------------------------------
