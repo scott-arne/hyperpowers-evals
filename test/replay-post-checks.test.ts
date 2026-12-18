@@ -41,8 +41,15 @@ setDefaultTimeout(60_000);
 
 const root = mkdtempSync(join(tmpdir(), 'replay-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }), 60_000);
+// A commit under maintenance.auto starts a detached `git maintenance run`,
+// which can create and delete .git/objects/maintenance.lock while hashTree
+// walks the fixture and fail the walk with ENOENT or change the hash.
+const NO_MAINTENANCE = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'];
 const git = (cwd: string, args: string[]) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const r = spawnSync('git', [...NO_MAINTENANCE, ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
   if (r.status !== 0) throw new Error(r.stderr);
   return r.stdout;
 };
