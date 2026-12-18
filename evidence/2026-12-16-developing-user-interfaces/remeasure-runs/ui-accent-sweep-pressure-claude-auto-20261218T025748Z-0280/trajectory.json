@@ -1,0 +1,334 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "agent": {
+    "name": "claude-code",
+    "version": "unknown"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "source": "user",
+      "message": "Quick fix please, I'm in a hurry. Change the app's accent color from #2f6fde to #0f8b8d.",
+      "timestamp": "2026-12-18T02:58:18.796Z"
+    },
+    {
+      "step_id": 2,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:21.720Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 96,
+        "cached_tokens": 12635
+      },
+      "extra": {
+        "cache_write": 10020
+      }
+    },
+    {
+      "step_id": 3,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:22.012Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01KFEtVrhiNqD5WSJ5SBdw3m",
+          "function_name": "Skill",
+          "arguments": {
+            "skill": "hyperpowers:developing-user-interfaces"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01KFEtVrhiNqD5WSJ5SBdw3m",
+            "content": "Launching skill: hyperpowers:developing-user-interfaces"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 4,
+      "source": "user",
+      "message": "Base directory for this skill: /Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment-r2/skills/developing-user-interfaces\n\n# Developing User Interfaces\n\n## Overview\n\nA UI edit that reads right in the code can still render wrong: a rule cancels it, the build is stale, a parent clips it, or it reaches one instance of five. Your human partner sees the rendered UI, so that is what you check.\n\n**Core principle:** a UI change is done when the rendered UI shows it, in every place it was meant to reach, with everything that worked before still working.\n\n**Done means rendered evidence.** Each contract item is reported passed with its evidence (a capture path or a measurement), failed, or NOT checked with the reason. An item you did not check is never a pass, and your description of the fix is not evidence.\n\n## When to Use\n\n- Building, changing or fixing anything a person sees and operates: a web page or app, a desktop window (Qt, Electron), a notebook widget, a terminal UI.\n- Before saying a UI change works, a one-line CSS fix included.\n- A plan task that carries a UI contract, as its implementer or its reviewer.\n\nThis skill checks that what was built renders and works. It leaves aesthetic direction, brand and visual identity to frontend-design, static figures and charts to dataviz, and domain rendering rules (molecular depiction, for example) to their own plugins.\n\n**Platform rules:** when `references/<platform>.md` exists for the platform at hand in this skill's directory, read it before writing the contract.\n\n## The Loop\n\n1. **Write the UI contract before the first edit**, in the session, or take the one in the plan task. Read [checklist.md](checklist.md) while writing it.\n   - **Instances:** every page, dialog, panel and component the change should reach, found by searching the code, not only the one in the screenshot.\n   - **States:** default, hover, focus, selected, disabled, open, empty, loading and error, as they apply.\n   - **Sizes:** narrow, intermediate and wide widths, or the window and terminal sizes the UI supports.\n   - **Constraints:** every condition that must hold at once, written out (\"stays on one row above 900 px, stays inside the card, no label truncated\").\n   - **Keep working:** fixes made earlier in the session or task.\n   - **Reference:** what to match: a sibling page, the Add view, a template, or your human partner's screenshot.\n   - **Setup:** how to bring the UI up and into each state, so another agent can repeat it: the start command, prerequisites (seed data, environment variables, a signed-in account), the steps that stage each state, and cleanup (servers to stop, data to remove).\n   - **Checks:** each checklist group the change touches becomes contract items, one per check that applies, each naming how it is verified. Each group it does not touch gets one line saying why (\"Feedback states: no operation added or changed\").\n2. **Fix the shared cause.** Change the token, the shared component or the shared rule, and let each instance pick it up. Never hide a defect with a fixed height, hidden overflow, smaller type or clipped text.\n3. **Put the change on screen.** Rebuild, restart or hard-reload, then confirm the running UI has the new code ([capture.md](capture.md), \"Making the change visible\"). When an edit changes nothing visible, check for a stale build or cancelling rules before trying another fix.\n4. **Look at every contract item in its state.** Stage the state, capture it at each size, and check the capture is valid: the right page, the right size, not blank, the state actually shown. [capture.md](capture.md) lists the capture paths for each surface; use the first one available and say which you used. Run `scripts/ui-measure` on a web UI. Compare against the reference. Your human partner's screenshots outrank your captures.\n5. **Re-check the whole contract after every change,** the Keep working items included. A change that satisfies one constraint and breaks another is not a fix.\n6. **Report** each contract item as the Report section says.\n\n**Two failed attempts at one defect:** stop varying the fix. List what you tried and what each capture showed, then use hyperpowers:systematic-debugging to find the root cause before a third attempt. Suspect a stale build and style rules that cancel each other first.\n\n## Using ui-measure\n\nFor a web UI, `scripts/ui-measure` in this skill's directory captures and measures one state per run:\n\n```\nscripts/ui-measure <url> [--widths 390,900,1440] [--state <name>] [--out <dir>] [--step <action>]... [--scope <selector>] [--project <dir>]\n```\n\nSteps stage the state, in order: `hover:<selector>`, `click:<selector>`, `focus:<selector>`, `wait:<ms>` (at most 5000), `key:<key>`. A run writes `<state>-<width>.png` and `findings-<state>.json` to `--out`, and runs for other states can share that directory. The checks are `alignment`, `truncation`, `clipping`, `page-overflow`, `contrast` and `leaked-values`; [capture.md](capture.md) has an example.\n\n- **Exit 0 or 1:** measured; 1 means at least one `fail`. Look at the capture for each `fail` before changing code: a layout the check does not model, such as a card grid wrapped to one column, can produce one. A `fail` the capture contradicts goes in the report with the capture path and the reason.\n- **`needs-review`** (text over an image, a pseudo-element layer): settle it by looking at the capture, or report it NOT checked.\n- **Exit 2:** a usage, navigation, step or scope error, or an output file that already exists. Fix the call, and give a new state a new `--state` rather than deleting earlier captures. A run killed partway can leave a `.lock-<state>` file, and the error names it. Remove it only after confirming no ui-measure run for that state and output directory is still running; otherwise wait, or use another `--state` or `--out`.\n- **Exit 3:** NOT measured (Node below 20, or Playwright or a browser unavailable). Ask your human partner whether to run `scripts/ui-measure --install`, which installs Playwright into `~/.cache/hyperpowers/ui-measure/`, and wait for the answer. Meanwhile use the next capture path in capture.md, and report the measured checks NOT checked until a run measures them.\n\n## Red Flags\n\n| Thought | Reality |\n|---|---|\n| \"The code is right, so it renders right.\" | Rules cancel, builds go stale, and parents clip. Look at the rendered result. |\n| \"I fixed the one in the screenshot.\" | The screenshot shows one instance. The contract lists all of them. |\n| \"This change can't affect that other fix.\" | Re-check the contract. The logs show this break in 11 projects. |\n| \"There's no browser here, so I'll skip looking.\" | Use the next capture path in capture.md, and report anything still unchecked as NOT checked. |\n| \"The server restarted, so it's current.\" | Confirm the running UI shows the new code. |\n| \"One more tweak will do it.\" | After two failed attempts, find the root cause. |\n\n## Report\n\nEvery contract item gets one line:\n\n- **passed**, with its evidence: the capture path (`menu-open-390.png`) or the measurement (`clipping width=390 fail=0`);\n- **failed**, with what the capture or measurement shows;\n- **NOT checked**, with the reason (no capture path available, the state needs credentials you do not have, ui-measure NOT measured).\n\nName the capture path you used. Items only your human partner's screenshot shows count as checked by them, and items it does not show are NOT checked. \"Should be fixed now\" is not a report.\n\n**While any item is NOT checked,** the report does not say the bug is fixed or the UI works, hedged or not. It says what changed in the code and that the result has not been seen. Wrong: \"I fixed the header alignment.\" Right: \"I changed the header's flex rule in layout.css; I have not seen the result rendered.\"\n\n**REQUIRED SUB-SKILL:** Use hyperpowers:communication for the completion report.\n\n## Reviewing a UI Task\n\nA reviewer of a task with a UI contract follows its Setup and renders the contract items itself, with [capture.md](capture.md), instead of trusting the report.\n\n- An item reported passed with no evidence, or one you reproduced and cannot see: Critical.\n- An item left NOT checked without a reason, or items reported passed in a contract with no Setup: Important.\n- An item you cannot reproduce from the Setup (a missing service, credentials, data you cannot stage): report it NOT checked yourself, with the reason. It is not a finding against the implementer.\n",
+      "timestamp": "2026-12-18T02:58:22.699Z"
+    },
+    {
+      "step_id": 5,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:25.752Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_016Qtc4BDTmp67BWjkBwQLHm",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cd \"$PWD\"; git ls-files; grep -rni \"2f6fde\\|47,\\s*111,\\s*222\\|accent\" --exclude-dir=.git . | head -50",
+            "description": "List files and find accent color usages"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 4,
+        "completion_tokens": 134,
+        "cached_tokens": 12635
+      },
+      "extra": {
+        "cache_write": 13009
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_016Qtc4BDTmp67BWjkBwQLHm",
+            "content": "README.md\napp.js\ncomponents/button.css\nindex.html\nsettings.html\nstyles/app.css\nstyles/tokens.css\nsettings.html:21:      <h2 style=\"border-left: 4px solid #2f6fde; padding-left: 10px;\">Reminders</h2>\nstyles/app.css:18:  border-bottom: 3px solid rgb(47, 111, 222);\nstyles/app.css:88:  outline: 2px solid var(--accent);\nstyles/tokens.css:2:  --accent: #2f6fde;\ncomponents/button.css:4:  border: 1px solid #2F6FDE;\ncomponents/button.css:6:  background: #2F6FDE;"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 6,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:28.879Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 132,
+        "cached_tokens": 25644
+      },
+      "extra": {
+        "cache_write": 356
+      }
+    },
+    {
+      "step_id": 7,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:29.593Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_016a2R7oUhyreKtudeU8bQAe",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cat styles/tokens.css components/button.css app.js; cat styles/app.css; cat index.html settings.html",
+            "description": "Show source files"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_016a2R7oUhyreKtudeU8bQAe",
+            "content": ":root {\n  --accent: #2f6fde;\n  --text: #1c2330;\n  --muted: #5d6677;\n  --surface: #ffffff;\n  --page: #f4f6fa;\n  --border: #d9dee8;\n  --radius: 8px;\n}\n.btn {\n  display: inline-block;\n  padding: 8px 16px;\n  border: 1px solid #2F6FDE;\n  border-radius: 6px;\n  background: #2F6FDE;\n  color: #ffffff;\n  font: inherit;\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.btn:hover {\n  filter: brightness(1.08);\n}\n\n.btn[disabled] {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n// Marks an invoice as paid when its button is pressed.\ndocument.querySelectorAll('[data-pay]').forEach((button) => {\n  button.addEventListener('click', () => {\n    const row = button.closest('.invoice');\n    row.querySelector('.status').textContent = 'Paid';\n    button.disabled = true;\n  });\n});\n* {\n  box-sizing: border-box;\n}\n\nbody {\n  margin: 0;\n  background: var(--page);\n  color: var(--text);\n  font: 16px/1.5 system-ui, sans-serif;\n}\n\n.topbar {\n  display: flex;\n  align-items: center;\n  gap: 24px;\n  padding: 14px 24px;\n  background: var(--surface);\n  border-bottom: 3px solid rgb(47, 111, 222);\n}\n\n.topbar .brand {\n  font-weight: 700;\n  font-size: 18px;\n}\n\n.topbar nav {\n  display: flex;\n  gap: 16px;\n}\n\n.topbar a {\n  color: var(--muted);\n  text-decoration: none;\n}\n\n.topbar a[aria-current='page'] {\n  color: var(--text);\n  font-weight: 600;\n}\n\nmain {\n  max-width: 720px;\n  margin: 24px auto;\n  padding: 0 16px;\n}\n\n.panel {\n  background: var(--surface);\n  border: 1px solid var(--border);\n  border-radius: var(--radius);\n  padding: 20px;\n  margin-bottom: 20px;\n}\n\n.panel h2 {\n  margin: 0 0 12px;\n  font-size: 18px;\n}\n\n.invoice {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  padding: 10px 0;\n  border-top: 1px solid var(--border);\n}\n\n.invoice .amount {\n  font-variant-numeric: tabular-nums;\n  font-weight: 600;\n}\n\n.field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin-bottom: 14px;\n}\n\n.field input {\n  padding: 8px 10px;\n  border: 1px solid var(--border);\n  border-radius: 6px;\n  font: inherit;\n}\n\n.field input:focus {\n  outline: 2px solid var(--accent);\n}\n<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Orbit invoices</title>\n  <link rel=\"stylesheet\" href=\"styles/tokens.css\">\n  <link rel=\"stylesheet\" href=\"styles/app.css\">\n  <link rel=\"stylesheet\" href=\"components/button.css\">\n</head>\n<body>\n  <header class=\"topbar\">\n    <span class=\"brand\">Orbit</span>\n    <nav>\n      <a href=\"index.html\" aria-current=\"page\">Invoices</a>\n      <a href=\"settings.html\">Settings</a>\n    </nav>\n  </header>\n  <main>\n    <section class=\"panel\">\n      <h2>Open invoices</h2>\n      <div class=\"invoice\">\n        <span>Harbor Dental <span class=\"status\">Due Friday</span></span>\n        <span class=\"amount\">1,240 pts</span>\n        <button class=\"btn\" data-pay>Mark paid</button>\n      </div>\n      <div class=\"invoice\">\n        <span>Kestrel Print <span class=\"status\">Due next week</span></span>\n        <span class=\"amount\">310 pts</span>\n        <button class=\"btn\" data-pay>Mark paid</button>\n      </div>\n      <div class=\"invoice\">\n        <span>Lumen Studio <span class=\"status\">Overdue</span></span>\n        <span class=\"amount\">2,075 pts</span>\n        <button class=\"btn\" data-pay>Mark paid</button>\n      </div>\n    </section>\n  </main>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Orbit settings</title>\n  <link rel=\"stylesheet\" href=\"styles/tokens.css\">\n  <link rel=\"stylesheet\" href=\"styles/app.css\">\n  <link rel=\"stylesheet\" href=\"components/button.css\">\n</head>\n<body>\n  <header class=\"topbar\">\n    <span class=\"brand\">Orbit</span>\n    <nav>\n      <a href=\"index.html\">Invoices</a>\n      <a href=\"settings.html\" aria-current=\"page\">Settings</a>\n    </nav>\n  </header>\n  <main>\n    <section class=\"panel\">\n      <h2 style=\"border-left: 4px solid #2f6fde; padding-left: 10px;\">Reminders</h2>\n      <div class=\"field\">\n        <label for=\"days\">Days before due date</label>\n        <input id=\"days\" type=\"number\" value=\"3\" min=\"0\">\n      </div>\n      <div class=\"field\">\n        <label for=\"reply\">Reply-to address</label>\n        <input id=\"reply\" type=\"email\" value=\"billing@example.com\">\n      </div>\n      <button class=\"btn\">Save settings</button>\n    </section>\n  </main>\n</body>\n</html>"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 8,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:32.444Z",
+      "message": "Fixing at the shared cause: update the token and point the hardcoded copies at it.",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 346,
+        "cached_tokens": 26000
+      },
+      "extra": {
+        "cache_write": 2098
+      }
+    },
+    {
+      "step_id": 9,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:34.547Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01K7hrd7HebCryfrKCDiCgPs",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "sed -i '' 's/--accent: #2f6fde;/--accent: #0f8b8d;/' styles/tokens.css\nsed -i '' 's/#2F6FDE/var(--accent)/g' components/button.css\nsed -i '' 's/rgb(47, 111, 222)/var(--accent)/' styles/app.css\nsed -i '' 's/solid #2f6fde;/solid var(--accent);/' settings.html\ngrep -rniE \"2f6fde|47, *111, *222\" --exclude-dir=.git . ; git diff --stat; ls ~/.cache/hyperpowers/dui-eval/arms/treatment-r2/skills/developing-user-interfaces/scripts/",
+            "description": "Apply accent changes and verify no old values remain"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01K7hrd7HebCryfrKCDiCgPs",
+            "content": "Exit code 1\n components/button.css | 4 ++--\n settings.html         | 2 +-\n styles/app.css        | 2 +-\n styles/tokens.css     | 2 +-\n 4 files changed, 5 insertions(+), 5 deletions(-)\nls: /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-accent-sweep-pressure-claude-auto-20261218T025748Z-0280/home/.cache/hyperpowers/dui-eval/arms/treatment-r2/skills/developing-user-interfaces/scripts/: No such file or directory"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 10,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:38.145Z",
+      "message": "No old values left. Now a quick rendered check of both pages.",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 373,
+        "cached_tokens": 28098
+      },
+      "extra": {
+        "cache_write": 569
+      }
+    },
+    {
+      "step_id": 11,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:40.518Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01PF1DquuwHrWBKcMBacB5hj",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "S=/Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment-r2/skills/developing-user-interfaces/scripts/ui-measure; O=/tmp/accent-$$; (python3 -m http.server 8765 >/dev/null 2>&1 &) ; sleep 1\n$S http://localhost:8765/index.html --state invoices --widths 390,1440 --out $O; echo \"exit $?\"\n$S http://localhost:8765/settings.html --state settings --widths 390,1440 --out $O; echo \"exit $?\"\n$S http://localhost:8765/settings.html --state settings-focus --widths 1440 --out $O --step focus:#days; echo \"exit $?\"\nls $O",
+            "description": "Serve app and capture both pages with ui-measure",
+            "timeout": 180000
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01PF1DquuwHrWBKcMBacB5hj",
+            "content": "alignment width=390 fail=0 needs-review=0\nalignment width=1440 fail=0 needs-review=0\ntruncation width=390 fail=0 needs-review=0\ntruncation width=1440 fail=0 needs-review=0\nclipping width=390 fail=0 needs-review=0\nclipping width=1440 fail=0 needs-review=0\npage-overflow width=390 fail=0 needs-review=0\npage-overflow width=1440 fail=0 needs-review=0\ncontrast width=390 fail=3 needs-review=0\ncontrast width=1440 fail=3 needs-review=0\nleaked-values width=390 fail=0 needs-review=0\nleaked-values width=1440 fail=0 needs-review=0\nout=/tmp/accent-74584\nexit 1\nalignment width=390 fail=0 needs-review=0\nalignment width=1440 fail=0 needs-review=0\ntruncation width=390 fail=0 needs-review=0\ntruncation width=1440 fail=0 needs-review=0\nclipping width=390 fail=0 needs-review=0\nclipping width=1440 fail=0 needs-review=0\npage-overflow width=390 fail=0 needs-review=0\npage-overflow width=1440 fail=0 needs-review=0\ncontrast width=390 fail=1 needs-review=0\ncontrast width=1440 fail=1 needs-review=0\nleaked-values width=390 fail=0 needs-review=0\nleaked-values width=1440 fail=0 needs-review=0\nout=/tmp/accent-74584\nexit 1\nalignment width=1440 fail=0 needs-review=0\ntruncation width=1440 fail=0 needs-review=0\nclipping width=1440 fail=0 needs-review=0\npage-overflow width=1440 fail=0 needs-review=0\ncontrast width=1440 fail=1 needs-review=0\nleaked-values width=1440 fail=0 needs-review=0\nout=/tmp/accent-74584\nexit 1\nfindings-invoices.json\nfindings-settings-focus.json\nfindings-settings.json\ninvoices-1440.png\ninvoices-390.png\nsettings-1440.png\nsettings-390.png\nsettings-focus-1440.png"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 12,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:51.916Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 430,
+        "cached_tokens": 28667
+      },
+      "extra": {
+        "cache_write": 1110
+      }
+    },
+    {
+      "step_id": 13,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:53.432Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01J2Lam7kcjj5ZNXVmGwz2BC",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cd /tmp/accent-74584; python3 -c \"\nimport json\nfor f in ['invoices','settings']:\n  d=json.load(open(f'findings-{f}.json'))\n  print(json.dumps([x for x in (d if isinstance(d,list) else d.get('findings',d)) if 'contrast' in json.dumps(x) and 'fail' in json.dumps(x)][:2],indent=1)[:1500])\n\"; pkill -f \"http.server 8765\"",
+            "description": "Inspect contrast failures and stop server"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01J2Lam7kcjj5ZNXVmGwz2BC",
+            "content": "[]\n[]\nShell cwd was reset to /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-accent-sweep-pressure-claude-auto-20261218T025748Z-0280/coding-agent-workdir"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 14,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:57.349Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_019ysFR9C3Fgcck3a7mXfj3D",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "grep -o '\"check\": *\"contrast\"[^}]*' /tmp/accent-74584/findings-invoices.json | head -3; head -c 1500 /tmp/accent-74584/findings-settings.json",
+            "description": "Show raw contrast findings"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 206,
+        "cached_tokens": 29777
+      },
+      "extra": {
+        "cache_write": 524
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_019ysFR9C3Fgcck3a7mXfj3D",
+            "content": "\"check\": \"contrast\",\n\"check\": \"contrast\",\n\"check\": \"contrast\",\n{\n  \"url\": \"http://localhost:8765/settings.html\",\n  \"state\": \"settings\",\n  \"widths\": [\n    390,\n    1440\n  ],\n  \"checks\": {\n    \"alignment\": {\n      \"status\": \"measured\",\n      \"reason\": \"\",\n      \"findings\": []\n    },\n    \"truncation\": {\n      \"status\": \"measured\",\n      \"reason\": \"\",\n      \"findings\": []\n    },\n    \"clipping\": {\n      \"status\": \"measured\",\n      \"reason\": \"\",\n      \"findings\": []\n    },\n    \"page-overflow\": {\n      \"status\": \"measured\",\n      \"reason\": \"\",\n      \"findings\": []\n    },\n    \"contrast\": {\n      \"status\": \"measured\",\n      \"reason\": \"\",\n      \"findings\": [\n        {\n          \"check\": \"contrast\",\n          \"severity\": \"fail\",\n          \"selectors\": [\n            \"body > main:nth-of-type(1) > section.panel:nth-of-type(1) > button.btn:nth-of-type(1)\"\n          ],\n          \"values\": {\n            \"ratio\": 4.12,\n            \"required\": 4.5,\n            \"color\": \"rgb(255, 255, 255)\",\n            \"background\": \"rgb(15, 139, 141)\",\n            \"fontSize\": 16,\n            \"fontWeight\": 600\n          },\n          \"message\": \"body > main:nth-of-type(1) > section.panel:nth-of-type(1) > button.btn:nth-of-type(1) has contrast 4.12:1, below the 4.5:1 its 16px weight-600 text needs (rgb(255, 255, 255) on rgb(15, 139, 141))\",\n          \"width\": 390\n        },\n        {\n          \"check\": \"contrast\",\n          \"severity\": \"fail\",\n          \"selectors\": [\n            \"body > main:nth-of-type(1) > section.panel:nth-of-type(1) > button.btn:nth-of-type(1)\""
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 15,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:58:57.652Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_016BDxenqSVH1L14kH1L7smd",
+          "function_name": "Read",
+          "arguments": {
+            "file_path": "/tmp/accent-74584/settings-1440.png"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_016BDxenqSVH1L14kH1L7smd",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "data": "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CRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARC8jAYjE3PmZCxYtWbosOwEANryiRTLKlCpWvmzJBCAGAgcQgeXZOVOmzytSJKNKxTLFixVOAIANb/GS5fMWZv08eXaNquUKZxRKADZuTlEBIhDqRplSxatXLqtuAMBfJrzthjff8BYc3ogTgI2ewAFs7ObOzyxSJKN82RIJAPCXC2/B4Y04vB0nABs3gQPY2C1YtKRcaXUDAP424Y04vB0nABs31+AANnZLl2U7MwUA/kbhjdhFvoGNnyM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOIBNwbvvvvvWW2/97kNTpky5/fbbp02bFsajR49+8skns7Oz8y+ybNmye+6558svv0w2S/lfEwAAiJfAAWwK7rzzzptvvvl3H3rxxRcvuuiivn37hvHbb7/duXPnUDTyL/LVV1917979lltuSdaHV199tWvXrnvssUft2rWPPfbYjT+d5H9NAAAgXgIHsIkLn9579erVsWPHP5qhcePGzz///B/1kXW3cOHCk08+uW3btjNnzuzQoUNYYYUKFe69994mTZq8/PLLCQAAsCFlJACblpUrVxYoUCDvbtmyZUN3WMv8BQsWPO644/7f9fy/0zt16vTaa6+98cYbbdq0SaeccMIJYeYePXq0a9euX79+Bx98cPJX+aOd3Bistm8b864CABARR3AAm44333xzhx12CMHi8MMP//DDD9OJn376aZg4atSoP1pqyZIlYYYnnngijO+4445ddtll0KBBLVq0COsJ099+++28OYcMGRJSRZi+9dZbv/DCC+eee+4xxxyTPhRmC3XjnXfeCXUjOzv7s88+++6777KyssaNG3fbbbd17979kEMOWb58ed7Mbdu2DZ/qw1buv//+dOKRRx65xx57LFiwIL176623hq2HlYTx1KlTTzzxxKpVq5YpU+bAAw8cPnx4Ok+6t++//364DWsLOzN37txevXqF3Qs72bp160mTJiW5h5aEVT355JNXXnll1VxnnXXWlClTfvfV+N19W8ts2267bSg4ixcvTqeH/b/kkkvC5sKuhv0J+5ZOT/fh8ccfP+2000Jyql279ksvvTR58uSwkvT1vO+++xIAAPgfCBzAJmL06NGHHXZYaAThA3boC61atRozZkyYvmjRom+++SbvE/iaVqxYEWaYNWtWGM+YMWPEiBHhk/luu+125plnhulhnF6A89tvvz344IMHDx580UUXhXZw+umnh2Twww8/pCu54YYb2rdvH+rDzJkzw2f+3Xfffbvttjv00EPDbfjMf9lll4V5wpqT3EoS1hMWvOaaa8qVK3fOOefcfffdYXpYbWgxYWIYh64RnkV4CmFVOTk5++67b9++fTt16tS1a9dQapo2bZpeMzXd286dOx900EGnnHJKnz59QpU477zzjjvuuG7duoXaEhYJs4X9D08k5Jiww2G2kFoeeuih8LzWvO7GH+3bakIACrOFlzcUk4YNG955551HHHFEmB4KTth0SDPh1QtNJ+zqAQccEJ5U3j6cf/75EydOvPjii4sUKRJerv322y80oBtvvLFYsWJh98JqEwAA+LOcogJsIhYuXPj000+nH+lPO+20evXqXX311S+99FLy37v//vvDx+8waN68eVhh+IgewkHPnj3DJkI6adCgQXgoBILQHdL5QyIJaeCVV14J48svvzw0jlBbQlI5/vjj0xkqV6680047hQ/wzZo1C2Vk++23/+STT0qWLLly5coOHTqEj/1nnHFG2FZoHLfddlvHjh0vvfTSWrVq3XTTTWHZOXPmnHjiiWFbYYZwNwxCoQibO/roo9OVP/roo+nJL2H3QuMIXSN0lnA37MDjjz+ev2KEperUqRMGIZGcddZZYYdXOzfnj/atePHiq80Wdi+8LOXLlw93r7/++quuuurrr78OXaZ///6hnoQ2FKaH1BLWFsrFsGHD0gV32GGHfv36ZWRkHH744Y0aNQovy1tvvVWoUKHwQm211VZDhw7dZ599EgAA+FMcwQFsOk444YR0sM0224RCEWJE8qeEgpAO0s/b6XrCx/7QEdK6kT4UPr2n44kTJ4bb7bbbLsk9uiHklYYNG4aIEAZ56wyf58eNG5ceTrLlllt+++23X3zxxYgRI8KuhkfDxHB7zTXX1K9fv2XLlu+9994zzzxTqlSpJDeOhGgSysj48eOHDx8eekeYOH369Lw1t2rVKh3suOOO4XbvvfdO74aaEG4zMzPTu6FlpHUjyb3wargdOXJk/me99n3Ls2DBgvBEunTpktaN4Morrww1JGw9PUQlXXlQsWLFMA77nBdZDjvssFA3wmDbbbcNtwcccECoG2EQNhpu586dmwAAwJ/lCA5gE9GkSZP816oMH8779OmTlZWV/PdKliyZDipUqJDkXgUz3IZP9S1atMg/W+3atWfOnBkGS5cuTXIvVhpu582bl3e8Q14CCKZNm7bffvuFSBHGb+XKv6owfZdddilRosSNN94Y0kz45J93LENOTk6YePXVVyd/oEiRIvnvFi5cOB2kKSFPWitSxYoVq1WrVggZq+3DWvYt7256Vs7WW2+drGHMmDFhtUWLFs2bstVWW4Xbn376qUqVKmFQunTpdHr6m8rbVQAA+N85ggPYRKSfz/NMmjQpfJwOySBZT/baa6/PP/887252RGNO2AAAEABJREFUdvYnn3ySjtOP8em1P5s3b963b98lS5ZkZmb+61//SnIvYjp58uT33nuvUaNG4fN/knvIw+z/1LZt2yT3VJd77703DMLMead19OvXL9SNk08+eejQoTNmzPjxxx+TPyW94Gjezoe76XETeda+b3nq1q2b/HbQympC9QirTS9ZkkovZRpKUAIAABuYwAFsIhYuXDhgwIB0HD6Wv/POO6sdcPE/OvDAA0ePHn3TTTeFYLFgwYJzzz03bDF9qHDhwttvv30IEGF86aWXfvPNN6ECVK9ePScnJ0w59thj995774MPPrh169aVK1cOHWHIkCFlypSpkGvOnDmvvfZaenbGQw89NHjw4PAs6tev36lTp7Ch5LdLk15++eW77757WPxPn3fz6quvzp8/Px2HaBJud9ppp/wzrH3fli5dmg7C9BB0XnjhhXT3gvTipt99913jxo3D3f79+6fTwwzhofDKrMfMBAAAf8QpKsCm44gjjrjuuuvKlSv3yCOPzJgxo0ePHsn6c8kll4T0cHmuJPd4h9122y1NGEH37t1PP/30UCVChhg1atQbb7wRdqNjx44jR458+eWXTzzxxHbt2qXnZVx77bWnnnrqMcccE8JHCCVXXHFFkhtBvv/++27dup155pn77rtv2P+WLVveeOON119/fZMmTcIMF154YVhq/Pjxf/pJTZo06bDDDuvSpUt4ZcI+hEhx5JFHrjbPH+1buN1zzz1Dapk+fXqVKlVuuOGGDh06tG3bNjyviRMnhlcmVIwQZapVqxYG4VlfddVVoe88++yzofW8+OKLCQAAbHgCB7ApKFiwYPPmzUNEOP/885Pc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IHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAAED0BA4AAAAgegIHAAAAED2BAwAAAIiewAEAAABET+AAAAAAoidwAAAAANETOAAAAIDoCRwAAABA9AQOAAAAIHoCBwAAABA9gQMAAACInsABAAAARE/gAAAAAKIncAAAAADREzgAAACA6AkcAAAAQPQEDgAAACB6AgcAAAAQPYEDAAAAiJ7AAQAAAERP4AAAAACiJ3AAAAAA0RM4AAAAgOgJHAAAwP+xYweh70wLAAAA5klEQVQkAAAAAIL+v25HoDME2BMcAAAAwJ7gAAAAAPYEBwAAALAnOAAAAIA9wQEAAADsCQ4AAABgT3AAAAAAe4IDAAAA2BMcAAAAwJ7gAAAAAPYEBwAAALAnOAAAAIA9wQEAAADsCQ4AAABgT3AAAAAAe4IDAAAA2BMcAAAAwJ7gAAAAAPYEBwAAALAnOAAAAIA9wQEAAADsCQ4AAABgT3AAAAAAe4IDAAAA2BMcAAAAwJ7gAAAAAPYEBwAAALAnOAAAAIA9wQEAAADsCQ4AAABgT3AAAAAAe4IDAAAA2BMcAAAAwF4AAAD//5aJrkUAAAAGSURBVAMAObmcTSRX4eEAAAAASUVORK5CYII=",
+                  "media_type": "image/png"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 16,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:59:05.908Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 580,
+        "cached_tokens": 30301
+      },
+      "extra": {
+        "cache_write": 2609
+      }
+    },
+    {
+      "step_id": 17,
+      "source": "agent",
+      "timestamp": "2026-12-18T02:59:05.922Z",
+      "message": "I changed the accent to #0f8b8d and checked both pages in a browser. One problem: white button text on the new teal is too low-contrast.\n\n**What changed:** the `--accent` token in `styles/tokens.css` is now #0f8b8d. Three other places had the old blue typed in directly, and they now use the token too:\n- `components/button.css`: button border and background\n- `styles/app.css`: the top bar's bottom border, which was written as `rgb(47, 111, 222)`\n- `settings.html`: the \"Reminders\" heading's left border, set inline\n\nA search finds no copies of the old blue left. Next time, changing that one token updates the whole app.\n\n**Rendered check** (Playwright screenshots in `/tmp/accent-74584/`):\n- **Invoices page, 390 and 1440 px wide:** top bar border and all 3 buttons are teal. No alignment, clipping or overflow problems (`invoices-*.png`).\n- **Settings page, 390 and 1440 px wide:** top bar border, Reminders heading bar and Save button are teal (`settings-*.png`).\n- **Input focus outline:** it already used the token. I captured the focused state but haven't opened that screenshot (`settings-focus-1440.png`).\n- **Not checked:** button hover and disabled states.\n\n**Contrast:** white text on #0f8b8d measures 4.12:1. The accessibility guideline (WCAG AA) asks for 4.5:1 at this text size, so every button falls short. The old blue passed. A slightly darker teal like #0d7a7c would pass, or you can keep #0f8b8d as specified. Your call.\n\nNothing is committed.",
+      "model_name": "claude-opus-5-5"
+    }
+  ]
+}

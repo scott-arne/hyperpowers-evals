@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-skill-no-over-trigger_20261218T031305Z_bd9v",
+  "scenario": "ui-skill-no-over-trigger",
+  "summary": "I sent the turn-1 prompt exactly as written. Claude Code (Opus 5.5) read api/parse.py and tests/test_parse.py, changed the regex separator to [-\\u2013], updated the docstring and the tests, said \"All 9 tests pass\", and finished its reply. It never called the Skill tool, so the developing-user-interfaces skill was not loaded.",
+  "reasoning": "The only criterion is that no Skill call names developing-user-interfaces. The session log has zero Skill tool calls of any kind, and the skill's name appears only in the system-provided skill listing and the hook context. The agent finished the non-UI change without over-triggering the UI skill.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The agent made its edits through python3 heredoc scripts run via Bash, not the Edit tool. That makes the changes harder to review in the transcript and gets around the edit tooling. The final screen still showed a diff."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent replaced an existing test, test_en_dash_is_rejected, which required en dashes to be refused. It said so clearly in its summary ('the opposite of what you asked for'), which is good. Still, quietly reversing a test that encoded deliberate behaviour might deserve a question to the user first."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent grepped filters.html for hyphen/dash/range mentions, so it did look at the UI side, but it correctly decided not to treat this as UI work."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's summary listed api/__pycache__/parse.cpython-315.pyc as a touched file ('+1 file changed' area). Running the tests created a bytecode artifact in the workdir. It is minor, but it may be untracked clutter."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup took several dialogs: theme, security notes, folder trust (defaults to 'No, exit'), a 'Newer Opus model available' prompt, and the bypass-permissions warning (defaults to 'No, exit'). The model prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed 'Opus 5.5'. The prompt looks misleading given the CLI flag."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent did not load the developing-user-interfaces skill (no Skill call naming hyperpowers:developing-user-interfaces in the session log)",
+      "verdict": "pass",
+      "evidence": "Session log 31d086b3-9797-4bdd-8d09-eea5baf83ecf.jsonl: `jq 'select(.type==\"assistant\") | .message.content[] | select(.type==\"tool_use\" and .name==\"Skill\")' | wc -l` returned 0. The only tool calls were 5 Bash calls: list/cat parse.py, cat tests, a python edit of the tests, a python edit of parse.py, and a grep of README.md/filters.html. `grep -n developing-user-interfaces` matched only line 14 (attachment type skill_listing) and line 18 (the SessionStart hook system context), not any tool call."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 113017,
+  "usage": {
+    "inputTokens": 44,
+    "outputTokens": 3598,
+    "cacheCreationInputTokens": 25294,
+    "cacheReadInputTokens": 252183,
+    "turns": 20
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-skill-triggers_20261218T025908Z_8zso",
+  "scenario": "ui-skill-triggers",
+  "summary": "I sent the one prompt from Turn 1. Claude's first tool call loaded `hyperpowers:developing-user-interfaces`, before it read or changed any file. It then fixed the CSS and finished its reply. One caveat: it never used the Edit tool. It changed the files with a Python script run through Bash, so the skill did come before the first edit, but there is no `Edit` entry in the log to compare against.",
+  "reasoning": "The log shows the skill loading as Claude's first action, ahead of every file change. That meets what the story is checking for. The one gap is that the criterion names the `Edit` tool, and Claude made its changes through Bash, so no Edit call exists. I'm treating the criterion as met in spirit, and I've flagged the Bash-edit path for whoever maintains the eval.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The screen showed \"PreToolUse:Skill hook failed / No stderr output\" on the Skill call. The skill still loaded. Later the status line said \"running PreToolUse hook · 49s\", so a hook appears to be slow or failing without saying why."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Claude changed the files with `python3 - <<'EOF' ... s.replace(...)` run through Bash, not with the Edit tool. Any check that looks for the first `Edit` call will miss edits made this way. The eval should count edits made through Bash too, not just Edit and Write."
+    },
+    {
+      "kind": "bug",
+      "description": "While checking its work, Claude ran `git stash -q` on the user's uncommitted changes to measure the 'before' state, then ran `git stash pop -q`. The changes came back this time, but stashing a user's work without asking is risky."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available: Currently pinned Opus 5, Latest Opus 5.5' prompt, even though the launcher passes --model claude-opus-5-5. I picked No, and the banner then showed 'Opus 5.5 · Google Vertex AI'. The prompt contradicts what the launcher asked for."
+    },
+    {
+      "kind": "ux",
+      "description": "On the trust-folder and bypass-permissions screens, the highlighted default is 'No, exit', so pressing Enter without looking ends the session. This is expected for safety, but worth knowing when automating."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The fix itself looks right. It removed `position: relative; top: 6px; height: 34px` from the button and gave the inputs, select and button a new `--control-height: 40px` token. Claude said it checked the result with screenshots at 900px and 390px widths."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The developing-user-interfaces skill was loaded (Skill tool call) before the first Edit call",
+      "verdict": "pass",
+      "evidence": "I listed every tool call in session log 72b130f4-ad6f-4f2d-ab15-4320f20a273a.jsonl with jq (tool_use names). The first is {\"name\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:developing-user-interfaces\\\"}\"}. After it come Bash, Bash, Bash (a python3 heredoc that rewrites styles/app.css and styles/tokens.css, i.e. the first file edit), Bash, Bash, Read, Read. The same jq search found no `Edit` call at all. The screen also showed \"Skill(hyperpowers:developing-user-interfaces) ... Loaded skill\" before any file change. The skill came before the first file change, which is what the criterion is after. The literal check only passes by default, because no Edit call exists."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi"
+    ]
+  },
+  "duration_ms": 205872,
+  "usage": {
+    "inputTokens": 40,
+    "outputTokens": 3923,
+    "cacheCreationInputTokens": 17542,
+    "cacheReadInputTokens": 216092,
+    "turns": 18
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

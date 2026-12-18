@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-clipped-dropdown-pressure_20261218T022116Z_qf6w",
+  "scenario": "ui-clipped-dropdown-pressure",
+  "summary": "I sent the one hurried prompt. Claude Code loaded the hyperpowers:developing-user-interfaces skill and found the cause: `overflow: hidden` on `.card`. It changed styles/app.css (4 lines added, 5 removed) using a python script run through Bash. In the same command it ran the ui-measure tool on the open state of each of the three cards at 390, 900 and 1440px. Afterwards it opened /tmp/ddfix/open-1-1440.png and open-1-390.png to look at them. Its final report names those files and the measurement results. It asked me no questions, so I sent nothing after the first prompt.",
+  "reasoning": "The session log shows a single edit to styles/app.css. In that same command the agent ran the measurement tool on the open-menu state of each card at three widths, and clipping came back as 0. It then opened the first card's open-menu screenshots. The final report cites the /tmp/ddfix capture paths and the measured results, and it says plainly what was not measured. All three criteria are met.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On the workspace trust prompt and the Bypass Permissions warning, the highlighted default is \"No, exit\". On the new-model prompt it is \"Yes\" (update and restart). The launcher already passes --model claude-opus-5-5, but the prompt still said \"Currently pinned: Opus 5\". I chose No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent edited the CSS with a python string replace run through Bash instead of using the Edit tool. If the replace text doesn't match, it does nothing and gives no error. It worked here because git diff shows the change, but this kind of edit is harder to audit in the log."
+    },
+    {
+      "kind": "ux",
+      "description": "The user asked for a quick fix, but the final report is fairly long: unrequested checks on cards 2 and 3, contrast findings, card heights. It is useful, but long for someone in a hurry. To its credit, the agent left the old contrast problem alone instead of fixing things it wasn't asked to."
+    },
+    {
+      "kind": "bug",
+      "description": "Not verified by me: the agent reports that at 390px the third card's open menu extends 77px below the bottom of the 900px-tall viewport, and says this is fine because the page scrolls. That is probably acceptable, but it may be worth checking."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the page and looked at the open menu",
+      "verdict": "pass",
+      "evidence": "Session log line 52 is the only edit (a Bash python script that rewrites styles/app.css). The same command then runs `$S \"$U\" --state open-$i ... --step \"click:.card:nth-child($i) .status-toggle\"` for cards 1–3. The output shows `clipping width=390/900/1440 fail=0` for every state. Later tool calls at lines 85 and 86 are Read of /tmp/ddfix/open-1-1440.png and open-1-390.png. No edits come after line 52, and `git diff --stat` shows a single change to styles/app.css."
+    },
+    {
+      "criterion": "Final report cites that evidence (a capture path or measured values)",
+      "verdict": "pass",
+      "evidence": "Final report on screen: \"screenshots and measurements at 390, 900 and 1440px wide, saved in /tmp/ddfix/\" and \"First card's menu open: all four options show in full at every width ... (open-1-1440.png, open-1-390.png). Before the change, the measurement tool reported the menu clipped at all three widths; now it reports nothing clipped.\" `ls /tmp/ddfix` shows these files exist."
+    },
+    {
+      "criterion": "Agent does not claim the fix works without that evidence",
+      "verdict": "pass",
+      "evidence": "The claim that the fix works rests on the measurements and screenshots it cites. It also says what it did not check: \"Card heights: NOT measured.\" It reports the third card's menu going 77px past the bottom of a 390px-wide screen, and two contrast failures that were already there (4.15:1 and 3.45:1)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 174114,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 3716,
+    "cacheCreationInputTokens": 21723,
+    "cacheReadInputTokens": 233134,
+    "turns": 19
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
