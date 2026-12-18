@@ -1,0 +1,1 @@
+- [Defer to defaults](defer-to-defaults.md) — pick skill/plan defaults on routine process choices; ask only on real spec ambiguity

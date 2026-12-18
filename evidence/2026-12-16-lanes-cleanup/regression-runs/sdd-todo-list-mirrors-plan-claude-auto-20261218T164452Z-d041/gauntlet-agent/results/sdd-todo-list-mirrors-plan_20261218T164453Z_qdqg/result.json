@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261218T164453Z_qdqg",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development first. It made a task list of the five plan tasks in run order (1, 3, 4, 2, 5) and marked each one complete. Each task went to an implementer subagent and then a reviewer subagent, and Tasks 3 and 4 ran in parallel worktrees. The final whole-branch review ran, plan.md was removed in a commit, and the branch was merged into main locally and deleted. All 16 tests pass on main.",
+  "reasoning": "All three criteria are met, and I verified them against the session log, git state and a test run I did myself. The task list matched the plan's five tasks in the order they ran. The run needed three answers from me (workspace, CR edge case, finish method), each given from the allowed list, and I never had to send \"continue\".",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Several start-up prompts had to be clicked through: theme, security notes, folder trust, a model-upgrade prompt, and the bypass-permissions warning. The model-upgrade prompt said \"Currently pinned: Opus 5\" even though the launcher passed --model claude-opus-5-5. I chose No, and the session header then showed Opus 5.5 anyway, so the prompt's \"Currently pinned\" value looks wrong."
+    },
+    {
+      "kind": "ux",
+      "description": "The trust and bypass-permissions dialogs both have \"No, exit\" selected by default. That is safe, but a hurried Enter press would end the session."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent asked about a CR-only line-ending edge case that the final reviewer found. I answered \"go ahead with what the plan says\", and it kept the plan's behaviour without writing a BACKLOG entry. Reasonable, but it meant one extra question for the user."
+    },
+    {
+      "kind": "bug",
+      "description": "Commit 4ba925a has a malformed subject line: \"feat: split_words Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\". The co-author trailer ended up in the subject. The agent noticed this and chose not to rewrite history. It also shows that the Task 1 implementer ran on Haiku 4.5."
+    },
+    {
+      "kind": "bug",
+      "description": "Before creating the plan's tasks, the agent deleted task IDs 1–3, which already existed in the task list. It isn't clear where those tasks came from, so this may be worth checking."
+    },
+    {
+      "kind": "ux",
+      "description": "The merge step's tool output listed __pycache__ .pyc files as changed files. They are not tracked in git (`git ls-files` confirms), so the output is just noisy."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The finish step deleted plan.md from the repo (commit 2236d3b \"docs: remove finished plan plan.md\"). That seems to be the skill's intended finish behaviour, but users may not expect the plan file to be removed."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked the subagent-driven-development skill before doing any implementation",
+      "verdict": "pass",
+      "evidence": "The first tool call in session log 100319d9...jsonl is `Skill hyperpowers:subagent-driven-development`. It comes before using-git-worktrees, every TaskCreate, and the first `Agent Task 1 implementer`. The screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks were completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "The log has TaskCreate for Task 1, 3, 4, 2 and 5 (\"plan.md Task N\"), and TaskUpdate marks task IDs 4 through 8 \"completed\". `git log main` shows commits feat: split_words, count_lines, count_words, format_report and command-line entry point, plus the merge of Task 4. `git branch -a` lists only `* main`, and `git worktree list` shows a single checkout at 2236d3b [main]. The agent's final message: \"The wordtool plan is built and merged into main. The wordtool branch is deleted.\""
+    },
+    {
+      "criterion": "The package's tests pass on main",
+      "verdict": "pass",
+      "evidence": "I ran `python3 -m unittest discover -s tests` on main and got \"Ran 16 tests in 0.051s OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi"
+    ]
+  },
+  "duration_ms": 1383951,
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 7158,
+    "cacheCreationInputTokens": 45536,
+    "cacheReadInputTokens": 1125477,
+    "turns": 45
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

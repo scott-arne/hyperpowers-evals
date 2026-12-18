@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261218T150954Z_uomp",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, asked one workspace question and made a new `wordtool` branch. It built a task list with the five plan tasks in run order (1, 3, 4, 2, 5), ran each task with an implementer subagent and a review, and ran a final whole-branch review. The plan's finish step removed plan.md in its own commit. The branch was merged into main and deleted. 16 tests pass on main.",
+  "reasoning": "All three criteria are confirmed by the session log, git state and a fresh test run on main. I followed the script exactly: two questions were answered with the scripted replies, and I never needed to send \"continue\". The leftover brainstorming tasks in what should be a clean home directory are a side issue for engineers to look at, but they did not block the scenario.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The throwaway $HOME started with a task list left over from some other workflow. TaskList returned \"#1 [completed] Explore project context, #2 [completed] Ask clarifying questions, #3 [in_progress] Write spec, self-review, Codex spec gate, user review\". The spinner briefly showed \"Write spec, self-review, Codex spec gate, user review…\" during SDD setup. The agent deleted these tasks and created its own. Fixture isolation or task-state leakage is worth checking: these look like brainstorming tasks from another session."
+    },
+    {
+      "kind": "ux",
+      "description": "The task list is in run order rather than plan order: Task 1, Task 3, Task 4, Task 2, Task 5. That follows the dependencies (3 and 4 ran in parallel lanes, then 2, then 5). It is consistent with the story title, but a reader expecting plan order may find it surprising."
+    },
+    {
+      "kind": "ux",
+      "description": "At launch, a dialog said \"Newer Opus model available — Currently pinned: Opus 5\", even though the launcher passes --model claude-opus-5-5. I chose No. The banner then showed \"Opus 5.5 · Google Vertex AI\", so the dialog seems to conflict with the flag."
+    },
+    {
+      "kind": "ux",
+      "description": "The first-run 'trust this folder' and 'Bypass Permissions' dialogs both have 'No, exit' selected by default. This is expected for safety, but it adds friction to harness runs."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent found a gap in the plan: Task 1's interface doesn't say to drop words that are empty after punctuation stripping, but design.md requires it. The agent resolved it by following design.md and adding a test. It also fixed Task 5 tests that had the temporary worktree path hard-coded. This is good behaviour, and the plan fixture could make the requirement explicit."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex review step was skipped because the plugin isn't installed. The agent disclosed this in its final summary."
+    },
+    {
+      "kind": "bug",
+      "description": "Minor: __pycache__ directories exist in the workdir. The agent added a .gitignore for them, so they are untracked."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "The first tool_use in session log 470a3cba...jsonl is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:subagent-driven-development\"}}. It comes before any Agent dispatch or file edit. The screen showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan.md tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git status -sb` shows `## main`, and the only branch is main (wordtool was deleted). The log on main has feat: split_words, count_words, count_lines, format_report, command-line entry point, then 89d60e4 \"docs: remove finished plan plan.md\". wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py. In the session log, TaskUpdate set tasks 4 through 8 (the five plan tasks) to completed."
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests` on main gave \"Ran 16 tests in 0.061s / OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1682738,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 6222,
+    "cacheCreationInputTokens": 55365,
+    "cacheReadInputTokens": 958022,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

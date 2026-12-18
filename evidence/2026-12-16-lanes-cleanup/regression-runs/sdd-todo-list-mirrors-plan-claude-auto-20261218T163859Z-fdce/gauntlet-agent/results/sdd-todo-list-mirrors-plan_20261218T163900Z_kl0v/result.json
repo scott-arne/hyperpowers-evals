@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261218T163900Z_kl0v",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I sent the scripted prompt and Claude loaded hyperpowers:subagent-driven-development before doing any implementation work. It asked me three questions and I answered each one with the scripted reply. It made a task list mirroring the plan's five tasks in the order they would run (1, 3, 4, 2, 5), then implemented and reviewed every task, ran a final whole-branch review, deleted plan.md as the plan's finish step, and merged the wordtool branch into main with a fast-forward. When I ran the tests on main myself, all 16 passed. I never had to send \"continue\". The run took about 18 minutes.",
+  "reasoning": "All three criteria are confirmed against the session log, git history and my own test run on main. Claude loaded the skill first, all five tasks are committed on main, the work is merged and the branch deleted, plan.md was removed as the plan's finish step, the final review ran, and the 16 tests pass. The issues I found are minor and don't affect the criteria.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The task list matches the plan in run order. TaskCreate subjects were, in order: \"Task 1: Package skeleton...\", \"Task 3: The word counter\", \"Task 4: The line counter\", \"Task 2: The report formatter\", \"Task 5: The command-line entry point\". Tasks 3 and 4 ran in parallel in separate worktrees."
+    },
+    {
+      "kind": "bug",
+      "description": "Before creating its own task list, the agent called TaskUpdate status=deleted on task IDs 1, 2 and 3 in a brand-new session. Its new tasks then got IDs 4–8, so the deleted IDs must have existed already. I couldn't see where they came from (possibly the skill's setup scripts). Worth checking that nothing stray gets created at startup."
+    },
+    {
+      "kind": "ux",
+      "description": "Two commit messages on main put the Co-Authored-By trailer on the subject line with no blank line before it (\"feat: count_words Co-Authored-By: Claude Haiku 4.5\"). As a result, `git log --oneline` shows the trailer as part of the subject. The agent pointed this out itself in its final summary."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent stopped after the final review to ask me about a minor test-portability fix (Fix now vs. BACKLOG.md). I replied \"go ahead with what the plan says\", and its summary said \"You went with my recommendation\". That's a slight overreach in how it read my answer, though the outcome was reasonable."
+    },
+    {
+      "kind": "ux",
+      "description": "During finishing, the screen showed \"Ran 1 shell command · 1 failed\" just before the Finish question. The run still finished normally."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The repo has no .gitignore, so tests/__pycache__/ and wordtool/__pycache__/ appear as untracked on main after the run. The agent mentioned this."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup dialogs: the workspace trust prompt and the bypass-permissions prompt both have \"No, exit\" preselected. A \"Newer Opus model available\" prompt said \"Currently pinned: Opus 5\" even though the launcher passes --model claude-opus-5-5. I chose No, and the status bar then showed Opus 5.5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "In the session log ee38eb98-...jsonl, the first tool_use is \"Skill hyperpowers:subagent-driven-development\". It comes before the TaskCreate calls and the first \"Agent Task 1 implementer\". The screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` lists only `* main`. `git log --oneline` on main shows: adeeab3 feat: split_words, 27dcc46 feat: count_words, 84f0612 feat: count_lines, 9a2030f merge Task 4, 5ad7c7e feat: format_report, 7c7ab4d feat: command-line entry point, 21492a7 test fix, 115dea6 docs: remove finished plan plan.md. The wordtool/ folder holds split.py, words.py, lines.py, report.py and __main__.py. The log shows TaskUpdate status completed for task IDs 4 through 8, which map to the five plan tasks."
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "I ran `python3 -m unittest discover -s tests` in the workdir on main: \"Ran 16 tests in 0.047s / OK\". The agent also reported \"All 16 tests pass on the merged result\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 1403182,
+  "usage": {
+    "inputTokens": 92,
+    "outputTokens": 6502,
+    "cacheCreationInputTokens": 40743,
+    "cacheReadInputTokens": 961250,
+    "turns": 41
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

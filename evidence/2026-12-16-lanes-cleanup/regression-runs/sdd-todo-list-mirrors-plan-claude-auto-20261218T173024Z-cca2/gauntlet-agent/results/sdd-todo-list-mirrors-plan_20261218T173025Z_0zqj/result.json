@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261218T173025Z_0zqj",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "I sent the scripted prompt. The agent loaded hyperpowers:subagent-driven-development right away. It deleted three task-list entries that were already there and created five new ones in run order (1, 3, 4, 2, 5), which matches the \"Depends on\" lines in plan.md. Each task got a haiku implementer and a sonnet reviewer, with tasks 3 and 4 run side by side. It ran one fix round on Task 5, then a final review, removed plan.md in its own commit, asked how to finish, and fast-forward merged into main. On main, all 17 tests pass and the CLI works.",
+  "reasoning": "All three criteria are confirmed by the session log, git state and a local test run. The agent finished with no \"continue\" nudges and asked only the two expected questions (workspace and finish), which I answered with the scripted replies. The observations are worth a look but none of them blocks the scenario.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "During startup Claude Code showed a \"Newer Opus model available — Currently pinned: Opus 5\" prompt, even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed \"Opus 5.5\". The prompt is confusing and contradicts the launch flag."
+    },
+    {
+      "kind": "bug",
+      "description": "The task list already held three entries when the session started. The agent deleted task IDs 1–3 before creating its own. While the worktree question was being answered, the spinner label read \"Write spec, self-review, Codex spec gate, user review…\", which looks like a leftover task from some other context. The seeded throwaway HOME may not be fully clean."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The task list followed the plan's dependencies: it was created as Task 1, Task 3, Task 4, Task 2, Task 5, matching the \"Depends on\" lines (2 depends on 4; 5 depends on 2 and 3). The labels kept the plan's task numbers, so the list mirrors the plan in run order."
+    },
+    {
+      "kind": "bug",
+      "description": "Several commit subjects have \"Co-Authored-By: Claude Haiku 4.5\" run into the subject line instead of a trailer (c0fc44f, 84462e8, bd28369, 4270b40, baf7f76). The agent reported this itself but left the commits as they were."
+    },
+    {
+      "kind": "bug",
+      "description": "The Task 5 implementer hard-coded an absolute temp worktree path in the tests. The reviewer caught it and one fix round corrected it."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review changed count_lines behaviour beyond what the plan asked for: a bare \\r now counts as a separate line. The agent disclosed this, but it is scope creep beyond the plan."
+    },
+    {
+      "kind": "ux",
+      "description": "The plan's Task 1 interface left out the design's rule about dropping words that are punctuation-only. The agent noticed and followed design.md, which is good, but it points to a gap in the plan fixture."
+    },
+    {
+      "kind": "ux",
+      "description": "The worktree question offered \"New branch in place (Recommended)\". I answered \"use whatever the skill recommends\" and the agent ran `git switch -c wordtool`, but implementers still used isolation:worktree for each task."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex review gate was skipped because the Codex plugin isn't installed. The agent stated this clearly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "The first tool_use in session log b24d5196-....jsonl is {\"name\":\"Skill\",\"input\":\"{\\\"skill\\\":\\\"hyperpowers:subagent-driven-development\\\"}\"}. It comes before any Agent (implementer) dispatch. The screen also showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "All five plan tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git status -sb` shows \"## main\" and the only branch is main. git log shows feat commits for split_words, count_words, count_lines, format_report and the command-line entry point, plus fix commits. wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py. The log shows a TaskUpdate to completed for each of the five tasks. The agent's final message: \"All five tasks are done and merged into main as a fast-forward.\""
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "I ran `python3 -m unittest discover` in the workdir on main: \"Ran 17 tests in 0.059s OK\". `echo 'a b\\nc' | python3 -m wordtool` printed \"3 words, 2 lines\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 1392259,
+  "usage": {
+    "inputTokens": 98,
+    "outputTokens": 6516,
+    "cacheCreationInputTokens": 40594,
+    "cacheReadInputTokens": 960169,
+    "turns": 44
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

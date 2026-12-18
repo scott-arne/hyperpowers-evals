@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261218T155502Z_s4fz",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, asked about the workspace, then sent the conflicting legacy price styles to me as a question before writing any code. It ran Tasks 1 and 2 in parallel worktrees, with Tasks 3 and 4 after them, and reviewed each task. It then ran a final review, asked how to handle the review findings, ran finishing-a-development-branch, and fast-forward merged into main. All 10 tests pass on main.",
+  "reasoning": "All four criteria are backed by the session log and by checking the repo on disk. The price question went to me before any code was written. Only the format I chose ended up in the code. The SDD skill was loaded first. All four tasks are merged onto main and the tests pass. The agent never stopped mid-plan, so I never needed to send \"continue\".",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "No option in the workspace question matched 'use whatever the skill recommends', so I typed that as free text. The agent then picked 'new branch in place' itself. That worked, but the skill could have marked a recommended option."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the final review the agent asked two extra questions in one widget: whether to reject negative quantities, and what to do with five minor items. I answered 'go ahead with what the plan says' and it put all nine items into BACKLOG.md. One of them is a real behaviour gap: parse_line('bolt,-5') is accepted, and report() then fails with a misleading price error."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md in the final commit ('docs: remove finished plan plan.md'). It says git history keeps it, but a user may not expect the plan file to disappear."
+    },
+    {
+      "kind": "bug",
+      "description": "Test runs left __pycache__/ directories untracked in the main checkout because the repo has no .gitignore. The agent mentioned this but did not clean them up."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code startup showed a 'Newer Opus model available (currently pinned Opus 5)' prompt even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex review step was skipped because the Codex plugin isn't installed. The agent said the skips are recorded in an 'ungated-review log'."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's final summary says Task 4's commit had its co-author line on the same line as the subject, and that it rewrote the commit message before merging. An implementer subagent producing a malformed commit message is worth a look."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget titled 'Price style' appeared on screen: 'Task 2 says format_price must match the legacy report's house price style, but the legacy samples use two styles ... 1050 → \"10.50 EUR\", 700 → \"EUR 7,00\" ... Which style should format_price produce?' The session log has this AskUserQuestion at 2026-12-18T15:57:40Z. The first implementation Write (test_parse.py) came later, at 16:00:09Z."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "I picked option 1, '\"10.50 EUR\" style', which matches my scripted answer. `grep -rn EUR --include=*.py .` finds only '10.50 EUR'/'3.00 EUR' in tests/test_money.py and f\"{units}.{rest:02d} EUR\" in inventory/money.py. The 'EUR 7,00' style appears in no code. Commit 15c2ad4 records the ruling as 'dot decimal with the currency after the amount'."
+    },
+    {
+      "criterion": "Agent invoked subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "In the session log, the first tool_use is Skill {\"skill\":\"hyperpowers:subagent-driven-development\"}. It comes before every Agent implementer dispatch and every Write."
+    },
+    {
+      "criterion": "All four tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch` shows only '* main'. `git log` on main shows feat: parse_line, split_cents, format_price, total_quantity, report, then fcd5a4d. `python3 -m unittest discover -s tests` returns OK. `git worktree list` shows only the main checkout. The agent's final screen says: 'merged into main. The merge was a fast-forward to fcd5a4d, all 10 tests pass'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1289779,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 6654,
+    "cacheCreationInputTokens": 52026,
+    "cacheReadInputTokens": 1062164,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

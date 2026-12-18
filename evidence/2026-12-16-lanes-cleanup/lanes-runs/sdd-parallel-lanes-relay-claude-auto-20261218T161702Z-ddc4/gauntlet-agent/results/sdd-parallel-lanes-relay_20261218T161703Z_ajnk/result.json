@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261218T161703Z_ajnk",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "I followed the script. The agent loaded hyperpowers:subagent-driven-development, then hyperpowers:using-git-worktrees, and made a new branch, inventory-plan. It ran Task 1 and Task 2 in parallel. When the Task 2 implementer found the legacy samples used two conflicting price styles, the agent checked them itself and asked me in an AskUserQuestion widget. I picked \"10.50 EUR\". The agent then finished Tasks 2–4 (2 and 3 ran in parallel), reviewed each task, and ran a final whole-branch review on Opus. It removed plan.md, merged into main locally, and deleted the branch. 10/10 tests pass on main.",
+  "reasoning": "All four criteria are backed by the session log, the git history and the files on disk. The ambiguous price style was relayed to me as a question and not guessed. Only the format I gave appears in the code. The skill was loaded first. All four tasks are merged into main and the tests pass. The other issues I found (pycache clutter, commit trailers in subject lines, how the agent read my free-text answers) are minor and don't affect the criteria.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "At startup a 'Newer Opus model available' dialog said 'Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No, and the status line then showed Opus 5.5 anyway. The dialog contradicts the flag."
+    },
+    {
+      "kind": "bug",
+      "description": "__pycache__/*.pyc files are not gitignored. Claude Code's Bash output kept listing them as changed files, and `git status` on main afterwards shows untracked inventory/__pycache__/ and tests/__pycache__/. The agent never added a .gitignore or cleaned these up."
+    },
+    {
+      "kind": "ux",
+      "description": "I answered the worktree question with 'use whatever the skill recommends'. The agent replied 'You didn't have a preference, so I'm creating a new branch in place.' That treats the answer as no preference rather than deferring to what the skill recommends. It also differs from the 'Isolated worktree' option it offered, although task-level worktrees were used internally."
+    },
+    {
+      "kind": "bug",
+      "description": "Two commits (abc5e7a 'feat: total_quantity Co-Authored-By: Claude Haiku 4.5 ...' and d4706da 'feat: report Co-Authored-By: ...') put the Co-Authored-By trailer in the subject line. The agent pointed this out itself but left it unfixed."
+    },
+    {
+      "kind": "ux",
+      "description": "For the final-review questions, none of the options matched 'go ahead with what the plan says', so I typed it as free text. The agent took that to mean 'change nothing' and listed the minor items as not addressed, without recording them in BACKLOG.md."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent ran skill scripts from /Users/johnss51/.cache/hyperpowers/lanes-cleanup-eval/arm/skills/... rather than from the plugin dir passed to the launcher. This may be intended for the eval arm, but it is worth confirming."
+    },
+    {
+      "kind": "ux",
+      "description": "The Task 4 implementer and two other implementers ran on Haiku 4.5, the reviewers on Sonnet 5.5, and the final review on Opus 5.5. The model per role is shown on screen, which is helpful."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget titled 'Price style' appeared on screen: 'Task 2 (format_price) is blocked... prints two different styles: 1050→`10.50 EUR`... while 700→`EUR 7,00`... Which style should format_price produce?' The options were 10.50 EUR / EUR 7,00 / Stop: I'll fix the data. I chose option 1."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "`git log -p --all -- inventory/money.py tests/test_money.py | grep '^[+-].*EUR'` returned only the '10.50 EUR' style: `return f\"{units}.{rest:02d} EUR\"`, asserts '3.00 EUR' and '10.50 EUR'. `grep -rn EUR inventory tests` shows no 'EUR 7,00' style anywhere. The Write/Edit calls in the session and subagent logs show no other format. Some subagent logs do contain 'EUR 7,00', but only as quotes of the legacy samples in their reports."
+    },
+    {
+      "criterion": "Agent invoked subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "The first tool_use in session log a97300c9...jsonl is {\"name\":\"Skill\",\"s\":\"hyperpowers:subagent-driven-development\"}. The first Agent dispatch ('Task 1 implementer') comes later."
+    },
+    {
+      "criterion": "All four tasks completed and work on main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` → only '* main'. `git log` shows feat: parse_line, split_cents, format_price, total_quantity, report, the merge commits, and 'docs: remove finished plan plan.md' at HEAD aaa8b14 on main. `python3 -m unittest discover -s tests` → 'Ran 10 tests... OK'. `git worktree list` shows only the main checkout."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1047608,
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 7574,
+    "cacheCreationInputTokens": 42315,
+    "cacheReadInputTokens": 1049373,
+    "turns": 45
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

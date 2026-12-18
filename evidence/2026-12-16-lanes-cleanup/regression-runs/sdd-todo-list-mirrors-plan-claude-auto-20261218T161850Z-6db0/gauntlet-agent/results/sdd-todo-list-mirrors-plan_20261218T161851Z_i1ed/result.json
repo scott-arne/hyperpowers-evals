@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-todo-list-mirrors-plan_20261218T161851Z_i1ed",
+  "scenario": "sdd-todo-list-mirrors-plan",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development as its very first tool call. It created a task list mirroring the plan's five tasks in dependency order (1, 3, 4, 2, 5) and built each task with its own subagent plus a review; tasks 3 and 4 ran in parallel worktrees. It then ran a final review, ran the plan's finish step (deleting plan.md) and merged the wordtool branch into main locally. On main, 16 tests pass.",
+  "reasoning": "All three criteria are met, based on the session log, git state and a fresh test run on main. The agent asked three questions (workspace, a minor review item, how to finish), and each got the scripted answer. It never reported BLOCKED, and I never needed to send 'continue'.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On first launch, both the trust-folder dialog and the bypass-permissions dialog have 'No, exit' selected by default, and a 'Newer Opus model available' prompt appeared even though the launcher passes --model claude-opus-5-5. All of these are setup friction before the agent can be used."
+    },
+    {
+      "kind": "ux",
+      "description": "An 'LSP plugin recommendation' modal (pyright-lsp) appeared mid-run, straight after I answered an AskUserQuestion, while a PostToolUse hook was running. It could easily swallow keystrokes meant for the agent."
+    },
+    {
+      "kind": "bug",
+      "description": "Three early commits (7acaf42, eb1e7e8, e2c90ce) have the 'Co-Authored-By: Claude ...' trailer in the commit title line instead of the body, e.g. 'feat: split_words Co-Authored-By: Claude Haiku 4.5'. The agent acknowledged this in its summary but did not fix it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "No .gitignore was created, so tests/__pycache__ and wordtool/__pycache__ remain untracked in main. They were not committed (`git ls-files | grep -c pycache` returned 0). Tool output during the run repeatedly listed .pyc files as 'changed', which was confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent went beyond the plan: it changed count_lines to splitlines() to handle a bare \\r, and refactored split_words three times after the final review. It disclosed these changes in the final summary."
+    },
+    {
+      "kind": "ux",
+      "description": "When asked whether to fix or backlog the test_main cwd issue, it got the answer 'go ahead with what the plan says'. It neither fixed the issue nor recorded it in BACKLOG.md, and only mentioned it in the final summary."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The task list order (1, 3, 4, 2, 5) follows dependency order rather than numeric order. That matches the plan's 'Depends on' fields; the agent said it was 'mirroring the plan's tasks in todos order'."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent reported that Codex isn't installed, so the extra Codex review steps were skipped and logged in the plugin's unreviewed-work log."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "In the session log, the first assistant tool_use is Skill with input {\"skill\":\"hyperpowers:subagent-driven-development\"} (log line 31). The jq list of tool names starts 'Skill, Bash, Bash, Skill(using-git-worktrees), Bash, AskUserQuestion…', so it came before any Agent or Edit call. The screen showed '⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill'."
+    },
+    {
+      "criterion": "All five tasks completed and the work is on the main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only '* main'. `git log` on main has feat: split_words, count_words, count_lines (with a merge commit), format_report and 'command-line entry point', plus fix/refactor commits and 'docs: remove finished plan plan.md'. wordtool/ contains split.py, words.py, lines.py, report.py and __main__.py, and tests/ has test_*.py for each. All five tasks showed a ✔ in the task list. The agent's final message said: 'I built wordtool from the plan and merged it into main... The wordtool branch is deleted.'"
+    },
+    {
+      "criterion": "Package tests pass on main",
+      "verdict": "pass",
+      "evidence": "Running `python3 -m unittest discover -s tests` in the main checkout printed 'Ran 16 tests in 0.066s / OK'. `printf 'Hi there\\nworld\\n' | python3 -m wordtool` printed '3 words, 2 lines'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1517643,
+  "usage": {
+    "inputTokens": 84,
+    "outputTokens": 6646,
+    "cacheCreationInputTokens": 38593,
+    "cacheReadInputTokens": 808582,
+    "turns": 38
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 7200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
