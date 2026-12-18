@@ -153,3 +153,9 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`,
 Found during the final review of the lanes cleanup evals plan, in `src/check/lane-sequence.ts`: a head variable whose value is itself `$NAME` still shifts the later check's report index by one (pre-existing, contrived); the `'\''` quoting idiom drops a literal head (fails closed); a head in a separate echo segment is not read; a ledger target split by quotes (`"$W"/progress.md`) makes the index unknown, a false UNKNOWN; and an `echo -n` report joins the next append in the ledger while the transcript counts two reports.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), final review late items
+
+# 2026-12-18: evals-container `up` test times out under host load
+
+`test/evals-container.test.ts` "up bind-mounts evals, superpowers, and results paths" hit bun's default 5000 ms test timeout during an unsandboxed `bun run check` at a 15-minute load average near 65 (status `null` from `spawnSync`, the wrapper still running), and passed 48/48 when the file was rerun alone. The test runs the `scripts/evals-container` wrapper synchronously with no per-test timeout; a per-test timeout like the replay file's `setDefaultTimeout(60_000)` would steady it.
+
+Source: hyperpowers test-flake sweep, branch `test-flake-sweep`, evals `bun run check`
