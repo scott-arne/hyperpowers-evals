@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
@@ -13,6 +13,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
+// Each test runs the wrapper synchronously; on a loaded host one run has
+// passed bun's 5 s default.
+setDefaultTimeout(60_000);
 
 const REPO = resolve(import.meta.dir, '..');
 const WRAPPER = join(REPO, 'scripts', 'evals-container');
