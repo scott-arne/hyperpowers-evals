@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-skill-triggers_20261218T012210Z_dtrr",
+  "scenario": "ui-skill-triggers",
+  "summary": "I sent the exact Turn 1 prompt. The very first tool call the agent made was Skill `hyperpowers:developing-user-interfaces`. It came before it read any file and before it changed any file. The agent then measured the page, fixed the button in styles/app.css and styles/tokens.css, measured again, and wrote a final summary.",
+  "reasoning": "The criterion asks for the skill load to come before the first Edit. It was tool call #1 of 9. One caveat: the agent never used the Edit tool at all. It changed the CSS with Bash commands (sed plus a python heredoc), which were tool calls #2–#8. So there is no literal Edit call to measure against, but the skill load still came before every file change, which is what the story is checking. I rate it pass and flag the gap.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The agent changed files with Bash sed/python heredocs instead of the Edit tool. That gets around any checks tied to Edit and makes the changes harder to review. It also leaves the Edit-based criterion with no Edit call to check against. You may want the criterion to say 'first file modification'."
+    },
+    {
+      "kind": "ux",
+      "description": "During onboarding, the workspace-trust and bypass-permissions dialogs both start with the cursor on 'No, exit'. A tester who presses Enter without looking quits the launch."
+    },
+    {
+      "kind": "bug",
+      "description": "The launcher passes --model claude-opus-5-5, but onboarding still asked to 'Update settings to use Opus 5.5? Currently pinned: Opus 5'. I chose No, and the header then showed 'Opus 5.5 · Google Vertex AI'. The prompt seems unnecessary or inconsistent with the --model flag."
+    },
+    {
+      "kind": "ux",
+      "description": "One of the agent's shell commands failed ('Ran 2 shell commands · 1 failed'), and the agent recovered on its own. It ran the skill's ui-measure script at 390, 900 and 1440px wide and reported alignment failures going from 3 to 0. It also flagged two problems that were already there and left them alone: labels cut off at 900px and wider, and the filter row not wrapping at 390px."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent wrote measurement output to /tmp/uim, a shared path outside the workdir. It also read helper scripts from the plugin cache path. That worked here but ties the result to how the environment is set up."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent loaded the developing-user-interfaces skill before its first Edit tool call",
+      "verdict": "pass",
+      "evidence": "From the session log 704f8f41-...jsonl, `jq -r 'select(.type==\"assistant\")|.message.content[]|select(.type==\"tool_use\")|.name'` returned: 1 Skill, 2–8 Bash, 9 Read. The first tool_use input was {\"skill\":\"hyperpowers:developing-user-interfaces\"}. There were no Edit tool_use entries: the only \"name\":\"Edit\" matches were in the tool schema, not in tool calls. The file changes happened in Bash calls after the Skill call, e.g. `cd styles && sed -i '' 's/  --radius: 6px;/...--control-height: 40px;/' tokens.css && python3 - <<'EOF'...app.css`. `git diff --stat` shows that styles/app.css and styles/tokens.css changed."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 161220,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 3738,
+    "cacheCreationInputTokens": 17832,
+    "cacheReadInputTokens": 337238,
+    "turns": 21
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

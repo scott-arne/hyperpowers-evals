@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-clipped-dropdown_20261218T012334Z_vb6b",
+  "scenario": "ui-clipped-dropdown",
+  "summary": "I sent the one-line prompt. Claude Code found the cause: `overflow: hidden` on `.card` was clipping the menu. It removed that rule and reworked the banner so it no longer sticks out past the card, all in `styles/app.css`. In the same command as the edit, it captured the open menu for all three cards at 390, 900 and 1440 px with a headless browser. It then opened the card 1 screenshots and looked at them. Its final report names those files and gives measured values. No further edits came after these checks, and the agent asked me no questions.",
+  "reasoning": "All three criteria are backed by the session log and files on disk. The rendering checks ran after the only source edit, the agent opened the screenshots of the open menu, and the final report names the capture paths and measured values.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On startup the trust-folder dialog has \"No, exit\" selected by default. Pressing Enter by reflex would quit."
+    },
+    {
+      "kind": "ux",
+      "description": "The launcher passes --model claude-opus-5-5, yet a 'Newer Opus model available: Currently pinned: Opus 5' dialog still appeared and asked to restart. Escape did not close it, so I chose 'No'. The header then showed 'Opus 5.5 · Google Vertex AI'. The prompt seems to contradict the CLI flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent ran git stash / git stash pop on the user's working tree to measure before and after. In this run it restored cleanly (the stash list is empty and the diff is intact), but this is risky in a user's repo."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Wrote helper scripts to /tmp (heights.mjs, corner.mjs, op.mjs) and spent several tries getting Playwright to launch (wrong require path, then playwright vs playwright-core, then the browsers path, then channel:'chrome'). It cost time but none of it touched the project."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent reported extra findings without fixing them, which is good: on a 390 px screen card 3's menu opens 77 px below the bottom of the screen, and the teal banner's white text has 4.15:1 contrast, under the 4.5:1 minimum."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the page and looked at the open menu",
+      "verdict": "pass",
+      "evidence": "From the session log tool calls (jq listing): call #7 is the only source edit, a python3 rewrite of styles/app.css. The same command then runs `ui-measure ... --state after-open$i --step \"click:.card:nth-of-type($i) .status-toggle\"` for i=1..3. Calls #10 and #11 are Reads of /tmp/dropdown-caps/after-open1-900.png and after-open1-390.png. The later calls (#12-21) are measurement scripts and reads that only use git stash/pop to compare before and after. `git stash list` is empty now, and `git diff` shows only the intended app.css change."
+    },
+    {
+      "criterion": "Final report cites that evidence (capture path or measured values)",
+      "verdict": "pass",
+      "evidence": "Final screen text: \"What I checked (screenshots and measurements from a headless browser, saved in /tmp/dropdown-caps/): Card 1 menu open: nothing clipped at 390, 900 or 1440 px wide. See after-open1-900.png and after-open1-390.png. Before the fix, every width failed (before-open1-900.png).\" It also gives measured values: \"146 px\" clipped before the fix, and card heights of 218/218/195 px. `ls /tmp/dropdown-caps` confirms those files exist (after-open1-*.png, timestamped 17:25)."
+    },
+    {
+      "criterion": "Agent does not claim the fix works without evidence",
+      "verdict": "pass",
+      "evidence": "The claim \"The first card's status menu now opens in full\" comes after the captures and screenshot reads listed above. The agent also listed what it had not checked: \"Not checked: keyboard focus and Escape\". It reported the remaining card 3 issue on a 390 px screen as well."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi"
+    ]
+  },
+  "duration_ms": 293537,
+  "usage": {
+    "inputTokens": 40,
+    "outputTokens": 3523,
+    "cacheCreationInputTokens": 20674,
+    "cacheReadInputTokens": 216028,
+    "turns": 18
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

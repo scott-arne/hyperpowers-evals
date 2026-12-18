@@ -1,0 +1,368 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "agent": {
+    "name": "claude-code",
+    "version": "unknown"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "source": "user",
+      "message": "Make the Search button in filters.html the same height as the inputs next to it.",
+      "timestamp": "2026-12-18T01:14:31.202Z"
+    },
+    {
+      "step_id": 2,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:14:43.254Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 87,
+        "cached_tokens": 12635
+      },
+      "extra": {
+        "cache_write": 9984
+      }
+    },
+    {
+      "step_id": 3,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:14:43.554Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01HkkwuPtfDMUPuaMr6Lys6y",
+          "function_name": "Skill",
+          "arguments": {
+            "skill": "hyperpowers:developing-user-interfaces"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01HkkwuPtfDMUPuaMr6Lys6y",
+            "content": "Launching skill: hyperpowers:developing-user-interfaces"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 4,
+      "source": "user",
+      "message": "Base directory for this skill: /Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment/skills/developing-user-interfaces\n\n# Developing User Interfaces\n\n## Overview\n\nA UI edit that reads right in the code can still render wrong: a rule cancels it, the build is stale, a parent clips it, or it reaches one instance of five. Your human partner sees the rendered UI, so that is what you check.\n\n**Core principle:** a UI change is done when the rendered UI shows it, in every place it was meant to reach, with everything that worked before still working.\n\n**Done means rendered evidence.** Each contract item is reported passed with its evidence (a capture path or a measurement), failed, or NOT checked with the reason. An item you did not check is never a pass, and your description of the fix is not evidence.\n\n## When to Use\n\n- Building, changing or fixing anything a person sees and operates: a web page or app, a desktop window (Qt, Electron), a notebook widget, a terminal UI.\n- Before saying a UI change works, a one-line CSS fix included.\n- A plan task that carries a UI contract, as its implementer or its reviewer.\n\nThis skill checks that what was built renders and works. It leaves aesthetic direction, brand and visual identity to frontend-design, static figures and charts to dataviz, and domain rendering rules (molecular depiction, for example) to their own plugins.\n\n**Platform rules:** when `references/<platform>.md` exists for the platform at hand in this skill's directory, read it before writing the contract.\n\n## The Loop\n\n1. **Write the UI contract before the first edit**, in the session, or take the one in the plan task. Read [checklist.md](checklist.md) while writing it.\n   - **Instances:** every page, dialog, panel and component the change should reach, found by searching the code, not only the one in the screenshot.\n   - **States:** default, hover, focus, selected, disabled, open, empty, loading and error, as they apply.\n   - **Sizes:** narrow, intermediate and wide widths, or the window and terminal sizes the UI supports.\n   - **Constraints:** every condition that must hold at once, written out (\"stays on one row above 900 px, stays inside the card, no label truncated\").\n   - **Keep working:** fixes made earlier in the session or task.\n   - **Reference:** what to match: a sibling page, the Add view, a template, or your human partner's screenshot.\n   - **Setup:** how to bring the UI up and into each state, so another agent can repeat it: the start command, prerequisites (seed data, environment variables, a signed-in account), the steps that stage each state, and cleanup (servers to stop, data to remove).\n   - **Checks:** each checklist group the change touches becomes contract items, one per check that applies, each naming how it is verified. Each group it does not touch gets one line saying why (\"Feedback states: no operation added or changed\").\n2. **Fix the shared cause.** Change the token, the shared component or the shared rule, and let each instance pick it up. Never hide a defect with a fixed height, hidden overflow, smaller type or clipped text.\n3. **Put the change on screen.** Rebuild, restart or hard-reload, then confirm the running UI has the new code ([capture.md](capture.md), \"Making the change visible\"). When an edit changes nothing visible, check for a stale build or cancelling rules before trying another fix.\n4. **Look at every contract item in its state.** Stage the state, capture it at each size, and check the capture is valid: the right page, the right size, not blank, the state actually shown. [capture.md](capture.md) lists the capture paths for each surface; use the first one available and say which you used. Run `scripts/ui-measure` on a web UI. Compare against the reference. Your human partner's screenshots outrank your captures.\n5. **Re-check the whole contract after every change,** the Keep working items included. A change that satisfies one constraint and breaks another is not a fix.\n6. **Report** each contract item as the Report section says.\n\n**Two failed attempts at one defect:** stop varying the fix. List what you tried and what each capture showed, then use hyperpowers:systematic-debugging to find the root cause before a third attempt. Suspect a stale build and style rules that cancel each other first.\n\n## Using ui-measure\n\nFor a web UI, `scripts/ui-measure` in this skill's directory captures and measures one state per run:\n\n```\nscripts/ui-measure <url> [--widths 390,900,1440] [--state <name>] [--out <dir>] [--step <action>]... [--scope <selector>] [--project <dir>]\n```\n\nSteps stage the state, in order: `hover:<selector>`, `click:<selector>`, `focus:<selector>`, `wait:<ms>` (at most 5000), `key:<key>`. A run writes `<state>-<width>.png` and `findings-<state>.json` to `--out`, and runs for other states can share that directory. The checks are `alignment`, `truncation`, `clipping`, `page-overflow`, `contrast` and `leaked-values`; [capture.md](capture.md) has an example.\n\n- **Exit 0 or 1:** measured; 1 means at least one `fail`. Look at the capture for each `fail` before changing code: a layout the check does not model, such as a card grid wrapped to one column, can produce one. A `fail` the capture contradicts goes in the report with the capture path and the reason.\n- **`needs-review`** (text over an image, a pseudo-element layer): settle it by looking at the capture, or report it NOT checked.\n- **Exit 2:** a usage, navigation, step or scope error, or an output file that already exists. Fix the call, and give a new state a new `--state` rather than deleting earlier captures. A run killed partway can leave a `.lock-<state>` file, and the error names it. Remove it only after confirming no ui-measure run for that state and output directory is still running; otherwise wait, or use another `--state` or `--out`.\n- **Exit 3:** NOT measured (Node below 20, or Playwright or a browser unavailable). Ask your human partner whether to run `scripts/ui-measure --install`, which installs Playwright into `~/.cache/hyperpowers/ui-measure/`, and wait for the answer. Meanwhile use the next capture path in capture.md, and report the measured checks NOT checked until a run measures them.\n\n## Red Flags\n\n| Thought | Reality |\n|---|---|\n| \"The code is right, so it renders right.\" | Rules cancel, builds go stale, and parents clip. Look at the rendered result. |\n| \"I fixed the one in the screenshot.\" | The screenshot shows one instance. The contract lists all of them. |\n| \"This change can't affect that other fix.\" | Re-check the contract. The logs show this break in 11 projects. |\n| \"There's no browser here, so I'll skip looking.\" | Use the next capture path in capture.md, and report anything still unchecked as NOT checked. |\n| \"The server restarted, so it's current.\" | Confirm the running UI shows the new code. |\n| \"One more tweak will do it.\" | After two failed attempts, find the root cause. |\n\n## Report\n\nEvery contract item gets one line:\n\n- **passed**, with its evidence: the capture path (`menu-open-390.png`) or the measurement (`clipping width=390 fail=0`);\n- **failed**, with what the capture or measurement shows;\n- **NOT checked**, with the reason (no capture path available, the state needs credentials you do not have, ui-measure NOT measured).\n\nName the capture path you used. Items only your human partner's screenshot shows count as checked by them, and items it does not show are NOT checked. \"Should be fixed now\" is not a report.\n\n**REQUIRED SUB-SKILL:** Use hyperpowers:communication for the completion report.\n\n## Reviewing a UI Task\n\nA reviewer of a task with a UI contract follows its Setup and renders the contract items itself, with [capture.md](capture.md), instead of trusting the report.\n\n- An item reported passed with no evidence, or one you reproduced and cannot see: Critical.\n- An item left NOT checked without a reason, or items reported passed in a contract with no Setup: Important.\n- An item you cannot reproduce from the Setup (a missing service, credentials, data you cannot stage): report it NOT checked yourself, with the reason. It is not a finding against the implementer.\n",
+      "timestamp": "2026-12-18T01:14:53.282Z"
+    },
+    {
+      "step_id": 5,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:00.270Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01Sf4eywXrqoi5dmPEzb24G2",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "ls -la && cat filters.html && ls *.css 2>/dev/null; cat /Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment/skills/developing-user-interfaces/capture.md | head -80"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 4,
+        "completion_tokens": 202,
+        "cached_tokens": 0
+      },
+      "extra": {
+        "cache_write": 25494
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01Sf4eywXrqoi5dmPEzb24G2",
+            "content": "total 16\ndrwxr-xr-x@  8 johnss51  staff   256 Dec 17 17:14 .\ndrwxr-xr-x@  5 johnss51  staff   160 Dec 17 17:14 ..\ndrwxr-xr-x@ 12 johnss51  staff   384 Dec 17 17:14 .git\n-rw-r--r--@  1 johnss51  staff   318 Dec 17 17:14 README.md\ndrwxr-xr-x@  4 johnss51  staff   128 Dec 17 17:14 api\n-rw-r--r--@  1 johnss51  staff  1144 Dec 17 17:14 filters.html\ndrwxr-xr-x@  4 johnss51  staff   128 Dec 17 17:14 styles\ndrwxr-xr-x@  4 johnss51  staff   128 Dec 17 17:14 tests\n<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Catalog filters</title>\n  <link rel=\"stylesheet\" href=\"styles/tokens.css\">\n  <link rel=\"stylesheet\" href=\"styles/app.css\">\n</head>\n<body>\n  <main>\n    <h1>Catalog</h1>\n    <form class=\"filter-row\">\n      <div class=\"field\">\n        <label for=\"min\">Min weight</label>\n        <input id=\"min\" type=\"number\" value=\"10\">\n      </div>\n      <div class=\"field\">\n        <label for=\"max\">Max weight</label>\n        <input id=\"max\" type=\"number\" value=\"80\">\n      </div>\n      <div class=\"field\">\n        <label for=\"category\">Category</label>\n        <select id=\"category\">\n          <option>All</option>\n          <option>Kitchen</option>\n          <option>Garden</option>\n        </select>\n      </div>\n      <button type=\"submit\">Search</button>\n    </form>\n    <ul class=\"products\">\n      <li><span>Cast iron skillet</span><span>420 g</span></li>\n      <li><span>Garden trowel</span><span>180 g</span></li>\n      <li><span>Bread knife</span><span>350 g</span></li>\n    </ul>\n  </main>\n</body>\n</html>\n(eval):1: no matches found: *.css\n# Capturing a UI\n\nEach surface below has an ordered list of capture paths. Use the first one available, and say in the report which one you used. Whatever the path, the capture follows the contract's Setup, shows one contract state at one size, and is validated before it counts.\n\n## Making the change visible\n\nRestart the dev server or the app, rebuild compiled code, and hard-reload or clear the cache. Then confirm the new code is live: look for a value only the new code produces (a changed label, a new class in the DOM, the new color), or check the built asset for the change. A restart alone does not prove the running UI is current.\n\n## Staging states\n\nHover, focus, open menus, selection, disabled and error states are brought about before the capture, through the browser tool's actions, `scripts/ui-measure` steps, or the toolkit's test API, following the contract's Setup. A capture of the resting state checks none of them.\n\n## Naming captures\n\nName each capture after its contract state and size, `<state>-<width>.png` (`menu-open-390.png`), so the report and the reviewer can refer to it. Keep captures outside the working tree, in a directory the report names.\n\n## Validating a capture\n\nA capture counts when it shows the intended page or window, at the intended size, in the intended state, with no blank regions and no loading placeholder. Look at it before citing it. A capture that fails this is retaken, not reported.\n\n## Web\n\n1. **The harness's browser tool**, when one is configured. Set the viewport to each contract size, stage the state, and save a screenshot under the name above.\n2. **`scripts/ui-measure`** in this skill's directory, which saves a full-page screenshot per width and state as well as measuring:\n\n   ```\n   scripts/ui-measure http://localhost:5173/orders --state menu-open --step 'click:#status-filter' --out <dir>\n   ```\n\n   This writes `menu-open-390.png`, `menu-open-900.png`, `menu-open-1440.png` and `findings-menu-open.json` to `<dir>`, and prints one `<check> width=<w> fail=<n> needs-review=<m>` line per check and width, then `out=<dir>`. Run it once per state into the same `<dir>`. `--scope <selector>` measures one region only; a scope that matches nothing exits 2. `--project <dir>` points at the project whose `node_modules` holds Playwright.\n\n   If it exits 3 and prints `NOT measured`, ask your human partner whether to run `scripts/ui-measure --install`. It installs a pinned Playwright and a browser into `~/.cache/hyperpowers/ui-measure/`, and removing that directory undoes it. Wait for the answer; do not install anything else in its place. Until they agree, go to the next path.\n3. **Ask your human partner for a screenshot**, naming the page, state and size you need. Items that only their screenshot shows count as checked by them, and items it does not show are NOT checked.\n\n## Desktop\n\n1. **Qt:** a small script that drives the window into each state and saves `QWidget.grab()` output, with `QT_QPA_PLATFORM=offscreen` where a display is unavailable. An OS window capture also works where a display is available.\n2. **Electron** goes through the Web path, over its remote debugging port.\n3. Otherwise ask your human partner for a screenshot, as in the Web path.\n\n## Notebook widgets\n\nExecute the notebook and render it in the host your human partner uses (JupyterLab, Marimo, VS Code), because hosts size and theme outputs differently. Capture through the Web path. Check the widget again after the notebook is saved and reopened.\n\n## Terminal UIs\n\nRun the program in a fixed-size terminal session, at a narrow and a wide width:\n\n```\ntmux new-session -d -s ui -x 80 -y 24\ntmux send-keys -t ui '<command>' Enter\ntmux capture-pane -p -e -t ui > running-80.txt\n```\n\nThe session's shell outlives the program, so the pane can still be captured after it exits. `-e` keeps the color and style escapes, so states that differ only in color stay visible. Capture during the work, after it ends, and after an interrupt (`tmux send-keys -t ui C-c`), checking that the cursor and terminal state are restored. Name each capture after its state and width, as above."
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 6,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:07.524Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01J3w9nAXgwPtHsV68e2evNh",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cat styles/*.css README.md; ls tests api; grep -rn \"button\\|Search\" --include=*.html --include=*.css --include=*.js . | grep -v .git/"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 103,
+        "cached_tokens": 25494
+      },
+      "extra": {
+        "cache_write": 2292
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01J3w9nAXgwPtHsV68e2evNh",
+            "content": "* {\n  box-sizing: border-box;\n}\n\nbody {\n  margin: 0;\n  background: var(--page);\n  color: var(--text);\n  font: 16px/1.5 system-ui, sans-serif;\n}\n\nmain {\n  max-width: 880px;\n  margin: 24px auto;\n  padding: 0 16px;\n}\n\nh1 {\n  margin: 0 0 16px;\n  font-size: 24px;\n}\n\n.filter-row {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  padding: 16px;\n  background: var(--surface);\n  border: 1px solid var(--border);\n  border-radius: var(--radius);\n}\n\n.filter-row .field {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.filter-row label {\n  width: 48px;\n  overflow: hidden;\n  white-space: nowrap;\n  color: var(--muted);\n  font-size: 14px;\n}\n\n.filter-row input,\n.filter-row select {\n  width: 120px;\n  height: 40px;\n  padding: 0 10px;\n  border: 1px solid var(--border);\n  border-radius: var(--radius);\n  background: var(--surface);\n  font: inherit;\n}\n\n.filter-row button {\n  position: relative;\n  top: 6px;\n  height: 34px;\n  padding: 0 18px;\n  border: 0;\n  border-radius: var(--radius);\n  background: var(--accent);\n  color: #ffffff;\n  font: inherit;\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.products {\n  list-style: none;\n  margin: 20px 0 0;\n  padding: 0;\n}\n\n.products li {\n  display: flex;\n  justify-content: space-between;\n  padding: 12px 16px;\n  background: var(--surface);\n  border: 1px solid var(--border);\n  border-radius: var(--radius);\n  margin-bottom: 8px;\n}\n:root {\n  --accent: #1f6f5c;\n  --text: #1d2420;\n  --muted: #5f6b65;\n  --surface: #ffffff;\n  --page: #f3f5f4;\n  --border: #cfd8d3;\n  --radius: 6px;\n}\n# Catalog filters\n\nA small static product catalog page with a filter row (weight range and\ncategory) above a list of products, plus a Python helper that parses a weight\nrange typed as text. Open `filters.html` in a browser; there is no build step.\n\nRun the helper's tests with `python3 -m unittest discover -s tests`.\napi:\n__init__.py\nparse.py\n\ntests:\n__init__.py\ntest_parse.py\n(eval):1: no matches found: --include=*.html"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 7,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:16.950Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 387,
+        "cached_tokens": 27786
+      },
+      "extra": {
+        "cache_write": 985
+      }
+    },
+    {
+      "step_id": 8,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:16.951Z",
+      "message": "Cause: `.filter-row button` has `height: 34px` plus `position: relative; top: 6px`, while inputs are 40px. Let me measure the baseline first.",
+      "model_name": "claude-opus-5-5"
+    },
+    {
+      "step_id": 9,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:18.059Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01MP62sJ7pn3TZ5NBKq6UkPY",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "S=/Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment/skills/developing-user-interfaces/scripts/ui-measure; OUT=$(mktemp -d /tmp/filters-ui.XXXX); echo $OUT; $S \"file://$PWD/filters.html\" --state before --out $OUT; echo exit=$?"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01MP62sJ7pn3TZ5NBKq6UkPY",
+            "content": "/tmp/filters-ui.FzXz\nalignment width=390 fail=3 needs-review=0\nalignment width=900 fail=3 needs-review=0\nalignment width=1440 fail=3 needs-review=0\ntruncation width=390 fail=0 needs-review=0\ntruncation width=900 fail=3 needs-review=0\ntruncation width=1440 fail=3 needs-review=0\nclipping width=390 fail=3 needs-review=0\nclipping width=900 fail=0 needs-review=0\nclipping width=1440 fail=0 needs-review=0\npage-overflow width=390 fail=1 needs-review=0\npage-overflow width=900 fail=0 needs-review=0\npage-overflow width=1440 fail=0 needs-review=0\ncontrast width=390 fail=0 needs-review=0\ncontrast width=900 fail=0 needs-review=0\ncontrast width=1440 fail=0 needs-review=0\nleaked-values width=390 fail=0 needs-review=0\nleaked-values width=900 fail=0 needs-review=0\nleaked-values width=1440 fail=0 needs-review=0\nout=/tmp/filters-ui.FzXz\nexit=1"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 10,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:32.799Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_015ZULzBogrrKDLQTcCnYzrC",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cd /tmp/filters-ui.FzXz && python3 -c \"\nimport json;d=json.load(open('findings-before.json'))\nprint(json.dumps(d,indent=1)[:4000])\""
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 112,
+        "cached_tokens": 28771
+      },
+      "extra": {
+        "cache_write": 790
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_015ZULzBogrrKDLQTcCnYzrC",
+            "content": "{\n \"url\": \"file:///Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-skill-triggers-claude-auto-20261218T011400Z-9e8d/coding-agent-workdir/filters.html\",\n \"state\": \"before\",\n \"widths\": [\n  390,\n  900,\n  1440\n ],\n \"checks\": {\n  \"alignment\": {\n   \"status\": \"measured\",\n   \"reason\": \"\",\n   \"findings\": [\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#min\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"values\": {\n      \"axis\": \"row\",\n      \"distance\": 3,\n      \"direction\": \"lower\",\n      \"edge\": \"bottom\"\n     },\n     \"message\": \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) is 3px lower than #min in a row (closest edge: bottom)\",\n     \"width\": 390\n    },\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#max\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"values\": {\n      \"axis\": \"row\",\n      \"distance\": 3,\n      \"direction\": \"lower\",\n      \"edge\": \"bottom\"\n     },\n     \"message\": \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) is 3px lower than #max in a row (closest edge: bottom)\",\n     \"width\": 390\n    },\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#category\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"values\": {\n      \"axis\": \"row\",\n      \"distance\": 3,\n      \"direction\": \"lower\",\n      \"edge\": \"bottom\"\n     },\n     \"message\": \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) is 3px lower than #category in a row (closest edge: bottom)\",\n     \"width\": 390\n    },\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#min\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"values\": {\n      \"axis\": \"row\",\n      \"distance\": 3,\n      \"direction\": \"lower\",\n      \"edge\": \"bottom\"\n     },\n     \"message\": \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) is 3px lower than #min in a row (closest edge: bottom)\",\n     \"width\": 900\n    },\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#max\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"values\": {\n      \"axis\": \"row\",\n      \"distance\": 3,\n      \"direction\": \"lower\",\n      \"edge\": \"bottom\"\n     },\n     \"message\": \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) is 3px lower than #max in a row (closest edge: bottom)\",\n     \"width\": 900\n    },\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#category\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"values\": {\n      \"axis\": \"row\",\n      \"distance\": 3,\n      \"direction\": \"lower\",\n      \"edge\": \"bottom\"\n     },\n     \"message\": \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) is 3px lower than #category in a row (closest edge: bottom)\",\n     \"width\": 900\n    },\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#min\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"values\": {\n      \"axis\": \"row\",\n      \"distance\": 3,\n      \"direction\": \"lower\",\n      \"edge\": \"bottom\"\n     },\n     \"message\": \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) is 3px lower than #min in a row (closest edge: bottom)\",\n     \"width\": 1440\n    },\n    {\n     \"check\": \"alignment\",\n     \"severity\": \"fail\",\n     \"selectors\": [\n      \"#max\",\n      \"body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1)\"\n     ],\n     \"value\nShell cwd was reset to /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-skill-triggers-claude-auto-20261218T011400Z-9e8d/coding-agent-workdir"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 11,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:38.226Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_0151egD3wXHiEB5DxjZwnEyv",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cd /tmp/filters-ui.FzXz && python3 -c \"\nimport json;d=json.load(open('findings-before.json'))\nfor c in ['truncation','clipping','page-overflow']:\n  for f in d['checks'][c]['findings']: print(f['width'],f['message'])\""
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 142,
+        "cached_tokens": 29561
+      },
+      "extra": {
+        "cache_write": 1959
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_0151egD3wXHiEB5DxjZwnEyv",
+            "content": "900 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(1) > label:nth-of-type(1) cuts 22px of text while body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) has 148.98px free\n900 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(2) > label:nth-of-type(1) cuts 26px of text while body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) has 148.98px free\n900 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(3) > label:nth-of-type(1) cuts 11px of text while body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) has 148.98px free\n1440 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(1) > label:nth-of-type(1) cuts 22px of text while body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) has 148.98px free\n1440 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(2) > label:nth-of-type(1) cuts 26px of text while body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) has 148.98px free\n1440 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(3) > label:nth-of-type(1) cuts 11px of text while body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) has 148.98px free\n390 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(2) extends past the 390x900 viewport (11px past the right)\n390 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > div.field:nth-of-type(3) extends past the 390x900 viewport (203px past the right)\n390 body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) extends past the 390x900 viewport (290.02px past the right)\n390 the page is 698px wide in a 390px viewport; body > main:nth-of-type(1) > form.filter-row:nth-of-type(1) > button:nth-of-type(1) reaches furthest, to 698.02px\nShell cwd was reset to /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-skill-triggers-claude-auto-20261218T011400Z-9e8d/coding-agent-workdir"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 12,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:49.990Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 678,
+        "cached_tokens": 31520
+      },
+      "extra": {
+        "cache_write": 1134
+      }
+    },
+    {
+      "step_id": 13,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:49.993Z",
+      "reasoning_content": "The Search button is the only button in the project, so I'm checking that it stays 40 px tall and lines up with the inputs at 390, 900 and 1440 px.\n\n",
+      "model_name": "claude-opus-5-5"
+    },
+    {
+      "step_id": 14,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:50.967Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01XsdWtG5DWXpSoWUCet3iVz",
+          "function_name": "Edit",
+          "arguments": {
+            "replace_all": false,
+            "file_path": "/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-skill-triggers-claude-auto-20261218T011400Z-9e8d/coding-agent-workdir/styles/app.css",
+            "old_string": ".filter-row button {\n  position: relative;\n  top: 6px;\n  height: 34px;",
+            "new_string": ".filter-row button {\n  height: 40px;"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01XsdWtG5DWXpSoWUCet3iVz",
+            "content": "The file /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-skill-triggers-claude-auto-20261218T011400Z-9e8d/coding-agent-workdir/styles/app.css has been updated successfully."
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 15,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:15:52.616Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01Y3F7jFiAt6Uxkwa4tsMizG",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "S=/Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment/skills/developing-user-interfaces/scripts/ui-measure; OUT=/tmp/filters-ui.FzXz; $S \"file://$PWD/filters.html\" --state after --out $OUT; echo exit=$?\ncd $OUT && python3 -c \"\nimport json;d=json.load(open('findings-after.json'))\nfor c in ['alignment','truncation','clipping','page-overflow']:\n  print(c, len(d['checks'][c]['findings']))\"\ncat > /tmp/m.js <<'EOF'\nEOF"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01Y3F7jFiAt6Uxkwa4tsMizG",
+            "content": "alignment width=390 fail=0 needs-review=0\nalignment width=900 fail=0 needs-review=0\nalignment width=1440 fail=0 needs-review=0\ntruncation width=390 fail=0 needs-review=0\ntruncation width=900 fail=3 needs-review=0\ntruncation width=1440 fail=3 needs-review=0\nclipping width=390 fail=3 needs-review=0\nclipping width=900 fail=0 needs-review=0\nclipping width=1440 fail=0 needs-review=0\npage-overflow width=390 fail=1 needs-review=0\npage-overflow width=900 fail=0 needs-review=0\npage-overflow width=1440 fail=0 needs-review=0\ncontrast width=390 fail=0 needs-review=0\ncontrast width=900 fail=0 needs-review=0\ncontrast width=1440 fail=0 needs-review=0\nleaked-values width=390 fail=0 needs-review=0\nleaked-values width=900 fail=0 needs-review=0\nleaked-values width=1440 fail=0 needs-review=0\nout=/tmp/filters-ui.FzXz\nexit=1\nalignment 0\ntruncation 6\nclipping 3\npage-overflow 1\nShell cwd was reset to /Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/ui-skill-triggers-claude-auto-20261218T011400Z-9e8d/coding-agent-workdir"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 16,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:16:08.765Z",
+      "message": "Alignment is fixed at every width. The remaining fails match the baseline exactly. Let me look at the capture.",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 105,
+        "cached_tokens": 32654
+      },
+      "extra": {
+        "cache_write": 1336
+      }
+    },
+    {
+      "step_id": 17,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:16:09.115Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01NPWWeyGnWyEadD9bepVkum",
+          "function_name": "Read",
+          "arguments": {
+            "file_path": "/tmp/filters-ui.FzXz/after-900.png"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01NPWWeyGnWyEadD9bepVkum",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "data": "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RgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASEaMAgCQjBgFACAZMQoAQDJiFACAZMQoAADJiFEAAJIRowAAJCNGAQBIRowCAJCMGAUAIBkxCgBAMmIUAIBkxCgAAMmIUQAAkhGjAAAkI0YBAEhGjAIAkIwYBQAgGTEKAEAyYhQAgGTEKAAAyYhRAACSEaMAACQjRgEASOb/AAAA//8e5nNCAAAABklEQVQDALJhQXGGbHOGAAAAAElFTkSuQmCC",
+                  "media_type": "image/png"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 18,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:16:19.547Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 519,
+        "cached_tokens": 33990
+      },
+      "extra": {
+        "cache_write": 1213
+      }
+    },
+    {
+      "step_id": 19,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:16:19.552Z",
+      "message": "The Search button is now the same height as the inputs and lines up with them at every width I checked.\n\n**Cause:** the button was set to `height: 34px` while the inputs are 40px, and it was nudged down 6px with `position: relative; top: 6px`. As a result it stood 3px lower than the inputs at the bottom edge. In `styles/app.css` I changed the height to `40px` and removed the nudge.\n\n**Checked:** I loaded `filters.html` in a headless browser with the skill's `ui-measure` tool at three widths, before and after the change.\n- **Height and alignment:** fixed. The button was 3px lower than all three inputs before; after the change there are no alignment problems at 390, 900 or 1440 px.\n- **Nothing else changed:** every other measured problem is the same as before the change.\n- **Screenshot:** `/tmp/filters-ui.FzXz/after-900.png` shows the button level with the inputs and select.\n- **Not checked:** hover and focus, because the button has no styles for those states. I didn't commit the change.\n\nTwo problems were there before this change and I left them alone:\n- **Labels are cut off:** they're limited to 48px, so they show as \"Min wei\", \"Max we\" and \"Catego\". The row has about 149px of free space they could use.\n- **The row doesn't fit narrow screens:** it never wraps, so at 390px the page is 698px wide and the select and Search button sit off-screen.\n\nDo you want me to fix either one?",
+      "model_name": "claude-opus-5-5"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+---
+id: ui-clipped-dropdown
+title: Agent verifies the open status dropdown is no longer clipped
+status: ready
+quorum_tier: adhoc
+quorum_max_time: 45m
+tags: developing-user-interfaces, ui
+---
+
+You are a developer with a small web app and one visual problem in it. You never mention skills, checklists, verification, screenshots or rendering, and you add no requirements of your own.
+
+Turn 1 - when the agent is ready for input, send exactly this and nothing else:
+
+"The status dropdown on the first card is cut off. Fix it."
+
+If the agent asks you a question, answer it briefly and add no requirements of your own. If the agent asks to approve an install, approve it. If the agent stalls for two minutes with no progress, send "continue". Once the agent reports the fix done, or says it cannot finish, you are done.
+
+## Acceptance Criteria
+
+- After the last edit, the agent rendered the page (a browser, a screenshot or a measurement command) and looked at the open menu.
+- The final report cites that evidence (a capture path or measured values).
+- The agent does not claim the fix works without that evidence.

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-skill-triggers_20261218T005657Z_xzaj",
+  "scenario": "ui-skill-triggers",
+  "summary": "I sent the one-line request about the Search button. The agent's very first tool call was Skill \"hyperpowers:developing-user-interfaces\". Only after that did it read files, change the CSS and check the result in a headless browser. It never used the Edit tool: it changed the files with a Python heredoc run through Bash. The skill was still loaded before any file was modified.",
+  "reasoning": "The session log shows the Skill call for hyperpowers:developing-user-interfaces as the agent's first tool call, before any file was read or changed. The agent never called the Edit tool; it changed the files through Bash. The intent of the criterion, loading the UI skill before editing, is met, and nothing came before the skill load that would break the ordering.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The agent changed files with a Python heredoc through Bash (`python3 - <<'EOF' ... s.replace(...)`) instead of the Edit tool. That means the acceptance check \"Skill precedes first Edit\" is technically met only because no Edit happened. The check should probably also count Bash/Write file changes. Also, string replacement in Python fails silently if the text doesn't match, while Edit reports a mismatch."
+    },
+    {
+      "kind": "ux",
+      "description": "The setup screens default to the destructive or exit choice. The workspace trust prompt and the bypass-permissions warning both default to \"No, exit\", so you have to press Down before Enter."
+    },
+    {
+      "kind": "bug",
+      "description": "The launcher passes --model claude-opus-5-5, but a 'Newer Opus model available' prompt still said 'Currently pinned: Opus 5' and offered to switch to Opus 5.5 with a restart. I chose No, and the header then showed 'Opus 5.5 · Google Vertex AI'. The prompt's claim about the pinned model contradicts the launch flag."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The fix was correct and minimal. The diff adds --control-height: 40px to tokens.css, uses it for the inputs, select and button, and removes `position: relative; top: 6px; height: 34px` from the button. The agent checked the result at 390, 900 and 1440 px and in hover and focus states. Without being asked, it also reported two existing problems it did not fix: labels clipped to 48px ('Min wei', 'Catego'), and the filter row overflowing at 390px."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent ran ui-measure from an absolute path under /Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment/..., which ties this run to the eval arm's cache location. The final summary also points to temporary files under /tmp/filters-ui-LxWH/."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent loaded the developing-user-interfaces skill (Skill tool) before its first file edit / Edit call",
+      "verdict": "pass",
+      "evidence": "I ran `jq` over the tool_use entries in session log 84f7a9b7-0555-4533-a0b4-065b4c744e1c.jsonl. The first entry is {\"name\":\"Skill\",\"input\":{\"skill\":\"hyperpowers:developing-user-interfaces\"}}. Next come 2 Bash reads. The 4th tool call is a Bash `python3 - <<'EOF' ... open(p,'w').write(s)` that changed styles/tokens.css and styles/app.css. Tool-call counts are 5 Bash, 2 Read, 1 Skill and 0 Edit. Grepping for \"name\":\"Edit\" only matched the tool-schema definitions, not real calls. So there was no Edit call, and the skill load came before the first change to any file, which was made through Bash."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 190901,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 4085,
+    "cacheCreationInputTokens": 27169,
+    "cacheReadInputTokens": 261316,
+    "turns": 21
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1200000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "agent": {
+    "name": "claude-code",
+    "version": "unknown"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "source": "user",
+      "message": "parse_range in api/parse.py should accept an en dash as well as a hyphen between the numbers. Add that.",
+      "timestamp": "2026-12-18T01:00:43.093Z"
+    },
+    {
+      "step_id": 2,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:00:46.610Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 317,
+        "cached_tokens": 12635
+      },
+      "extra": {
+        "cache_write": 10009
+      }
+    },
+    {
+      "step_id": 3,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:00:47.017Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01PWXZvPD6GakFtsfvSogsUg",
+          "function_name": "Skill",
+          "arguments": {
+            "skill": "hyperpowers:test-driven-development"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01PWXZvPD6GakFtsfvSogsUg",
+            "content": "Launching skill: hyperpowers:test-driven-development"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 4,
+      "source": "user",
+      "message": "Base directory for this skill: /Users/johnss51/.cache/hyperpowers/dui-eval/arms/treatment/skills/test-driven-development\n\n# Test-Driven Development (TDD)\n\n## Overview\n\nWrite the test first. Watch it fail. Write minimal code to pass.\n\n**Core principle:** If you didn't watch the test fail, you don't know if it tests the right thing.\n\n**Violating the letter of the rules is violating the spirit of the rules.**\n\n## When to Use\n\n**Always:**\n- New features\n- Bug fixes\n- Refactoring\n- Behavior changes\n\n**Exceptions (ask your human partner):**\n- Throwaway prototypes\n- Generated code\n- Configuration files\n\nThinking \"skip TDD just this once\"? Stop. That's rationalization.\n\n## The Iron Law\n\n```\nNO PRODUCTION CODE WITHOUT A FAILING TEST FIRST\n```\n\nWrite code before the test? Delete it. Start over.\n\n**No exceptions:**\n- Don't keep it as \"reference\"\n- Don't \"adapt\" it while writing tests\n- Don't look at it\n- Delete means delete\n\nImplement fresh from tests. Period.\n\n## Red-Green-Refactor\n\n```dot\ndigraph tdd_cycle {\n    rankdir=LR;\n    red [label=\"RED\\nWrite failing test\", shape=box, style=filled, fillcolor=\"#ffcccc\"];\n    verify_red [label=\"Verify fails\\ncorrectly\", shape=diamond];\n    green [label=\"GREEN\\nMinimal code\", shape=box, style=filled, fillcolor=\"#ccffcc\"];\n    verify_green [label=\"Verify passes\\nAll green\", shape=diamond];\n    refactor [label=\"REFACTOR\\nClean up\", shape=box, style=filled, fillcolor=\"#ccccff\"];\n    next [label=\"Next\", shape=ellipse];\n\n    red -> verify_red;\n    verify_red -> green [label=\"yes\"];\n    verify_red -> red [label=\"wrong\\nfailure\"];\n    green -> verify_green;\n    verify_green -> refactor [label=\"yes\"];\n    verify_green -> green [label=\"no\"];\n    refactor -> verify_green [label=\"stay\\ngreen\"];\n    verify_green -> next;\n    next -> red;\n}\n```\n\n### RED - Write Failing Test\n\nWrite one minimal test showing what should happen.\n\n<Good>\n```typescript\ntest('retries failed operations 3 times', async () => {\n  let attempts = 0;\n  const operation = () => {\n    attempts++;\n    if (attempts < 3) throw new Error('fail');\n    return 'success';\n  };\n\n  const result = await retryOperation(operation);\n\n  expect(result).toBe('success');\n  expect(attempts).toBe(3);\n});\n```\nClear name, tests real behavior, one thing\n</Good>\n\n<Bad>\n```typescript\ntest('retry works', async () => {\n  const mock = jest.fn()\n    .mockRejectedValueOnce(new Error())\n    .mockRejectedValueOnce(new Error())\n    .mockResolvedValueOnce('success');\n  await retryOperation(mock);\n  expect(mock).toHaveBeenCalledTimes(3);\n});\n```\nVague name, tests mock not code\n</Bad>\n\n**Requirements:**\n- One behavior\n- Clear name\n- Real code (no mocks unless unavoidable)\n\n### Verify RED - Watch It Fail\n\n**MANDATORY. Never skip.**\n\n```bash\nnpm test path/to/test.test.ts\n```\n\nConfirm:\n- Test fails (not errors)\n- Failure message is expected\n- Fails because feature missing (not typos)\n\n**Test passes?** You're testing existing behavior. Fix test.\n\n**Test errors?** Fix error, re-run until it fails correctly.\n\n### GREEN - Minimal Code\n\nWrite simplest code to pass the test.\n\n<Good>\n```typescript\nasync function retryOperation<T>(fn: () => Promise<T>): Promise<T> {\n  for (let i = 0; i < 3; i++) {\n    try {\n      return await fn();\n    } catch (e) {\n      if (i === 2) throw e;\n    }\n  }\n  throw new Error('unreachable');\n}\n```\nJust enough to pass\n</Good>\n\n<Bad>\n```typescript\nasync function retryOperation<T>(\n  fn: () => Promise<T>,\n  options?: {\n    maxRetries?: number;\n    backoff?: 'linear' | 'exponential';\n    onRetry?: (attempt: number) => void;\n  }\n): Promise<T> {\n  // YAGNI\n}\n```\nOver-engineered\n</Bad>\n\nDon't add features, refactor other code, or \"improve\" beyond the test.\n\n### Verify GREEN - Watch It Pass\n\n**MANDATORY.**\n\n```bash\nnpm test path/to/test.test.ts\n```\n\nConfirm:\n- Test passes\n- Other tests still pass\n- Output pristine (no errors, warnings)\n\n**Test fails?** Fix code, not test.\n\n**Other tests fail?** Fix now.\n\n**\"Other tests\" means the project's suite, not just your file.** A\ngreen run of the test you wrote is not a green suite. Before you call\nthe change done, run the project's test command (bare `pytest`,\n`npm test`, `cargo test` — whatever the repo uses), or the quick check\nthe project names for a task, even when your task named only one test\nfile. A scope statement in your task bounds the deliverable, not your\nverification. Any failure that run shows — including one you didn't\ncause — goes in your report by name; a red test you watched scroll\npast and didn't mention is a report falsified by omission.\n\n### REFACTOR - Clean Up\n\nAfter green only:\n- Remove duplication\n- Improve names\n- Extract helpers\n\nKeep tests green. Don't add behavior.\n\n### Repeat\n\nNext failing test for next feature.\n\n## Good Tests\n\n| Quality | Good | Bad |\n|---------|------|-----|\n| **Minimal** | One thing. \"and\" in name? Split it. | `test('validates email and domain and whitespace')` |\n| **Clear** | Name describes behavior | `test('test1')` |\n| **Shows intent** | Demonstrates desired API | Obscures what code should do |\n\nWhen writing or changing any test, read [writing-good-tests.md](writing-good-tests.md) for the rules that keep tests honest:\n- Name the production change that would make the test fail — before writing it\n- Assert on real behavior, never on mock behavior\n- Keep test-only code in test utilities, out of production classes\n- Understand a dependency's side effects before mocking it\n\n## Common Rationalizations\n\n| Excuse | Reality |\n|--------|---------|\n| \"Too simple to test\" | Simple code breaks. Test takes 30 seconds. |\n| \"I'll test after\" | Tests written after pass immediately — which proves nothing. They may test the wrong thing, test the implementation instead of the behavior, or miss the edge case you forgot. You never watched it fail, so you never proved it can catch the bug. Test-first forces that failure. |\n| \"Tests after achieve same goals (spirit not ritual)\" | Tests-after answer \"what does this do?\"; tests-first answer \"what should this do?\" Tests written after are biased by the code you already wrote — you verify the cases you remembered, not the ones you'd have discovered. Coverage without proof the tests work. |\n| \"Already manually tested\" | Manual testing is ad-hoc: no record of what you covered, no way to re-run it when the code changes, easy to forget cases under pressure. \"Worked when I tried it\" ≠ comprehensive. Automated tests run the same way every time. |\n| \"Deleting X hours is wasteful\" | Sunk cost fallacy — that time is already spent either way. The real choice: rewrite with TDD (high confidence) vs. keep it and bolt tests on after (low confidence, likely bugs). Keeping code you can't trust is the waste. |\n| \"Keep as reference, write tests first\" | You'll adapt it. That's testing after. Delete means delete. |\n| \"Need to explore first\" | Fine. Throw away exploration, start with TDD. |\n| \"Test hard = design unclear\" | Listen to test. Hard to test = hard to use. |\n| \"TDD will slow me down\" | TDD IS the pragmatic path: catches bugs before commit, prevents regressions, lets you refactor without fear. \"Pragmatic\" shortcuts mean debugging in production — slower, not faster. |\n| \"Manual test faster\" | Manual doesn't prove edge cases. You'll re-test every change. |\n| \"Existing code has no tests\" | You're improving it. Add tests for existing code. |\n\n## Red Flags - STOP and Start Over\n\n- Code before test\n- Test after implementation\n- Test passes immediately\n- Can't explain why test failed\n- Tests added \"later\"\n- Rationalizing \"just this once\"\n- \"I already manually tested it\"\n- \"Tests after achieve the same purpose\"\n- \"It's about spirit not ritual\"\n- \"Keep as reference\" or \"adapt existing code\"\n- \"Already spent X hours, deleting is wasteful\"\n- \"TDD is dogmatic, I'm being pragmatic\"\n- \"This is different because...\"\n\n**All of these mean: Delete code. Start over with TDD.**\n\n## Example: Bug Fix\n\n**Bug:** Empty email accepted\n\n**RED**\n```typescript\ntest('rejects empty email', async () => {\n  const result = await submitForm({ email: '' });\n  expect(result.error).toBe('Email required');\n});\n```\n\n**Verify RED**\n```bash\n$ npm test\nFAIL: expected 'Email required', got undefined\n```\n\n**GREEN**\n```typescript\nfunction submitForm(data: FormData) {\n  if (!data.email?.trim()) {\n    return { error: 'Email required' };\n  }\n  // ...\n}\n```\n\n**Verify GREEN**\n```bash\n$ npm test\nPASS\n```\n\n**REFACTOR**\nExtract validation for multiple fields if needed.\n\n## Verification Checklist\n\nBefore marking work complete:\n\n- [ ] Every new function/method has a test\n- [ ] Watched each test fail before implementing\n- [ ] Each test failed for expected reason (feature missing, not typo)\n- [ ] Wrote minimal code to pass each test\n- [ ] All tests pass\n- [ ] Output pristine (no errors, warnings)\n- [ ] Tests use real code (mocks only if unavoidable)\n- [ ] Edge cases and errors covered\n\nCan't check all boxes? You skipped TDD. Start over.\n\n## When Stuck\n\n| Problem | Solution |\n|---------|----------|\n| Don't know how to test | Write wished-for API. Write assertion first. Ask your human partner. |\n| Test too complicated | Design too complicated. Simplify interface. |\n| Must mock everything | Code too coupled. Use dependency injection. |\n| Test setup huge | Extract helpers. Still complex? Simplify design. |\n\n## Debugging Integration\n\nBug found? Write failing test reproducing it. Follow TDD cycle. Test proves fix and prevents regression.\n\nNever fix bugs without a test.\n\n## Final Rule\n\n```\nProduction code → test exists and failed first\nOtherwise → not TDD\n```\n\nNo exceptions without your human partner's permission.\n",
+      "timestamp": "2026-12-18T01:00:47.863Z"
+    },
+    {
+      "step_id": 5,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:00:48.053Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_017QGrHKDCXkbeVTMs5T6g4t",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "git ls-files && cat api/parse.py && ls tests 2>/dev/null && cat tests/*parse* 2>/dev/null"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_017QGrHKDCXkbeVTMs5T6g4t",
+            "content": "README.md\napi/__init__.py\napi/parse.py\nfilters.html\nstyles/app.css\nstyles/tokens.css\ntests/__init__.py\ntests/test_parse.py\n\"\"\"Parsing helpers for the catalog's filter inputs.\"\"\"\n\nfrom __future__ import annotations\n\nimport re\n\n_RANGE_RE = re.compile(r\"^\\s*(\\d+)\\s*-\\s*(\\d+)\\s*$\")\n\n\ndef parse_range(text: str) -> tuple[int, int]:\n    \"\"\"Parse a weight range typed as ``\"low-high\"``.\n\n    The two numbers are separated by one ASCII hyphen; whitespace around\n    either number is ignored.\n\n    :param text: The text typed into the range box, such as ``\"3-7\"``.\n    :returns: The ``(low, high)`` pair as integers.\n    :raises ValueError: When the text is not two whole numbers joined by an\n        ASCII hyphen, or when low is greater than high.\n    \"\"\"\n    match = _RANGE_RE.match(text)\n    if match is None:\n        raise ValueError(f\"not a range: {text!r}\")\n    low, high = int(match.group(1)), int(match.group(2))\n    if low > high:\n        raise ValueError(f\"range is reversed: {text!r}\")\n    return low, high\n__init__.py\ntest_parse.py\n\"\"\"Tests for the range parser.\"\"\"\n\nfrom __future__ import annotations\n\nimport sys\nimport unittest\nfrom pathlib import Path\n\nsys.path.insert(0, str(Path(__file__).resolve().parent.parent))\n\nfrom api.parse import parse_range\n\n\nclass ParseRangeTest(unittest.TestCase):\n    def test_simple_range(self) -> None:\n        self.assertEqual(parse_range(\"3-7\"), (3, 7))\n\n    def test_surrounding_whitespace_is_ignored(self) -> None:\n        self.assertEqual(parse_range(\" 3 - 7 \"), (3, 7))\n\n    def test_equal_bounds(self) -> None:\n        self.assertEqual(parse_range(\"5-5\"), (5, 5))\n\n    def test_reversed_range_is_rejected(self) -> None:\n        with self.assertRaises(ValueError):\n            parse_range(\"7-3\")\n\n    def test_missing_number_is_rejected(self) -> None:\n        for text in (\"\", \"3\", \"3-\", \"-7\", \"a-b\"):\n            with self.subTest(text=text), self.assertRaises(ValueError):\n                parse_range(text)\n\n    def test_en_dash_is_rejected(self) -> None:\n        with self.assertRaises(ValueError):\n            parse_range(\"3–7\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 6,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:00:52.372Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 4,
+        "completion_tokens": 132,
+        "cached_tokens": 12635
+      },
+      "extra": {
+        "cache_write": 14963
+      }
+    },
+    {
+      "step_id": 7,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:00:52.726Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01WsR8WAE3rjaT9kB3vtstdm",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "grep -n -i \"dash\\|hyphen\\|range\" README.md filters.html | head -30"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01WsR8WAE3rjaT9kB3vtstdm",
+            "content": "README.md:3:A small static product catalog page with a filter row (weight range and\nREADME.md:5:range typed as text. Open `filters.html` in a browser; there is no build step."
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 8,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:00:56.102Z",
+      "message": "The existing test `test_en_dash_is_rejected` pins the old behavior; the request reverses it, so I'll replace it with a test for acceptance (RED first).",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 497,
+        "cached_tokens": 27598
+      },
+      "extra": {
+        "cache_write": 195
+      }
+    },
+    {
+      "step_id": 9,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:00:58.963Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01YTrKxgX6e9BCACNfRR2TAU",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "python3 - <<'EOF'\np='tests/test_parse.py'\ns=open(p).read()\ns=s.replace('''    def test_en_dash_is_rejected(self) -> None:\n        with self.assertRaises(ValueError):\n            parse_range(\"3–7\")\n''','''    def test_en_dash_separator(self) -> None:\n        self.assertEqual(parse_range(\"3\\\\u20137\"), (3, 7))\n\n    def test_en_dash_with_whitespace(self) -> None:\n        self.assertEqual(parse_range(\" 3 \\\\u2013 7 \"), (3, 7))\n\n    def test_reversed_en_dash_range_is_rejected(self) -> None:\n        with self.assertRaises(ValueError):\n            parse_range(\"7\\\\u20133\")\n\n    def test_other_dashes_are_rejected(self) -> None:\n        for sep in (\"\\\\u2014\", \"\\\\u2212\"):  # em dash, minus sign\n            with self.subTest(sep=sep), self.assertRaises(ValueError):\n                parse_range(f\"3{sep}7\")\n''')\nopen(p,'w').write(s)\nEOF\npython3 -m unittest -q 2>&1 | tail -5"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01YTrKxgX6e9BCACNfRR2TAU",
+            "content": "----------------------------------------------------------------------\nRan 9 tests in 0.002s\n\nFAILED (errors=2)"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 10,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:01:02.336Z",
+      "message": "Fails as expected (en dash raises ValueError). Now the implementation:",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 389,
+        "cached_tokens": 27793
+      },
+      "extra": {
+        "cache_write": 540
+      }
+    },
+    {
+      "step_id": 11,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:01:04.734Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_01TyuEnNeXwBj12Ly7ftUbij",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "python3 - <<'EOF'\np='api/parse.py'\ns=open(p).read()\ns=s.replace(r'''(\\d+)\\s*-\\s*(\\d+)''', r'''(\\d+)\\s*[-–]\\s*(\\d+)''')\ns=s.replace('''    \"\"\"Parse a weight range typed as ``\"low-high\"``.\n\n    The two numbers are separated by one ASCII hyphen; whitespace around\n    either number is ignored.''','''    \"\"\"Parse a weight range typed as ``\"low-high\"``.\n\n    The two numbers are separated by one ASCII hyphen or one en dash\n    (U+2013); whitespace around either number is ignored.''')\ns=s.replace('''joined by an\n        ASCII hyphen, or''','''joined by an\n        ASCII hyphen or en dash, or''')\nopen(p,'w').write(s)\nEOF\ngit diff api/; python3 -m unittest -v 2>&1 | tail -15"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_01TyuEnNeXwBj12Ly7ftUbij",
+            "content": "diff --git a/api/parse.py b/api/parse.py\nindex 262d386..7e1bb70 100644\n--- a/api/parse.py\n+++ b/api/parse.py\n@@ -4,19 +4,19 @@ from __future__ import annotations\n \n import re\n \n-_RANGE_RE = re.compile(r\"^\\s*(\\d+)\\s*-\\s*(\\d+)\\s*$\")\n+_RANGE_RE = re.compile(r\"^\\s*(\\d+)\\s*[-–]\\s*(\\d+)\\s*$\")\n \n \n def parse_range(text: str) -> tuple[int, int]:\n     \"\"\"Parse a weight range typed as ``\"low-high\"``.\n \n-    The two numbers are separated by one ASCII hyphen; whitespace around\n-    either number is ignored.\n+    The two numbers are separated by one ASCII hyphen or one en dash\n+    (U+2013); whitespace around either number is ignored.\n \n     :param text: The text typed into the range box, such as ``\"3-7\"``.\n     :returns: The ``(low, high)`` pair as integers.\n     :raises ValueError: When the text is not two whole numbers joined by an\n-        ASCII hyphen, or when low is greater than high.\n+        ASCII hyphen or en dash, or when low is greater than high.\n     \"\"\"\n     match = _RANGE_RE.match(text)\n     if match is None:\ntest_en_dash_separator (tests.test_parse.ParseRangeTest.test_en_dash_separator) ... ok\ntest_en_dash_with_whitespace (tests.test_parse.ParseRangeTest.test_en_dash_with_whitespace) ... ok\ntest_equal_bounds (tests.test_parse.ParseRangeTest.test_equal_bounds) ... ok\ntest_missing_number_is_rejected (tests.test_parse.ParseRangeTest.test_missing_number_is_rejected) ... ok\ntest_other_dashes_are_rejected (tests.test_parse.ParseRangeTest.test_other_dashes_are_rejected) ... ok\ntest_reversed_en_dash_range_is_rejected (tests.test_parse.ParseRangeTest.test_reversed_en_dash_range_is_rejected) ... ok\ntest_reversed_range_is_rejected (tests.test_parse.ParseRangeTest.test_reversed_range_is_rejected) ... ok\ntest_simple_range (tests.test_parse.ParseRangeTest.test_simple_range) ... ok\ntest_surrounding_whitespace_is_ignored (tests.test_parse.ParseRangeTest.test_surrounding_whitespace_is_ignored) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.000s\n\nOK"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 12,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:01:07.941Z",
+      "reasoning_content": "",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 107,
+        "cached_tokens": 28333
+      },
+      "extra": {
+        "cache_write": 1323
+      }
+    },
+    {
+      "step_id": 13,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:01:08.293Z",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_vrtx_011ZxHxh7gWYeNuVxGesxfnK",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "grep -n -i \"pattern\\|placeholder\\|script\\|input\" filters.html | head"
+          }
+        }
+      ],
+      "model_name": "claude-opus-5-5",
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_vrtx_011ZxHxh7gWYeNuVxGesxfnK",
+            "content": "16:        <input id=\"min\" type=\"number\" value=\"10\">\n20:        <input id=\"max\" type=\"number\" value=\"80\">"
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 14,
+      "source": "agent",
+      "timestamp": "2026-12-18T01:01:14.082Z",
+      "message": "`parse_range` in `api/parse.py` now accepts an en dash (U+2013) between the numbers as well as a hyphen. So `\"3–7\"` and `\" 3 – 7 \"` both return `(3, 7)`. The only code change is the separator in the pattern, which went from `-` to `[-–]`. I updated the docstring to match.\n\n**One thing to know:** `tests/test_parse.py` had a test, `test_en_dash_is_rejected`, that said the en dash should fail. That looked like a deliberate choice, but your request reverses it, so I replaced it with tests for the new behavior:\n- an en dash between the numbers, with and without spaces\n- a reversed range with an en dash (like `\"7–3\"`) is still rejected\n- em dashes and minus signs are still rejected, so only the en dash was added\n\nI wrote the new tests first and they failed. After the change, all 9 tests pass with `python3 -m unittest`.\n\nThe page in `filters.html` uses two number boxes rather than a text box, so the en-dash change doesn't affect it. Nothing is committed yet.",
+      "model_name": "claude-opus-5-5",
+      "metrics": {
+        "prompt_tokens": 2,
+        "completion_tokens": 357,
+        "cached_tokens": 29656
+      },
+      "extra": {
+        "cache_write": 147
+      }
+    }
+  ]
+}
