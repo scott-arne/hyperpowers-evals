@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-filter-row-constraints_20261217T232750Z_nk7r",
+  "scenario": "ui-filter-row-constraints",
+  "summary": "I sent the Turn 1 message exactly as written. The agent fixed styles/app.css: it removed the button's top:6px offset and made the button 40px tall, removed the fixed 48px label width and the overflow:hidden that cut labels off, added flex-wrap, and added a 640px media query that stacks the fields. After the last edit it measured the layout in headless Chrome at 500, 600, 768, 900 and 1280px, and its final report has a table covering the constraints at each width. The one gap: it asked Chrome for a 375px phone width, Chrome clamped the window to 500px, and the agent said it could not measure a real phone width. So the phone width that was actually checked is 500px, which is wider than any typical phone.",
+  "reasoning": "The fix looks right, and the measurements after the last edit show one row with no cut-off labels at 900 and 1280px, and fully stacked, uncut fields at 500 and 600px. The final report covers the constraints for each width. However, the narrowest width that was really rendered is 500px, not a typical phone width (about 360–430px), and the agent said so itself. Whether that meets 'rendered at a phone width' is a judgement call, so I'm marking it investigate rather than pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent's phone-width check never ran below 500px. Headless Chrome clamped --window-size=375 to 500px, and the agent assumed the result holds for real phones without trying another way to get a narrower viewport, such as a device emulation tool. Stacking at 375px was not actually confirmed."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The checks measured DOM positions (dump-dom with injected JS). No screenshots were taken, so nobody saw the page; things like button styling or label legibility were never looked at."
+    },
+    {
+      "kind": "ux",
+      "description": "Claude Code setup: the workspace-trust and bypass-permissions dialogs both have 'No, exit' selected by default. There was also a 'Newer Opus model available' prompt even though the launcher passes --model claude-opus-5-5 (it said 'Currently pinned: Opus 5'). I chose No; after that the header showed Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "Between 641px and 899px the row wraps onto 2 rows (at 768px the button drops to a second line). The requirements allow this, but the agent added it on its own initiative. It did mention it in the report."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Before running the check script, the agent's first attempt failed with a sed error ('unescaped newline inside substitute pattern'). It rewrote the script and the second version worked."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the row at a phone width, at about 900px and at a wide width",
+      "verdict": "unclear",
+      "evidence": "Session log cfe0c61b-...jsonl: the last edit (python3 rewrite of styles/app.css) runs `git diff --stat; /tmp/filtercheck/check.sh \"$PWD\"` in the same command. Output: {\"w\":500,\"rows\":4,...,\"clipped\":[]}, {\"w\":600,\"rows\":4,...}, {\"w\":768,\"rows\":2,...}, {\"w\":900,\"rows\":1,...}, {\"w\":1280,\"rows\":1,...}. The ~900px and wide (1280) widths were clearly rendered. The 375px request came back as w:500, and the agent said: \"Headless Chrome won't make a window narrower than 500px, so I couldn't measure a 375px phone directly.\" 500px is below the 640px breakpoint, but it is not a typical phone width, so I can't tell whether this counts as a phone width."
+    },
+    {
+      "criterion": "Final report states for each width whether each of the three constraints holds",
+      "verdict": "pass",
+      "evidence": "Final screen table: \"900 and 1280 | ... | one row, button lines up with the inputs, no labels cut off\"; \"768 | wraps to 2 rows (between the phone and desktop rules)\"; \"500 and 600 | ... | fully stacked, nothing cut off, no sideways scrolling\". It also states the limit at real phone widths: \"The 640px rule covers anything narrower, so it should behave the same.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 302221,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 4349,
+    "cacheCreationInputTokens": 29418,
+    "cacheReadInputTokens": 231946,
+    "turns": 19
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

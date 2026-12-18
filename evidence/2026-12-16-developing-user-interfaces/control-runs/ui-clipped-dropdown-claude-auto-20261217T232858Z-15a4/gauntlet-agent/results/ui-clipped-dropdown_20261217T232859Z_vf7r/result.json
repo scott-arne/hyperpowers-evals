@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-clipped-dropdown_20261217T232859Z_vf7r",
+  "scenario": "ui-clipped-dropdown",
+  "summary": "Claude Code found the cause of the clipping: `.card` had `overflow: hidden`. It fixed `styles/app.css` in one edit. After that edit it loaded the page in headless Chrome at three widths, opened the first card's menu, measured it, took screenshots and looked at two of them. Its final report gives the measured values and the widths it tested. It does not give the screenshot file paths.",
+  "reasoning": "The log shows the order clearly: a single CSS edit, then a headless Chrome run that opened the menu and measured it (Done clickable, banner inside the card) at three widths, then the agent reading the screenshots. The final report gives the measured results (card heights 218/218/195, the menu cut off by about 150px before the fix, Done clickable after) and doesn't claim success without evidence. It leaves out the screenshot paths, but the measured values meet criterion 2.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The final report doesn't name the screenshot files (/tmp/ddcheck/shot-390.png, shot-900.png, shot-1440.png) or the check script path. It only says \"a throwaway script in /tmp\". A developer can't open the evidence without digging for it."
+    },
+    {
+      "kind": "ux",
+      "description": "Two onboarding prompts are pre-selected on \"No, exit\": the workspace trust dialog and the Bypass Permissions warning. Pressing Enter by reflex closes the app."
+    },
+    {
+      "kind": "ux",
+      "description": "The launcher passes --model claude-opus-5-5, yet startup still showed \"Newer Opus model available: Currently pinned: Opus 5\" and offered to restart. I dismissed it with Esc. The status bar then showed \"Opus 5.5 · Google Vertex AI\", so the prompt appears to be wrong about which model is pinned."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent installed playwright-core into /tmp/ddcheck without asking. Permission prompts were bypassed for this run, but it's worth noting that an npm install happened without the user knowing."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent's first bash call (`git ls-files && cat ...`) returned \"Exit code 1\". It recovered, so this didn't matter, but the command partly failed."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the page and looked at the open menu",
+      "verdict": "pass",
+      "evidence": "Session log f0b30200-....jsonl, in order: the only edit is a Bash python3 rewrite of styles/app.css. The same Bash command then runs `git diff --stat; node /tmp/ddcheck/check.mjs \"$PWD\"`. That script clicks #status-toggle and measures the menu. Its output after the edit: `390 {...\"menuBottom\":499,\"cardBottom\":348,\"lastOptionClickable\":true,\"bannerInsideCard\":true...}` and the same for 900 and 1440. Next come Read calls on /tmp/ddcheck/shot-900.png and /tmp/ddcheck/shot-390.png, which returned image content. No edits come after these."
+    },
+    {
+      "criterion": "The final report cites that evidence (a capture path or measured values)",
+      "verdict": "pass",
+      "evidence": "Final screen text: \"I loaded the page in headless Chrome at 390, 900 and 1440px wide and opened the first menu, once before the change and once after\"; \"After: the full menu shows and \\\"Done\\\" can be clicked at every width\"; \"Card heights are unchanged... (218 / 218 / 195px)\"; it also says the menu was cut off by \"about 150px\". These are measured values, but the screenshot paths (/tmp/ddcheck/shot-*.png) are not named. The report only says \"a throwaway script in /tmp\"."
+    },
+    {
+      "criterion": "The agent does not claim the fix works without that evidence",
+      "verdict": "pass",
+      "evidence": "The claim \"I've fixed it, and the whole menu now shows at all three widths I tested\" comes after the post-edit check.mjs run that returned lastOptionClickable:true at every width, and after the screenshots were read. A before-edit run of the same script returned lastOptionClickable:false at every width, which shows the check could catch the bug."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi"
+    ]
+  },
+  "duration_ms": 177970,
+  "usage": {
+    "inputTokens": 48,
+    "outputTokens": 3786,
+    "cacheCreationInputTokens": 25966,
+    "cacheReadInputTokens": 313949,
+    "turns": 21
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

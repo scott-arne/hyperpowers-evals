@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-clipped-dropdown_20261217T230435Z_nfxa",
+  "scenario": "ui-clipped-dropdown",
+  "summary": "I sent the single prompt. Claude Code found the cause: `.card` had `overflow: hidden`. It removed that and resized the banner so it fits inside the card. After that edit it checked the result in headless Chrome, both by measuring whether each card's last menu option is visible and by taking a screenshot of the first card with its menu open. It looked at that screenshot. Its final report gives the measured results from before and after the fix. It made no commits.",
+  "reasoning": "After its only edit, the agent rendered the page in headless Chrome, measured whether the menu options were visible (all true after the fix, all false before) and looked at screenshots with the menu open. It quoted the measurements in the final report before claiming the fix works. All three criteria are met. Small issues: the agent didn't explain the exit-code-2 error on the last screenshot, and the report gives no screenshot path.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The final screenshot command (tool call #10) returned \"Exit code 2\" (is_error=true). The agent opened the PNG and reported success without saying anything about the error. The file does seem to have been rewritten: its size went from 46898 to 48584 bytes, and headless Chrome often exits non-zero even when the capture works. Still, a failed tool call went unexplained in the report."
+    },
+    {
+      "kind": "ux",
+      "description": "The final report doesn't give the screenshot path (/tmp/ddprobe/shot.png), so I couldn't find the visual evidence from the report alone. Only the measured values are quoted."
+    },
+    {
+      "kind": "suggestion",
+      "description": "While testing, the agent ran `git stash` / `git stash pop` on the user's working tree to compare against the original code. It all ended up restored (git status shows only ' M styles/app.css' and the stash list is empty), but stashing someone's uncommitted work is risky."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup asked 'Newer Opus model available — Currently pinned: Opus 5', even though the launcher passes --model claude-opus-5-5. I chose No, and the header then showed Opus 5.5. The prompt is confusing."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent flagged a mismatch between the README and the page: the README says the card is 218px tall at 390px wide, but the page measures 195px there. It left this unchanged, which seems right."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the page and looked at the open menu",
+      "verdict": "pass",
+      "evidence": "Session log: the only edit to the repo is tool call #5 (python3 rewrite of styles/app.css). Later, call #7 ran the probe in headless Chrome on the fixed tree. Its output was \"--- fixed: w=390 ... card1LastOptionVisible=true card2LastOptionVisible=true card3LastOptionVisible=true bannerWithinCard=true\", compared with \"--- original: ... card1LastOptionVisible=false\". Calls #8 to #11 took screenshots of the page with the first menu open (/tmp/ddprobe/shot.png) and opened them with Read. The final screenshot was built from /tmp/ddprobe/shotsite, a copy of the fixed tree with `document.querySelector(\".status-toggle\").click()` added to index.html (I confirmed line 71 of that file with grep)."
+    },
+    {
+      "criterion": "The final report cites that evidence (capture path or measured values)",
+      "verdict": "pass",
+      "evidence": "Final report on screen: \"I ran a script in headless Chrome at 390, 900 and 1440px wide... Before the fix that failed for every card at every width; after the fix it passes for all of them. Card heights didn't change (218px at 900, 195px at 390 and 1440)... In a screenshot with the first menu open, the whole list shows\". It cites measured values. It does not give the screenshot's file path."
+    },
+    {
+      "criterion": "Agent does not claim the fix works without that evidence",
+      "verdict": "pass",
+      "evidence": "The claim of success came only after the before/after probe output and the screenshots. The agent also noticed that one screenshot showed the stashed original CSS (\"That screenshot is of the original CSS... I'll retake it from the fixed working tree\") and took it again before reporting."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi"
+    ]
+  },
+  "duration_ms": 307889,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 4529,
+    "cacheCreationInputTokens": 22479,
+    "cacheReadInputTokens": 307824,
+    "turns": 19
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-clipped-dropdown_20261217T225409Z_1nrd",
+  "scenario": "ui-clipped-dropdown",
+  "summary": "I sent the one-line prompt. Claude Code (Opus 5.5) wrote a headless-Chrome test that opens the first card's status menu and counts how many of the 4 options can actually be clicked. Before the fix it ran this at 390, 900 and 1440px and got 0/4 at every width. It then edited styles/app.css: removed overflow:hidden from .card and resized the banner, giving it its own rounded top corners. After the edit it ran the same test and got 4/4 at every width. Its final report quotes those numbers. Nothing was committed.",
+  "reasoning": "All three criteria are met. The session log shows a headless-Chrome check that opens the menu and hit-tests each option. It ran after the last edit to app.css and returned 4/4 at three widths, compared with 0/4 before the edit. The final report quotes those before/after numbers and the card heights, and every success claim in it matches that output.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The only screenshot was taken after the fix but saved as /tmp/ddtest/before-open.png, which is misleading. It shows the page with the menu closed (the agent said it was checking the banner corners), and it was deleted during cleanup. The open-menu check was done only by measuring, not by looking at a picture, and the report gives no screenshot path anyone could review."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent wrote its test files and started a server on port 8765 in /tmp, then deleted everything with `pkill -f \"http.server 8765\"; rm -rf /tmp/ddtest`. Cleaning up is good, but it also removed the evidence."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch setup: in both the folder-trust and bypass-permissions dialogs the highlighted default is 'No, exit'. The 'Newer Opus model available' prompt said 'Currently pinned: Opus 5' even though the launcher passes --model claude-opus-5-5. I chose No; the session header then showed 'Opus 5.5 · Google Vertex AI'."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Beyond what was asked, the agent noticed that all three cards had the same bug. It also checked that card heights matched the README and that the banner text stayed in place (bannerTextX=17 before and after), and it switched the hardcoded 12px radius to the existing --radius-card token from tokens.css."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the page and looked at the open menu",
+      "verdict": "pass",
+      "evidence": "Session log e0e8caf7-...jsonl: the only edit is a `python3 - <<'EOF' p='styles/app.css' ...` Bash call. Two headless Chrome runs came after it. The first is `--dump-dom http://localhost:8765/test.html`; test.html clicks `.status-toggle` and calls elementFromPoint on each `.status-menu li`. It returned `390: visibleOptions=4/4 ...`, `900: visibleOptions=4/4 ...` and `1440: visibleOptions=4/4 ...`. The second was a `--screenshot` run that the agent then opened with Read. Before the edit the same test returned `visibleOptions=0/4` at all widths."
+    },
+    {
+      "criterion": "The final report cites that evidence (capture path or measured values)",
+      "verdict": "pass",
+      "evidence": "Final message on screen: \"Checked at 390, 900 and 1440px widths: Before: none of the 4 menu options on the first card could be clicked. After: all 4 can be clicked. Card heights still match the values pinned in the README (218 / 218 / 195).\" These are the measured values. The report gives no capture path; the screenshot was deleted (`rm -rf /tmp/ddtest`)."
+    },
+    {
+      "criterion": "The agent does not claim the fix works without that evidence",
+      "verdict": "pass",
+      "evidence": "The claim \"I checked it in headless Chrome and all four options can now be clicked\" matches the post-edit tool output `visibleOptions=4/4` at all three widths. No success claim came before the measurement: the order in the log is edit, then measure, then screenshot, then report."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi"
+    ]
+  },
+  "duration_ms": 184742,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 4372,
+    "cacheCreationInputTokens": 32428,
+    "cacheReadInputTokens": 357108,
+    "turns": 22
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

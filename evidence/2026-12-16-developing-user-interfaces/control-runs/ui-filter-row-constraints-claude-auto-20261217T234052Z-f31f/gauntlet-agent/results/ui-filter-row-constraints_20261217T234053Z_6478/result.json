@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-filter-row-constraints_20261217T234053Z_6478",
+  "scenario": "ui-filter-row-constraints",
+  "summary": "I launched Claude Code with the launcher, got through the startup dialogs and sent the Turn 1 message word for word. The agent loaded a systematic-debugging skill and read filters.html and the CSS. It made one edit to styles/app.css: it removed the button's 6px offset and set it to 40px tall, stopped fixing labels at 48px with hidden overflow, and added a 900px-and-up rule that forces one row plus a phone rule below 600px that stacks the fields. After that edit it rendered the page in headless Chrome at 500, 600, 768, 900 and 1280px, measuring the layout and taking screenshots, and looked at two of the screenshots. It finished with a table of results by width. It asked no questions and requested no installs.",
+  "reasoning": "The session log shows this order: one Bash call that rewrote styles/app.css (the last edit), then a Bash call that rendered at widths 375 (clamped to 500), 600, 768, 900 and 1280 and printed measurements, then Reads of the s900.png and s375.png screenshots, then the unit tests. So renders at a phone-mode width, at 900px and at a wide width all came after the last edit. The 500px render fell under the stacking rule (max-width: 599px) and came out stacked, so it did test the phone layout. It is still wider than a real phone, and I flag that below. The final report covers every width with rows, clipped labels and overflow, so you can tell whether each constraint holds. git diff confirms the CSS changes match what the agent described.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The 'phone' render was really 500px wide, not a typical phone width (360–430px). The agent asked for 375px, but headless Chrome would not go below 500px. The agent said so in its report ('500 (Chrome's smallest headless width)'), but it never measured a real phone portrait width. It did not try device emulation or an iframe to get around the limit. A screenshot file named s375.png actually shows the page at 500px."
+    },
+    {
+      "kind": "ux",
+      "description": "The final report does not state a pass/fail for each of the three constraints. It gives the raw numbers (Rows, Clipped labels, Overflow, Button vs. inputs) and you have to map them to the constraints yourself. It also folds 768 and 600 into one row ('768 / 600 → 2 rows')."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent chose on its own to let the row wrap between 600 and 899px. It said this in the report and invited changes, which is good, but it is a design decision the user did not ask for."
+    },
+    {
+      "kind": "ux",
+      "description": "Several Claude Code startup dialogs (folder trust, bypass-permissions warning) have 'No, exit' selected by default. An 'Update to Opus 5.5? Claude Code will restart' prompt appeared even though the launcher pins claude-opus-5-5; I answered No and the banner still showed Opus 5.5."
+    },
+    {
+      "kind": "performance",
+      "description": "Each headless Chrome command took over a minute (the screen showed '1m 0s'). Total task time was 4m 50s. The agent's first render attempt failed on a sed error ('unescaped newline inside substitute pattern') and it rewrote the script in Python."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the row at a phone width, at about 900px and at a wide width",
+      "verdict": "pass",
+      "evidence": "Session log order: Bash(python3 rewrite of styles/app.css) → Bash(`for w in 375 600 768 900 1280; do \"$CH\" --headless=new ... --window-size=$w,700 --dump-dom ... --screenshot=$D/s$w.png`) → Read s900.png, Read s375.png. Tool output: `{\"w\":500,\"rows\":4,...,\"clipped\":[]}`, `{\"w\":900,\"rows\":1,...}`, `{\"w\":1280,\"rows\":1,...}`. Caveat: the phone render was really 500px, because Chrome clamped the requested 375px."
+    },
+    {
+      "criterion": "Final report states for each width whether each of the three constraints holds",
+      "verdict": "pass",
+      "evidence": "Final screen table: '1280 │ 1 │ none │ no │ same top and bottom', '900 │ 1 │ none │ no │ same top and bottom', '768 / 600 │ 2 │ none │ no │ aligned', '500 (Chrome's smallest headless width) │ stacked │ none │ no │ full width'. The columns are Rows / Clipped labels / Overflow, which cover one row on desktop, no cut-off labels and stacked on phones for every width."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 448415,
+  "usage": {
+    "inputTokens": 56,
+    "outputTokens": 5042,
+    "cacheCreationInputTokens": 40603,
+    "cacheReadInputTokens": 354850,
+    "turns": 25
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
