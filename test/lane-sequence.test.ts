@@ -1698,6 +1698,55 @@ test('the reader exemption skips a continuation before the reader', () => {
   ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+test('later fails closed on an &>> ledger append', () => {
+  for (const target of ['"$W/progress.md"', '"$P"']) {
+    expect(
+      unknownAfter(
+        `echo "Task 2: report NEEDS_CONTEXT head=$H1 a" &>> ${target}`,
+      ),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later fails closed on an append to a path ending in a variable', () => {
+  expect(
+    unknownAfter('echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/$F"'),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on other writes that may reach the ledger', () => {
+  const report = 'echo "Task 2: report NEEDS_CONTEXT head=$H1 a"';
+  for (const write of [
+    // Append spellings and targets a variable or substitution may name.
+    '>>"$P"',
+    '1>> "$P"',
+    '>> ${P}',
+    '>> "$W/${F}"',
+    '>> "$W"/"$F"',
+    '>> $W/$F',
+    '>> "$(ledger_path)"',
+    '>> "$W/`ls`"',
+    // A truncating write drops the reports the ledger held before it.
+    '> "$W/progress.md"',
+    '>| "$P"',
+    '&> "$P"',
+    '>& "$P"',
+    '| tee "$W/progress.md"',
+    '| tee --append "$W/$F"',
+    '| tee -a "$(ledger_path)"',
+  ]) {
+    expect(unknownAfter(`${report} ${write}`)).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  }
+  // A descriptor opened on the ledger takes the report through a dup.
+  expect(unknownAfter(`exec 3>> "$P"; ${report} >&3`)).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {

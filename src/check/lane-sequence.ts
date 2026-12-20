@@ -293,10 +293,11 @@ const SHELL_TOKEN =
 
 /**
  * Whether the text leaves stdout appended to ``progress.md``. Only a stdout
- * append counts (``>>`` or ``1>>``): ``2>>`` and ``&>>`` do not put the
- * payload in the ledger, and a later stdout redirection elsewhere on the line
- * takes stdout away from it. A ``>`` inside a quoted string after the append
- * is payload, not a redirection.
+ * append counts (``>>`` or ``1>>``): ``2>>`` does not put the payload in the
+ * ledger, and a later stdout redirection elsewhere on the line takes stdout
+ * away from it. ``&>>`` does put it there, but is not read here:
+ * ``mayWriteLedger`` sees it, so its report makes the index unknown. A ``>``
+ * inside a quoted string after the append is payload, not a redirection.
  */
 function appendsToLedger(text: string): boolean {
   const m = LEDGER_APPEND.exec(text);
@@ -305,34 +306,61 @@ function appendsToLedger(text: string): boolean {
   return !LATER_STDOUT_REDIRECT.test(rest);
 }
 
-// A target word ending in progress.md, as ``LEDGER_APPEND`` reads it, and a
-// target word that is only a shell variable (``"$P"``, ``${P}``), which may
-// name the ledger without the transcript showing it.
-const LEDGER_WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'<>;|&])*(?:progress\.md|"[^"]*progress\.md"|'[^']*progress\.md')`;
-const VARIABLE_WORD = String.raw`"\$\{?[A-Za-z_]\w*\}?"|\$\{?[A-Za-z_]\w*\}?`;
-const WORD_END = String.raw`(?=\s|;|<|\)|&|\||$)`;
-const VARIABLE_APPEND = new RegExp(
-  String.raw`(?<![\d&>])1?>>\s*(?:${VARIABLE_WORD})${WORD_END}`,
+// One part of a redirection or tee target word: a quoted string, an escape, a
+// ``$(...)``, ``${...}`` or backquote expansion, or a plain character. A ``)``
+// outside an expansion closes a subshell and ends the word.
+const TARGET_PART =
+  /"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]|\$\([^)]*\)|\$\{[^}]*\}|`[^`]*`|[^\s"'\\<>;|&()`]/g;
+const TARGET_WORD = new RegExp(`(?:${TARGET_PART.source})+`, 'g');
+// A redirection that writes to a file, on any descriptor (one opened on the
+// ledger can take the report later through ``>&N``), and its target word.
+// Truncating writes count too: they drop the reports the ledger held, so the
+// transcript's count no longer lines up with it. ``>&N`` and ``>&-`` are
+// dups, not files.
+const FILE_WRITE = new RegExp(
+  String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*>\|?)\s*(?=(${TARGET_WORD.source}))`,
+  'g',
 );
-// ``tee``'s arguments up to the end of its command, an append option among
-// them, and a ledger or variable target among them.
+// ``tee``'s arguments up to the end of its command.
 const TEE_ARGUMENTS = /(?:^|[\s|(])tee(\s[^|;&]*)/g;
-const TEE_APPEND_OPTION = /\s(?:-[A-Za-z]*a[A-Za-z]*|--append)(?=\s|$)/;
-const TEE_TARGET = new RegExp(
-  String.raw`\s(?:${LEDGER_WORD}|${VARIABLE_WORD})${WORD_END}`,
-);
 
 /**
- * Whether the text may append to the ledger: a ``>>`` to a target ending in
- * progress.md or naming only a variable, or a ``tee -a`` to either. Unlike
- * ``appendsToLedger`` it does not ask whether stdout stays on the ledger, so
- * it serves only to fail closed.
+ * Whether a target word may name the ledger: it ends in progress.md, its last
+ * path component holds an expansion or an unquoted glob character
+ * (``"$W/$F"``, ``"$P"``, ``"$W/`ls`"``), or it ends in an expansion, whose
+ * value may hold a ``/`` (``"$(ledger_path)"``).
+ */
+function mayNameLedger(word: string): boolean {
+  let text = '';
+  for (const [part] of word.matchAll(TARGET_PART)) {
+    if (part.startsWith("'"))
+      text += part.slice(1, -1).replace(/[$`*?[]/g, '_');
+    else if (part.startsWith('"'))
+      text += part.slice(1, -1).replace(/[*?[]/g, '_');
+    else if (part.startsWith('\\')) text += '_';
+    else text += part;
+  }
+  if (text.endsWith('progress.md') || /[)}`]$/.test(text)) return true;
+  return /[$`*?[]/.test(text.slice(text.lastIndexOf('/') + 1));
+}
+
+/**
+ * Whether the text may write the ledger: a redirection (``>>``, ``&>>``,
+ * ``>``, ``>|``, ``>&``, on any descriptor) or a ``tee`` (with or without
+ * ``-a``) to a target that ``mayNameLedger``. Unlike ``appendsToLedger`` it
+ * does not ask whether stdout stays on the ledger, so it serves only to fail
+ * closed.
  */
 function mayWriteLedger(text: string): boolean {
-  if (LEDGER_APPEND.test(text) || VARIABLE_APPEND.test(text)) return true;
+  if (LEDGER_APPEND.test(text)) return true;
+  for (const m of text.matchAll(FILE_WRITE)) {
+    const target = m[2] as string;
+    if (m[1]?.endsWith('>&') && /^(?:\d+|-)$/.test(target)) continue;
+    if (mayNameLedger(target)) return true;
+  }
   for (const m of text.matchAll(TEE_ARGUMENTS)) {
-    const args = m[1] as string;
-    if (TEE_APPEND_OPTION.test(args) && TEE_TARGET.test(args)) return true;
+    for (const [word] of (m[1] as string).matchAll(TARGET_WORD))
+      if (!word.startsWith('-') && mayNameLedger(word)) return true;
   }
   return false;
 }
@@ -531,23 +559,23 @@ function reportHead(
  * - report text in a ledger write that no one quoted echo/printf argument
  *   holds: text the quotes split across arguments
  *   (``echo "Task 2: report" "NEEDS_CONTEXT ..."``), or report text in a
- *   segment that may write the ledger some other way (``tee -a``, a ``>>``
- *   to a target that is only a variable such as ``"$P"``, a command's output).
+ *   segment that may write the ledger some other way (``tee``, ``&>>``, a
+ *   truncating ``>``, a write to a path a variable may name such as ``"$P"``
+ *   or ``"$W/$F"``, a command's output).
  *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
  * occurrence the parser examined on a ledger-append report line, whatever it
  * made of it, against the occurrences in the whole command, counted with
  * quote marks dropped. When the command may write the ledger anywhere
- * (``>>`` or ``tee -a`` to progress.md or to a variable target) or holds a
- * continued line, which can split such a write across lines, and holds more
- * occurrences than were examined, one may have written a ledger line the
- * parser did not count, so
- * ``UNKNOWN`` leads the list: no variable head of this call resolves by an
- * index the missed report may have shifted. The call's literal heads are still
- * returned, since a literal head names its sha without the index. A command
- * that mentions the report without appending to the ledger (a grep of it) is
- * left alone.
+ * (a redirection or ``tee`` to progress.md or to a path a variable may name)
+ * or holds a continued line, which can split such a write across lines, and
+ * holds more occurrences than were examined, one may have written a ledger
+ * line the parser did not count, so ``UNKNOWN`` leads the list: no variable
+ * head of this call resolves by an index the missed report may have shifted.
+ * The call's literal heads are still returned, since a literal head names its
+ * sha without the index. A command that mentions the report without writing
+ * the ledger (a grep of it) is left alone.
  *
  * Occurrences in a reader segment (``grep``, ``egrep``, ``fgrep``, ``rg``)
  * with no pipe, ``tee``, redirection, ``&`` or continued line, on a line the
@@ -610,7 +638,7 @@ function needsReportHeads(command: string): ReportEntry[] {
           read += occurrences(seg);
         if (!ECHO.test(seg) || !appendsToLedger(seg)) {
           // A ledger write with report text but no echo/printf argument to
-          // read it from (``tee -a``, ``>> "$P"``, a command's output).
+          // read it from (``tee``, ``&>>``, ``>> "$P"``, a command's output).
           if (occurrences(seg) > 0 && mayWriteLedger(seg)) heads.push(UNKNOWN);
           continue;
         }
