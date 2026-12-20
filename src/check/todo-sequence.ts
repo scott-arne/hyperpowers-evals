@@ -422,9 +422,7 @@ function lex(
       if (
         c === '(' &&
         command[i + 1] === '(' &&
-        // Reserved-word prefixes (if, then, !, time ...) still leave the
-        // command position open for a (( )) arithmetic command.
-        words.every((w) => !w.quoted && RESERVED_WORDS.has(w.text)) &&
+        arithPrefix(words) &&
         !(own && top.state === 'pattern') &&
         arithBase < 0
       ) {
@@ -471,6 +469,32 @@ function lex(
   }
   endCommand();
   return { commands, end: command.length };
+}
+
+/**
+ * True when ``words`` leave the command position open for ``((``.
+ *
+ * Reserved words (if, then, !, time ...) do, as do the words that introduce
+ * a compound command whose body may be ``(( ))``: ``time`` flags, the ``for``
+ * of an arithmetic for clause, ``coproc`` with its optional name, and
+ * ``function`` with its name. A function body written ``f() ((`` needs no
+ * rule, because the ``()`` already ended the command.
+ */
+function arithPrefix(words: Word[]): boolean {
+  let i = 0;
+  while (i < words.length) {
+    const w = words[i] as Word;
+    if (w.quoted) return false;
+    i++;
+    if (RESERVED_WORDS.has(w.text) || w.text === 'for') {
+      while (w.text === 'time' && /^-/.test(words[i]?.text ?? '')) i++;
+    } else if (w.text === 'coproc' || w.text === 'function') {
+      i++;
+    } else {
+      return false;
+    }
+  }
+  return true;
 }
 
 const RESERVED_WORDS = new Set([

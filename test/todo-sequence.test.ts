@@ -1060,6 +1060,43 @@ test.each([
   ]);
 });
 
+// Every position where bash accepts a (( )) arithmetic command or an
+// arithmetic for clause (checked with bash -n), each followed by a state call
+// that must stay visible.
+test.each([
+  ['for clause', 'for (( n = 1<<2; ; )); do break; done'],
+  ['coproc', 'coproc (( n = 1<<2 ))'],
+  ['coproc NAME', 'coproc FOO (( n = 1<<2 ))'],
+  ['coproc for', 'coproc for (( n = 1<<2; ; )); do break; done'],
+  ['time -p', 'time -p (( n = 1<<2 ))'],
+  ['time -p --', 'time -p -- (( n = 1<<2 ))'],
+  ['time !', 'time ! (( n = 1<<2 ))'],
+  ['function body', 'f() (( n = 1<<2 ))'],
+  ['function body, spaced', 'f ()  (( n = 1<<2 ))'],
+  ['function keyword', 'function f (( n = 1<<2 ))'],
+  ['function keyword and parens', 'function f() (( n = 1<<2 ))'],
+  ['function keyword, newline', 'function f\n(( n = 1<<2 ))'],
+  ['function body if', 'f() if (( n = 1<<2 )); then :; fi'],
+  ['elif', 'if false; then :; elif (( n = 1<<2 )); then :; fi'],
+  ['else', 'if false; then :; else (( n = 1<<2 )); fi'],
+  ['until', 'until (( n = 1<<2 )); do break; done'],
+  ['brace group', '{ (( n = 1<<2 )); }'],
+  ['case body', 'case x in x) (( n = 1<<2 ));; esac'],
+  ['case body, leading paren', 'case x in (x) (( n = 1<<2 ));; esac'],
+  ['after ;', 'true; (( n = 1<<2 ))'],
+  ['after &', 'true & (( n = 1<<2 ))'],
+  ['after &&', 'true && (( n = 1<<2 ))'],
+  ['after ||', 'false || (( n = 1<<2 ))'],
+  ['after |', 'true | (( n = 1<<2 ))'],
+  ['in a subshell', '( (( n = 1<<2 )) )'],
+  ['do body', 'for i in 1; do (( n = 1<<2 )); done'],
+  ['select body', 'select i in 1; do (( n = 1<<2 )); break; done'],
+])('arithmetic << in %s is not a heredoc', (_name, head) => {
+  expect(sddStateCalls(`${head}\nscripts/sdd-state done p.md 3`)).toEqual([
+    { verb: 'done', task: 3 },
+  ]);
+});
+
 test('a heredoc after arithmetic is still a heredoc', () => {
   const cmd =
     '(( n<<=1 ))\ncat <<EOF\nscripts/sdd-state done p.md 9\nEOF\nscripts/sdd-state done p.md 5';
