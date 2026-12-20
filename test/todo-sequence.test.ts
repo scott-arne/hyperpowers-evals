@@ -1047,6 +1047,19 @@ test('arithmetic <<= is not a heredoc', () => {
   );
 });
 
+test.each([
+  ['if', 'if (( n = 1<<2 ))\nthen true\nfi'],
+  ['while', 'while (( n <<= 1 ))\ndo break\ndone'],
+  ['!', '! (( n = 1<<2 ))'],
+  ['time', 'time (( n = 1<<2 ))'],
+  ['then', 'if true; then (( n = 1<<2 ))'],
+  ['if and !', 'if ! (( n = 1<<2 ))'],
+])('arithmetic << after %s is not a heredoc', (_name, head) => {
+  expect(sddStateCalls(`${head}\nscripts/sdd-state done p.md 3`)).toEqual([
+    { verb: 'done', task: 3 },
+  ]);
+});
+
 test('a heredoc after arithmetic is still a heredoc', () => {
   const cmd =
     '(( n<<=1 ))\ncat <<EOF\nscripts/sdd-state done p.md 9\nEOF\nscripts/sdd-state done p.md 5';

@@ -422,7 +422,9 @@ function lex(
       if (
         c === '(' &&
         command[i + 1] === '(' &&
-        words.length === 0 &&
+        // Reserved-word prefixes (if, then, !, time ...) still leave the
+        // command position open for a (( )) arithmetic command.
+        words.every((w) => !w.quoted && RESERVED_WORDS.has(w.text)) &&
         !(own && top.state === 'pattern') &&
         arithBase < 0
       ) {
