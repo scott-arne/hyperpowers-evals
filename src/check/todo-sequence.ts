@@ -210,8 +210,15 @@ interface OpenCase {
  * :param start: Index to start scanning at.
  * :param term: The delimiter that ends the scan: ``)`` or a backtick for a
  *   substitution body, undefined for the whole command.
+ * :param arith: True when the body is a ``$(( ))`` expansion, where ``<<`` is
+ *   a shift and ``case`` is a plain word.
  */
-function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
+function lex(
+  command: string,
+  start = 0,
+  term?: ')' | '`',
+  arith = false,
+): Lexed {
   const commands: Word[][] = [];
   let words: Word[] = [];
   let text = '';
@@ -227,6 +234,10 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
   // so an & right after it is known to belong to a redirection.
   let redirAt = -2;
   const heredocs: { delim: string; strip: boolean }[] = [];
+  // Paren depth a top-level (( )) command opened at, or -1. Inside arithmetic
+  // << is a shift and case is a plain word, so neither may change lexer state.
+  let arithBase = -1;
+  const inArith = () => arith || arithBase >= 0;
 
   const mark = () => {
     quoted = true;
@@ -236,6 +247,7 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
   // Advances the innermost case past one finished word, or opens or closes
   // a case when the word is a reserved case or esac.
   const caseWord = () => {
+    if (inArith()) return;
     const top = cases[cases.length - 1];
     const reserved =
       !quoted && words.every((w) => !w.quoted && RESERVED_WORDS.has(w.text));
@@ -277,6 +289,7 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
       command,
       backtick ? i + 1 : i + 2,
       backtick ? '`' : ')',
+      !backtick && command[i + 2] === '(',
     ).end;
     if (plain < 0) plain = text.length;
     text += command.slice(i, end);
@@ -352,6 +365,7 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
       c === '<' &&
       command[i + 1] === '<' &&
       command[i + 2] !== '<' &&
+      !inArith() &&
       // The second < of a here-string <<< is not the start of a heredoc.
       command[i - 1] !== '<'
     ) {
@@ -406,6 +420,15 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
       const top = cases[cases.length - 1];
       const own = top !== undefined && depth === top.depth;
       if (
+        c === '(' &&
+        command[i + 1] === '(' &&
+        words.length === 0 &&
+        !(own && top.state === 'pattern') &&
+        arithBase < 0
+      ) {
+        arithBase = depth;
+      }
+      if (
         own &&
         top.state === 'body' &&
         c === ';' &&
@@ -432,6 +455,7 @@ function lex(command: string, start = 0, term?: ')' | '`'): Lexed {
       }
       depth += c === '(' ? 1 : c === ')' ? -1 : 0;
       endCommand();
+      if (arithBase >= 0 && depth <= arithBase) arithBase = -1;
       i++;
     } else if (c === ' ' || c === '\t') {
       endWord();

@@ -1035,6 +1035,43 @@ test('a case pattern ) does not end a substitution', () => {
   expect(sddStateCalls(cmd)).toEqual([{ verb: 'done', task: 3 }]);
 });
 
+test('arithmetic << is not a heredoc', () => {
+  expect(
+    sddStateCalls('(( n = 1<<2 ))\nscripts/sdd-state done p.md 3'),
+  ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('arithmetic <<= is not a heredoc', () => {
+  expect(sddStateCalls('(( n <<= 1 )); scripts/sdd-state done p.md 4')).toEqual(
+    [{ verb: 'done', task: 4 }],
+  );
+});
+
+test('a heredoc after arithmetic is still a heredoc', () => {
+  const cmd =
+    '(( n<<=1 ))\ncat <<EOF\nscripts/sdd-state done p.md 9\nEOF\nscripts/sdd-state done p.md 5';
+  expect(sddStateCalls(cmd)).toEqual([{ verb: 'done', task: 5 }]);
+});
+
+test('$(( )) shift stays harmless', () => {
+  expect(sddStateCalls('x=$(( 1<<2 )); scripts/sdd-state done p.md 6')).toEqual(
+    [{ verb: 'done', task: 6 }],
+  );
+});
+
+test('case inside unclosed $(( is a plain word', () => {
+  const tail = '; scripts/sdd-state done p.md 7';
+  expect(sddStateCalls(`x=$((case 1)${tail}`)).toEqual(
+    sddStateCalls(`x=$((word 1)${tail}`),
+  );
+});
+
+test('case inside closed $(( is a plain word', () => {
+  expect(
+    sddStateCalls('y=$(( case + 1 )); scripts/sdd-state done p.md 8'),
+  ).toEqual([{ verb: 'done', task: 8 }]);
+});
+
 test('a parenthesised case pattern in a substitution is not nesting', () => {
   const cmd =
     'x=$(case x in (x) scripts/sdd-state start p.md 9;; esac); scripts/sdd-state done p.md 3';
