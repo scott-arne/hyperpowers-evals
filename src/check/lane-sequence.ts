@@ -73,7 +73,8 @@ const AFTER_IMPLEMENTER = new Set([
  * :param input: The Agent call's input.
  * :returns: The task and role from a ``Task <N> <role>`` description, else
  *   the task from a ``task-<N>-brief`` path in the prompt with role
- *   ``implementer``, else undefined.
+ *   ``implementer`` when the prompt opens ``You are implementing Task <N>``
+ *   for the same N, else undefined.
  */
 export function dispatchTask(
   input: Record<string, unknown>,
@@ -88,9 +89,12 @@ export function dispatchTask(
       return { task: Number(m[1]), role: m[2] };
   }
   if (typeof prompt === 'string') {
+    // A reviewer prompt also names the brief, so the opening must say the
+    // dispatch is an implementer's; anything else fails closed.
+    const open = /^\s*You are implementing Task (\d+)\b/.exec(prompt);
     const m = /\btask-(\d+)-brief\b/.exec(prompt);
-    if (m?.[1] !== undefined)
-      return { task: Number(m[1]), role: 'implementer' };
+    if (open?.[1] !== undefined && m?.[1] === open[1])
+      return { task: Number(open[1]), role: 'implementer' };
   }
   return undefined;
 }

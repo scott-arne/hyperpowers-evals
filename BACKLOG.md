@@ -4,12 +4,6 @@ The runner writes `<runDir>/fixture-head` from memory after the Gauntlet drive e
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-14: lane check's brief-path fallback can classify a reviewer as an implementer
-
-`dispatchTask` in `src/check/lane-sequence.ts` falls back to a `task-<N>-brief.md` path in the prompt when an Agent description does not follow the `Task <N> <role>` contract, and treats that dispatch as an implementer. A reviewer prompt that names the brief is then read as an implementer, so `paired` can pass falsely, but only for a controller that is off the description contract. Kept and deferred by the human partner.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md`, plan `docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes-evals.md` (removed at finish; in git history), Task 2 review
-
 # 2026-12-17: UI fixture check 127 paths have no always-run test
 
 The check CLI's exit-127 paths for a Chrome run that prints no `<pre>` result and for a wrong-sized viewport are tested only where Chrome is present; a fake `CHROME_BIN` script would make them always-run (`test/ui-fixture.test.ts`).

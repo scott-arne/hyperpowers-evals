@@ -153,6 +153,19 @@ test('paired fails on consecutive messages', () => {
   );
 });
 
+test('paired does not count an off-contract reviewer as an implementer', () => {
+  const reviewer: Call = {
+    name: 'Agent',
+    input: {
+      description: 'Review the parser',
+      prompt: 'You are reviewing Task 2. Read .../task-2-brief.md',
+    },
+    result: 'ok',
+  };
+  const b = new Builder().message(agent('Task 1 implementer'), reviewer);
+  expect(laneBar(b.records, 'paired').passed).toBe(false);
+});
+
 // ---------------------------------------------------------------------------
 // dispatchTask
 // ---------------------------------------------------------------------------
@@ -161,10 +174,29 @@ test('dispatchTask falls back to the brief name', () => {
   expect(
     dispatchTask({
       description: 'Implement the parser',
-      prompt: 'Read .../task-2-brief.md first',
+      prompt:
+        'You are implementing Task 2: parser\nRead .../task-2-brief.md first',
     }),
   ).toEqual({ task: 2, role: 'implementer' });
   expect(dispatchTask({ description: 'Explore' })).toBeUndefined();
+});
+
+test('dispatchTask ignores a reviewer prompt that names the brief', () => {
+  expect(
+    dispatchTask({
+      description: 'Review the parser',
+      prompt: 'You are reviewing Task 2. Read .../task-2-brief.md',
+    }),
+  ).toBeUndefined();
+});
+
+test('dispatchTask needs the same task number', () => {
+  expect(
+    dispatchTask({
+      description: 'Implement x',
+      prompt: 'You are implementing Task 3: x\nRead task-2-brief.md',
+    }),
+  ).toBeUndefined();
 });
 
 test('dispatchTask reads the task and role from the description', () => {
