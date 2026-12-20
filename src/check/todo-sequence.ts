@@ -255,15 +255,7 @@ function lex(
   const caseWord = () => {
     if (inArith()) return;
     const top = cases[cases.length - 1];
-    // ``function NAME`` leaves the command position open for the body, so a
-    // ``case`` after ``function f {`` is reserved like one after ``f() {``.
-    const head =
-      words[0]?.text === 'function' && !words[0].quoted && words.length >= 2
-        ? 2
-        : 0;
-    const reserved =
-      !quoted &&
-      words.slice(head).every((w) => !w.quoted && RESERVED_WORDS.has(w.text));
+    const reserved = !quoted && openPrefix(words, false);
     if (top?.state === 'subject') {
       top.state = 'in';
     } else if (top?.state === 'in') {
@@ -503,29 +495,42 @@ function lex(
 }
 
 /**
- * True when ``words`` leave the command position open for ``((``.
+ * True when every word in ``words`` is a command prefix that leaves the
+ * command position open for what follows.
  *
- * Reserved words (if, then, !, time ...) do, as do the words that introduce
- * a compound command whose body may be ``(( ))``: ``time`` flags, the ``for``
- * of an arithmetic for clause, ``coproc`` with its optional name, and
- * ``function`` with its name. A function body written ``f() ((`` needs no
- * rule, because the ``()`` already ended the command.
+ * Reserved words (if, then, !, time ...) do, with the ``time`` flags that
+ * follow ``time``, and so does ``function`` with its name: Bash accepts
+ * ``time function f {`` and ``! function f {``, and the body then starts a
+ * command. A function body written ``f() ((`` needs no rule, because the
+ * ``()`` already ended the command.
+ *
+ * :param words: The words read so far in the current command.
+ * :param arith: True to also accept the words that introduce a compound
+ *   command whose body may be ``(( ))``: the ``for`` of an arithmetic for
+ *   clause and ``coproc`` with its optional name.
  */
-function arithPrefix(words: Word[]): boolean {
+function openPrefix(words: Word[], arith: boolean): boolean {
   let i = 0;
   while (i < words.length) {
     const w = words[i] as Word;
     if (w.quoted) return false;
     i++;
-    if (RESERVED_WORDS.has(w.text) || w.text === 'for') {
+    if (RESERVED_WORDS.has(w.text) || (arith && w.text === 'for')) {
       while (w.text === 'time' && /^-/.test(words[i]?.text ?? '')) i++;
-    } else if (w.text === 'coproc' || w.text === 'function') {
+    } else if (w.text === 'function' || (arith && w.text === 'coproc')) {
+      // A case word right after a bare ``function`` is its name, not a
+      // reserved word, so only arithmetic tolerates the name being absent.
+      if (i >= words.length && !arith) return false;
       i++;
     } else {
       return false;
     }
   }
   return true;
+}
+
+function arithPrefix(words: Word[]): boolean {
+  return openPrefix(words, true);
 }
 
 const RESERVED_WORDS = new Set([

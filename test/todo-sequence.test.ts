@@ -1051,6 +1051,52 @@ test('the same for a name() function', () => {
   ).toEqual([{ verb: 'done', task: 4 }]);
 });
 
+// Every prefix Bash accepts before a function declaration (checked with
+// bash -n); the declaration opens the body in command position.
+test.each([
+  ['time', 'time '],
+  ['time -p', 'time -p '],
+  ['time -p --', 'time -p -- '],
+  ['time --', 'time -- '],
+  ['!', '! '],
+  ['time !', 'time ! '],
+  ['! time', '! time '],
+  ['! time -p', '! time -p '],
+  ['time time', 'time time '],
+  ['! !', '! ! '],
+])('a function body after %s keeps its pattern ) off the substitution', (_name, prefix) => {
+  for (const decl of ['function f {', 'function f() {', 'f() {']) {
+    expect(
+      sddStateCalls(
+        `x=$(${prefix}${decl} case x in a) scripts/sdd-state start p.md 9;; esac; }); scripts/sdd-state done p.md 3`,
+      ),
+    ).toEqual([{ verb: 'done', task: 3 }]);
+  }
+});
+
+test.each([
+  [
+    'if',
+    'if function f { case x in a) scripts/sdd-state start p.md 9;; esac; }; then :; fi',
+  ],
+  [
+    'then',
+    'if true; then function f { case x in a) scripts/sdd-state start p.md 9;; esac; }; fi',
+  ],
+  [
+    'do',
+    'for i in 1; do function f { case x in a) scripts/sdd-state start p.md 9;; esac; }; done',
+  ],
+  [
+    '{',
+    '{ function f { case x in a) scripts/sdd-state start p.md 9;; esac; }; }',
+  ],
+])('a function body after %s keeps its pattern ) off the substitution', (_name, body) => {
+  expect(sddStateCalls(`x=$(${body}); scripts/sdd-state done p.md 3`)).toEqual([
+    { verb: 'done', task: 3 },
+  ]);
+});
+
 test('an extglob group is one pattern word', () => {
   expect(
     sddStateCalls(
