@@ -4,12 +4,6 @@ The runner writes `<runDir>/fixture-head` from memory after the Gauntlet drive e
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-13: no automated test runs the scenario seed pre-check
-
-The pre-check in `scenarios/sdd-todo-list-mirrors-plan/checks.sh` and the two dispatch-guard scenarios tests `1.json`, `2.json` and `3.json` with one `test -f` chain, and nothing runs it outside a live session. It was exercised by hand against a temporary HOME: all three present gave rc 0, and each one missing gave rc 1.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-13-minors-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-13-minors-sweep.md`, Task 4 review
-
 # 2026-12-14: lane check's brief-path fallback can classify a reviewer as an implementer
 
 `dispatchTask` in `src/check/lane-sequence.ts` falls back to a `task-<N>-brief.md` path in the prompt when an Agent description does not follow the `Task <N> <role>` contract, and treats that dispatch as an implementer. A reviewer prompt that names the brief is then read as an implementer, so `paired` can pass falsely, but only for a controller that is off the description contract. Kept and deferred by the human partner.
