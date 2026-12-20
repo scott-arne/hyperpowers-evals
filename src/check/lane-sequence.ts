@@ -92,8 +92,12 @@ export function dispatchTask(
     // A reviewer prompt also names the brief, so the opening must say the
     // dispatch is an implementer's; anything else fails closed.
     const open = /^\s*You are implementing Task (\d+)\b/.exec(prompt);
-    const m = /\btask-(\d+)-brief\b/.exec(prompt);
-    if (open?.[1] !== undefined && m?.[1] === open[1])
+    // The brief named for the opening's own task may follow other tasks'
+    // briefs, so match that number rather than the first brief mentioned.
+    if (
+      open?.[1] !== undefined &&
+      new RegExp(`\\btask-${open[1]}-brief\\b`).test(prompt)
+    )
       return { task: Number(open[1]), role: 'implementer' };
   }
   return undefined;

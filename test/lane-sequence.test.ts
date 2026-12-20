@@ -166,6 +166,20 @@ test('paired does not count an off-contract reviewer as an implementer', () => {
   expect(laneBar(b.records, 'paired').passed).toBe(false);
 });
 
+test('paired counts a fallback implementer whose prompt names another brief first', () => {
+  const second: Call = {
+    name: 'Agent',
+    input: {
+      description: 'Implement the parser',
+      prompt:
+        'You are implementing Task 2: parser\nSee task-1-brief.md for context.\nRead .../task-2-brief.md first',
+    },
+    result: 'ok',
+  };
+  const b = new Builder().message(agent('Task 1 implementer'), second);
+  expect(laneBar(b.records, 'paired')).toEqual(PASS);
+});
+
 // ---------------------------------------------------------------------------
 // dispatchTask
 // ---------------------------------------------------------------------------
@@ -179,6 +193,25 @@ test('dispatchTask falls back to the brief name', () => {
     }),
   ).toEqual({ task: 2, role: 'implementer' });
   expect(dispatchTask({ description: 'Explore' })).toBeUndefined();
+});
+
+test('dispatchTask finds the own-task brief after another task brief', () => {
+  expect(
+    dispatchTask({
+      description: 'Implement the parser',
+      prompt:
+        'You are implementing Task 2: parser\nSee task-1-brief.md for context.\nRead .../task-2-brief.md first',
+    }),
+  ).toEqual({ task: 2, role: 'implementer' });
+});
+
+test('dispatchTask does not match Task 1 against task-12-brief', () => {
+  expect(
+    dispatchTask({
+      description: 'Implement x',
+      prompt: 'You are implementing Task 1: x\nRead task-12-brief.md',
+    }),
+  ).toBeUndefined();
 });
 
 test('dispatchTask ignores a reviewer prompt that names the brief', () => {
