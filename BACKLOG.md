@@ -4,18 +4,6 @@ The runner writes `<runDir>/fixture-head` from memory after the Gauntlet drive e
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-11: todo-sequence lexer ends $(...) at a case pattern inside a function body
-
-In `$(function f { case x in a) ;; esac; })`, `function` and `f` are not reserved words to the case state machine, so the pattern `)` still closes the substitution and a later top-level call can be misread. The lexer behaved the same before the state machine.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final review fix wave 4 re-review
-
-# 2026-12-11: todo-sequence lexer differs from bash on extglob patterns with parentheses
-
-A case pattern such as `@(x|y))` is read with the extglob parentheses as ordinary paren depth, so it can differ from bash on where the pattern ends. This is a known limit of the case state machine.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final review fix wave 3
-
 # 2026-12-13: command-succeeds drops the stderr of a passing check
 
 `command-succeeds` in `src/check/fs-verbs.ts:353-360` keeps a command's stderr only when the check fails, so a warning such as `check-todo-sequence: <file>:<n>: skipped unparseable line` never reaches a passing check record. That is the case where a lost mid-file line could have flipped the result. A fix needs a warning channel on passing records that the runner, the composer and `rescore.sh` all carry. Two related details: on a failing check the detail puts stdout before stderr and cuts it at 500 bytes, so a warning can be truncated; and the `REASON` regex in `evidence/2026-12-10-sdd-todo-list/tally.py` (`todo-sequence:\s*(.*)`, unanchored) would report that warning instead of the error in the non-invertible path. That campaign is finished and its tally did not move.

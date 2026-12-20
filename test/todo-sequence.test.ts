@@ -1035,6 +1035,46 @@ test('a case pattern ) does not end a substitution', () => {
   expect(sddStateCalls(cmd)).toEqual([{ verb: 'done', task: 3 }]);
 });
 
+test('a case inside a function body keeps its pattern ) off the substitution', () => {
+  expect(
+    sddStateCalls(
+      'x=$(function f { case x in a) scripts/sdd-state start p.md 9;; esac; }); scripts/sdd-state done p.md 3',
+    ),
+  ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('the same for a name() function', () => {
+  expect(
+    sddStateCalls(
+      'x=$(f() { case x in a) scripts/sdd-state start p.md 9;; esac; }); scripts/sdd-state done p.md 4',
+    ),
+  ).toEqual([{ verb: 'done', task: 4 }]);
+});
+
+test('an extglob group is one pattern word', () => {
+  expect(
+    sddStateCalls(
+      'x=$(case y in @(x|y)) scripts/sdd-state start p.md 9;; esac); scripts/sdd-state done p.md 5',
+    ),
+  ).toEqual([{ verb: 'done', task: 5 }]);
+});
+
+test.each(['?', '*', '+', '!'])('every extglob prefix: %s', (prefix) => {
+  expect(
+    sddStateCalls(
+      `x=$(case y in ${prefix}(x|y)) scripts/sdd-state start p.md 9;; esac); scripts/sdd-state done p.md 5`,
+    ),
+  ).toEqual([{ verb: 'done', task: 5 }]);
+});
+
+test('a plain ( in a pattern still opens the pattern', () => {
+  expect(
+    sddStateCalls(
+      'x=$(case y in (y) scripts/sdd-state start p.md 9;; esac); scripts/sdd-state done p.md 6',
+    ),
+  ).toEqual([{ verb: 'done', task: 6 }]);
+});
+
 test('arithmetic << is not a heredoc', () => {
   expect(
     sddStateCalls('(( n = 1<<2 ))\nscripts/sdd-state done p.md 3'),

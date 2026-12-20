@@ -249,8 +249,15 @@ function lex(
   const caseWord = () => {
     if (inArith()) return;
     const top = cases[cases.length - 1];
+    // ``function NAME`` leaves the command position open for the body, so a
+    // ``case`` after ``function f {`` is reserved like one after ``f() {``.
+    const head =
+      words[0]?.text === 'function' && !words[0].quoted && words.length >= 2
+        ? 2
+        : 0;
     const reserved =
-      !quoted && words.every((w) => !w.quoted && RESERVED_WORDS.has(w.text));
+      !quoted &&
+      words.slice(head).every((w) => !w.quoted && RESERVED_WORDS.has(w.text));
     if (top?.state === 'subject') {
       top.state = 'in';
     } else if (top?.state === 'in') {
@@ -414,6 +421,29 @@ function lex(
       text += c;
       inWord = true;
       i++;
+    } else if (
+      c === '(' &&
+      inWord &&
+      !quoted &&
+      /[@?*+!]$/.test(text) &&
+      cases[cases.length - 1]?.state === 'pattern' &&
+      depth === cases[cases.length - 1]?.depth
+    ) {
+      // An extglob group such as @(a|b) is part of the pattern word, so its
+      // parens neither open the pattern list nor nest.
+      let level = 0;
+      while (i < command.length) {
+        const d = command[i] as string;
+        if (d === '\\' && i + 1 < command.length) {
+          text += d + (command[i + 1] as string);
+          i += 2;
+          continue;
+        }
+        text += d;
+        i++;
+        if (d === '(') level++;
+        else if (d === ')' && --level === 0) break;
+      }
     } else if (SEPARATORS.has(c)) {
       // Close the pending word first: it may be the esac that ends a case.
       endWord();
