@@ -1059,6 +1059,20 @@ test('an extglob group is one pattern word', () => {
   ).toEqual([{ verb: 'done', task: 5 }]);
 });
 
+test.each([
+  ['a quoted prefix', '"p"@(x|y)'],
+  ['a quoted )', '@(")")'],
+  ['a quoted ) after text', '@("x)"|y)'],
+  ['a substitution', "@(x|$(printf ')'))"],
+  ['a nested group', '@(x|@(y|z))'],
+])('an extglob group scans %s', (_name, pattern) => {
+  expect(
+    sddStateCalls(
+      `x=$(case y in ${pattern}) scripts/sdd-state start p.md 9;; esac); scripts/sdd-state done p.md 5`,
+    ),
+  ).toEqual([{ verb: 'done', task: 5 }]);
+});
+
 test.each(['?', '*', '+', '!'])('every extglob prefix: %s', (prefix) => {
   expect(
     sddStateCalls(

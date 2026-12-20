@@ -233,6 +233,12 @@ function lex(
   // Index of the last unescaped, unquoted < or > taken as a plain character,
   // so an & right after it is known to belong to a redirection.
   let redirAt = -2;
+  // Index of the last character taken as plain source text, so an extglob
+  // operator is known to be unquoted at its own position, whatever quoting
+  // came earlier in the word.
+  let plainAt = -2;
+  // Open extglob parens: while above zero a ) closes the group, not a pattern.
+  let globDepth = 0;
   const heredocs: { delim: string; strip: boolean }[] = [];
   // Paren depth a top-level (( )) command opened at, or -1. Inside arithmetic
   // << is a shift and case is a plain word, so neither may change lexer state.
@@ -422,28 +428,22 @@ function lex(
       inWord = true;
       i++;
     } else if (
-      c === '(' &&
-      inWord &&
-      !quoted &&
-      /[@?*+!]$/.test(text) &&
-      cases[cases.length - 1]?.state === 'pattern' &&
-      depth === cases[cases.length - 1]?.depth
+      globDepth > 0 ||
+      (c === '(' &&
+        plainAt === i - 1 &&
+        /[@?*+!]/.test(command[i - 1] as string) &&
+        cases[cases.length - 1]?.state === 'pattern' &&
+        depth === cases[cases.length - 1]?.depth)
     ) {
       // An extglob group such as @(a|b) is part of the pattern word, so its
-      // parens neither open the pattern list nor nest.
-      let level = 0;
-      while (i < command.length) {
-        const d = command[i] as string;
-        if (d === '\\' && i + 1 < command.length) {
-          text += d + (command[i + 1] as string);
-          i += 2;
-          continue;
-        }
-        text += d;
-        i++;
-        if (d === '(') level++;
-        else if (d === ')' && --level === 0) break;
-      }
+      // parens neither open the pattern list nor nest. Quotes, escapes and
+      // substitutions inside it are handled by the branches above, so a
+      // quoted ) does not close the group.
+      if (c === '(') globDepth++;
+      else if (c === ')') globDepth--;
+      text += c;
+      inWord = true;
+      i++;
     } else if (SEPARATORS.has(c)) {
       // Close the pending word first: it may be the esac that ends a case.
       endWord();
@@ -492,6 +492,7 @@ function lex(
       i++;
     } else {
       if (c === '<' || c === '>') redirAt = i;
+      plainAt = i;
       text += c;
       inWord = true;
       i++;
