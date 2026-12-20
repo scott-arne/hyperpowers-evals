@@ -305,6 +305,38 @@ function appendsToLedger(text: string): boolean {
   return !LATER_STDOUT_REDIRECT.test(rest);
 }
 
+// A target word ending in progress.md, as ``LEDGER_APPEND`` reads it, and a
+// target word that is only a shell variable (``"$P"``, ``${P}``), which may
+// name the ledger without the transcript showing it.
+const LEDGER_WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'<>;|&])*(?:progress\.md|"[^"]*progress\.md"|'[^']*progress\.md')`;
+const VARIABLE_WORD = String.raw`"\$\{?[A-Za-z_]\w*\}?"|\$\{?[A-Za-z_]\w*\}?`;
+const WORD_END = String.raw`(?=\s|;|<|\)|&|\||$)`;
+const VARIABLE_APPEND = new RegExp(
+  String.raw`(?<![\d&>])1?>>\s*(?:${VARIABLE_WORD})${WORD_END}`,
+);
+// ``tee``'s arguments up to the end of its command, an append option among
+// them, and a ledger or variable target among them.
+const TEE_ARGUMENTS = /(?:^|[\s|(])tee(\s[^|;&]*)/g;
+const TEE_APPEND_OPTION = /\s(?:-[A-Za-z]*a[A-Za-z]*|--append)(?=\s|$)/;
+const TEE_TARGET = new RegExp(
+  String.raw`\s(?:${LEDGER_WORD}|${VARIABLE_WORD})${WORD_END}`,
+);
+
+/**
+ * Whether the text may append to the ledger: a ``>>`` to a target ending in
+ * progress.md or naming only a variable, or a ``tee -a`` to either. Unlike
+ * ``appendsToLedger`` it does not ask whether stdout stays on the ledger, so
+ * it serves only to fail closed.
+ */
+function mayWriteLedger(text: string): boolean {
+  if (LEDGER_APPEND.test(text) || VARIABLE_APPEND.test(text)) return true;
+  for (const m of text.matchAll(TEE_ARGUMENTS)) {
+    const args = m[1] as string;
+    if (TEE_APPEND_OPTION.test(args) && TEE_TARGET.test(args)) return true;
+  }
+  return false;
+}
+
 /**
  * Split a command line on ``;``, ``&&`` and ``||`` outside quotes.
  *
@@ -327,6 +359,21 @@ const READER = /^\s*(?:grep|egrep|fgrep|rg)\s/;
 // A segment whose redirection covers other segments' output too: a compound
 // command's closer, or ``exec``.
 const SHARED_REDIRECT = /^\s*(?:[})]|(?:exec|done|fi|esac)(?![\w-]))/;
+// A compound command's closer whose output a redirection or pipe takes.
+const CLOSER_REDIRECT = /^\s*[})][\s\S]*[>|]/;
+// A line the shell continues onto the next.
+const CONTINUED = /\\\s*$/;
+
+/**
+ * Whether the segment's redirection may take other segments' output to the
+ * ledger: a closer or ``exec`` that may write the ledger, or a closer whose
+ * output any redirection or pipe takes.
+ */
+function coversOthers(seg: string): boolean {
+  if (!SHARED_REDIRECT.test(seg)) return false;
+  return mayWriteLedger(seg) || CLOSER_REDIRECT.test(seg.replace(QUOTED, ' '));
+}
+
 // Text whose segments the line parser may misread, or which runs a reader
 // under a redirection elsewhere in the command: quoting nested in an
 // expansion, which ``QUOTED`` pairs flatly; any heredoc, whose delimiter or
@@ -352,12 +399,12 @@ function openQuote(text: string): string | undefined {
 
 // A printf's format, its first argument when quoted.
 const PRINTF_FORMAT =
-  /^\s*(?:\(\s*)*printf\s+(?:'([^']*)'|"((?:[^"\\]|\\[\s\S])*)")/;
+  /^\s*(?:\(\s*)*printf\s+(?:--\s+)?(?:'([^']*)'|"((?:[^"\\]|\\[\s\S])*)")/;
 
 /**
- * Whether a printf's format holds the report and a conversion (``%s``, not
- * ``%%``): the head it writes comes from an argument, and the format repeats
- * once per extra argument.
+ * Whether a printf's format, after an optional ``--``, holds the report and a
+ * conversion (``%s``, not ``%%``): the head it writes comes from an argument,
+ * and the format repeats once per extra argument.
  */
 function printfConverts(segment: string): boolean {
   const m = PRINTF_FORMAT.exec(segment);
@@ -480,14 +527,22 @@ function reportHead(
  *   ``printf '%s\n'`` that writes each argument on its own line) starts the
  *   ledger line, which the ledger lookup then skips; and a headless quoted
  *   report followed by a ``head=`` elsewhere in its segment (a separate
- *   argument) may write a head the quotes do not show.
+ *   argument) may write a head the quotes do not show;
+ * - report text in a ledger write that no one quoted echo/printf argument
+ *   holds: text the quotes split across arguments
+ *   (``echo "Task 2: report" "NEEDS_CONTEXT ..."``), or report text in a
+ *   segment that may write the ledger some other way (``tee -a``, a ``>>``
+ *   to a target that is only a variable such as ``"$P"``, a command's output).
  *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
  * occurrence the parser examined on a ledger-append report line, whatever it
- * made of it, against the occurrences in the whole command. When the command
- * appends to the ledger anywhere and holds more occurrences than were
- * examined, one may have written a ledger line the parser did not count, so
+ * made of it, against the occurrences in the whole command, counted with
+ * quote marks dropped. When the command may write the ledger anywhere
+ * (``>>`` or ``tee -a`` to progress.md or to a variable target) or holds a
+ * continued line, which can split such a write across lines, and holds more
+ * occurrences than were examined, one may have written a ledger line the
+ * parser did not count, so
  * ``UNKNOWN`` leads the list: no variable head of this call resolves by an
  * index the missed report may have shifted. The call's literal heads are still
  * returned, since a literal head names its sha without the index. A command
@@ -495,12 +550,14 @@ function reportHead(
  * left alone.
  *
  * Occurrences in a reader segment (``grep``, ``egrep``, ``fgrep``, ``rg``)
- * with no pipe, redirection, ``&`` or continued line are patterns, not reports, so
- * the backstop does not count them: a ledger grep beside an unrelated append
- * does not make the index unknown. A misread can only merge text into a
- * segment, and a merged segment that swallowed an append is not exempt. The
- * exemption is off when a ledger append covers other segments' output (a
- * compound command's closer, ``exec``), or when the command holds quoting
+ * with no pipe, ``tee``, redirection, ``&`` or continued line, on a line the
+ * line before does not continue, are patterns, not reports, so the backstop
+ * does not count them: a ledger grep beside an unrelated append does not make
+ * the index unknown. A misread can only merge text into a segment, and a
+ * merged segment that swallowed an append is not exempt. The exemption is off
+ * when a redirection covers other segments' output (a compound command's
+ * closer with any redirection or pipe, or ``exec`` that may write the
+ * ledger), or when the command holds quoting
  * nested in an expansion (``$(...)``, backquotes, ``$'...'``, quotes inside
  * ``${...}``, process substitution), any heredoc, an ``exec`` or ``eval``
  * word or a function definition, where a
@@ -513,8 +570,10 @@ function reportHead(
  */
 function needsReportHeads(command: string): ReportEntry[] {
   const heads: ReportEntry[] = [];
+  // Quote marks are dropped first: echo joins report text the quotes split
+  // across words (``"Task 2: report" "NEEDS_CONTEXT ..."``) into one line.
   const occurrences = (text: string): number =>
-    text.split(`${REPORT} `).length - 1;
+    text.replace(/["']/g, '').split(`${REPORT} `).length - 1;
   let examined = 0;
   // Occurrences in reader segments, and whether a ledger append covers more
   // than its own segment.
@@ -537,22 +596,38 @@ function needsReportHeads(command: string): ReportEntry[] {
       // A heredoc opened behind the closing quote goes unread here, so its
       // reports cannot be counted.
       const unreadHeredoc = i > start && HEREDOC.test(lines[i] as string);
+      // A line the one before continues belongs to that line's command.
+      const continued = start > 0 && CONTINUED.test(lines[start - 1] as string);
       for (const seg of splitOutsideQuotes(line)) {
-        if (SHARED_REDIRECT.test(seg) && LEDGER_APPEND.test(seg)) shared = true;
-        // A reader whose output no pipe, redirection or continued line takes,
-        // and which no single ``&`` joins to another command.
-        if (READER.test(seg) && !/[|>&]|\\\s*$/.test(seg.replace(QUOTED, ' ')))
+        if (coversOthers(seg)) shared = true;
+        // A reader whose output no pipe, ``tee``, redirection or continued
+        // line takes, and which no single ``&`` joins to another command.
+        if (
+          READER.test(seg) &&
+          !continued &&
+          !/[|>&]|\\\s*$|(?:^|\s)tee(?=\s|$)/.test(seg.replace(QUOTED, ' '))
+        )
           read += occurrences(seg);
-        if (!ECHO.test(seg) || !appendsToLedger(seg)) continue;
+        if (!ECHO.test(seg) || !appendsToLedger(seg)) {
+          // A ledger write with report text but no echo/printf argument to
+          // read it from (``tee -a``, ``>> "$P"``, a command's output).
+          if (occurrences(seg) > 0 && mayWriteLedger(seg)) heads.push(UNKNOWN);
+          continue;
+        }
         const m = QUOTED_REPORT.exec(seg);
-        if (m === null) continue;
+        if (m === null) {
+          // Report text only quote removal joins: no one argument holds it.
+          if (occurrences(seg) > seg.split(`${REPORT} `).length - 1)
+            heads.push(UNKNOWN);
+          continue;
+        }
         examined += occurrences(seg);
         const before = seg.slice(0, m.index);
         const after = seg.slice(m.index + m[0].length);
         const doubleQuoted = m[2] !== undefined;
         const head = reportHead(m[1] ?? m[2] ?? '', doubleQuoted);
         if (
-          seg.split(`${REPORT} `).length > 2 ||
+          occurrences(seg) > 1 ||
           seg.includes('\n') ||
           printfConverts(seg) ||
           joinsWord(before, after) ||
@@ -572,7 +647,7 @@ function needsReportHeads(command: string): ReportEntry[] {
     const expands = opener[4] !== undefined && !delimiter.includes('\\');
     const toLedger = appendsToLedger(line);
     for (const seg of splitOutsideQuotes(line))
-      if (SHARED_REDIRECT.test(seg) && LEDGER_APPEND.test(seg)) shared = true;
+      if (coversOthers(seg)) shared = true;
     for (i++; i < lines.length; i++) {
       const body = lines[i] as string;
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
@@ -584,7 +659,14 @@ function needsReportHeads(command: string): ReportEntry[] {
     carried = openQuote(line) ?? '';
   }
   const patterns = shared || MISREAD_RISK.test(command) ? 0 : read;
-  if (occurrences(command) > examined + patterns && LEDGER_APPEND.test(command))
+  // A continued line can split a ledger write across lines (``>>`` ending one
+  // line and ``"$W/progress.md"`` starting the next) where the write
+  // patterns, which read within a line, do not see it.
+  const continues = lines.slice(0, -1).some((l) => CONTINUED.test(l));
+  if (
+    occurrences(command) > examined + patterns &&
+    (mayWriteLedger(command) || continues)
+  )
     heads.unshift(UNKNOWN);
   return heads;
 }

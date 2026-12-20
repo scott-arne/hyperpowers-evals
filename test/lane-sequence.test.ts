@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   dispatchTask,
+  type LaneBarResult,
   laneBar,
   readLedgerReportHeads,
 } from '../src/check/lane-sequence.ts';
@@ -1616,6 +1617,85 @@ test('later fails closed after a ledger grep beside a heredoc, exec or &', () =>
       }),
     ).toEqual({ passed: false, reason: NO_HEAD_REASON });
   }
+});
+
+// A ledger write whose report count the parser cannot read from one literal
+// echo/printf argument, or a reader whose output may reach the ledger: the
+// index is unknown from it on.
+const unknownAfter = (earlier: string): LaneBarResult =>
+  laneBar(laterAfterEarlier(earlier), 'later', {
+    ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
+  });
+
+test('later fails closed on a printf format after options', () => {
+  for (const earlier of [
+    'printf -- "Task 2: report NEEDS_CONTEXT head=%s a\\n" "$H1" >> "$W/progress.md"',
+    // A readable head, but the conversion repeats the format per argument.
+    'printf -- "Task 2: report NEEDS_CONTEXT head=$H1 %s\\n" a b >> "$W/progress.md"',
+  ]) {
+    expect(unknownAfter(earlier)).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  }
+});
+
+test('later fails closed on report text in split arguments', () => {
+  expect(
+    unknownAfter(
+      'echo "Task 2: report" "NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on report text in a variable', () => {
+  expect(
+    unknownAfter(
+      'R="Task 2: report NEEDS_CONTEXT head=$H1 a"; echo "$R" >> "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on printf %s', () => {
+  expect(
+    unknownAfter(
+      'printf %s "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on tee -a', () => {
+  expect(
+    unknownAfter(
+      'echo "Task 2: report NEEDS_CONTEXT head=$H1 a" | tee -a "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on an append through a variable path', () => {
+  expect(
+    unknownAfter('echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$VAR"'),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('the reader exemption skips tee', () => {
+  expect(
+    unknownAfter(
+      'grep "Task 2: report NEEDS_CONTEXT" x | tee -a "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('the reader exemption skips a redirected compound closer', () => {
+  expect(
+    unknownAfter('{ grep "Task 2: report NEEDS_CONTEXT" x; } >> "$P"'),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('the reader exemption skips a continuation before the reader', () => {
+  expect(
+    unknownAfter('echo a \\\n&& grep "Task 2: report NEEDS_CONTEXT" x'),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
 test('later takes a literal report after an unclassifiable one', () => {
