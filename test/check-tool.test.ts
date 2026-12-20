@@ -219,6 +219,63 @@ test('command-succeeds: non-zero fails with truncated, newline-stripped detail',
   expect(r.detail).toBe('exit non-zero: boom');
 });
 
+test('command-succeeds: a pass keeps stderr as warnings', () => {
+  const wd = workdir();
+  const r = runShim('command-succeeds', ['echo warn-text >&2; true'], wd);
+  expect(r.record?.['passed']).toBe(true);
+  expect(r.record?.['warnings']).toBe('warn-text');
+  expect(r.record?.['detail']).toBeNull();
+});
+
+test('command-succeeds: a pass with no stderr has no warnings key', () => {
+  const wd = workdir();
+  const r = runShim('command-succeeds', ['true'], wd);
+  expect(r.record).not.toBeNull();
+  expect(r.record).not.toHaveProperty('warnings');
+});
+
+test('command-succeeds: warnings are cut to 500 bytes', () => {
+  const wd = workdir();
+  const r = verbCommandSucceeds(['printf "x%.0s" {1..600} >&2'], ctxFor(wd));
+  expect(Buffer.byteLength(r.warnings ?? '')).toBe(500);
+});
+
+test('command-succeeds: a multibyte warning is cut on a character boundary', () => {
+  const wd = workdir();
+  const r = verbCommandSucceeds(['printf "é%.0s" {1..300} >&2'], ctxFor(wd));
+  expect(Buffer.byteLength(r.warnings ?? '')).toBe(500);
+  expect(r.warnings?.endsWith('é')).toBe(true);
+});
+
+test('command-succeeds: a long ASCII failure detail is cut to 500 bytes', () => {
+  const wd = workdir();
+  const r = verbCommandSucceeds(
+    ['printf "y%.0s" {1..700} >&2; false'],
+    ctxFor(wd),
+  );
+  const prefix = 'exit non-zero: ';
+  expect(r.detail.startsWith(prefix)).toBe(true);
+  expect(Buffer.byteLength(r.detail.slice(prefix.length))).toBe(500);
+});
+
+test('command-succeeds: a multibyte failure detail is cut on a character boundary', () => {
+  const wd = workdir();
+  const r = verbCommandSucceeds(
+    ['printf "é%.0s" {1..300} >&2; false'],
+    ctxFor(wd),
+  );
+  expect(Buffer.byteLength(r.detail)).toBeLessThanOrEqual(
+    500 + 'exit non-zero: '.length,
+  );
+  expect(r.detail.endsWith('\uFFFD')).toBe(false);
+});
+
+test('command-succeeds: a failure puts stderr before stdout', () => {
+  const wd = workdir();
+  const r = verbCommandSucceeds(['echo out; echo err >&2; false'], ctxFor(wd));
+  expect(r.detail).toBe('exit non-zero: err\nout');
+});
+
 test('command-succeeds: runs from the workdir cwd', () => {
   const wd = workdir();
   writeFile(wd, 'present.txt');

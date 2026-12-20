@@ -74,7 +74,7 @@ if (outcome.broken) {
 }
 
 if (outcome.passed) {
-  recordWith(verbName, args, true, false, outcome.detail);
+  recordWith(verbName, args, true, false, outcome.detail, outcome.warnings);
   process.exit(0);
 } else {
   recordWith(verbName, args, false, false, outcome.detail);

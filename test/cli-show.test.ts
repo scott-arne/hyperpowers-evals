@@ -205,6 +205,28 @@ test('show full mode renders the run-dir, final, and reason header', () => {
   expect(proc.stdout).not.toMatch(/\x1b\[/);
 });
 
+test('a passing check with warnings shows the warning line', () => {
+  const { dir } = runDirWithVerdict('pass', {
+    checks: [
+      {
+        check: 'command-succeeds',
+        args: ['true'],
+        negated: false,
+        passed: true,
+        detail: null,
+        phase: 'post',
+        warnings: 'skipped unparseable line\nmore',
+      },
+    ],
+  });
+  const proc = spawnSync('bun', [CLI, 'show', dir, '--no-color'], {
+    encoding: 'utf8',
+  });
+  expect(proc.status).toBe(0);
+  expect(proc.stdout).toContain('↳ warning: skipped unparseable line');
+  expect(proc.stdout).not.toContain('more');
+});
+
 test('show full mode prints the provenance line only when the verdict carries one', () => {
   const withField = runDirWithVerdict('pass', {
     provenance: {

@@ -4,7 +4,7 @@
 // no-ops so callers don't need to guard around it.
 //
 // Emitted JSON line shape:
-//   {"check":<string>,"args":<string[]>,"negated":false,"passed":<bool>,"detail":<string|null>}
+//   {"check":<string>,"args":<string[]>,"negated":false,"passed":<bool>,"detail":<string|null>[,"warnings":<string>]}
 
 import { appendFileSync } from 'node:fs';
 import { getEnv } from '../env.ts';
@@ -15,6 +15,7 @@ interface RecordLine {
   negated: boolean;
   passed: boolean;
   detail: string | null;
+  warnings?: string;
 }
 
 function emit(
@@ -23,6 +24,7 @@ function emit(
   passed: boolean,
   detail: string | undefined,
   negated: boolean,
+  warnings?: string,
 ): void {
   const sink = getEnv('QUORUM_RECORD_SINK');
   if (!sink) return;
@@ -34,6 +36,7 @@ function emit(
     passed,
     detail: detail !== undefined && detail !== '' ? detail : null,
   };
+  if (warnings) line.warnings = warnings;
   appendFileSync(sink, `${JSON.stringify(line)}\n`);
 }
 
@@ -64,6 +67,7 @@ export function recordWith(
   passed: boolean,
   negated: boolean,
   detail?: string,
+  warnings?: string,
 ): void {
-  emit(check, args, passed, detail, negated);
+  emit(check, args, passed, detail, negated, warnings);
 }

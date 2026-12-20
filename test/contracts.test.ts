@@ -32,6 +32,40 @@ test('a real verdict.json parses and round-trips', () => {
   expect(FinalVerdictSchema.parse(v)).toEqual(v);
 });
 
+function verdictWithCheck(extra: Record<string, unknown>): FinalVerdict {
+  return {
+    schema: 1,
+    final: 'pass',
+    final_reason: 'r',
+    gauntlet: null,
+    checks: [
+      {
+        check: 'command-succeeds',
+        args: ['true'],
+        negated: false,
+        passed: true,
+        detail: null,
+        phase: 'post',
+        ...extra,
+      },
+    ],
+    error: null,
+    economics: null,
+  };
+}
+
+test('a check record with warnings round-trips', () => {
+  const v = verdictWithCheck({ warnings: 'w' });
+  expect(FinalVerdictSchema.parse(v)).toEqual(v);
+});
+
+test('a check record without warnings still parses', () => {
+  const v = verdictWithCheck({});
+  const parsed = FinalVerdictSchema.parse(v);
+  expect(parsed).toEqual(v);
+  expect(parsed.checks[0]).not.toHaveProperty('warnings');
+});
+
 test('gauntlet result.json validates status and reads run-relevant fields', () => {
   const r = GauntletResultSchema.parse({
     schemaVersion: 5,

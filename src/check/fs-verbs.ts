@@ -39,6 +39,11 @@ export interface CheckOutcome {
    * to invert it.
    */
   broken?: boolean;
+  /**
+   * Diagnostic text from a passing check (a command's stderr). Never affects
+   * `passed`; omitted from the record when empty.
+   */
+  warnings?: string;
 }
 
 /** Ambient state a verb may read: the workdir (cwd) and the environment. */
@@ -53,8 +58,23 @@ export function defaultContext(): CheckContext {
   return { cwd: process.cwd(), env: getEnv };
 }
 
-function pass(detail = ''): CheckOutcome {
-  return { passed: true, detail };
+function pass(detail = '', warnings = ''): CheckOutcome {
+  return warnings
+    ? { passed: true, detail, warnings }
+    : { passed: true, detail };
+}
+
+/**
+ * Longest prefix of `text` whose UTF-8 encoding is at most `max` bytes, cut on
+ * a character boundary, with trailing newlines stripped.
+ */
+export function cutBytes(text: string, max: number): string {
+  const bytes = Buffer.from(text, 'utf8');
+  if (bytes.length <= max) return text.replace(/\n+$/, '');
+  let end = max;
+  // Back up over UTF-8 continuation bytes (10xxxxxx) so no character is split.
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
+  return bytes.subarray(0, end).toString('utf8').replace(/\n+$/, '');
 }
 function fail(detail = ''): CheckOutcome {
   return { passed: false, detail };
@@ -333,7 +353,9 @@ export function verbFileContains(
 // command-succeeds <command>
 // ---------------------------------------------------------------------------
 // Run the command via `bash -c`; pass iff it exits 0. On failure, the first 500
-// bytes of combined stdout+stderr become the detail.
+// bytes of stderr followed by stdout become the detail; stderr leads so a
+// diagnostic is not pushed past the cut by long output. On success, the first
+// 500 bytes of stderr become the record's warnings.
 export function verbCommandSucceeds(
   args: string[],
   ctx: CheckContext,
@@ -351,13 +373,10 @@ export function verbCommandSucceeds(
     throw proc.error;
   }
   if ((proc.status ?? 0) === 0) {
-    return pass();
+    return pass('', cutBytes(proc.stderr ?? '', 500));
   }
-  // Take the first 500 bytes of combined stdout+stderr, then strip trailing
-  // newlines.
-  const combined = `${proc.stdout ?? ''}${proc.stderr ?? ''}`;
-  const detail = combined.slice(0, 500).replace(/\n+$/, '');
-  return fail(`exit non-zero: ${detail}`);
+  const combined = `${proc.stderr ?? ''}${proc.stdout ?? ''}`;
+  return fail(`exit non-zero: ${cutBytes(combined, 500)}`);
 }
 
 // ---------------------------------------------------------------------------

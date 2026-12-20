@@ -395,6 +395,12 @@ function formatChecksPane(verdict: FinalVerdict, color: boolean): string {
       if (!c.passed && c.detail) {
         lines.push(style(`       ↳ ${c.detail}`, { fg: 'red' }, color));
       }
+      if (c.passed && c.warnings) {
+        const first = c.warnings.split('\n')[0];
+        lines.push(
+          style(`       ↳ warning: ${first}`, { fg: 'bright_black' }, color),
+        );
+      }
     }
   }
   return `${lines.join('\n')}\n`;

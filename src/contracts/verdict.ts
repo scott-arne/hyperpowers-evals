@@ -32,6 +32,7 @@ export const CheckRecordSchema = z.object({
   passed: z.boolean(),
   detail: z.string().nullable(),
   phase: z.enum(CHECK_PHASES),
+  warnings: z.string().optional(),
 });
 export type CheckRecord = z.infer<typeof CheckRecordSchema>;
 
