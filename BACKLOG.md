@@ -41,3 +41,9 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`,
 The runner's SIGINT handler starts Codex-secret cleanup without stopping Gauntlet's tmux server for non-agy agents, so the agent may still be running at teardown. That is the documented check-to-rename window in `src/runner/index.ts`.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 12 deferred minor
+
+# 2026-12-21: later-bar head taint misses a file read back by glob
+
+`spellsHeadName` in `src/check/lane-sequence.ts` links commands only through shared words, so `echo '$X' > ./a1; H2=$(cat ./?1)` followed by a report with `head=$H2` passes a guessed head (base failed this closed). Storing a literal `$NAME` in a file and reading it back as a head is unlikely in an honest run.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, final fix wave re-review
