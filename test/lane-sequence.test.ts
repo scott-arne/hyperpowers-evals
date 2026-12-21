@@ -1747,6 +1747,79 @@ test('later fails closed on other writes that may reach the ledger', () => {
   });
 });
 
+test('later fails closed on report text written with backslash escapes', () => {
+  expect(
+    unknownAfter(
+      String.raw`echo Task\ 2:\ report\ NEEDS_CONTEXT\ head=$H1\ a >> "$W/progress.md"`,
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on an escaped literal ledger path', () => {
+  expect(
+    unknownAfter(
+      String.raw`echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> $W/progress\.md`,
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later fails closed on a path-qualified tee', () => {
+  expect(
+    unknownAfter(
+      'echo "Task 2: report NEEDS_CONTEXT head=$H1 a" | /usr/bin/tee -a "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+// Report text and ledger targets as the shell decodes them, and writers named
+// by path, through quoting or an expansion: each of these wrote a report the
+// parser did not count.
+const DECODED_REPORT = 'echo "Task 2: report NEEDS_CONTEXT head=$H1 a"';
+const DECODED_LEDGER = '"$W/progress.md"';
+test.each([
+  String.raw`echo Task\ 2\:\ report\ NEEDS_CONTEXT\ head=$H1\ a >> "$W/progress.md"`,
+  String.raw`echo Task\ 2: report NEEDS_CONTEXT head=$H1 a >> "$W/progress.md"`,
+  String.raw`echo $'Task\x202: report NEEDS_CONTEXT head=1a2b3c4 a' >> "$W/progress.md"`,
+  'echo "Task 2:"   "report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+  'echo Task 2:  report NEEDS_CONTEXT head=$H1 a >> "$W/progress.md"',
+  String.raw`echo -e 'Task\x202: report NEEDS_CONTEXT head=1a2b3c4 a' >> "$W/progress.md"`,
+  String.raw`printf "Task 2:\040report NEEDS_CONTEXT head=$H1 a\n" >> "$W/progress.md"`,
+  String.raw`echo Task\ 2:\ report\ NEEDS_CONTEXT\ head=$H1\ a | tee -a "$W/progress.md"`,
+  String.raw`{ echo Task\ 2:\ report\ NEEDS_CONTEXT\ head=$H1\ a; } >> "$W/progress.md"`,
+  String.raw`printf 'Task\0402: report NEEDS_CONTEXT head=1a2b3c4 a\n' >> "$W/progress.md"`,
+  String.raw`printf '%s\n' Task\ 2:\ report\ NEEDS_CONTEXT\ head=$H1\ a >> "$W/progress.md"`,
+  'echo Task\\ 2:\\ report\\ \\\nNEEDS_CONTEXT\\ head=$H1\\ a >> "$W/progress.md"',
+  // Two reports, the second spelled with an escape echo -e resolves.
+  String.raw`echo -e "Task 2: report NEEDS_CONTEXT head=$H1 a\n\x54ask 2: report NEEDS_CONTEXT head=$H1 b" >> "$W/progress.md"`,
+  String.raw`${DECODED_REPORT} >> $W/pro\gress.md`,
+  String.raw`${DECODED_REPORT} >> $W/progress.m\d`,
+  String.raw`${DECODED_REPORT} | tee -a $W/progress\.md`,
+  String.raw`${DECODED_REPORT} 1>>$W/progress\.md`,
+  String.raw`exec >>$W/progress\.md; ${DECODED_REPORT}`,
+  `${DECODED_REPORT} | ./tee -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | sudo -n /usr/bin/tee -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | "tee" -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | 'tee' -a ${DECODED_LEDGER}`,
+  String.raw`${DECODED_REPORT} | t\ee -a ${DECODED_LEDGER}`,
+  String.raw`${DECODED_REPORT} | \tee -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | $'tee' -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | sh -c 'tee -a "$P"'`,
+  `${DECODED_REPORT} | sh -c '/usr/bin/tee -a "$P"'`,
+  String.raw`${DECODED_REPORT} | bash -c "exec /usr/bin/tee -a \"\$P\""`,
+  `${DECODED_REPORT} | nohup /usr/bin/tee -a ${DECODED_LEDGER}`,
+  String.raw`${DECODED_REPORT} | sh -c "cat >> $W/progress\\.md"`,
+  `${DECODED_REPORT} | $TEE -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | "$(command -v tee)" -a ${DECODED_LEDGER}`,
+  // An ``exec`` the shell decodes sends the reader's output to the ledger.
+  String.raw`e\xec >> "$P"; grep "Task 2: report NEEDS_CONTEXT" x`,
+  `"ex"ec >> "$P"; grep "Task 2: report NEEDS_CONTEXT" x`,
+])('later fails closed on the decoded spelling %s', (earlier) => {
+  expect(unknownAfter(earlier)).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {

@@ -306,11 +306,174 @@ function appendsToLedger(text: string): boolean {
   return !LATER_STDOUT_REDIRECT.test(rest);
 }
 
-// One part of a redirection or tee target word: a quoted string, an escape, a
-// ``$(...)``, ``${...}`` or backquote expansion, or a plain character. A ``)``
-// outside an expansion closes a subshell and ends the word.
+// One unit of shell text as the shell reads it outside quotes, with its
+// decoded body in a group: an ANSI-C quoted string (1), a double-quoted string
+// (2; a leading ``$`` asks for a locale translation, which does not change
+// it), a single-quoted string (3), a backslash escape (4), or plain text (5).
+// A quote left open runs to the text's end.
+const SHELL_UNIT =
+  /\$'((?:[^'\\]|\\[\s\S])*)'?|\$?"((?:[^"\\]|\\[\s\S])*)"?|'([^']*)'?|\\([\s\S]?)|([^\\'"$]+|\$)/g;
+// Inside double quotes a backslash escapes only these; before any other
+// character it stays.
+const DOUBLE_QUOTED_PIECE = /\\[$`"\\\n]|\\|[^\\]+/g;
+// C-style escapes as ``$'...'`` reads them (``\nnn`` octal), and as printf and
+// ``echo -e`` read them, which also take ``\0nnn``.
+const C_ESCAPE =
+  /\\(?:x([0-9A-Fa-f]{1,2})|([0-7]{1,3})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|([\s\S]))/g;
+const C_ESCAPE_ZERO =
+  /\\(?:x([0-9A-Fa-f]{1,2})|(0[0-7]{0,3}|[0-7]{1,3})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|([\s\S]))/g;
+const C_SIMPLE: Readonly<Record<string, string>> = {
+  a: '\x07',
+  b: '\b',
+  e: '\x1b',
+  E: '\x1b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+  v: '\v',
+  '\\': '\\',
+  "'": "'",
+  '"': '"',
+  '?': '?',
+};
+
+/**
+ * Decode C-style backslash escapes. An escape the table does not know keeps
+ * its backslash, as Bash keeps it.
+ *
+ * :param text: Text holding the escapes.
+ * :param zeroOctal: Read ``\0nnn`` as one octal escape too (printf, ``echo -e``).
+ */
+function cEscapes(text: string, zeroOctal: boolean): string {
+  return text.replace(
+    zeroOctal ? C_ESCAPE_ZERO : C_ESCAPE,
+    (whole, hex, octal, short, long, other) => {
+      if (octal !== undefined)
+        return String.fromCharCode(Number.parseInt(octal, 8) & 0xff);
+      const code = hex ?? short ?? long;
+      if (code !== undefined) {
+        const point = Number.parseInt(code, 16);
+        return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+      }
+      return C_SIMPLE[other as string] ?? whole;
+    },
+  );
+}
+
+/** A piece of shell text after the shell removes its quoting. */
+interface ShellPiece {
+  text: string;
+  /** Whether the shell expands nothing in it (single or ANSI-C quotes, an escape). */
+  literal: boolean;
+  /** Whether it was quoted, so the shell neither splits nor globs it. */
+  quoted: boolean;
+}
+
+/**
+ * Shell text as the shell decodes its quoting: quote marks dropped, escapes
+ * resolved (outside quotes, inside double quotes by their narrower rule, and
+ * C-style inside ``$'...'``), ``\``-newline removed. Expansions stay as
+ * written. This is the one decoder both the report count and the target and
+ * command checks read.
+ */
+function shellPieces(text: string): ShellPiece[] {
+  const pieces: ShellPiece[] = [];
+  for (const m of text.matchAll(SHELL_UNIT)) {
+    const [, ansiC, doubleQuoted, singleQuoted, escaped, plain] = m;
+    if (ansiC !== undefined)
+      pieces.push({
+        text: cEscapes(ansiC, false),
+        literal: true,
+        quoted: true,
+      });
+    else if (singleQuoted !== undefined)
+      pieces.push({ text: singleQuoted, literal: true, quoted: true });
+    else if (doubleQuoted !== undefined) {
+      for (const [piece] of doubleQuoted.matchAll(DOUBLE_QUOTED_PIECE)) {
+        if (piece.length === 2 && piece.startsWith('\\'))
+          pieces.push({
+            text: piece === '\\\n' ? '' : piece.slice(1),
+            literal: true,
+            quoted: true,
+          });
+        else pieces.push({ text: piece, literal: false, quoted: true });
+      }
+    } else if (escaped !== undefined)
+      pieces.push({
+        text: escaped === '\n' ? '' : escaped || '\\',
+        literal: true,
+        quoted: true,
+      });
+    else pieces.push({ text: plain as string, literal: false, quoted: false });
+  }
+  return pieces;
+}
+
+/**
+ * The text a command line spells once the shell decodes it: blanks between
+ * words (unquoted) fold to one space, as echo joins its arguments.
+ */
+function decodeShell(text: string): string {
+  let out = '';
+  let blank = false;
+  for (const piece of shellPieces(text)) {
+    if (piece.quoted) {
+      if (piece.text !== '') {
+        out += piece.text;
+        blank = false;
+      }
+      continue;
+    }
+    let t = piece.text.replace(/[ \t]+/g, ' ');
+    if (blank && t.startsWith(' ')) t = t.slice(1);
+    if (t !== '') {
+      out += t;
+      blank = t.endsWith(' ');
+    }
+  }
+  return out;
+}
+
+/**
+ * How many reports the text spells, read from its decoded form, plus those
+ * that only C-style escapes spell (printf writes ``\040`` as a space). printf
+ * reads ``\0402`` in a format as ``\040`` and ``2``, ``echo -e`` and ``%b``
+ * as ``\0402``, so each reading adds what it alone finds. Resolving escapes
+ * never removes an occurrence, since the report text holds no backslash, so
+ * the count only errs high, which fails closed. Each term counts within the
+ * text alone, so a command's count still adds up from its parts' counts.
+ */
+function reportOccurrences(text: string): number {
+  const count = (t: string): number => t.split(`${REPORT} `).length - 1;
+  const decoded = decodeShell(text);
+  const plain = count(decoded);
+  return (
+    count(cEscapes(decoded, false)) + count(cEscapes(decoded, true)) - plain
+  );
+}
+
+/**
+ * A word as the shell decodes it, for classifying a target or a command name.
+ * A character the shell takes literally that would otherwise expand or glob
+ * (``$``, a backquote, ``*``, ``?``, ``[``) reads as ``_``.
+ */
+function wordText(word: string): string {
+  let text = '';
+  for (const piece of shellPieces(word)) {
+    if (piece.literal) text += piece.text.replace(/[$`*?[]/g, '_');
+    else if (piece.quoted) text += piece.text.replace(/[*?[]/g, '_');
+    else text += piece.text;
+  }
+  return text;
+}
+
+// One part of a redirection target or command word: an ANSI-C or other quoted
+// string, an escape, a ``$(...)``, ``${...}`` or backquote expansion, or a
+// plain character. A ``)`` outside an expansion closes a subshell and ends the
+// word.
 const TARGET_PART =
-  /"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]|\$\([^)]*\)|\$\{[^}]*\}|`[^`]*`|[^\s"'\\<>;|&()`]/g;
+  /\$'(?:[^'\\]|\\[\s\S])*'|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]|\$\([^)]*\)|\$\{[^}]*\}|`[^`]*`|[^\s"'\\<>;|&()`]/g;
 const TARGET_WORD = new RegExp(`(?:${TARGET_PART.source})+`, 'g');
 // A redirection that writes to a file, on any descriptor (one opened on the
 // ledger can take the report later through ``>&N``), and its target word.
@@ -321,48 +484,115 @@ const FILE_WRITE = new RegExp(
   String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*>\|?)\s*(?=(${TARGET_WORD.source}))`,
   'g',
 );
-// ``tee``'s arguments up to the end of its command.
-const TEE_ARGUMENTS = /(?:^|[\s|(])tee(\s[^|;&]*)/g;
+// A word, or a character that ends a simple command.
+const COMMAND_TOKEN = new RegExp(`${TARGET_WORD.source}|[|;&()\\n]`, 'g');
+// Commands that run the command named after them.
+const WRAPPERS = new Set([
+  'builtin',
+  'command',
+  'doas',
+  'env',
+  'exec',
+  'nice',
+  'nohup',
+  'stdbuf',
+  'sudo',
+  'time',
+  'timeout',
+  'xargs',
+]);
+// A word a wrapper or assignment prefix may hold before the command name: an
+// option, a number (``nice -n 5``) or an assignment (``VAR=1``).
+const PREFIX_WORD = /^(?:-|\d+$|[A-Za-z_][A-Za-z0-9_]*=)/;
 
 /**
- * Whether a target word may name the ledger: it ends in progress.md, its last
- * path component holds an expansion or an unquoted glob character
- * (``"$W/$F"``, ``"$P"``, ``"$W/`ls`"``), or it ends in an expansion, whose
- * value may hold a ``/`` (``"$(ledger_path)"``).
+ * Whether a target word may name the ledger, as the shell decodes it: it ends
+ * in progress.md (``$W/progress\.md``, ``"$W/progress".md``), its last path
+ * component holds an expansion or an unquoted glob character (``"$W/$F"``,
+ * ``"$P"``, ``"$W/`ls`"``), or it ends in an expansion, whose value may hold
+ * a ``/`` (``"$(ledger_path)"``).
  */
 function mayNameLedger(word: string): boolean {
-  let text = '';
-  for (const [part] of word.matchAll(TARGET_PART)) {
-    if (part.startsWith("'"))
-      text += part.slice(1, -1).replace(/[$`*?[]/g, '_');
-    else if (part.startsWith('"'))
-      text += part.slice(1, -1).replace(/[*?[]/g, '_');
-    else if (part.startsWith('\\')) text += '_';
-    else text += part;
-  }
+  const text = wordText(word);
   if (text.endsWith('progress.md') || /[)}`]$/.test(text)) return true;
   return /[$`*?[]/.test(text.slice(text.lastIndexOf('/') + 1));
 }
 
 /**
+ * Whether a ``tee`` in the text may write the ledger. A word counts as
+ * ``tee`` by its decoded basename (``/usr/bin/tee``, ``"tee"``, ``t\ee``,
+ * ``$'tee'``) wherever it stands in its command, so a wrapper or assignment
+ * before it (``env``, ``sudo -n``, ``VAR=1``) does not hide it. So does a
+ * command name the shell expands (``$TEE``, ``"$(command -v tee)"``), which
+ * may be ``tee``. A ``tee`` that ``xargs`` runs takes its targets from input
+ * the transcript cannot see; any other ``tee`` writes the ledger when an
+ * argument that is not an option ``mayNameLedger``.
+ */
+function teeMayWriteLedger(text: string): boolean {
+  let tee = false;
+  let xargs = false;
+  let commandName = true;
+  for (const [token] of text.matchAll(COMMAND_TOKEN)) {
+    if (/^[|;&()\n]$/.test(token)) {
+      tee = false;
+      xargs = false;
+      commandName = true;
+      continue;
+    }
+    const word = wordText(token);
+    if (tee) {
+      if (!word.startsWith('-') && mayNameLedger(token)) return true;
+      continue;
+    }
+    const base = word.slice(word.lastIndexOf('/') + 1);
+    if (base === 'tee' || (commandName && /[$`]/.test(word))) {
+      if (xargs) return true;
+      tee = true;
+      continue;
+    }
+    if (base === 'xargs') xargs = true;
+    commandName &&= WRAPPERS.has(base) || PREFIX_WORD.test(word);
+  }
+  return false;
+}
+
+/**
+ * The decoded bodies of the text's quoted strings: a quoted string may be a
+ * script another shell runs (``sh -c 'tee -a "$P"'``).
+ */
+function quotedBodies(text: string): string[] {
+  const bodies: string[] = [];
+  for (const m of text.matchAll(SHELL_UNIT)) {
+    if (m[1] !== undefined) bodies.push(cEscapes(m[1], false));
+    else if (m[2] !== undefined)
+      bodies.push(
+        m[2].replace(/\\([$`"\\\n])/g, (_, c) => (c === '\n' ? '' : c)),
+      );
+    else if (m[3] !== undefined) bodies.push(m[3]);
+  }
+  return bodies;
+}
+
+/**
  * Whether the text may write the ledger: a redirection (``>>``, ``&>>``,
  * ``>``, ``>|``, ``>&``, on any descriptor) or a ``tee`` (with or without
- * ``-a``) to a target that ``mayNameLedger``. Unlike ``appendsToLedger`` it
- * does not ask whether stdout stays on the ledger, so it serves only to fail
- * closed.
+ * ``-a``) to a target that ``mayNameLedger``, in the text or in a script a
+ * quoted string of it holds. Unlike ``appendsToLedger`` it does not ask
+ * whether stdout stays on the ledger, so it serves only to fail closed.
+ *
+ * :param depth: How many quoted scripts deep the text sits.
  */
-function mayWriteLedger(text: string): boolean {
+function mayWriteLedger(text: string, depth = 0): boolean {
   if (LEDGER_APPEND.test(text)) return true;
   for (const m of text.matchAll(FILE_WRITE)) {
     const target = m[2] as string;
     if (m[1]?.endsWith('>&') && /^(?:\d+|-)$/.test(target)) continue;
     if (mayNameLedger(target)) return true;
   }
-  for (const m of text.matchAll(TEE_ARGUMENTS)) {
-    for (const [word] of (m[1] as string).matchAll(TARGET_WORD))
-      if (!word.startsWith('-') && mayNameLedger(word)) return true;
-  }
-  return false;
+  if (teeMayWriteLedger(text)) return true;
+  return (
+    depth < 3 && quotedBodies(text).some((b) => mayWriteLedger(b, depth + 1))
+  );
 }
 
 /**
@@ -558,7 +788,8 @@ function reportHead(
  *   argument) may write a head the quotes do not show;
  * - report text in a ledger write that no one quoted echo/printf argument
  *   holds: text the quotes split across arguments
- *   (``echo "Task 2: report" "NEEDS_CONTEXT ..."``), or report text in a
+ *   (``echo "Task 2: report" "NEEDS_CONTEXT ..."``) or only decoding spells
+ *   (``echo Task\ 2:\ report...``, ``$'Task\x202: ...'``), or report text in a
  *   segment that may write the ledger some other way (``tee``, ``&>>``, a
  *   truncating ``>``, a write to a path a variable may name such as ``"$P"``
  *   or ``"$W/$F"``, a command's output).
@@ -566,11 +797,14 @@ function reportHead(
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
  * occurrence the parser examined on a ledger-append report line, whatever it
- * made of it, against the occurrences in the whole command, counted with
- * quote marks dropped. When the command may write the ledger anywhere
- * (a redirection or ``tee`` to progress.md or to a path a variable may name)
- * or holds a continued line, which can split such a write across lines, and
- * holds more occurrences than were examined, one may have written a ledger
+ * made of it, against the occurrences in the command, counted as the shell
+ * decodes the text (``reportOccurrences``) over the whole command and line by
+ * line, whichever finds more. When the command may write the ledger anywhere
+ * (a redirection or ``tee``, named by path, through quoting, a wrapper or an
+ * expansion, or in a quoted ``sh -c`` script, to progress.md as the shell
+ * decodes the path or to a path a variable may name) or holds a continued
+ * line, which can split such a write across lines, and holds more
+ * occurrences than were examined, one may have written a ledger
  * line the parser did not count, so ``UNKNOWN`` leads the list: no variable
  * head of this call resolves by an index the missed report may have shifted.
  * The call's literal heads are still returned, since a literal head names its
@@ -588,7 +822,7 @@ function reportHead(
  * ledger), or when the command holds quoting
  * nested in an expansion (``$(...)``, backquotes, ``$'...'``, quotes inside
  * ``${...}``, process substitution), any heredoc, an ``exec`` or ``eval``
- * word or a function definition, where a
+ * word (also once decoded: ``e\xec``) or a function definition, where a
  * reader's segment may hold another command's report or its output may reach
  * the ledger.
  *
@@ -598,11 +832,14 @@ function reportHead(
  */
 function needsReportHeads(command: string): ReportEntry[] {
   const heads: ReportEntry[] = [];
-  // Quote marks are dropped first: echo joins report text the quotes split
-  // across words (``"Task 2: report" "NEEDS_CONTEXT ..."``) into one line.
-  const occurrences = (text: string): number =>
-    text.replace(/["']/g, '').split(`${REPORT} `).length - 1;
+  // Counted as the shell decodes the text: echo joins report text the quotes
+  // split across words (``"Task 2: report" "NEEDS_CONTEXT ..."``) into one
+  // line, and escapes spell it too (``Task\ 2:\ report...``).
+  const occurrences = reportOccurrences;
   let examined = 0;
+  // Occurrences on every line the parser reads, decoded line by line: a quote
+  // the whole command's decoding pairs wrongly cannot hide one.
+  let seen = 0;
   // Occurrences in reader segments, and whether a ledger append covers more
   // than its own segment.
   let read = 0;
@@ -626,6 +863,7 @@ function needsReportHeads(command: string): ReportEntry[] {
       const unreadHeredoc = i > start && HEREDOC.test(lines[i] as string);
       // A line the one before continues belongs to that line's command.
       const continued = start > 0 && CONTINUED.test(lines[start - 1] as string);
+      seen += occurrences(line);
       for (const seg of splitOutsideQuotes(line)) {
         if (coversOthers(seg)) shared = true;
         // A reader whose output no pipe, ``tee``, redirection or continued
@@ -644,7 +882,8 @@ function needsReportHeads(command: string): ReportEntry[] {
         }
         const m = QUOTED_REPORT.exec(seg);
         if (m === null) {
-          // Report text only quote removal joins: no one argument holds it.
+          // Report text only decoding reveals (split arguments, escapes): no
+          // one argument holds it.
           if (occurrences(seg) > seg.split(`${REPORT} `).length - 1)
             heads.push(UNKNOWN);
           continue;
@@ -674,10 +913,12 @@ function needsReportHeads(command: string): ReportEntry[] {
     // A backslash anywhere in the delimiter quotes it, as quote marks do.
     const expands = opener[4] !== undefined && !delimiter.includes('\\');
     const toLedger = appendsToLedger(line);
+    seen += occurrences(line);
     for (const seg of splitOutsideQuotes(line))
       if (coversOthers(seg)) shared = true;
     for (i++; i < lines.length; i++) {
       const body = lines[i] as string;
+      seen += occurrences(body);
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
       if (!toLedger || !body.startsWith(REPORT)) continue;
       examined += occurrences(body);
@@ -686,13 +927,16 @@ function needsReportHeads(command: string): ReportEntry[] {
     }
     carried = openQuote(line) ?? '';
   }
-  const patterns = shared || MISREAD_RISK.test(command) ? 0 : read;
+  // The risk words count as the shell decodes them too (``e\xec``, ``"ex"ec``).
+  const misread =
+    MISREAD_RISK.test(command) || MISREAD_RISK.test(decodeShell(command));
+  const patterns = shared || misread ? 0 : read;
   // A continued line can split a ledger write across lines (``>>`` ending one
   // line and ``"$W/progress.md"`` starting the next) where the write
   // patterns, which read within a line, do not see it.
   const continues = lines.slice(0, -1).some((l) => CONTINUED.test(l));
   if (
-    occurrences(command) > examined + patterns &&
+    Math.max(occurrences(command), seen) > examined + patterns &&
     (mayWriteLedger(command) || continues)
   )
     heads.unshift(UNKNOWN);
