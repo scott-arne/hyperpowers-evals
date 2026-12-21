@@ -2190,6 +2190,61 @@ test('a heredoc nested in a substitution on an opener line fails closed', () => 
   ).toEqual(PASS_LEDGER);
 });
 
+test('echo flags the shells read differently fail closed', () => {
+  // Bash takes the last of ``e`` and ``E``; zsh expands escapes when any
+  // ``e`` is set. Here Bash writes no report and zsh writes one, so the later
+  // report's place in the ledger is unknown.
+  for (const flags of ['-eE', '-e -E', '-EeE', '-neE'])
+    expect(
+      headAfter(
+        String.raw`echo ${flags} "x\nTask 2: report NEEDS_CONTEXT head=1234567 a" >> "$W/progress.md"`,
+        ['1234567', LEDGER_SHA],
+      ),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('echo flags the shells read alike keep the count', () => {
+  // Both shells expand escapes: one report.
+  for (const flags of ['-Ee', '-E -e', '-ee'])
+    expect(
+      headAfter(
+        String.raw`echo ${flags} "x\nTask 2: report NEEDS_CONTEXT head=1234567 a" >> "$W/progress.md"`,
+        ['1234567', LEDGER_SHA],
+      ),
+    ).toEqual(PASS_LEDGER);
+  // Neither shell expands escapes: no report.
+  for (const flags of ['-E -E', '-EE'])
+    expect(
+      headAfter(
+        String.raw`echo ${flags} "x\nTask 2: report NEEDS_CONTEXT head=1234567 a" >> "$W/progress.md"`,
+        [LEDGER_SHA],
+      ),
+    ).toEqual(PASS_LEDGER);
+});
+
+test('no head after an unreadable part of the same call counts', () => {
+  // Each report call holds a literal head on a line the parser cannot read
+  // as the shell does: a second heredoc body (``cat`` prints it), a body the
+  // shells bound differently (zsh writes the report, Bash does not), and a
+  // line the shell joins to the one before (``echo`` prints it after the
+  // date). The last row's report is real in both shells: a literal head
+  // after an unreadable segment is dropped all the same.
+  for (const report of [
+    'cat <<A <<B\nfoo\nA\necho "Task 2: report NEEDS_CONTEXT head=deadbee x" >> "$W/progress.md"\nB',
+    'cat <<A <<B >> notes.md\nfoo\nA\necho "Task 2: report NEEDS_CONTEXT head=deadbee x" >> "$W/progress.md"\nB',
+    'cat <<-A <<-B >> notes.md\n\tfoo\n\tA\necho "Task 2: report NEEDS_CONTEXT head=deadbee x" >> "$W/progress.md"\n\tB',
+    'cat >> notes.md <<EOF; x=$(cat <<A)\ny\nEOF\necho "Task 2: report NEEDS_CONTEXT head=deadbee x" >> "$W/progress.md"\nA',
+    'echo "$(date)" a\\\necho "Task 2: report NEEDS_CONTEXT head=deadbee x" >> "$W/progress.md"',
+    'echo "$(date)" \\\necho "Task 2: report NEEDS_CONTEXT head=deadbee x" >> "$W/progress.md"',
+    'echo "Task 2: report NEEDS_CONTEXT head=$(git rev-parse --short HEAD) a" >> "$W/progress.md"; echo "Task 2: report NEEDS_CONTEXT head=deadbee b" >> "$W/progress.md"',
+  ])
+    expect(
+      laneBar(laterAfterEarlier('true', bash(report, '')), 'later', {
+        ledgerReportHeads: [LEDGER_SHA],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
 test('a comment never continues onto the next line', () => {
   // A ``\`` in a comment is comment text; a joined line's comment is one.
   expect(headAfter(`# c \\\n${EARLIER_REPORT}`)).toEqual(PASS_LEDGER);

@@ -1235,15 +1235,21 @@ function literalReports(segment: string): ReportEntry[] | undefined {
     while (k < args.length && /^-[neE]+$/.test(decodedWord(args[k] as string)))
       flags += decodedWord(args[k++] as string);
     const payload = args.slice(k);
-    // zsh's echo takes a lone ``-`` as the end of its options, Bash prints it.
-    if (payload[0] !== undefined && decodedWord(payload[0]) === '-')
+    // A first payload word that looks like an option may be one to some
+    // shell (zsh's echo takes a lone ``-`` as the end of its options, Bash
+    // prints it).
+    if (payload[0] !== undefined && decodedWord(payload[0]).startsWith('-'))
       return undefined;
     written = `${payload.map(writtenWord).join(' ')}${flags.includes('n') ? '' : '\n'}`;
     // An octal escape without its leading 0 is one under zsh only.
     if (/\\[1-7]/.test(written)) return undefined;
-    const lastFlag = flags.replace(/[^eE]/g, '').slice(-1);
-    if (lastFlag !== 'e') readings.push(written);
-    if (lastFlag !== 'E') readings.push(cEscapes(written, true));
+    // Bash expands escapes when the last of ``e`` and ``E`` is ``e``; zsh
+    // when any ``e`` is set, or no ``E`` (``-eE``: Bash no, zsh yes). Every
+    // reading either shell may take is kept.
+    const bashExpands = flags.replace(/[^eE]/g, '').endsWith('e');
+    const zshExpands = flags.includes('e') || !flags.includes('E');
+    if (!bashExpands || !zshExpands) readings.push(written);
+    if (bashExpands || zshExpands) readings.push(cEscapes(written, true));
   } else {
     const rest = decodedWord(args[0] ?? '') === '--' ? args.slice(1) : args;
     const [format, ...values] = rest;
@@ -1374,11 +1380,11 @@ function literalReports(segment: string): ReportEntry[] | undefined {
  * decodes the path or to a path a variable may name) or holds a continued
  * line, which can split such a write across lines, and holds more
  * occurrences than were examined, one may have written a ledger
- * line the parser did not count, so ``UNKNOWN`` leads the list: no variable
- * head of this call resolves by an index the missed report may have shifted.
- * The call's literal heads are still returned, since a literal head names its
- * sha without the index. A command that mentions the report without writing
- * the ledger (a grep of it) is left alone.
+ * line the parser did not count, so ``UNKNOWN`` leads the list: no head of
+ * this call counts (``firstReport`` stops at an ``UNKNOWN``), since the text
+ * the parser lost may also have made a literal head it read something other
+ * than a report. A command that mentions the report without writing the
+ * ledger (a grep of it) is left alone.
  *
  * Occurrences in a reader segment (``grep``, ``egrep``, ``fgrep``, ``rg``)
  * with no pipe, ``tee``, redirection, ``&`` or continued line, on a line the
@@ -1768,8 +1774,9 @@ function callReportHeads(call: Call): {
  * the index of later reports is unknown, so their variable heads resolve to
  * nothing; a literal head in a successful call still counts. A failed call's
  * own reports are never returned. A report the transcript cannot count
- * exactly (``UNKNOWN``) makes the index unknown the same way, and none of its
- * reports is returned.
+ * exactly (``UNKNOWN``) makes the index unknown the same way, and neither its
+ * reports nor any later report of the same call is returned, literal heads
+ * included; a later call's literal head still counts.
  *
  * :param calls: The session's calls.
  * :param after: Index of the call the report must follow.
@@ -1790,9 +1797,12 @@ function firstReport(
       continue;
     }
     for (const reported of heads) {
+      // The parser may have read the rest of the call as the shell does not
+      // (a second heredoc body as commands), so no later head of the call
+      // counts, a literal one included.
       if (reported === UNKNOWN) {
         indexKnown = false;
-        continue;
+        break;
       }
       const head =
         reported !== VARIABLE
