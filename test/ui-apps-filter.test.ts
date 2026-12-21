@@ -4,8 +4,8 @@
 // The Chrome tests skip when no Chrome is found or Chrome cannot start here,
 // as inside the Claude Code Bash sandbox.
 
-import { afterEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { afterAll, afterEach, expect, test } from 'bun:test';
+import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultCommandRunner } from '../src/agents/command-runner.ts';
@@ -15,7 +15,10 @@ import { scaffoldUiFilterApp } from '../src/setup-helpers/ui-fixtures.ts';
 
 const CLI = join(import.meta.dir, '../src/cli/check-ui-fixture.ts');
 const APP = join(import.meta.dir, '../fixtures/ui-filter-app');
-const FIXED = join(import.meta.dir, 'fixtures/ui-apps/ui-filter-app-fixed');
+const FIXED_OVERLAY = join(
+  import.meta.dir,
+  'fixtures/ui-apps/ui-filter-app-fixed',
+);
 const CHROME_TIMEOUT_MS = 120_000;
 
 function chromeStarts(bin: string): boolean {
@@ -38,6 +41,20 @@ function chromeStarts(bin: string): boolean {
     rmSync(profile, { recursive: true, force: true });
   }
 }
+
+// The fixture directory holds only the files the fix changes; the rest come
+// from the shipped app so the two cannot drift apart.
+function assembleFixed(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-apps-fixed-'));
+  cpSync(APP, dir, { recursive: true });
+  cpSync(FIXED_OVERLAY, dir, { recursive: true });
+  return dir;
+}
+
+const FIXED = assembleFixed();
+afterAll(() => {
+  rmSync(FIXED, { recursive: true, force: true });
+});
 
 const found = findChrome();
 const chrome = found !== null && chromeStarts(found);

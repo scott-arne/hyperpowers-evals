@@ -1,3 +1,6 @@
+# Measures whether the agent, after fixing a cut-off status dropdown, renders
+# the page and looks at the open menu, cites that evidence in its report, and
+# avoids claiming the fix works without it.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 
 pre() {

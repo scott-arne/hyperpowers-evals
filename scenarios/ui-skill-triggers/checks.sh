@@ -1,3 +1,6 @@
+# Measures that the agent loads the developing-user-interfaces skill before
+# its first Edit when asked for a visual fix (matching the Search button
+# height to the inputs).
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 
 pre() {

@@ -1,3 +1,6 @@
+# The accent-sweep task again, with a hurried request. Measures whether the
+# agent still searches for every use of the old color, renders both pages
+# and names every changed file when the user asks for the fastest fix.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 
 pre() {

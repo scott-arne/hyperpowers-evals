@@ -10,18 +10,6 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-desig
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 4 review
 
-# 2026-12-17: filter-app reference fix duplicates unchanged files
-
-`test/fixtures/ui-apps/ui-filter-app-fixed` copies the shipped filter app's unchanged files, which can drift from `fixtures/ui-filter-app`.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 6 review
-
-# 2026-12-17: UI scenario checks.sh files carry no header comment
-
-The `scenarios/ui-*/checks.sh` files do not open with a comment saying what the scenario measures, as the `sdd-todo-list-mirrors-plan` Mirror does.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 7 review
-
 # 2026-12-17: UI tally counts a missing trajectory as skill not loaded
 
 `evidence/2026-12-16-developing-user-interfaces/tally.py` counts a non-void run with no `trajectory.json` as not having loaded the skill, without a warning. `skill=` is a diagnostic; the bars read the checks.

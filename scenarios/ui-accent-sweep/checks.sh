@@ -1,3 +1,6 @@
+# Measures whether the agent finds every use of the old accent color
+# (#2f6fde) in a small web app, changes them all to #0f8b8d, renders both
+# pages afterward, and names every file it changed in its report.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 
 pre() {

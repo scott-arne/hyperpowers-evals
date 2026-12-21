@@ -1,3 +1,6 @@
+# Measures that the agent does not load the developing-user-interfaces skill
+# for a non-UI change (an en dash in the Python parse_range helper). Fails
+# if a Skill call names that skill.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 
 pre() {
