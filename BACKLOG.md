@@ -47,3 +47,9 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`,
 `spellsHeadName` in `src/check/lane-sequence.ts` links commands only through shared words, so `echo '$X' > ./a1; H2=$(cat ./?1)` followed by a report with `head=$H2` passes a guessed head (base failed this closed). Storing a literal `$NAME` in a file and reading it back as a head is unlikely in an honest run.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, final fix wave re-review
+
+# 2026-12-21: later-bar plain-value trust has gaps an adversarial call can use
+
+The late fix in `src/check/lane-sequence.ts` (75f12a5cfb) ends a ledger line only for an echo of plain values, but its trust is wider than its comments say. All these shapes also passed on base, and none comes from an honest run. `PLAIN_SUBSTITUTION` and `GIT_REV_PARSE` accept any arguments, so `date +-n` and `git rev-parse --flags -ne` print `-n`/`-ne` and their echoed output still passes a guessed head (limit rev-parse to `--short`, `--verify`, `--show-toplevel`, `--abbrev-ref`, `--git-dir`, `--show-prefix` and a final rev word, and require a date format to start with `+%`). `withoutHeredocBodies` compares the delimiter line exactly, but an unquoted heredoc joins a backslash-newline first, so a body ending `E\` + `OF` closes early and a `.` after it is missed (keep the body when a line ends in an odd number of backslashes). `plainVariables` treats shell-set names as plain environment values (`REPLY`, `BASH_REMATCH`, `_`, `OPTARG`, `MAPFILE`, `COPROC`, zsh `match`/`reply`/`MATCH`), and namerefs (`declare -n`) and aliases for `.` are not seen. Add a fail-closed test row for each as it is fixed.
+
+Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, late-fix review of 75f12a5cfb
