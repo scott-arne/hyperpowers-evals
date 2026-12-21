@@ -12,11 +12,12 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getEnv } from '../env.ts';
 
@@ -724,6 +725,11 @@ function listFiles(root: string): string[] {
   return out.sort();
 }
 
+function linksOutside(root: string, file: string): boolean {
+  const rel = relative(realpathSync(root), realpathSync(file));
+  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+}
+
 function checkAccentSwept(opts: CheckOptions): CheckResult {
   if (opts.old === undefined || opts.new === undefined) {
     throw new UsageError('accent-swept needs --old and --new');
@@ -756,6 +762,10 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
   const tokensPath = join(opts.root, TOKENS_FILE);
   if (!existsSync(tokensPath)) {
     failures.push(`${prefix} ${TOKENS_FILE}: missing, no --accent token`);
+  } else if (linksOutside(opts.root, tokensPath)) {
+    // A fixture could link tokens.css at a file with the right token that
+    // lives outside the app, so the link is never followed out of the root.
+    failures.push(`${prefix} ${TOKENS_FILE}: tokens.css points outside --root`);
   } else {
     const tokens = readFileSync(tokensPath, 'utf8');
     const failure = accentTokenFailure(tokens, newHex);

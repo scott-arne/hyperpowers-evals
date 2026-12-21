@@ -621,6 +621,53 @@ test('chrome missing is broken', () => {
   expect(r.code).toBe(127);
 });
 
+test('a missing flag value names the flag', () => {
+  const r = runCli('dropdown-fixed.html', 'index.html', [
+    '--check',
+    '--heights',
+    '390:1',
+  ]);
+  expect(r.code).toBe(127);
+  expect(r.output).toContain('missing value for --check');
+});
+
+test('a trailing flag names the flag', () => {
+  const r = runCli('card-intact.html', 'index.html', [
+    '--check',
+    'card-intact',
+    '--heights',
+  ]);
+  expect(r.code).toBe(127);
+  expect(r.output).toContain('missing value for --heights');
+});
+
+test('a Chrome that prints no result exits 127', () => {
+  const r = runCli(
+    'dropdown-fixed.html',
+    'index.html',
+    ['--check', 'dropdown-visible'],
+    {
+      CHROME_BIN: join(FIXTURES, 'fake-chrome-no-pre.sh'),
+      UI_FIXTURE_NO_SYSTEM_CHROME: '1',
+    },
+  );
+  expect(r.code).toBe(127);
+});
+
+test('a wrong-sized viewport exits 127', () => {
+  const r = runCli(
+    'dropdown-fixed.html',
+    'index.html',
+    ['--check', 'dropdown-visible'],
+    {
+      CHROME_BIN: join(FIXTURES, 'fake-chrome-small-viewport.sh'),
+      UI_FIXTURE_NO_SYSTEM_CHROME: '1',
+    },
+  );
+  expect(r.code).toBe(127);
+  expect(r.output).toContain('viewport');
+});
+
 test('unknown check is broken', () => {
   const r = runCli('dropdown-fixed.html', 'index.html', ['--check', 'nope']);
   expect(r.code).toBe(127);

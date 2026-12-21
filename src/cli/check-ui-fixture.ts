@@ -43,7 +43,9 @@ function parseArgs(argv: string[]): { check: string; opts: CheckOptions } {
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i];
     const value = argv[i + 1];
-    if (value === undefined) usage(`missing value for ${flag}`);
+    if (value === undefined || value.startsWith('--')) {
+      usage(`missing value for ${flag}`);
+    }
     if (flag === '--root') root = value;
     else if (flag === '--check') check = value;
     else if (flag === '--heights') heights = parseHeights(value);

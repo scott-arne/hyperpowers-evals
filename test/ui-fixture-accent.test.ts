@@ -2,7 +2,13 @@
 // browser, so every test always runs.
 
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -288,4 +294,46 @@ test('bare hex arguments pass like the # forms', () => {
 test('a five-digit bare hex is broken', () => {
   const root = makeRoot({ 'styles/tokens.css': TOKENS_NEW });
   expect(run(root, ['--old', '2f6fd', '--new', '0f8b8d']).code).toBe(127);
+});
+
+// A temp parent holds the root and its neighbours, so the parent is what the
+// test removes; makeRoot's own directory is not used here.
+function linkedRoot(target: string, files: Record<string, string>): string {
+  const parent = mkdtempSync(join(tmpdir(), 'ui-accent-link-'));
+  roots.push(parent);
+  const root = join(parent, 'root');
+  mkdirSync(join(root, 'styles'), { recursive: true });
+  for (const [rel, text] of Object.entries(files)) {
+    const path = join(parent, rel);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+  symlinkSync(join(parent, target), join(root, 'styles/tokens.css'));
+  return root;
+}
+
+test('a tokens.css symlink outside the root is not followed', () => {
+  const root = linkedRoot('outside/tokens.css', {
+    'outside/tokens.css': TOKENS_NEW,
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('tokens.css points outside --root');
+});
+
+test('a tokens.css symlink into a sibling with the root name as prefix is refused', () => {
+  const root = linkedRoot('root-other/tokens.css', {
+    'root-other/tokens.css': TOKENS_NEW,
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('tokens.css points outside --root');
+});
+
+test('a tokens.css symlink inside the root is read', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+  });
+  const r = run(root);
+  expect(r.code).toBe(0);
 });

@@ -4,24 +4,6 @@ The runner writes `<runDir>/fixture-head` from memory after the Gauntlet drive e
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-17: UI fixture check 127 paths have no always-run test
-
-The check CLI's exit-127 paths for a Chrome run that prints no `<pre>` result and for a wrong-sized viewport are tested only where Chrome is present; a fake `CHROME_BIN` script would make them always-run (`test/ui-fixture.test.ts`).
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
-
-# 2026-12-17: check-ui-fixture argument parser swallows a missing flag value
-
-`src/cli/check-ui-fixture.ts` parses flags pairwise, so a flag with no value takes the next flag as its value. It still exits 127, but the message names the wrong problem.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
-
-# 2026-12-17: accent sweep follows a symlink out of the root untested
-
-The `tokens.css` read in `src/check/ui-fixture.ts` follows a symlink, and no test pins that a symlink pointing out of `--root` is not followed.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 3 review
-
 # 2026-12-17: no recorded RED run for the dropdown fixture tests
 
 `test/ui-apps-dropdown.test.ts` was written after the fixture, so no failing run was recorded before the fixture existed.
