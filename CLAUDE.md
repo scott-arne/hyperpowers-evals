@@ -16,7 +16,7 @@ messages.
 |---|---|---|
 | **Gauntlet** | General-purpose QA framework; the `gauntlet` CLI. A black-box tester. | the `gauntlet` on `PATH` (on this host a shim to the fork checkout); quorum spawns it by name |
 | **Gauntlet-Agent** | The LLM inside Gauntlet that drives the Coding-Agent and self-grades against the story's ACs. | model e.g. `claude-sonnet-4-6`; event stream -> `<run>/gauntlet-agent/results/<runId>/run.jsonl`; verdict -> `result.{json,md}` |
-| **Coding-Agent** | The agent under test. Instances: **Claude**, **Claude Haiku**, **Claude Sonnet**, **Codex**, **Antigravity**, **Gemini**, **Kimi**, **OpenCode**, **Pi**, and **Copilot**. | session log -> under the per-run throwaway `$HOME` (`<run-workspace>/home/<agent-config-subdir>/...`, e.g. `.claude`/`.codex`); files it writes -> `<run-workspace>/coding-agent-workdir/` |
+| **Coding-Agent** | The agent under test. Instances: **Claude**, **Claude Haiku**, **Claude Sonnet**, **Codex**, **Antigravity**, **Gemini**, **Kimi**, **OpenCode**, **Pi**, and **Copilot**. | session log -> under the per-run throwaway `$HOME` (`<run-workspace>/home/<agent-config-subdir>/...`, e.g. `.claude`/`.codex`; a finished Codex run's logs are in `results/<run>/.codex-quarantine-*/sessions`); files it writes -> `<run-workspace>/coding-agent-workdir/` |
 | **Quorum** | The TypeScript wrapper. Owns setup, Coding-Agent adaptation, deterministic checks, and final verdict composition. | repo `superpowers-evals/src/`; `<run>/verdict.json` |
 
 `<run-workspace>` is `results/workspaces/<run>/`; the record stays at
