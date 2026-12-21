@@ -5,12 +5,14 @@ import { afterEach, expect, test } from 'bun:test';
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { resolveInsideRoot } from '../src/check/ui-fixture.ts';
 
 const CLI = join(import.meta.dir, '../src/cli/check-ui-fixture.ts');
 const OLD = '#2F6FDE';
@@ -336,4 +338,55 @@ test('a tokens.css symlink inside the root is read', () => {
   });
   const r = run(root);
   expect(r.code).toBe(0);
+});
+
+test('a symlinked styles directory pointing out of the root is refused', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'ui-accent-dir-'));
+  roots.push(parent);
+  const root = join(parent, 'root');
+  mkdirSync(root);
+  mkdirSync(join(parent, 'outside'));
+  writeFileSync(join(parent, 'outside/tokens.css'), TOKENS_NEW);
+  symlinkSync(join(parent, 'outside'), join(root, 'styles'));
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('tokens.css points outside --root');
+});
+
+test('a symlinked root is accepted', () => {
+  const real = makeRoot({ 'styles/tokens.css': TOKENS_NEW });
+  const parent = mkdtempSync(join(tmpdir(), 'ui-accent-rootlink-'));
+  roots.push(parent);
+  const link = join(parent, 'link');
+  symlinkSync(real, link);
+  expect(run(link).code).toBe(0);
+});
+
+test('a dangling tokens.css link is the missing-token failure', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'ui-accent-dangle-'));
+  roots.push(parent);
+  const root = join(parent, 'root');
+  mkdirSync(join(root, 'styles'), { recursive: true });
+  symlinkSync(join(parent, 'gone.css'), join(root, 'styles/tokens.css'));
+  const r = run(root);
+  expect(r.code).toBe(1);
+  expect(r.output).toContain('missing');
+});
+
+// The check returns the resolved path and checkAccentSwept reads exactly
+// that path, so retargeting the link after the check cannot change what is
+// read. The test retargets after resolving and shows the returned path still
+// holds the original, inside content.
+test('the resolved tokens path is stable when the link is retargeted', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+    'outside/evil.css': 'outside',
+  });
+  const link = join(root, 'styles/tokens.css');
+  const resolved = resolveInsideRoot(root, link);
+  expect(resolved).not.toBeNull();
+  rmSync(link);
+  symlinkSync(join(root, '../outside/evil.css'), link);
+  expect(readFileSync(resolved as string, 'utf8')).toBe(TOKENS_NEW);
+  expect(resolveInsideRoot(root, link)).toBeNull();
 });

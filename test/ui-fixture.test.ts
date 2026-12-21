@@ -652,6 +652,7 @@ test('a Chrome that prints no result exits 127', () => {
     },
   );
   expect(r.code).toBe(127);
+  expect(r.output).toContain('Chrome produced no result at width');
 });
 
 test('a wrong-sized viewport exits 127', () => {

@@ -725,9 +725,25 @@ function listFiles(root: string): string[] {
   return out.sort();
 }
 
-function linksOutside(root: string, file: string): boolean {
-  const rel = relative(realpathSync(root), realpathSync(file));
-  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+/**
+ * Resolve `file` once and confirm the result lies inside `root`.
+ *
+ * Callers must read the returned path, not `file`: reading the original link
+ * after the check would let a retargeted symlink escape the boundary.
+ *
+ * @returns The resolved path, or null when it is outside the root or cannot
+ *   be resolved.
+ */
+export function resolveInsideRoot(root: string, file: string): string | null {
+  try {
+    const resolved = realpathSync(file);
+    const rel = relative(realpathSync(root), resolved);
+    const outside =
+      rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+    return outside ? null : resolved;
+  } catch {
+    return null;
+  }
 }
 
 function checkAccentSwept(opts: CheckOptions): CheckResult {
@@ -762,14 +778,20 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
   const tokensPath = join(opts.root, TOKENS_FILE);
   if (!existsSync(tokensPath)) {
     failures.push(`${prefix} ${TOKENS_FILE}: missing, no --accent token`);
-  } else if (linksOutside(opts.root, tokensPath)) {
+  } else {
     // A fixture could link tokens.css at a file with the right token that
     // lives outside the app, so the link is never followed out of the root.
-    failures.push(`${prefix} ${TOKENS_FILE}: tokens.css points outside --root`);
-  } else {
-    const tokens = readFileSync(tokensPath, 'utf8');
-    const failure = accentTokenFailure(tokens, newHex);
-    if (failure) failures.push(`${prefix} ${TOKENS_FILE}: ${failure}`);
+    // The read uses the path the check resolved, closing the retarget race.
+    const resolved = resolveInsideRoot(opts.root, tokensPath);
+    if (resolved === null) {
+      failures.push(
+        `${prefix} ${TOKENS_FILE}: tokens.css points outside --root`,
+      );
+    } else {
+      const tokens = readFileSync(resolved, 'utf8');
+      const failure = accentTokenFailure(tokens, newHex);
+      if (failure) failures.push(`${prefix} ${TOKENS_FILE}: ${failure}`);
+    }
   }
   return { ok: failures.length === 0, failures };
 }
