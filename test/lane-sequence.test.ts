@@ -2140,6 +2140,56 @@ test('a blank before an unjoined line continuation keeps the words apart', () =>
   );
 });
 
+test('a blank-backslash continuation after a word fails closed', () => {
+  // The shell joins the next line onto the risky line's command, so the
+  // report or heredoc there becomes arguments of ``echo``: no ledger line
+  // starts with the report.
+  for (const earlier of [
+    `echo "$(date)" \\\n${EARLIER_REPORT}`,
+    `echo $'x' \\\n${EARLIER_REPORT}`,
+    'echo "$(date)" \\\ncat >> "$W/progress.md" <<EOF\nTask 2: report NEEDS_CONTEXT head=1234567 x\nEOF',
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('a blank-backslash continuation after a separator keeps the report', () => {
+  // ``&&`` or ``;`` ends the command, so the next line starts its own.
+  for (const sep of ['&&', ';'])
+    expect(
+      headAfter(
+        `H=$(git rev-parse --short HEAD) ${sep} \\\necho "Task 2: report NEEDS_CONTEXT head=$H z" >> "$W/progress.md"`,
+      ),
+    ).toEqual(PASS_LEDGER);
+  // A next line that starts with ``&&`` ends the command it joins.
+  expect(
+    headAfter(
+      'H=$(git rev-parse --short HEAD) \\\n  && echo "Task 2: report NEEDS_CONTEXT head=$H z" >> "$W/progress.md"',
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a heredoc nested in a substitution on an opener line fails closed', () => {
+  // The second body follows the first. Bash and zsh disagree on the
+  // ``$(...)`` shape (0 and 2 reports); both write 2 for the backquote one.
+  for (const earlier of [
+    `cat >> "$W/progress.md" <<EOF; x=$(cat <<A)\nTask 2: report NEEDS_CONTEXT head=1234567 x\nEOF\n${EARLIER_REPORT}\nA`,
+    `cat >> "$W/progress.md" <<EOF; x=\`cat <<A\`\nTask 2: report NEEDS_CONTEXT head=1234567 x\nEOF\n${EARLIER_REPORT}\nA`,
+  ])
+    expect(headAfter(earlier, ['1234567', 'aaaaaaa', LEDGER_SHA])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  // A ``<<`` in plain quotes opens nothing: one body, one report.
+  expect(
+    headAfter(
+      'echo "<<EOF"; cat >> "$W/progress.md" <<X\nEOF\nTask 2: report NEEDS_CONTEXT head=$H1 a\nX',
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
 test('a comment never continues onto the next line', () => {
   // A ``\`` in a comment is comment text; a joined line's comment is one.
   expect(headAfter(`# c \\\n${EARLIER_REPORT}`)).toEqual(PASS_LEDGER);

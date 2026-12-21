@@ -846,6 +846,16 @@ const SHARED_REDIRECT = /^\s*(?:[})]|(?:exec|done|fi|esac)(?![\w-]))/;
 const CLOSER_REDIRECT = /^\s*[})][\s\S]*[>|]/;
 // A line the shell continues onto the next.
 const CONTINUED = /\\\s*$/;
+// A continued line whose command a separator ends (``&&``, ``||``, ``|``,
+// ``;``, none escaped and no ``>|``), so the next line starts a command.
+const SEPARATOR_CONTINUED =
+  /(?:(?<!\\)(?:&&|\|\||;)|(?<![\\>|])\|)[ \t]*\\[ \t]*$/;
+// A line that reads the same joined onto a command as alone: blank, a
+// comment, or one that starts by ending the command it joins.
+const RUNS_ON_ALIKE = /^\s*(?:$|#|&&|\|\|)/;
+// A heredoc operator wherever it stands, quoted or nested: ``<<`` that is not
+// part of a ``<<<`` here-string.
+const HEREDOC_OPERATOR = /(?<!<)<<(?!<)/g;
 
 /**
  * Whether the segment's redirection may take other segments' output to the
@@ -1392,9 +1402,10 @@ function literalReports(segment: string): ReportEntry[] | undefined {
  * copy that file, and only when the parser reads the heredoc's delimiter as
  * the shell does and reaches its line. A heredoc whose body the parser may
  * bound otherwise than the shell (a delimiter it does not read exactly, two
- * heredocs on one line, an opener line that runs on), and a line the shell
- * glues to the one before where the parser reads them apart, make the count
- * unknown.
+ * heredocs on one line, one of them nested in a substitution, an opener line
+ * that runs on), and a line the shell joins to the one before where the
+ * parser reads them apart (glued to its last word, or run on as more words of
+ * its command), make the count unknown.
  *
  * :param command: A Bash call's command text.
  * :returns: Every reported head, or ``UNKNOWN`` for a report the transcript
@@ -1435,6 +1446,9 @@ function needsReportHeads(command: string): ReportEntry[] {
   // Whether the shell glues the next line's first word to the last line's
   // last word, which the parser read apart (``echo "$(date)" a\``).
   let glued = false;
+  // Whether the next line's words join the last line's command, which the
+  // parser read apart (``echo "$(date)" \``).
+  let runsOn = false;
   /**
    * The line with its comments dropped, or as it is when a ``#`` may start a
    * comment the shell does not see: quoting ``QUOTED`` may pair wrongly, or
@@ -1471,6 +1485,15 @@ function needsReportHeads(command: string): ReportEntry[] {
     const fresh = !glued;
     glued = false;
     if (!fresh && mayWriteLedger(command)) heads.push(UNKNOWN);
+    // Joined words read as the line alone does only where the line is blank,
+    // a comment, or starts with ``&&`` or ``||``, which end the command.
+    if (
+      runsOn &&
+      !RUNS_ON_ALIKE.test(lines[i] as string) &&
+      mayWriteLedger(command)
+    )
+      heads.push(UNKNOWN);
+    runsOn = false;
     // A line the shell continues joins the next before anything is read, so
     // a heredoc its continuation opens is read too.
     let joined = false;
@@ -1499,11 +1522,20 @@ function needsReportHeads(command: string): ReportEntry[] {
       const continued =
         joined || (start > 0 && CONTINUED.test(lines[start - 1] as string));
       // A continued line the parser leaves unjoined (its quoting may be
-      // misread) whose ``\`` follows a non-blank character.
-      glued =
+      // misread). A ``\`` after a non-blank character glues the next line's
+      // first word to this line's last; after a blank, but not after a
+      // separator, the next line's words join this line's command
+      // (``echo "$(date)" \`` makes an ``echo ... >> progress.md`` below
+      // its arguments).
+      const unjoined =
         i + 1 < lines.length &&
-        (PAIRING_RISK.test(line) || openQuote(line) !== undefined) &&
-        /(?:^|[^ \t])\\[ \t]*$/.test(line);
+        (PAIRING_RISK.test(line) || openQuote(line) !== undefined);
+      glued = unjoined && /(?:^|[^ \t])\\[ \t]*$/.test(line);
+      runsOn =
+        unjoined &&
+        !glued &&
+        CONTINUED.test(line) &&
+        !SEPARATOR_CONTINUED.test(line);
       line = uncommented(line, fresh);
       parsed.push(line.slice(prefix.length));
       seen += occurrences(line);
@@ -1607,10 +1639,21 @@ function needsReportHeads(command: string): ReportEntry[] {
     }
     const bodyAt = heads.length;
     const heredocs = heredocCount(line);
+    // A heredoc operator ``heredocCount`` does not see (nested in ``$(...)``
+    // or backquotes) may open a second body after the first, which the
+    // shells may read otherwise. Quoted text is left out only where
+    // ``QUOTED`` pairs quotes as the shell does; elsewhere a quoted ``<<``
+    // counts too, failing closed.
+    const operators = (
+      PAIRING_RISK.test(line) ? line : line.replace(QUOTED, ' ')
+    ).match(HEREDOC_OPERATOR)?.length;
+    const hidden =
+      (operators ?? 0) > Math.max(heredocs, 1) && mayWriteLedger(command);
     // The body read may not be the shell's: the delimiter is not read
     // exactly, a second heredoc's body follows the first, or the command
     // line runs on.
-    const uncertain = word === undefined || heredocs > 1 || continuedOpener;
+    const uncertain =
+      word === undefined || heredocs > 1 || hidden || continuedOpener;
     if (uncertain) allInert = false;
     // The body is known unless the shell expands something in it other than
     // a head variable; ``\$`` and ``\``` stay literal.
