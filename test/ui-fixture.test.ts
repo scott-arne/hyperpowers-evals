@@ -107,6 +107,48 @@ chromeTest(
 );
 
 chromeTest(
+  'dropdown clipped by contain: paint fails',
+  () => {
+    const r = runCli('contain-paint-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('#status-menu');
+    expect(r.output).toContain('is cut by');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'dropdown clipped by clip-path fails',
+  () => {
+    const r = runCli('clip-path-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('#status-menu');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a fully clipped banner fails card-intact',
+  () => {
+    const r = runCli('banner-fully-clipped.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      HEIGHTS,
+    ]);
+    expect(r.output).toContain('banner fully clipped');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'hidden menu fails',
   () => {
     const r = runCli('dropdown-hidden.html', 'index.html', [

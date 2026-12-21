@@ -420,6 +420,7 @@ function judgeDropdown(data: unknown): string[] {
 }
 
 interface CardData {
+  viewport: { width: number };
   cards: { desc: string; box: Rect }[];
   banners: {
     desc: string;
@@ -438,7 +439,11 @@ function judgeCards(data: unknown, expectedHeight: number): string[] {
     const card = b.card === null ? undefined : d.cards[b.card];
     if (!card) {
       reasons.push(`.card-banner ${i + 1} is not inside a .card`);
-    } else if (b.visible && !inside(b.visible, card.box)) {
+    } else if (!b.visible) {
+      reasons.push(
+        `.card-banner ${i + 1} banner fully clipped at ${d.viewport.width}`,
+      );
+    } else if (!inside(b.visible, card.box)) {
       reasons.push(
         `.card-banner ${i + 1} spills outside its .card (visible ${fmt(b.visible)}, card ${fmt(card.box)})`,
       );

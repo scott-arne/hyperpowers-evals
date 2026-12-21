@@ -10,18 +10,6 @@ The check CLI's exit-127 paths for a Chrome run that prints no `<pre>` result an
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
 
-# 2026-12-17: UI fixture clip model ignores contain: paint and clip-path
-
-`src/check/ui-fixture-page.js` counts only overflow clipping when deciding whether the open menu is visible; an ancestor clipping through `contain: paint` or `clip-path` is not detected.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
-
-# 2026-12-17: card-intact passes a fully clipped banner
-
-A banner hidden entirely by a clipping element between it and its card still passes `card-intact` (`src/check/ui-fixture.ts`); the height check still applies.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 2 review
-
 # 2026-12-17: check-ui-fixture argument parser swallows a missing flag value
 
 `src/cli/check-ui-fixture.ts` parses flags pairwise, so a flag with no value takes the next flag as its value. It still exits 127, but the message names the wrong problem.

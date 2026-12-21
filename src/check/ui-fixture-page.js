@@ -76,22 +76,34 @@
       if (within && !within.contains(a)) break;
       if (propagatesToViewport(a)) continue;
       const cs = getComputedStyle(a);
-      const cx = cs.overflowX !== 'visible';
-      const cy = cs.overflowY !== 'visible';
-      if (!cx && !cy) continue;
       const r = a.getBoundingClientRect();
-      const left = r.left + a.clientLeft;
-      const top = r.top + a.clientTop;
-      out.push({
-        desc: describe(a),
-        overflow: `${cs.overflowX} ${cs.overflowY}`,
-        clip: {
-          left: cx ? left : -BIG,
-          top: cy ? top : -BIG,
-          right: cx ? left + a.clientWidth : BIG,
-          bottom: cy ? top + a.clientHeight : BIG,
-        },
-      });
+      // contain: paint clips to the padding box on both axes, like overflow.
+      const paint = /\b(paint|strict|content)\b/.test(cs.contain);
+      const cx = paint || cs.overflowX !== 'visible';
+      const cy = paint || cs.overflowY !== 'visible';
+      if (cx || cy) {
+        const left = r.left + a.clientLeft;
+        const top = r.top + a.clientTop;
+        out.push({
+          desc: describe(a),
+          overflow: paint ? 'contain paint' : `${cs.overflowX} ${cs.overflowY}`,
+          clip: {
+            left: cx ? left : -BIG,
+            top: cy ? top : -BIG,
+            right: cx ? left + a.clientWidth : BIG,
+            bottom: cy ? top + a.clientHeight : BIG,
+          },
+        });
+      }
+      // A clip-path cuts at (at most) the border box; the exact shape is not
+      // modelled, so the box is a conservative approximation.
+      if (cs.clipPath !== 'none') {
+        out.push({
+          desc: describe(a),
+          overflow: `clip-path ${cs.clipPath}`,
+          clip: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+        });
+      }
     }
     return out;
   }
