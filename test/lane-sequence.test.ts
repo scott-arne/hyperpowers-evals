@@ -2253,6 +2253,144 @@ test('a comment never continues onto the next line', () => {
   );
 });
 
+test('a head variable holding a literal variable name fails closed', () => {
+  // The shell writes ``head=$H0`` literally, a line the ledger lookup skips,
+  // so the transcript's count is one higher than the ledger's: under the
+  // ledger the shells write (``[LEDGER_SHA]``) and one with a further report
+  // (``[LEDGER_SHA, 'bbbbbbb']``) a counted report would shift the index.
+  for (const ledgerReportHeads of [
+    ['aaaaaaa', LEDGER_SHA],
+    [LEDGER_SHA],
+    [LEDGER_SHA, 'bbbbbbb'],
+  ])
+    expect(
+      headAfter(
+        `H1='$H0'; echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"`,
+        ledgerReportHeads,
+      ),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('a literal variable name reaching a head variable another way fails closed', () => {
+  // Through a second variable, a substitution, a quoted heredoc and a printf
+  // escape: each writes ``head=$H0`` in both shells.
+  for (const assign of [
+    `X='$H0'; H1=$X`,
+    `H1="$(echo '$H0')"`,
+    `read -r H1 <<'E'\n$H0\nE`,
+    String.raw`H1=$(printf '\x24H0')`,
+  ])
+    expect(
+      headAfter(`${assign}\n${LEDGER_REPORT}`, [LEDGER_SHA, 'bbbbbbb']),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test("the '\\'' idiom keeps a literal head", () => {
+  expect(
+    headAfter(
+      `echo 'Task 2: report NEEDS_CONTEXT head=1a2b3c4 it'\\''s' >> "$W/progress.md"`,
+      ['1a2b3c4', LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+  // An escaped blank joined after the quotes leaves the head as it is.
+  expect(headAfter(LEDGER_REPORT.replace('a"', 'a"\\ '))).toEqual(PASS_LEDGER);
+});
+
+test('a head in a separate echo segment fails closed', () => {
+  expect(
+    headAfter(
+      '{ echo -n "Task 2: report NEEDS_CONTEXT "; echo "head=$H1 a"; } >> "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('a ledger target split by quotes is a ledger append', () => {
+  for (const target of ['"$W"/progress.md', '"$W/"progress.md'])
+    expect(
+      headAfter(`echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> ${target}`),
+    ).toEqual(PASS_LEDGER);
+});
+
+test('an echo -n report fails closed', () => {
+  expect(
+    headAfter(
+      'echo -n "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('a ledger write without a final newline fails closed', () => {
+  // The next append joins the open line: a printf report without ``\n``
+  // hides the next report, and a bare ``x`` makes the next report's line
+  // start with ``x``, which the ledger lookup skips.
+  expect(
+    headAfter(
+      'printf \'Task 2: report NEEDS_CONTEXT head=1234567 a\' >> "$W/progress.md"',
+      ['1234567', LEDGER_SHA],
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  for (const earlier of [
+    'echo -n x >> "$W/progress.md"',
+    `printf x >> "$W/progress.md"; ${LEDGER_REPORT.replace('$H1', '1234567')}`,
+    'echo -n x >> "$W/progress.md"; cat >> "$W/progress.md" <<EOF\nTask 2: report NEEDS_CONTEXT head=1234567 a\nEOF',
+  ])
+    expect(headAfter(earlier, ['bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('a report append behind && or || whose left side may stop it fails closed', () => {
+  // Both shells write no report in each: ``echo`` succeeds, so ``||`` skips
+  // the append; ``false`` fails; the failed ``test`` leaves the append
+  // unrun and ``true`` makes the call succeed; ``|| echo`` may stand in for
+  // a failed append; a function, an exit trap or ``exit`` ends the shell
+  // with status 0; ``&`` runs the list in the background.
+  for (const earlier of [
+    `echo "$(date)" || ${EARLIER_REPORT}`,
+    `false "$(date)" && ${EARLIER_REPORT}`,
+    `test -e nonexistent && ${EARLIER_REPORT}; true`,
+    `test -e nonexistent && ${EARLIER_REPORT}\ntrue`,
+    `test -e nonexistent && ${EARLIER_REPORT} || echo failed`,
+    `test -e nonexistent &&\n  ${EARLIER_REPORT}\ntrue`,
+    `test -e nonexistent && cat >> "$W/progress.md" <<EOF\nTask 2: report NEEDS_CONTEXT head=1234567 x\nEOF\ntrue`,
+    `f() { exit 0; }; f && ${EARLIER_REPORT}`,
+    `trap 'exit 0' EXIT; test -e nonexistent && ${EARLIER_REPORT}`,
+    `true && exit && ${EARLIER_REPORT}`,
+    `test -e nonexistent && ${EARLIER_REPORT} &\nwait`,
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('a report append ending the call behind && counts', () => {
+  // The call succeeded, so its last list ran to its end: both shells write
+  // the report.
+  for (const earlier of [
+    'H=$(git rev-parse --short HEAD) && echo "Task 2: report NEEDS_CONTEXT head=$H z" >> "$W/progress.md"',
+    'H=$(git rev-parse --short HEAD) &&\n  echo "Task 2: report NEEDS_CONTEXT head=$H z" >> "$W/progress.md"',
+    'cd /tmp && cat >> "$W/progress.md" <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF',
+    `[ -n "$H1" ] && ${LEDGER_REPORT}`,
+    `${EARLIER_REPORT} || echo failed`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+});
+
+test("an ANSI-C quote a \\' leaves open hides the lines below it", () => {
+  // ``\'`` does not close ``$'...'``, so the report line is quoted text in
+  // both shells.
+  for (const earlier of [
+    `echo $'a\\'b\n${EARLIER_REPORT}\n'`,
+    `echo $'a\\'b; \\\n${EARLIER_REPORT}\n'`,
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {

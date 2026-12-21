@@ -93,9 +93,3 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`,
 `red_counts` in `evidence/2026-12-16-lanes-cleanup/tally.py` reads only commands whose first word is `git`, so `X=1 git stash`, `GIT_DIR=x git stash` and `{ git stash; }` count nothing, and a quoted argument starting with `<` or `>` is read as a redirection. Each can only make `red-git` read low; the campaign README states the misses.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), Task 7 reviews
-
-# 2026-12-17: later check: report shapes left after the final review
-
-Found during the final review of the lanes cleanup evals plan, in `src/check/lane-sequence.ts`: a head variable whose value is itself `$NAME` still shifts the later check's report index by one (pre-existing, contrived); the `'\''` quoting idiom drops a literal head (fails closed); a head in a separate echo segment is not read; a ledger target split by quotes (`"$W"/progress.md`) makes the index unknown, a false UNKNOWN; and an `echo -n` report joins the next append in the ledger while the transcript counts two reports.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), final review late items
