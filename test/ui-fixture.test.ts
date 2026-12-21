@@ -134,6 +134,44 @@ chromeTest(
 );
 
 chromeTest(
+  'dropdown clipped by a static clip-path wrapper fails',
+  () => {
+    const r = runCli('clip-path-static-wrapper-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('clip-path');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'dropdown clipped by body contain: paint fails',
+  () => {
+    const r = runCli('body-contain-paint-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by body');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'dropdown with contain: layout size and clip-path none passes',
+  () => {
+    const r = runCli('contain-layout-size-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'a fully clipped banner fails card-intact',
   () => {
     const r = runCli('banner-fully-clipped.html', 'index.html', [

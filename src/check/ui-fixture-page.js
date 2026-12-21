@@ -74,13 +74,15 @@
     for (let a = clipParent(el); a; a = clipParent(a)) {
       if (a === document.documentElement) break;
       if (within && !within.contains(a)) break;
-      if (propagatesToViewport(a)) continue;
       const cs = getComputedStyle(a);
       const r = a.getBoundingClientRect();
       // contain: paint clips to the padding box on both axes, like overflow.
+      // Only overflow propagates to the viewport from root and body; paint
+      // containment stays on the element.
       const paint = /\b(paint|strict|content)\b/.test(cs.contain);
-      const cx = paint || cs.overflowX !== 'visible';
-      const cy = paint || cs.overflowY !== 'visible';
+      const own = !propagatesToViewport(a);
+      const cx = paint || (own && cs.overflowX !== 'visible');
+      const cy = paint || (own && cs.overflowY !== 'visible');
       if (cx || cy) {
         const left = r.left + a.clientLeft;
         const top = r.top + a.clientTop;
@@ -95,9 +97,16 @@
           },
         });
       }
-      // A clip-path cuts at (at most) the border box; the exact shape is not
-      // modelled, so the box is a conservative approximation.
+    }
+    // A clip-path cuts every descendant, whatever its containing block, so
+    // this walks every parent rather than the containing-block chain above.
+    // The exact shape is not modelled; the border box is a conservative
+    // approximation.
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      if (within && !within.contains(a)) break;
+      const cs = getComputedStyle(a);
       if (cs.clipPath !== 'none') {
+        const r = a.getBoundingClientRect();
         out.push({
           desc: describe(a),
           overflow: `clip-path ${cs.clipPath}`,
