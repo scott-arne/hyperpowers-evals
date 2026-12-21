@@ -656,6 +656,8 @@ interface SimpleCommand {
   text: string;
   /** Its words, still quoted, without redirection operators or targets. */
   words: string[];
+  /** Its redirection targets (heredoc delimiters among them), still quoted. */
+  targets: string[];
   /** Whether a pipe feeds it the previous command's output. */
   piped: boolean;
   /** How many heredocs (``<<``, ``<<-``) feed it. */
@@ -671,6 +673,7 @@ function simpleCommands(segment: string): SimpleCommand[] {
   const fresh = (piped: boolean): SimpleCommand => ({
     text: '',
     words: [],
+    targets: [],
     piped,
     heredocs: 0,
   });
@@ -680,7 +683,7 @@ function simpleCommands(segment: string): SimpleCommand[] {
   let target = false;
   let wordStart = true;
   const endWord = (command: SimpleCommand): void => {
-    if (word !== '' && !target) command.words.push(word);
+    if (word !== '') (target ? command.targets : command.words).push(word);
     if (word !== '') target = false;
     word = '';
   };
@@ -848,23 +851,6 @@ function separatedSegments(line: string): { text: string; sep: string }[] {
   return segments;
 }
 
-// Commands after which the rest of an and-or list may not run although the
-// call succeeds: ``false`` fails, the others may end the shell (or a loop) or
-// run code the transcript does not show.
-const LIST_STOPPERS = new Set([
-  '.',
-  'break',
-  'continue',
-  'eval',
-  'exec',
-  'exit',
-  'false',
-  'kill',
-  'logout',
-  'return',
-  'source',
-  'trap',
-]);
 // A single ``&`` that runs the command before it in the background (not
 // ``&&``, ``&>``, ``>&`` or ``|&``), in text whose quoting is removed.
 const BACKGROUND = /(?<![&>|])&(?![&>])/;
@@ -872,66 +858,214 @@ const BACKGROUND = /(?<![&>|])&(?![&>])/;
 // and a function may end the shell under any command name.
 const CALL_STOPPER = /(?:^|[\s;&|(])trap(?=\s)|\(\s*\)|(?:^|[\s;&|])function\s/;
 
+// The commands known not to end the shell or a subshell, leave a loop or
+// function, or change how the shell runs later commands: builtins that only
+// print, test or change directory, the keywords that open a ``for`` or
+// ``case`` (whose bodies are read as commands of their own), and programs,
+// which run in a child process. Every other command may (``exit``, ``exec``
+// with a command, ``set -u``, ``shopt -so``, ``source``, ``eval``, zsh's
+// ``bye`` and ``noglob``, ``false``, which stops its and-or list), so the
+// list is an allowlist: a stopper missing from a list of stoppers would let
+// a guessed head pass. Its programs are those real controller calls run
+// before a report (``git``, ``python3``, ``npm``, piped to ``tail``).
+const SAFE_COMMANDS = new Set([
+  ':',
+  '[',
+  '[[',
+  'awk',
+  'bash',
+  'bun',
+  'case',
+  'cat',
+  'cd',
+  'date',
+  'echo',
+  'for',
+  'git',
+  'grep',
+  'head',
+  'jq',
+  'ls',
+  'mkdir',
+  'node',
+  'npm',
+  'printf',
+  'pwd',
+  'python3',
+  'sed',
+  'sort',
+  'tail',
+  'tee',
+  'test',
+  'true',
+  'wait',
+  'wc',
+]);
+// Words that close a compound command; a redirection may follow them.
+const CLOSERS = new Set(['}', 'done', 'esac', 'fi']);
+// An assignment word, its name in group 1.
+const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
+// Variables whose assignment fails, which ends the shell: those Bash and zsh
+// hold read-only (``readonly -p`` in each), and the user and group IDs, which
+// zsh tries to change.
+const FAILING_ASSIGNMENTS = new Set([
+  'ARGC',
+  'BASHOPTS',
+  'BASH_VERSINFO',
+  'EGID',
+  'EUID',
+  'GID',
+  'HISTCMD',
+  'LINENO',
+  'PPID',
+  'SHELLOPTS',
+  'TTYIDLE',
+  'UID',
+  'ZSH_EVAL_CONTEXT',
+  'ZSH_SUBSHELL',
+  'status',
+  'zsh_eval_context',
+]);
+// ``[[`` operators that read their operands as arithmetic, which zsh fails on
+// when a value is not a number, or as a regular expression.
+const COMPUTING_TESTS = new Set([
+  '-eq',
+  '-ne',
+  '-lt',
+  '-le',
+  '-gt',
+  '-ge',
+  '=~',
+]);
+// The parameter expansions known not to fail: ``${NAME}``, ``${#NAME}``, a
+// default or alternative value (``${NAME:-word}``) and a prefix or suffix
+// removal (``${W%/*}``), with plain text. Any other may end the shell:
+// ``${X:?}``, ``${X?}``, a bad substitution, a substring before the start, a
+// pattern zsh cannot read (``${X%(}``), Bash's ``${ cmd; }``.
+const SAFE_BRACE =
+  /^\$\{(?:#?(?:[A-Za-z_][A-Za-z0-9_]*|\d+)|[A-Za-z_][A-Za-z0-9_]*(?::?[-+][^${}()`\\~*?[\]|<>]*|(?:%%?|##?)[\w./*-]*))\}/;
+// Arithmetic known not to fail: constants only. A name may hold a value the
+// shell cannot compute, and a division may divide by zero.
+const SAFE_ARITHMETIC = /^\$(?:\(\([\d\s+*-]*\)\)|\[[\d\s+*-]*\])/;
+
 /**
- * Whether one of a segment's commands has a name in ``stoppers``, or a name
- * the shell expands or globs, which may be any of them.
+ * Whether an expansion in text the shell expands may fail, which ends the
+ * shell: a parameter expansion other than ``SAFE_BRACE``, arithmetic other
+ * than constants, or zsh's ``$~NAME``, which may glob.
+ *
+ * :param live: The text, with what the shell takes literally blanked out.
  */
-function namesStopper(segment: string, stoppers: Set<string>): boolean {
-  return simpleCommands(segment).some((command) => {
-    for (const word of command.words) {
-      const text = decodedWord(word);
-      if (RESERVED.has(text) || WRAPPERS.has(text) || PREFIX_WORD.test(text))
-        continue;
-      // A lone ``[`` or ``[[`` is the test command, not a glob.
-      if (text === '[' || text === '[[') return false;
-      return stoppers.has(text) || /[$`*?[{]/.test(word);
+function expansionMayFail(live: string): boolean {
+  for (const m of live.matchAll(/\$(?:\{|\(\(|\[|~)/g)) {
+    const rest = live.slice(m.index);
+    if (m[0] === '$~') return true;
+    if (!(m[0] === '${' ? SAFE_BRACE : SAFE_ARITHMETIC).test(rest)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether zsh may fail on a word, which ends the shell: an unquoted glob that
+ * may match nothing, ``~name`` that may name no user or directory, or
+ * ``=cmd`` that may name no command (``==`` too). In an assignment only a
+ * ``~name`` after the ``=`` or a ``:`` expands.
+ */
+function wordMayFail(word: string, assignment: boolean): boolean {
+  let unquoted = '';
+  for (const piece of shellPieces(word))
+    unquoted += piece.quoted ? '_'.repeat(piece.text.length) : piece.text;
+  unquoted = unquoted.replace(/\$\{[^}]*\}|\$\(\([^)]*\)\)|\$[?#*@$!-]/g, (e) =>
+    '_'.repeat(e.length),
+  );
+  if (assignment) return /(?:^|[=:])~(?![/:]|$)/.test(unquoted);
+  if (/^(?:\[\[?|\]\]?)$/.test(unquoted)) return false;
+  return (
+    GLOB.test(unquoted) || /^~(?!\/|$)/.test(unquoted) || /^=./.test(unquoted)
+  );
+}
+
+/**
+ * Whether a simple command may end the shell or a subshell, or keep later
+ * commands from running, although the call succeeds. Assignments, reserved
+ * words and the wrappers that run the command after them (``command``,
+ * ``builtin``, ``time``, ``env``) are read past to the command name, which
+ * must be in ``SAFE_COMMANDS`` or a literal path to a program. ``exec`` is
+ * safe only with nothing but redirections, and ``[[`` only without
+ * ``COMPUTING_TESTS``. Any word or target zsh may fail on
+ * (``wordMayFail``), or an assignment to ``FAILING_ASSIGNMENTS``, may end it
+ * too.
+ */
+function commandMayStop(command: SimpleCommand, resumed = false): boolean {
+  const { words } = command;
+  if (command.targets.some((t) => wordMayFail(t, false))) return true;
+  if (resumed) return words.some((w) => wordMayFail(w, false));
+  let wrapped = false;
+  for (const [at, word] of words.entries()) {
+    const assigned = ASSIGNMENT.exec(word);
+    if (assigned !== null && !wrapped) {
+      if (FAILING_ASSIGNMENTS.has(assigned[1] as string)) return true;
+      if (wordMayFail(word, true)) return true;
+      continue;
     }
-    return false;
-  });
+    const text = decodedWord(word);
+    if (wrapped && PREFIX_WORD.test(text)) continue;
+    if (RESERVED.has(text) || CLOSERS.has(text)) continue;
+    if (text !== 'exec' && WRAPPERS.has(text)) {
+      wrapped = true;
+      continue;
+    }
+    const rest = words.slice(at + 1);
+    if (wordMayFail(word, false) || rest.some((w) => wordMayFail(w, false)))
+      return true;
+    if (text === 'exec') return rest.length > 0;
+    if (text === '[[')
+      return rest.some((w) => COMPUTING_TESTS.has(decodedWord(w)));
+    if (SAFE_COMMANDS.has(text)) return false;
+    return !text.includes('/') || /[$`]/.test(word);
+  }
+  return false;
+}
+
+/**
+ * The text the shell expands in a segment, with what it takes literally
+ * (single or ANSI-C quotes, escapes) blanked out.
+ */
+function liveText(segment: string): string {
+  return shellPieces(segment)
+    .map((piece) =>
+      piece.literal ? '_'.repeat(piece.text.length) : piece.text,
+    )
+    .join('');
+}
+
+/**
+ * Whether a segment may keep the rest of the call from running although the
+ * call succeeds: one of its commands may stop the shell (``commandMayStop``),
+ * an expansion in it may fail (``expansionMayFail``), or it holds a ``trap``
+ * or a function definition. Read wherever the segment stands: a stopper inside
+ * a compound command (``{ exit 0; }``, ``if ...; then exit; fi``), a subshell
+ * (``(set -u; ...); true``) or behind ``||`` (``cd x || exit 0``) ends the
+ * call, or the part of it that writes a report, too.
+ */
+function mayStopCall(segment: string, resumed = false): boolean {
+  if (CALL_STOPPER.test(segment) || CALL_STOPPER.test(decodeShell(segment)))
+    return true;
+  // A ``\`` that continues the line is no word.
+  const text = segment.replace(/\\\s*$/, '');
+  if (expansionMayFail(liveText(text))) return true;
+  return simpleCommands(text).some((command, k) =>
+    commandMayStop(command, resumed && k === 0),
+  );
 }
 
 /**
  * Whether a segment of an and-or list may keep the list's later parts from
- * running although the call succeeds: it runs in the background, or one of
- * its commands is in ``LIST_STOPPERS`` or has a name the shell expands or
- * globs.
+ * running although the call succeeds: it runs in the background, or it
+ * ``mayStopCall``.
  */
-function mayStopList(segment: string): boolean {
+function mayStopList(segment: string, resumed = false): boolean {
   if (BACKGROUND.test(segment.replace(QUOTED, ' '))) return true;
-  return namesStopper(segment, LIST_STOPPERS);
-}
-
-// Commands after which the rest of the call may not run although the call
-// succeeds: those of ``LIST_STOPPERS`` that may end the shell or run code the
-// transcript does not show, and ``alias``, which may make a later command
-// name any of them. ``false`` stops only its and-or list.
-const CALL_STOPPERS = new Set(
-  [...LIST_STOPPERS, 'alias'].filter((name) => name !== 'false'),
-);
-
-// An option word of ``set`` or ``setopt`` that may turn on ``errexit`` or
-// zsh's ``err_return``.
-const ERREXIT_OPTION = /^[-+][A-Za-z]*e|^(?:no_?)?err_?(?:exit|return)$/i;
-
-/**
- * Whether a segment may keep the rest of the call from running although the
- * call succeeds: one of its commands is in ``CALL_STOPPERS`` or has a name
- * the shell expands or globs, it holds a ``trap`` or a function definition,
- * or it turns on ``errexit``, which ends a subshell or pipeline part early
- * while a later command still sets the call's status. Read wherever the
- * segment stands: a stopper inside a compound command (``{ exit 0; }``,
- * ``if ...; then exit; fi``) or behind ``||`` (``cd x || exit 0``) ends the
- * call too.
- */
-function mayStopCall(segment: string): boolean {
-  if (CALL_STOPPER.test(segment) || CALL_STOPPER.test(decodeShell(segment)))
-    return true;
-  if (namesStopper(segment, CALL_STOPPERS)) return true;
-  return simpleCommands(segment).some((command) => {
-    const words = command.words.map(decodedWord);
-    const at = words.findIndex((w) => w === 'set' || w === 'setopt');
-    return at >= 0 && words.slice(at + 1).some((w) => ERREXIT_OPTION.test(w));
-  });
+  return mayStopCall(segment, resumed);
 }
 
 /**
@@ -1551,13 +1685,15 @@ function literalReports(segment: string): ReportEntry[] | undefined {
  * its line; report text behind ``&&`` or ``||``, unless its and-or list ends
  * the call (which succeeded, so every part ran), only ``&&`` joins it, and no
  * part may stop it early (``mayStopList``, a ``trap`` or a function); every
- * report after a segment that may end the call with status 0 wherever it
- * stands (``mayStopCall``: ``exit`` in a compound command or behind ``||``,
- * an alias, ``errexit``); a variable head in a call that writes a literal
- * ``$`` (``H1='$H0'``, ``D='$'; H1="${D}H0"``), which the variable may hold,
- * so that the ledger line reads ``head=$H0``; and every report of a call
- * whose command text holds ``$$'``, whose quotes Bash and zsh pair
- * differently.
+ * report after a segment that may end the call, or the subshell or pipeline
+ * part writing the report, with status 0 wherever it stands (``mayStopCall``:
+ * any command outside the ``SAFE_COMMANDS`` allowlist, such as ``exit`` in a
+ * compound command or behind ``||``, ``exec cmd`` or ``set -u``, an expansion
+ * that may fail, a word zsh may fail on); a variable head in a call that
+ * writes a literal ``$`` (``H1='$H0'``, ``D='$'; H1="${D}H0"``), which the
+ * variable may hold, so that the ledger line reads ``head=$H0``; and every
+ * report of a call whose command text holds ``$$'``, whose quotes Bash and
+ * zsh pair differently.
  *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
@@ -1668,8 +1804,13 @@ function needsReportHeads(command: string): ReportEntry[] {
   // Where in ``heads`` the reports after the call's first segment that
   // ``mayStopCall`` start: the call may have ended there with status 0.
   let stopAt: number | undefined;
-  const noteStop = (seg: string): void => {
-    if (stopAt === undefined && mayStopCall(seg)) stopAt = heads.length;
+  // Whether the line being read starts inside a quote an earlier line left
+  // open, so its first words are arguments of that line's command.
+  let resumed = false;
+  /** :param first: Whether it is the first segment of its command line. */
+  const noteStop = (seg: string, first: boolean): void => {
+    if (stopAt === undefined && mayStopCall(seg, resumed && first))
+      stopAt = heads.length;
   };
   /**
    * End the list being read. A part behind ``&&`` or ``||`` ran for sure only
@@ -1707,7 +1848,7 @@ function needsReportHeads(command: string): ReportEntry[] {
       closeList(false);
       conditional = false;
     }
-    list.stops ||= mayStopList(text);
+    list.stops ||= mayStopList(text, resumed && first);
     return conditional;
   };
   /** The separator the command line's segments end in, which ``carry`` keeps. */
@@ -1751,6 +1892,7 @@ function needsReportHeads(command: string): ReportEntry[] {
   };
   for (let i = 0; i < lines.length; i++) {
     const prefix = carried;
+    resumed = prefix !== '';
     let line = prefix + (lines[i] as string);
     carried = '';
     const start = i;
@@ -1820,7 +1962,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         // start is marked, for ``closeList`` to judge.
         if (enterSegment(seg, sep, k === 0) === true && occurrences(seg) > 0)
           list.marks.push(heads.length);
-        noteStop(seg);
+        noteStop(seg, k === 0);
         if (coversOthers(seg)) shared = true;
         if (!inert(seg)) allInert = false;
         // A reader or printer whose output no pipe, ``tee``, redirection or
@@ -1945,7 +2087,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         if (mayWriteLedger(seg)) behind = true;
         behindReports += occurrences(seg);
       }
-      noteStop(seg);
+      noteStop(seg, k === 0);
       if (coversOthers(seg)) shared = true;
       if (!inert(seg)) allInert = false;
       if (mayWriteLedger(seg)) ledgerWrites++;

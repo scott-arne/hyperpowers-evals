@@ -2485,6 +2485,97 @@ test("a background call's report fails closed", () => {
   }
 });
 
+test('a command not known to keep the shell running fails closed', () => {
+  // Each leaves the ledger empty with status 0 in a shell that runs it:
+  // ``exec`` with a command (both); zsh's ``bye`` and ``noglob exit`` and
+  // Bash's ``mapfile -C`` callback and ``shopt -so errexit`` (the other shell
+  // lacks the command and writes the report, so the shells disagree); and
+  // nounset ending a subshell whose status ``true`` replaces (both).
+  for (const earlier of [
+    `exec true\n${EARLIER_REPORT}`,
+    `exec true && ${EARLIER_REPORT}`,
+    `{ exec true; } && ${EARLIER_REPORT}`,
+    `bye\n${EARLIER_REPORT}`,
+    `noglob exit 0\n${EARLIER_REPORT}`,
+    `mapfile -C 'exit 0;:' -c 1 A < /etc/hosts\n${EARLIER_REPORT}`,
+    `(shopt -so errexit; false; ${EARLIER_REPORT}); true`,
+    `(set -u; : "$NOPE"; ${EARLIER_REPORT}); true`,
+    `(set -o nounset; : "$NOPE"; ${EARLIER_REPORT}); true`,
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('an expansion that may fail before a report fails closed', () => {
+  // A failed expansion ends the shell, here a subshell whose status
+  // ``true`` replaces: ``${X:?}`` and ``${X?}`` (both shells), arithmetic
+  // dividing by zero (both), a pattern zsh cannot read, an arithmetic ``[[``
+  // test on a value zsh cannot compute, and Bash 5.3's ``${ cmd; }``, which
+  // runs ``exit`` in the shell itself.
+  for (const earlier of [
+    `(: "\${NOPE:?}"; ${EARLIER_REPORT}); true`,
+    `(: "\${NOPE?}"; ${EARLIER_REPORT}); true`,
+    `(echo $((1/0)); ${EARLIER_REPORT}); true`,
+    `(echo \${X%(}; ${EARLIER_REPORT}); true`,
+    `(n="1+"; [[ $n -eq 0 ]]; ${EARLIER_REPORT}); true`,
+    `echo \${ exit 0; }\n${EARLIER_REPORT}`,
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('a word zsh may fail on before a report fails closed', () => {
+  // zsh ends the subshell; Bash writes the report, so the shells disagree:
+  // a glob that matches nothing, ``~user`` naming no user (as an argument
+  // and after an assignment's ``=``), ``==`` read as ``=cmd``, and an
+  // assignment to a read-only variable.
+  for (const earlier of [
+    `(echo /nonexist*; ${EARLIER_REPORT}); true`,
+    `(echo ~nosuchuser1; ${EARLIER_REPORT}); true`,
+    `(X=~nosuchuser1; ${EARLIER_REPORT}); true`,
+    `([ a == b ]; ${EARLIER_REPORT}); true`,
+    `(status=1; ${EARLIER_REPORT}); true`,
+  ])
+    for (const ledgerReportHeads of [
+      [LEDGER_SHA, 'bbbbbbb'],
+      ['aaaaaaa', LEDGER_SHA],
+    ])
+      expect(headAfter(earlier, ledgerReportHeads)).toEqual({
+        passed: false,
+        reason: NO_HEAD_REASON,
+      });
+});
+
+test('commands real controller calls run before a report keep it', () => {
+  // Shapes from controller calls that append to a ledger: assignments, a
+  // ``$(...)`` the assignment takes, cd, git and python3 piped to tail, a
+  // literal script path, exec with only a redirection, safe parameter
+  // expansions, a background report the call waits for, and a heredoc body
+  // whose failed expansion fails only its own command. Both shells write
+  // the one report.
+  for (const earlier of [
+    `cd "$W" && H=$(echo $H0) && echo "Task 2: report NEEDS_CONTEXT head=$H z" >> "$W/progress.md"`,
+    `git --version | tail -1; python3 -c "print(1)" | tail -1; ${EARLIER_REPORT}`,
+    `S=/tmp; W2=$(cd "$W" && pwd)\nscripts/review-package x || true\n${EARLIER_REPORT}`,
+    `exec 3>&1\n${EARLIER_REPORT}`,
+    `echo "$(date)"; W2=\${W%/}; echo \${#W} $?; ${EARLIER_REPORT}`,
+    `${EARLIER_REPORT} & wait`,
+    `grep -c x /dev/null; ls "$W" | head -1; ${EARLIER_REPORT}`,
+    `(cat <<EOF\n\${NOPE:?}\nEOF\n${EARLIER_REPORT}); true`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+  expect(
+    headAfter(
+      `S=/tmp; D=$W\ncat >> $W/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=1a2b3c4 x\nEOF`,
+      ['1a2b3c4', LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {
