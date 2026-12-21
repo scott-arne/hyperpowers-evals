@@ -76,12 +76,6 @@ Two logs naming the same run id make the tally exit 1 with an unreadable-validat
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md`, plan `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces-evals.md` (removed at finish; in git history), Task 10 review
 
-# 2026-12-17: later check: pre-existing misaligned and lost-pass shapes
-
-Pre-existing in `src/check/lane-sequence.ts`: line continuations, `\n` inside printf or `echo -e` text, a word before the report, and `>&2` after the append misalign the report count; `splitOutsideQuotes` ignores comments, so a commented report counts; `HEREDOC` matches `<<<` here-strings and `<<` inside quotes; lines below an unread heredoc opener after a join are parsed as commands. Three shapes now fail closed and lose a pass: a heredoc after a line with an open quote, and a ledger append whose call also greps or echoes the report text. No test mixes a literal report with a variable one, though several tests pass through literal reports.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md`, plan `docs/hyperpowers/plans/2026-12-16-lanes-cleanup-evals.md` (removed at finish; in git history), Tasks 1 and 2 reviews
-
 # 2026-12-17: relay test: no RED seen for commandHolding's unquoted-argument refusal
 
 `commandHolding` in `test/scenario-sdd-parallel-lanes-relay.test.ts` and its test that it refuses an unquoted argument were written together, so the test was never seen failing. Its assertions pin the behaviour.

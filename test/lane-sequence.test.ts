@@ -1849,6 +1849,204 @@ test.each([
   });
 });
 
+// The earlier report counts exactly once, so the later variable report takes
+// the second ledger head.
+const PASS_LEDGER = { passed: true, reason: 'pass', head: LEDGER_SHA };
+const headAfter = (
+  earlier: string,
+  ledgerReportHeads: string[] = ['aaaaaaa', LEDGER_SHA],
+): LaneBarResult =>
+  laneBar(laterAfterEarlier(earlier), 'later', { ledgerReportHeads });
+const LEDGER_REPORT =
+  'echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"';
+
+test('later aligns after a line continuation', () => {
+  expect(
+    headAfter(
+      'echo "Task 2: report NEEDS_CONTEXT head=$H1 a" \\\n  >> "$W/progress.md"',
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('later aligns with \\n inside printf text', () => {
+  expect(
+    headAfter(
+      String.raw`printf "Task 2: report NEEDS_CONTEXT head=$H1 a\nmore\n" >> "$W/progress.md"`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('later aligns with \\n inside echo -e text', () => {
+  expect(
+    headAfter(
+      String.raw`echo -e "Task 2: report NEEDS_CONTEXT head=$H1 a\nmore" >> "$W/progress.md"`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a word before the report is not a ledger report', () => {
+  // The ledger reader counts only lines that start with the report.
+  expect(
+    headAfter(
+      'echo "note: Task 2: report NEEDS_CONTEXT head=$H0 a" >> "$W/progress.md"',
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('later fails closed with >&2 after the append', () => {
+  // Bash moves stdout to stderr, so the ledger gets nothing; zsh's MULTIOS
+  // writes the report to both. Either count may be wrong.
+  for (const ledgerReportHeads of [['aaaaaaa', LEDGER_SHA], [LEDGER_SHA]]) {
+    expect(
+      headAfter(
+        'echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md" >&2',
+        ledgerReportHeads,
+      ),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
+test('later ignores a commented report', () => {
+  expect(
+    headAfter(
+      `# echo "Task 2: report NEEDS_CONTEXT head=$H0 z" >> "$W/progress.md"\n${LEDGER_REPORT}`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a here-string is not a heredoc', () => {
+  expect(headAfter(`cat <<< "x"\n${LEDGER_REPORT}`)).toEqual(PASS_LEDGER);
+});
+
+test('<< inside quotes is not a heredoc', () => {
+  expect(headAfter(`echo "a << b"\n${LEDGER_REPORT}`)).toEqual(PASS_LEDGER);
+});
+
+test('lines below an unread heredoc opener are not commands', () => {
+  expect(
+    headAfter(
+      `cat <<EOF >> notes.md\necho "Task 2: report NEEDS_CONTEXT head=$H0 z" >> "$W/progress.md"\nEOF\n${LEDGER_REPORT}`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a heredoc after an open-quote line passes', () => {
+  expect(
+    headAfter(
+      'git commit -qm "a\nb"\ncat >> "$W/progress.md" <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 a\nEOF',
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('an append whose call also greps the report passes', () => {
+  expect(
+    headAfter(
+      `${LEDGER_REPORT}; grep -c "Task 2: report NEEDS_CONTEXT" "$W/progress.md"`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('an append whose call also echoes the report text passes', () => {
+  expect(
+    headAfter(`${LEDGER_REPORT}; echo "wrote Task 2: report NEEDS_CONTEXT"`),
+  ).toEqual(PASS_LEDGER);
+  // The echoed text holds the whole report, head and all.
+  expect(
+    headAfter(
+      `${LEDGER_REPORT}; echo "wrote Task 2: report NEEDS_CONTEXT head=$H1 a"`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('an echo of the report text beside two ledger writes fails closed', () => {
+  expect(
+    headAfter(
+      `${LEDGER_REPORT}; echo ok >> "$W/progress.md"; echo "Task 2: report NEEDS_CONTEXT head=$H1 a"`,
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('later reads a report after a \\n as the shell may expand it', () => {
+  // printf and echo -e always expand it.
+  for (const earlier of [
+    String.raw`printf "x\nTask 2: report NEEDS_CONTEXT head=$H1 a\n" >> "$W/progress.md"`,
+    String.raw`echo -e "x\nTask 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+  // Plain echo expands it under zsh, not under Bash.
+  expect(
+    headAfter(
+      String.raw`echo "x\nTask 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"`,
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('report lines the ledger lookup skips are not counted', () => {
+  for (const earlier of [
+    // Single quotes write ``head=$H1`` as it stands.
+    String.raw`printf 'x %% y\nTask 2: report NEEDS_CONTEXT head=$H1 a\n' >> "$W/progress.md"`,
+    'echo "x; Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"',
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA])).toEqual(PASS_LEDGER);
+});
+
+test('a heredoc body a later command may run is not data', () => {
+  expect(
+    headAfter(
+      `cat <<EOF > s.sh\necho "Task 2: report NEEDS_CONTEXT head=$H0 z" >> "$W/progress.md"\nEOF\nbash s.sh\n${LEDGER_REPORT}`,
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('a comment whose quoting may be misread fails closed', () => {
+  expect(
+    headAfter(
+      `echo "$(date)" # echo "Task 2: report NEEDS_CONTEXT head=$H0 z" >> "$W/progress.md"\n${LEDGER_REPORT}`,
+    ),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('a literal and a variable report mix', () => {
+  expect(
+    headAfter(
+      'echo "Task 2: report NEEDS_CONTEXT head=1a2b3c4 a" >> "$W/progress.md"; echo "Task 2: report NEEDS_CONTEXT head=$H1 b" >> "$W/progress.md"',
+      ['1a2b3c4', 'aaaaaaa', LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('later reads a continued line in an unquoted heredoc body as one report', () => {
+  // The shell joins the two body lines into one ledger line, so the report
+  // counts once, with the head the second line spells.
+  expect(
+    headAfter(
+      'cat >> "$W/progress.md" <<EOF\nTask 2: report NEEDS_CONTEXT \\\nhead=$H1 a\nEOF',
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a continued body line hides the delimiter after it', () => {
+  // The shell joins ``x \`` and ``EOF`` into one body line, so the report
+  // below them is body text cat writes to notes.md, not a command.
+  expect(
+    headAfter(`cat >> notes.md <<EOF\nx \\\nEOF\n${LEDGER_REPORT}\nEOF`, [
+      LEDGER_SHA,
+    ]),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a quoted heredoc body does not join continued lines', () => {
+  // The first line is a headless report the ledger skips, and the second
+  // does not start with the report: neither counts.
+  expect(
+    headAfter(
+      'cat >> "$W/progress.md" <<\'EOF\'\nTask 2: report NEEDS_CONTEXT \\\nhead=$H1 a\nEOF',
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {

@@ -280,8 +280,10 @@ function isLaneDispatch(
 // subshell, ``&`` (background or ``&&``) and ``|`` (a pipe or ``||``).
 const LEDGER_APPEND =
   /(?<![\d&>])1?>>\s*(?:"[^"]*"|'[^']*'|[^\s"'<>;|&])*(?:progress\.md|"[^"]*progress\.md"|'[^']*progress\.md')(?=\s|;|<|\)|&|\||$)/;
-// ``&>`` and ``&>>`` take stdout too.
-const LATER_STDOUT_REDIRECT = /(?<![\d&>])(?:&|1)?>>?(?![>&])/;
+// ``&>`` and ``&>>`` take stdout too, and so does a dup (``>&2``, ``1>&-``)
+// other than ``>&1``. Where it goes then depends on the shell: Bash moves
+// stdout off the ledger, while zsh's MULTIOS writes to both.
+const LATER_STDOUT_REDIRECT = /(?<![\d&>])(?:&|1)?>>?(?!>)(?!&1(?!\d))/;
 // A complete quoted string or a backslash escape, as the shell reads them
 // outside quotes. Left-to-right matching pairs the quotes as the shell does,
 // so a quote character left over after removing these is an open quote.
@@ -294,8 +296,10 @@ const SHELL_TOKEN =
 /**
  * Whether the text leaves stdout appended to ``progress.md``. Only a stdout
  * append counts (``>>`` or ``1>>``): ``2>>`` does not put the payload in the
- * ledger, and a later stdout redirection elsewhere on the line takes stdout
- * away from it. ``&>>`` does put it there, but is not read here:
+ * ledger, and a later stdout redirection elsewhere on the line, a dup such as
+ * ``>&2`` included, takes stdout away from it (or, under zsh, copies it), so
+ * whether the ledger gets the payload is not known. ``&>>`` does put it
+ * there, but is not read here:
  * ``mayWriteLedger`` sees it, so its report makes the index unknown. A ``>``
  * inside a quoted string after the append is payload, not a redirection.
  */
@@ -833,6 +837,8 @@ function splitOutsideQuotes(line: string): string[] {
 const ECHO = /^\s*(?:\(\s*)*(?:echo|printf)\s/;
 // A command that only reads: report text in it is a pattern, not a report.
 const READER = /^\s*(?:grep|egrep|fgrep|rg)\s/;
+// A command that only prints its arguments.
+const PRINTER = /^\s*(?:echo|printf)\s/;
 // A segment whose redirection covers other segments' output too: a compound
 // command's closer, or ``exec``.
 const SHARED_REDIRECT = /^\s*(?:[})]|(?:exec|done|fi|esac)(?![\w-]))/;
@@ -872,6 +878,171 @@ const QUOTED_OR_COMMENT = new RegExp(
  */
 function openQuote(text: string): string | undefined {
   return /["']/.exec(text.replace(QUOTED_OR_COMMENT, ''))?.[0];
+}
+
+// Text where ``QUOTED`` may pair quotes otherwise than the shell does: quoting
+// nested in a substitution or a parameter expansion, or ANSI-C quoting, whose
+// ``\'`` does not close it.
+const PAIRING_RISK = /\$\(|`|\$'|\$\{/;
+
+/**
+ * Whether the shell continues the line onto the next: it ends in a ``\``
+ * outside quotes and comments. Only text whose quotes ``QUOTED`` pairs as the
+ * shell does is read; a single quote keeps its ``\``-newline, so a misread
+ * pairing could join text the shell does not.
+ */
+function continuesLine(line: string): boolean {
+  if (PAIRING_RISK.test(line) || openQuote(line) !== undefined) return false;
+  return /\\$/.test(line.replace(QUOTED_OR_COMMENT, ''));
+}
+
+/**
+ * The line without its comments, or undefined when it holds a ``#`` that may
+ * start one but quoting ``QUOTED`` may pair wrongly makes that uncertain.
+ */
+function dropComments(line: string): string | undefined {
+  const text = line.replace(QUOTED_OR_COMMENT, (unit) =>
+    unit.startsWith('#') ? '' : unit,
+  );
+  if (text === line) return line;
+  return PAIRING_RISK.test(line) ? undefined : text;
+}
+
+/**
+ * Where the line's first heredoc operator starts: a ``<<`` outside quotes,
+ * comments and arithmetic that is not part of a ``<<<`` here-string. A
+ * ``$(...)`` or backquote inside double quotes reads unquoted again, as the
+ * shell reads it (``-m "$(cat <<'EOF'``).
+ *
+ * :returns: The operator's index, or -1.
+ */
+function heredocStart(line: string): number {
+  // The open contexts: a double quote, or a substitution closed by ``)`` or
+  // a backquote.
+  const open: string[] = [];
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i] as string;
+    const top = open[open.length - 1];
+    if (c === '\\') {
+      i++;
+      continue;
+    }
+    if (top === '"') {
+      if (c === '"') open.pop();
+      else if (line.startsWith('$(', i)) {
+        open.push(')');
+        i++;
+      } else if (c === '`') open.push('`');
+      continue;
+    }
+    if (c === "'" || line.startsWith("$'", i)) {
+      // ANSI-C quoting ends at a ``'`` no backslash escapes.
+      const ansiC = c === '$';
+      let j = i + (ansiC ? 2 : 1);
+      while (j < line.length && line[j] !== "'")
+        j += ansiC && line[j] === '\\' ? 2 : 1;
+      if (j >= line.length) return -1;
+      i = j;
+      continue;
+    }
+    if (line.startsWith('$((', i)) {
+      let depth = 0;
+      let j = i + 1;
+      for (; j < line.length; j++) {
+        if (line[j] === '(') depth++;
+        else if (line[j] === ')' && --depth === 0) break;
+      }
+      if (j >= line.length) return -1;
+      i = j;
+      continue;
+    }
+    if (c === '"') open.push('"');
+    else if (line.startsWith('$(', i)) {
+      open.push(')');
+      i++;
+    } else if (c === '`') {
+      if (top === '`') open.pop();
+      else open.push('`');
+    } else if (c === '(' && top === ')') open.push(')');
+    else if (c === ')' && top === ')') open.pop();
+    else if (
+      c === '#' &&
+      (i === 0 || /[\s;&|()]/.test(line[i - 1] as string))
+    ) {
+      const end = line.indexOf('\n', i);
+      if (end < 0) return -1;
+      i = end;
+    } else if (line.startsWith('<<<', i)) i += 2;
+    else if (line.startsWith('<<', i)) return i;
+  }
+  return -1;
+}
+
+/**
+ * The line's heredoc opener, as ``HEREDOC`` reads it from the first heredoc
+ * operator. Where ``QUOTED`` may misread the quoting, any ``<<`` counts, as
+ * before: a heredoc the parser misses leaves its body to be read as commands.
+ */
+function heredocOpener(line: string): RegExpExecArray | null {
+  const at = heredocStart(line);
+  if (at >= 0) return HEREDOC.exec(line.slice(at));
+  return PAIRING_RISK.test(line) ? HEREDOC.exec(line) : null;
+}
+
+// Commands that neither write a file nor run one, so a heredoc body a ``cat``
+// wrote elsewhere cannot reach the ledger through them.
+const INERT = new Set([
+  ':',
+  'cat',
+  'cd',
+  'echo',
+  'egrep',
+  'false',
+  'fgrep',
+  'grep',
+  'head',
+  'ls',
+  'printf',
+  'pwd',
+  'tail',
+  'true',
+  'wc',
+]);
+
+/**
+ * Whether every simple command of the text is one of ``INERT`` with known
+ * words, and no substitution (which runs a command) stands anywhere in it.
+ */
+function inert(text: string): boolean {
+  if (/\$\(|`|[<>]\(/.test(text)) return false;
+  return splitOutsideQuotes(text).every((seg) =>
+    simpleCommands(seg).every(
+      (c) =>
+        c.words.length === 0 ||
+        (INERT.has(decodedWord(c.words[0] as string)) &&
+          c.words.every(knownWord)),
+    ),
+  );
+}
+
+/**
+ * Whether a heredoc opener line is a lone ``cat`` that writes its body to a
+ * file that is not the ledger, or to the output: the body is then data, and
+ * its report text names no report.
+ */
+function catsBodyAside(line: string): boolean {
+  if (PAIRING_RISK.test(line) || /[<>]\(/.test(line) || mayWriteLedger(line))
+    return false;
+  if (splitOutsideQuotes(line).length !== 1) return false;
+  const commands = simpleCommands(line).filter((c) => c.words.length > 0);
+  const [command] = commands;
+  return (
+    commands.length === 1 &&
+    command !== undefined &&
+    command.heredocs === 1 &&
+    decodedWord(command.words[0] as string) === 'cat' &&
+    command.words.every(knownWord)
+  );
 }
 
 // A printf's format, its first argument when quoted.
@@ -967,6 +1138,104 @@ function reportHead(
   return ANY_HEAD_TOKEN.test(reportLine) ? UNKNOWN : undefined;
 }
 
+// Stands for a ``$`` the shell writes literally, so a ``head=$NAME`` it
+// spells does not read as a variable the shell expands.
+const LITERAL_DOLLAR = '\u0000';
+
+/** A known word as the shell writes it, a literal ``$`` marked. */
+function writtenWord(word: string): string {
+  return shellPieces(word)
+    .map((piece) =>
+      piece.literal ? piece.text.replace(/\$/g, LITERAL_DOLLAR) : piece.text,
+    )
+    .join('');
+}
+
+/**
+ * The reports a lone ``echo`` or ``printf`` segment with a known payload
+ * writes, read from its output line by line as the ledger lookup reads the
+ * ledger: a line that starts with the report is one. Escapes are read every
+ * way a shell may read them (plain echo expands them under zsh, not under
+ * Bash; printf reads ``\0402`` as ``\040`` then ``2``, ``echo -e`` as
+ * ``\0402``), and the readings must agree.
+ *
+ * :param segment: A segment that appends to the ledger.
+ * :returns: The heads, or undefined when the readings disagree or the segment
+ *   is not such a command.
+ */
+function literalReports(segment: string): ReportEntry[] | undefined {
+  const commands = simpleCommands(segment).filter((c) => c.words.length > 0);
+  const [command] = commands;
+  if (commands.length !== 1 || command === undefined || command.piped)
+    return undefined;
+  if (!outputKnown(command, false)) return undefined;
+  const [name, ...args] = command.words;
+  // The output before escapes are read, and every reading of it.
+  let written: string;
+  const readings: string[] = [];
+  if (name === 'echo') {
+    let flags = '';
+    let k = 0;
+    while (k < args.length && /^-[neE]+$/.test(decodedWord(args[k] as string)))
+      flags += decodedWord(args[k++] as string);
+    const payload = args.slice(k);
+    // zsh's echo takes a lone ``-`` as the end of its options, Bash prints it.
+    if (payload[0] !== undefined && decodedWord(payload[0]) === '-')
+      return undefined;
+    written = `${payload.map(writtenWord).join(' ')}${flags.includes('n') ? '' : '\n'}`;
+    // An octal escape without its leading 0 is one under zsh only.
+    if (/\\[1-7]/.test(written)) return undefined;
+    const lastFlag = flags.replace(/[^eE]/g, '').slice(-1);
+    if (lastFlag !== 'e') readings.push(written);
+    if (lastFlag !== 'E') readings.push(cEscapes(written, true));
+  } else {
+    const rest = decodedWord(args[0] ?? '') === '--' ? args.slice(1) : args;
+    const [format, ...values] = rest;
+    if (format === undefined) return undefined;
+    const text = writtenWord(format);
+    if (text === '%s\\n') {
+      written =
+        values.length === 0
+          ? '\n'
+          : values.map((v) => `${writtenWord(v)}\n`).join('');
+      readings.push(written);
+    } else {
+      // Extra arguments to a format with no conversion: left to the count.
+      if (values.length > 0) return undefined;
+      written = text.replace(/%%/g, '%');
+      readings.push(cEscapes(written, false), cEscapes(written, true));
+    }
+  }
+  // An escape may spell the mark itself (``\0``), which is then no ``$``.
+  const marks = (text: string): number => text.split(LITERAL_DOLLAR).length;
+  if (readings.some((output) => marks(output) !== marks(written)))
+    return undefined;
+  const lists = readings.map((output) =>
+    output
+      .split('\n')
+      .filter((line) => line.startsWith(`${REPORT} `))
+      .map((line): ReportEntry | undefined => {
+        const expanding = VARIABLE_HEAD_TOKEN.test(line);
+        // The ledger lookup takes the first sha the line holds, which a
+        // literal head after an expanded one is not.
+        if (expanding && HEAD_TOKEN.test(line)) return UNKNOWN;
+        return reportHead(
+          expanding ? line : line.replaceAll(LITERAL_DOLLAR, '$'),
+          expanding,
+        );
+      })
+      .filter((head) => head !== undefined),
+  );
+  const [first, ...others] = lists;
+  if (first === undefined) return undefined;
+  const agree = others.every(
+    (list) =>
+      list.length === first.length &&
+      list.every((head, k) => head === first[k]),
+  );
+  return agree ? first : undefined;
+}
+
 /**
  * The heads a command's own Task 2 NEEDS_CONTEXT ledger appends report.
  *
@@ -1027,6 +1296,17 @@ function reportHead(
  * shell does not open (``echo "a << b"``), those lines are commands, and
  * one that may write the ledger yields ``UNKNOWN`` too.
  *
+ * The parser reads lines as the shell does where it can tell: a line ending
+ * in a ``\`` outside quotes joins the next, as does a body line of a heredoc
+ * with an unquoted delimiter; comments are dropped (a comment whose quoting
+ * ``QUOTED`` may misread yields ``UNKNOWN`` when it holds report text or a
+ * ledger write); and a heredoc opens only at a ``<<`` outside quotes that is
+ * not a ``<<<`` here-string. Report text inside a known echo/printf argument
+ * (``"note: Task 2: ..."``, ``"x\nTask 2: ..."``) counts only where an
+ * output line starts with it, read every way a shell may expand escapes. A
+ * dup after the ledger append (``>&2``) yields ``UNKNOWN``: Bash moves the
+ * payload off the ledger, zsh writes it to both.
+ *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
  * occurrence the parser examined on a ledger-append report line, whatever it
@@ -1057,7 +1337,13 @@ function reportHead(
  * ``${...}``, process substitution), any heredoc, an ``exec`` or ``eval``
  * word (also once decoded: ``e\xec``) or a function definition, where a
  * reader's segment may hold another command's report or its output may reach
- * the ledger.
+ * the ledger. The same holds for a plain ``echo``/``printf`` segment under the
+ * same conditions, but only when the call's one ledger write yields a single
+ * report it reads in full. Report text in the body of a heredoc a lone
+ * ``cat`` writes to a file other than the ledger, or to the output, is data
+ * when every command of the call only reads or prints (``INERT``) and no
+ * redirection covers other segments, since nothing in the call can run or
+ * copy that file.
  *
  * :param command: A Bash call's command text.
  * :returns: Every reported head, or ``UNKNOWN`` for a report the transcript
@@ -1077,36 +1363,83 @@ function needsReportHeads(command: string): ReportEntry[] {
   // than its own segment.
   let read = 0;
   let shared = false;
+  // Occurrences in segments that only print (an echo or printf with no
+  // redirection), which a lone literal ledger report lets pass as patterns.
+  let printed = 0;
+  // How many segments may write the ledger.
+  let ledgerWrites = 0;
+  // Occurrences in heredoc bodies a lone ``cat`` writes elsewhere, which are
+  // data while every command of the call is ``INERT``.
+  let aside = 0;
+  let allInert = true;
   const lines = command.split('\n');
+  // The text the parser read, comments dropped and continued lines joined.
+  const parsed: string[] = [];
   // The quote a heredoc opener left open (``-m "$(cat <<'EOF'``), which the
   // line after the body continues.
   let carried = '';
+  /**
+   * Comments dropped from a joined line, or the line as it is with ``UNKNOWN``
+   * pushed when a comment that may hide a report cannot be told apart.
+   */
+  const uncommented = (line: string): string => {
+    const text = dropComments(line);
+    if (text !== undefined) return text;
+    const comments = [...line.matchAll(QUOTED_OR_COMMENT)]
+      .map(([unit]) => unit)
+      .filter((unit) => unit.startsWith('#'))
+      .join('\n');
+    if (occurrences(comments) > 0 || mayWriteLedger(comments))
+      heads.push(UNKNOWN);
+    return line;
+  };
   for (let i = 0; i < lines.length; i++) {
-    let line = carried + (lines[i] as string);
+    const prefix = carried;
+    let line = prefix + (lines[i] as string);
     carried = '';
-    const opener = HEREDOC.exec(line);
+    const start = i;
+    // A line the shell continues joins the next before anything is read, so
+    // a heredoc its continuation opens is read too.
+    let joined = false;
+    while (i + 1 < lines.length && continuesLine(line)) {
+      line = line.slice(0, -1) + (lines[++i] as string);
+      joined = true;
+    }
+    const opener = heredocOpener(line);
     if (opener === null) {
       // A quote left open runs on past the line's end, as the shell reads it,
       // so a separator or report inside it is quoted text.
-      const start = i;
-      while (i + 1 < lines.length && openQuote(line) !== undefined)
-        line += `\n${lines[++i]}`;
-      // A heredoc opened behind the closing quote goes unread here, so its
-      // reports cannot be counted.
-      const unreadHeredoc = i > start && HEREDOC.test(lines[i] as string);
+      // A heredoc opened behind the closing quote, or on a line a
+      // continuation joins after it, goes unread here, so its reports cannot
+      // be counted, and its body lines are not commands.
+      let unread: RegExpExecArray | null = null;
+      while (i + 1 < lines.length) {
+        if (openQuote(line) !== undefined) line += `\n${lines[++i]}`;
+        else if (continuesLine(line)) {
+          line = line.slice(0, -1) + (lines[++i] as string);
+          joined = true;
+        } else break;
+        if (openQuote(line) === undefined)
+          unread = HEREDOC.exec(lines[i] as string) ?? unread;
+      }
       // A line the one before continues belongs to that line's command.
-      const continued = start > 0 && CONTINUED.test(lines[start - 1] as string);
+      const continued =
+        joined || (start > 0 && CONTINUED.test(lines[start - 1] as string));
+      line = uncommented(line);
+      parsed.push(line.slice(prefix.length));
       seen += occurrences(line);
       for (const seg of splitOutsideQuotes(line)) {
         if (coversOthers(seg)) shared = true;
-        // A reader whose output no pipe, ``tee``, redirection or continued
-        // line takes, and which no single ``&`` joins to another command.
-        if (
-          READER.test(seg) &&
+        if (!inert(seg)) allInert = false;
+        // A reader or printer whose output no pipe, ``tee``, redirection or
+        // continued line takes, and which no single ``&`` joins to another
+        // command.
+        const quiet =
           !continued &&
-          !/[|>&]|\\\s*$|(?:^|\s)tee(?=\s|$)/.test(seg.replace(QUOTED, ' '))
-        )
-          read += occurrences(seg);
+          !/[|>&]|\\\s*$|(?:^|\s)tee(?=\s|$)/.test(seg.replace(QUOTED, ' '));
+        if (READER.test(seg) && quiet) read += occurrences(seg);
+        else if (PRINTER.test(seg) && quiet) printed += occurrences(seg);
+        if (mayWriteLedger(seg)) ledgerWrites++;
         // A write that may reach the ledger counts only with a payload the
         // transcript shows in full: printf conversions, expansions, globs
         // and the output of other commands may spell a report it cannot see.
@@ -1127,8 +1460,18 @@ function needsReportHeads(command: string): ReportEntry[] {
         if (m === null) {
           // Report text only decoding reveals (split arguments, escapes): no
           // one argument holds it.
-          if (occurrences(seg) > seg.split(`${REPORT} `).length - 1)
+          if (occurrences(seg) > seg.split(`${REPORT} `).length - 1) {
             heads.push(UNKNOWN);
+            continue;
+          }
+          // Report text inside an argument (``"note: Task 2: ..."``, or
+          // after a ``\n`` printf expands): a report only where an output
+          // line starts with it.
+          const reports = literalReports(seg);
+          if (reports !== undefined) {
+            examined += occurrences(seg);
+            heads.push(...reports);
+          }
           continue;
         }
         examined += occurrences(seg);
@@ -1148,31 +1491,60 @@ function needsReportHeads(command: string): ReportEntry[] {
         }
         if (head !== undefined) heads.push(head);
       }
-      if (unreadHeredoc) heads.push(UNKNOWN);
+      if (unread !== null) {
+        heads.push(UNKNOWN);
+        allInert = false;
+        const delimiter = (unread[2] ?? unread[3] ?? unread[4]) as string;
+        for (i++; i < lines.length; i++) {
+          const body = lines[i] as string;
+          parsed.push(body);
+          seen += occurrences(body);
+          if (body.replace(/^\t+/, '') === delimiter) break;
+        }
+      }
       continue;
     }
     const delimiter = (opener[2] ?? opener[3] ?? opener[4]) as string;
     const strip = opener[1] === '-';
     // A backslash anywhere in the delimiter quotes it, as quote marks do.
     const expands = opener[4] !== undefined && !delimiter.includes('\\');
+    line = uncommented(line);
+    parsed.push(line.slice(prefix.length));
     const toLedger = appendsToLedger(line);
     seen += occurrences(line);
     const segments = splitOutsideQuotes(line);
-    for (const seg of segments) if (coversOthers(seg)) shared = true;
+    for (const seg of segments) {
+      if (coversOthers(seg)) shared = true;
+      if (!inert(seg)) allInert = false;
+      if (mayWriteLedger(seg)) ledgerWrites++;
+    }
     const bodyAt = heads.length;
     const heredocs = heredocCount(line);
     // The body is known unless the shell expands something in it other than
     // a head variable; ``\$`` and ``\``` stay literal.
     let bodyKnown = heredocs === 1;
     // With no heredoc outside quotes on a line that leaves none open
-    // (``echo "a << b"``, ``cat <<< x``), the lines read as a body are
-    // commands, and one of them may write the ledger.
+    // (``x=$(cat <<EOF``), the lines read as a body may be commands, and one
+    // of them may write the ledger.
     const commandsAsBody = heredocs === 0 && openQuote(line) === undefined;
+    if (commandsAsBody) allInert = false;
+    const data = !toLedger && catsBodyAside(line);
     let bodyWrites = false;
     for (i++; i < lines.length; i++) {
-      const body = lines[i] as string;
+      let body = lines[i] as string;
+      // The shell joins a body line ending in an unescaped ``\`` to the next
+      // where the delimiter is unquoted, and only then looks for the
+      // delimiter.
+      while (
+        expands &&
+        i + 1 < lines.length &&
+        /(?<!\\)(?:\\\\)*\\$/.test(body)
+      )
+        body = body.slice(0, -1) + (lines[++i] as string);
+      parsed.push(body);
       seen += occurrences(body);
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
+      if (data) aside += occurrences(body);
       if (commandsAsBody && mayWriteLedger(body)) bodyWrites = true;
       if (
         expands &&
@@ -1195,16 +1567,20 @@ function needsReportHeads(command: string): ReportEntry[] {
       heads.splice(bodyAt, 0, UNKNOWN);
     carried = openQuote(line) ?? '';
   }
+  if (allInert && !shared) examined += aside;
   // The risk words count as the shell decodes them too (``e\xec``, ``"ex"ec``).
   const misread =
     MISREAD_RISK.test(command) || MISREAD_RISK.test(decodeShell(command));
-  const patterns = shared || misread ? 0 : read;
+  // Report text a plain echo prints beside the call's one ledger write, a
+  // single report the transcript reads in full, is output, not a report.
+  const lone = ledgerWrites === 1 && heads.length === 1 && heads[0] !== UNKNOWN;
+  const patterns = shared || misread ? 0 : read + (lone ? printed : 0);
   // A continued line can split a ledger write across lines (``>>`` ending one
   // line and ``"$W/progress.md"`` starting the next) where the write
   // patterns, which read within a line, do not see it.
   const continues = lines.slice(0, -1).some((l) => CONTINUED.test(l));
   if (
-    Math.max(occurrences(command), seen) > examined + patterns &&
+    Math.max(occurrences(parsed.join('\n')), seen) > examined + patterns &&
     (mayWriteLedger(command) || continues)
   )
     heads.unshift(UNKNOWN);
