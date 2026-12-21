@@ -12,6 +12,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -1104,10 +1105,19 @@ function resolveLaunchCwd(workdir: string): string {
 // evidence in the run record directory under the quarantine name. Nothing is
 // moved back into home/: the agent could have swapped home/ itself for a
 // symlink, and a rename back would land the residue under the link target.
-export function removeRunCodexSecrets(
-  runHomeDir: string,
-  runDir: string,
-): void {
+//
+// The agent can equally have replaced home/, or a directory above it, with a
+// symlink to the operator's home before teardown. A path through such a link
+// would move the operator's own .codex into the quarantine and delete its
+// login, so before each operation on home/.codex the run home must be a real
+// directory that resolves to its place under the real output root. Anything
+// else is refused untouched and reported as a failed cleanup. The run home is
+// derived here from outRoot and the run id, as allocateWorkspace lays it out,
+// so neither caller can name a different directory. The check and the rename
+// are separate calls: an agent still running can in principle swap home/
+// between them, which only stopping the agent before teardown would close.
+export function removeRunCodexSecrets(outRoot: string, runDir: string): void {
+  const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   const codexDir = join(runHomeDir, '.codex');
   const quarantine = join(
     runDir,
@@ -1115,7 +1125,9 @@ export function removeRunCodexSecrets(
   );
   let quarantined = false;
   try {
-    quarantined = moveToQuarantine(codexDir, quarantine);
+    quarantined = moveToQuarantine(codexDir, quarantine, () =>
+      runHomeIsOwn(runHomeDir, outRoot),
+    );
     if (!quarantined) {
       return;
     }
@@ -1144,11 +1156,46 @@ export function removeRunCodexSecrets(
   }
 }
 
-// Renames .codex into the quarantine; false when there is no .codex. Moving a
-// directory to a new parent needs write permission on the directory itself
-// (macOS and Linux), so a non-writable .codex gets owner write restored and
-// the rename is retried once.
-function moveToQuarantine(codexDir: string, quarantine: string): boolean {
+// True when the run home is the run's own directory, false when it does not
+// exist (nothing was provisioned, or it is gone); throws when it was
+// substituted. The expected place is built from the real output root, not
+// from the run home's own path, so a symlink at home/ or at any directory
+// between the output root and home/ is caught. The error leaves out the run
+// home's own path: the cleanup's message already names home/.codex, and the
+// detail is cut at 200 characters, which the resolved target needs.
+function runHomeIsOwn(runHomeDir: string, outRoot: string): boolean {
+  const entry = lstatSync(runHomeDir, { throwIfNoEntry: false });
+  if (entry === undefined) {
+    return false;
+  }
+  if (!entry.isDirectory()) {
+    throw new Error(
+      `refused a substituted run home: it is a ${entry.isSymbolicLink() ? 'symlink' : 'non-directory'}, nothing under it was touched`,
+    );
+  }
+  const actual = realpathSync(runHomeDir);
+  const expected = join(realpathSync(outRoot), relative(outRoot, runHomeDir));
+  if (actual !== expected) {
+    throw new Error(
+      `refused a substituted run home: it resolves to ${actual}, nothing under it was touched`,
+    );
+  }
+  return true;
+}
+
+// Renames .codex into the quarantine; false when there is no run home or no
+// .codex. Moving a directory to a new parent needs write permission on the
+// directory itself (macOS and Linux), so a non-writable .codex gets owner
+// write restored and the rename is retried once. homeIsOwn runs before every
+// operation on .codex, the restore and the retry included.
+function moveToQuarantine(
+  codexDir: string,
+  quarantine: string,
+  homeIsOwn: () => boolean,
+): boolean {
+  if (!homeIsOwn()) {
+    return false;
+  }
   let failure: unknown;
   try {
     renameSync(codexDir, quarantine);
@@ -1157,10 +1204,16 @@ function moveToQuarantine(codexDir: string, quarantine: string): boolean {
     failure = e;
   }
   if (errnoCode(failure) === 'EACCES') {
+    if (!homeIsOwn()) {
+      return false;
+    }
     try {
       restoreOwnerWrite(codexDir);
     } catch {
       // The retry's own error is the one reported.
+    }
+    if (!homeIsOwn()) {
+      return false;
     }
     try {
       renameSync(codexDir, quarantine);
@@ -1173,7 +1226,8 @@ function moveToQuarantine(codexDir: string, quarantine: string): boolean {
   // "nothing to remove".
   if (
     errnoCode(failure) === 'ENOENT' &&
-    lstatSync(codexDir, { throwIfNoEntry: false }) === undefined
+    (!homeIsOwn() ||
+      lstatSync(codexDir, { throwIfNoEntry: false }) === undefined)
   ) {
     return false;
   }
@@ -1230,10 +1284,7 @@ async function runInner(
     return await runInnerBody(a, runDir, cleanupDirs, progress);
   } finally {
     try {
-      removeRunCodexSecrets(
-        join(a.outRoot, 'workspaces', basename(runDir), 'home'),
-        runDir,
-      );
+      removeRunCodexSecrets(a.outRoot, runDir);
     } finally {
       cleanupAgentRuntime(
         cleanupDirs,

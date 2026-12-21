@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import type {
   FinalVerdict,
   Provenance,
@@ -71,19 +71,17 @@ export function writeStoppedVerdict(
 // What the CLI's SIGINT/SIGTERM handler does before process.exit: that exit skips
 // runInner's finally, so the copied Codex login and config are removed here
 // (unconditionally, by the same quarantine-and-remove step, which restores a
-// non-writable .codex itself), then the verdict is written. The run home is
-// derived as runInner derives it. Returns the exit status: 2 for a clean stop,
-// 1 when the secrets could not be removed, so the leak is never reported as a
-// plain stop.
+// non-writable .codex itself and refuses a substituted run home), then the
+// verdict is written. Returns the exit status: 2 for a clean stop, 1 when the
+// secrets could not be removed, so the leak is never reported as a plain stop.
 export function stopRunOnSigint(
   outRoot: string,
   runDir: string,
   id: StoppedIdentity,
   signal: 'SIGINT' | 'SIGTERM' = 'SIGINT',
 ): number {
-  const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   try {
-    removeRunCodexSecrets(runHomeDir, runDir);
+    removeRunCodexSecrets(outRoot, runDir);
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e);
     writeStoppedVerdict(runDir, id, { stage: 'teardown', message });

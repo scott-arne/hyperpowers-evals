@@ -1,17 +1,20 @@
 import { expect, test } from 'bun:test';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { envSnapshot } from '../src/env.ts';
 import { removeRunCodexSecrets } from '../src/runner/index.ts';
+import { stopRunOnSigint } from '../src/runner/stopped.ts';
 
 // A coding agent that is still running at teardown can replace
 // <run home>/.codex with a symlink to the operator's own Codex directory. The
@@ -20,8 +23,10 @@ import { removeRunCodexSecrets } from '../src/runner/index.ts';
 // quarantine). The cleanup must then remove nothing through the link. In
 // 'home' swap mode the driver replaces the run home itself with a symlink at
 // the same point, so anything the cleanup later wrote under home/ would land in
-// the link target. The driver runs in its own bun process because mock.module
-// replaces node:fs for the rest of the process.
+// the link target. In 'home-at-check' mode it replaces the run home with a
+// symlink to an operator home as the cleanup first inspects the run home, before
+// anything touches home/.codex. The driver runs in its own bun process because
+// mock.module replaces node:fs for the rest of the process.
 const ROOT = resolve(import.meta.dir, '..');
 
 function driver(dir: string): string {
@@ -39,7 +44,7 @@ function driver(dir: string): string {
       'function swap(): void {',
       '  if (swapped) return;',
       '  swapped = true;',
-      "  const linked = target === 'home' ? home : codex;",
+      "  const linked = target === 'codex' ? codex : home;",
       '  fs.rmSync(linked, { recursive: true, force: true });',
       '  fs.symlinkSync(operator, linked);',
       '}',
@@ -47,12 +52,12 @@ function driver(dir: string): string {
       '  ...fs,',
       '  lstatSync: (...a: Parameters<typeof fs.lstatSync>) => {',
       '    const r = fs.lstatSync(...a);',
-      '    if (a[0] === codex) swap();',
+      "    if (target === 'home-at-check' ? a[0] === home : a[0] === codex) swap();",
       '    return r;',
       '  },',
       '  renameSync: (...a: Parameters<typeof fs.renameSync>) => {',
       '    fs.renameSync(...a);',
-      '    if (a[0] === codex) swap();',
+      "    if (target !== 'home-at-check' && a[0] === codex) swap();",
       '  },',
       '}));',
       `const { removeRunCodexSecrets } = await import(${JSON.stringify(join(ROOT, 'src', 'runner', 'index.ts'))});`,
@@ -65,8 +70,12 @@ function driver(dir: string): string {
       '  });',
       '  console.log(`status=${status}`);',
       '} else {',
-      '  removeRunCodexSecrets(home, runDir);',
-      "  console.log('status=0');",
+      '  try {',
+      '    removeRunCodexSecrets(outRoot, runDir);',
+      "    console.log('status=0');",
+      '  } catch (e) {',
+      '    console.log(`status=1 ${(e as Error).message}`);',
+      '  }',
       '}',
       'console.log(`swapped=${swapped}`);',
       '',
@@ -82,9 +91,11 @@ interface SwapRun {
   readonly stdout: string;
 }
 
+type SwapTarget = 'codex' | 'home' | 'home-at-check';
+
 function runWithSwap(
   mode: 'normal' | 'sigint',
-  target: 'codex' | 'home' = 'codex',
+  target: SwapTarget = 'codex',
 ): SwapRun {
   const dir = mkdtempSync(join(tmpdir(), 'codex-swap-'));
   const outRoot = join(dir, 'out');
@@ -101,6 +112,9 @@ function runWithSwap(
   mkdirSync(operator);
   writeFileSync(join(operator, 'auth.json'), '{"tok":"operator"}\n');
   writeFileSync(join(operator, 'config.toml'), 'model = "operator"\n');
+  if (target === 'home-at-check') {
+    seedOperatorCodex(operator);
+  }
   const proc = Bun.spawnSync(
     ['bun', driver(dir), mode, outRoot, runDir, home, operator, target],
     { env: envSnapshot() },
@@ -109,12 +123,37 @@ function runWithSwap(
   return { dir, operator, runDir, stdout: proc.stdout.toString() };
 }
 
+// An operator home's own Codex login, for the tests that point the run home at
+// that home.
+function seedOperatorCodex(operatorHome: string): void {
+  const codex = join(operatorHome, '.codex');
+  mkdirSync(join(codex, 'sessions'), { recursive: true });
+  writeFileSync(join(codex, 'auth.json'), '{"tok":"operator-home"}\n');
+  writeFileSync(join(codex, 'config.toml'), 'model = "operator-home"\n');
+  writeFileSync(join(codex, 'sessions', 'op.jsonl'), '{"op":1}\n');
+}
+
+function expectOperatorCodexIntact(operatorHome: string): void {
+  const codex = join(operatorHome, '.codex');
+  expect(readFileSync(join(codex, 'auth.json'), 'utf8')).toBe(
+    '{"tok":"operator-home"}\n',
+  );
+  expect(readFileSync(join(codex, 'config.toml'), 'utf8')).toBe(
+    'model = "operator-home"\n',
+  );
+  expect(readFileSync(join(codex, 'sessions', 'op.jsonl'), 'utf8')).toBe(
+    '{"op":1}\n',
+  );
+}
+
+function quarantines(runDir: string): string[] {
+  return readdirSync(runDir).filter((n) => n.startsWith('.codex-quarantine'));
+}
+
 // The run's own directory, without the secrets and with its session log, stays
 // in the record directory under its quarantine name.
 function expectSanitizedQuarantine(runDir: string, log: string): void {
-  const residue = readdirSync(runDir).filter((n) =>
-    n.startsWith('.codex-quarantine'),
-  );
+  const residue = quarantines(runDir);
   expect(residue).toHaveLength(1);
   const q = join(runDir, residue[0] ?? '');
   expect(existsSync(join(q, 'auth.json'))).toBe(false);
@@ -165,7 +204,7 @@ test('the sanitized directory stays in quarantine', () => {
     writeFileSync(join(codex, 'config.toml'), 'model = "run"\n');
     writeFileSync(join(codex, 'sessions', 's.jsonl'), '{"t":1}\n');
 
-    removeRunCodexSecrets(home, runDir);
+    removeRunCodexSecrets(dir, runDir);
 
     expect(existsSync(codex)).toBe(false);
     expectSanitizedQuarantine(runDir, 's.jsonl');
@@ -185,6 +224,119 @@ test('a home swapped for a symlink during cleanup gains nothing', () => {
       '{"tok":"operator"}\n',
     );
     expectSanitizedQuarantine(r.runDir, 'rollout-x.jsonl');
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+// A run whose home (or a directory above it) was replaced by a symlink before
+// teardown: the cleanup must refuse it and touch nothing behind the link.
+interface SubstitutedRun {
+  readonly dir: string;
+  readonly outRoot: string;
+  readonly runDir: string;
+  readonly operatorHome: string;
+}
+
+function substitutedRun(link: 'home' | 'workspace'): SubstitutedRun {
+  const dir = mkdtempSync(join(tmpdir(), 'codex-subst-'));
+  const outRoot = join(dir, 'out');
+  const runDir = join(outRoot, 'r1');
+  const workspace = join(outRoot, 'workspaces', 'r1');
+  mkdirSync(runDir, { recursive: true });
+  mkdirSync(join(outRoot, 'workspaces'));
+  const elsewhere = join(dir, 'elsewhere');
+  const operatorHome = link === 'home' ? elsewhere : join(elsewhere, 'home');
+  mkdirSync(operatorHome, { recursive: true });
+  seedOperatorCodex(operatorHome);
+  if (link === 'home') {
+    mkdirSync(workspace);
+    symlinkSync(operatorHome, join(workspace, 'home'));
+  } else {
+    symlinkSync(elsewhere, workspace);
+  }
+  return { dir, outRoot, runDir, operatorHome };
+}
+
+function expectRefused(r: SubstitutedRun, message: string): void {
+  expect(message).toContain('substituted run home');
+  expectOperatorCodexIntact(r.operatorHome);
+  expect(quarantines(r.runDir)).toEqual([]);
+}
+
+test('normal path: a run home already replaced by a symlink is refused and the operator .codex is untouched', () => {
+  const r = substitutedRun('home');
+  try {
+    let message = '';
+    try {
+      removeRunCodexSecrets(r.outRoot, r.runDir);
+    } catch (e: unknown) {
+      expect((e as { stage?: unknown }).stage).toBe('teardown');
+      message = (e as Error).message;
+    }
+    expectRefused(r, message);
+    expect(
+      lstatSync(join(r.outRoot, 'workspaces', 'r1', 'home')).isSymbolicLink(),
+    ).toBe(true);
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('SIGINT path: a run home already replaced by a symlink returns 1 with a teardown verdict', () => {
+  const r = substitutedRun('home');
+  try {
+    const status = stopRunOnSigint(r.outRoot, r.runDir, {
+      scenario: 's',
+      codingAgent: 'claude',
+      startedAt: '2026-12-04T00:00:00.000Z',
+    });
+    expect(status).toBe(1);
+    const verdict = JSON.parse(
+      readFileSync(join(r.runDir, 'verdict.json'), 'utf8'),
+    );
+    expect(verdict.final).toBe('indeterminate');
+    expect(verdict.error.stage).toBe('teardown');
+    expectRefused(r, verdict.error.message);
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('a workspace directory replaced by a symlink above a real home is refused', () => {
+  const r = substitutedRun('workspace');
+  try {
+    let message = '';
+    try {
+      removeRunCodexSecrets(r.outRoot, r.runDir);
+    } catch (e: unknown) {
+      message = (e as Error).message;
+    }
+    expectRefused(r, message);
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  'normal',
+  'sigint',
+] as const)('%s path: a home swapped for a symlink as the cleanup inspects it is refused before .codex is touched', (mode) => {
+  const r = runWithSwap(mode, 'home-at-check');
+  try {
+    expect(r.stdout).toContain('swapped=true');
+    expect(r.stdout).toContain('status=1');
+    if (mode === 'normal') {
+      expect(r.stdout).toContain('substituted run home');
+    } else {
+      const verdict = JSON.parse(
+        readFileSync(join(r.runDir, 'verdict.json'), 'utf8'),
+      );
+      expect(verdict.error.stage).toBe('teardown');
+      expect(verdict.error.message).toContain('substituted run home');
+    }
+    expectOperatorCodexIntact(r.operator);
+    expect(quarantines(r.runDir)).toEqual([]);
   } finally {
     rmSync(r.dir, { recursive: true, force: true });
   }
