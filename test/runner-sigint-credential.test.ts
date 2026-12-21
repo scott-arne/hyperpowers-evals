@@ -2,16 +2,18 @@ import { expect, test } from 'bun:test';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { stopRunOnSigint } from '../src/runner/stopped.ts';
 
 // Placeholder provider table: the seeded config can carry a literal header.
@@ -120,9 +122,9 @@ test('stopRunOnSigint records a teardown error when the login cannot be removed'
   expect(verdict.error.message).toContain(codex);
 });
 
-// The raw Codex rollouts are evidence in the kept workspace; only the copied
-// secrets go.
-test('stopRunOnSigint keeps the Codex session logs in home/.codex', () => {
+// The raw Codex rollouts are evidence kept in the run record directory, under
+// the quarantine name; only the copied secrets go.
+test('stopRunOnSigint keeps the Codex session logs in the quarantine', () => {
   const { outRoot, runDir, codex } = stoppedRun();
   writeFileSync(join(codex, 'auth.json'), '{"tok":"secret"}\n');
   writeFileSync(join(codex, 'config.toml'), SEEDED_CONFIG);
@@ -133,12 +135,20 @@ test('stopRunOnSigint keeps the Codex session logs in home/.codex', () => {
   const status = stopRunOnSigint(outRoot, runDir, ID);
 
   expect(status).toBe(2);
-  expect(readFileSync(join(day, 'rollout-x.jsonl'), 'utf8')).toBe('{"t":1}\n');
-  expect(existsSync(join(codex, 'auth.json'))).toBe(false);
-  expect(existsSync(join(codex, 'config.toml'))).toBe(false);
+  expect(existsSync(codex)).toBe(false);
+  const residue = readdirSync(runDir).filter((n) =>
+    n.startsWith('.codex-quarantine'),
+  );
+  expect(residue).toHaveLength(1);
+  const q = join(runDir, residue[0] ?? '');
   expect(
-    readdirSync(runDir).filter((n) => n.startsWith('.codex-quarantine')),
-  ).toEqual([]);
+    readFileSync(
+      join(q, 'sessions', '2026', '12', '04', 'rollout-x.jsonl'),
+      'utf8',
+    ),
+  ).toBe('{"t":1}\n');
+  expect(existsSync(join(q, 'auth.json'))).toBe(false);
+  expect(existsSync(join(q, 'config.toml'))).toBe(false);
 });
 
 test('stopRunOnSigint unlinks a symlinked .codex and leaves its target alone', () => {
@@ -160,3 +170,42 @@ test('stopRunOnSigint unlinks a symlinked .codex and leaves its target alone', (
     SEEDED_CONFIG,
   );
 });
+
+// A read-only home makes removing the symlinked .codex fail (the move into
+// quarantine is refused with EACCES, and the owner-write restore refuses to
+// follow the link). The stop must then report the failure, not a plain stop,
+// and leave the link target alone.
+test.if(process.getuid?.() !== 0)(
+  'SIGINT cleanup reports a symlinked .codex whose unlink fails',
+  () => {
+    const { outRoot, runDir, codex } = stoppedRun();
+    const home = dirname(codex);
+    const operator = mkdtempSync(join(tmpdir(), 'operator-'));
+    try {
+      rmSync(codex, { recursive: true });
+      writeFileSync(join(operator, 'auth.json'), '{"tok":"operator"}\n');
+      chmodSync(operator, 0o750);
+      symlinkSync(operator, codex);
+      chmodSync(home, 0o500);
+
+      const status = stopRunOnSigint(outRoot, runDir, ID);
+
+      expect(status).toBe(1);
+      const verdict = JSON.parse(
+        readFileSync(join(runDir, 'verdict.json'), 'utf8'),
+      );
+      expect(verdict.final).toBe('indeterminate');
+      expect(verdict.error.stage).toBe('teardown');
+      expect(verdict.error.message).toContain(codex);
+      expect(lstatSync(codex).isSymbolicLink()).toBe(true);
+      expect(statSync(operator).mode & 0o777).toBe(0o750);
+      expect(readFileSync(join(operator, 'auth.json'), 'utf8')).toBe(
+        '{"tok":"operator"}\n',
+      );
+    } finally {
+      chmodSync(home, 0o700);
+      rmSync(outRoot, { recursive: true, force: true });
+      rmSync(operator, { recursive: true, force: true });
+    }
+  },
+);

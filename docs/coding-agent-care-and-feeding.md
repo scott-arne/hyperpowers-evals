@@ -173,6 +173,11 @@ container. Keep the host login current with `codex login`. Codex runs use
 `--dangerously-bypass-approvals-and-sandbox`; do not wire live Codex evals to
 public CI.
 
+When a run ends, the runner moves `<workspace>/home/.codex` into the run record
+directory as `results/<run>/.codex-quarantine-*` and deletes `auth.json` and
+`config.toml` there. Look for a finished run's Codex session logs in that
+directory's `sessions/`, not under `home/`.
+
 ### Gemini
 
 Gemini's config dir is collapsed onto the throwaway home. quorum seeds

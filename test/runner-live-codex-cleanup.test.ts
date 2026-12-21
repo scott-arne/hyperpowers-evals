@@ -157,24 +157,28 @@ function codexOf(outRoot: string, runDir: string): string {
   return join(outRoot, 'workspaces', basename(runDir), 'home', '.codex');
 }
 
-// The raw Codex rollouts are evidence in the kept workspace; only the copied
-// secrets go.
-test('the Codex session logs in home/.codex survive teardown', async () => {
+// The raw Codex rollouts are evidence kept in the run record directory, under
+// the quarantine name; only the copied secrets go.
+test('the Codex session logs survive teardown in the quarantine', async () => {
   const { outRoot, runDir } = await run(`${SECRET_CONFIG}\n${ROLLOUT}`, 'pass');
-  const codex = codexOf(outRoot, runDir);
+  expect(existsSync(codexOf(outRoot, runDir))).toBe(false);
+  const q = onlyQuarantine(runDir);
   expect(
     readFileSync(
-      join(codex, 'sessions', '2026', '12', '04', 'rollout-x.jsonl'),
+      join(q, 'sessions', '2026', '12', '04', 'rollout-x.jsonl'),
       'utf8',
     ),
   ).toBe('{"t":1}\n');
-  expect(existsSync(join(codex, 'auth.json'))).toBe(false);
-  expect(existsSync(join(codex, 'config.toml'))).toBe(false);
-  expect(quarantinesIn(runDir)).toEqual([]);
+  expect(existsSync(join(q, 'auth.json'))).toBe(false);
+  expect(existsSync(join(q, 'config.toml'))).toBe(false);
 });
 
-function quarantinesIn(runDir: string): string[] {
-  return readdirSync(runDir).filter((n) => n.startsWith('.codex-quarantine'));
+function onlyQuarantine(runDir: string): string {
+  const names = readdirSync(runDir).filter((n) =>
+    n.startsWith('.codex-quarantine'),
+  );
+  expect(names).toHaveLength(1);
+  return join(runDir, names[0] ?? '');
 }
 
 // The agent can leave .codex without owner write permission; moving it into
@@ -190,15 +194,13 @@ test.if(process.getuid?.() !== 0)(
       readFileSync(join(runDir, 'verdict.json'), 'utf8'),
     ) as { error: { stage: string } | null };
     expect(verdict.error).toBeNull();
-    const codex = codexOf(outRoot, runDir);
-    expect(existsSync(join(codex, 'auth.json'))).toBe(false);
-    expect(existsSync(join(codex, 'config.toml'))).toBe(false);
+    expect(existsSync(codexOf(outRoot, runDir))).toBe(false);
+    const q = onlyQuarantine(runDir);
+    expect(existsSync(join(q, 'auth.json'))).toBe(false);
+    expect(existsSync(join(q, 'config.toml'))).toBe(false);
     expect(
-      existsSync(
-        join(codex, 'sessions', '2026', '12', '04', 'rollout-x.jsonl'),
-      ),
+      existsSync(join(q, 'sessions', '2026', '12', '04', 'rollout-x.jsonl')),
     ).toBe(true);
-    expect(quarantinesIn(runDir)).toEqual([]);
   },
 );
 
