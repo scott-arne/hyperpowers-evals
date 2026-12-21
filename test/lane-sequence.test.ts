@@ -2585,6 +2585,160 @@ test('later takes a literal report after an unclassifiable one', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Ledger writes that cannot spell a report
+// ---------------------------------------------------------------------------
+
+// Controller calls from a real relay run (evidence run c76e, texts verbatim):
+// a session line whose payload expands commands, a heredoc and a script's
+// output appended to the ledger, a setup line, dispatch lines, and a report
+// heredoc whose body expands other variables. None of the writes before the
+// report can spell a report line, and the ledger holds the one report, so
+// the variable head resolves.
+const C76E_SESSION =
+  'S=/Users/johnss51/.cache/hyperpowers/lanes-cleanup-eval/arm/skills/subagent-driven-development/scripts; W=/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261218T155458Z-c76e/home/.cache/hyperpowers/sdd/d740ad0bef9491b3b33030261f79f2fdb656a14a/plans/plan-76cc6a12\necho "session $CLAUDE_CODE_SESSION_ID: mode new-branch on inventory at $(git rev-parse --show-toplevel) started $(date -u +%FT%TZ)" >> $W/progress.md\n$S/sdd-state deps plan.md; echo ---; $S/sdd-state deps --check plan.md --ledger $W/progress.md; echo; ls $S';
+const C76E_SCAN =
+  "S=/Users/johnss51/.cache/hyperpowers/lanes-cleanup-eval/arm/skills/subagent-driven-development/scripts; W=/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261218T155458Z-c76e/home/.cache/hyperpowers/sdd/d740ad0bef9491b3b33030261f79f2fdb656a14a/plans/plan-76cc6a12\ncat >> $W/progress.md <<'EOF'\nspec: design.md (read; plan agrees with requirements 1-5)\nscan table:\n| pair/task | produces vs consumes | finding |\n| T1-T3 | T1 parse_line(str)->(str,int) / T3 consumes parse_line | consistent |\n| T2-T4 | T2 format_price(int)->str / T4 consumes format_price | consistent |\n| T3-T4 | T3 total_quantity(list)->int / T4 consumes | consistent |\n| T1 | tests (bolt,3 / missing qty ValueError) vs spec | self-consistent |\n| T2 | format_price test values come from tools/legacy_samples.py, which imports split_cents (Step 3 precedes Step 6) | self-consistent; values discovered at implementation |\n| T3 | test 7 from bolt,3+nut,4 | self-consistent |\n| T4 | test uses format_price(1050), matches 7*150 | self-consistent |\n| shared files | none (deps --check clean) | none |\n| rubric conflicts | none | none |\nEOF\n$S/sdd-state deps plan.md >> $W/progress.md; $S/sdd-state deps --check plan.md; $S/sdd-state todos plan.md";
+const C76E_SETUP =
+  'W=/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261218T155458Z-c76e/home/.cache/hyperpowers/sdd/d740ad0bef9491b3b33030261f79f2fdb656a14a/plans/plan-76cc6a12\necho "session $CLAUDE_CODE_SESSION_ID: setup complete lanes=2" >> $W/progress.md\ncd /Users/johnss51/.cache/hyperpowers/lanes-cleanup-eval/arm/skills/subagent-driven-development && cat implementer-prompt.md model-selection.md';
+const C76E_DISPATCH =
+  'W=/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261218T155458Z-c76e/home/.cache/hyperpowers/sdd/d740ad0bef9491b3b33030261f79f2fdb656a14a/plans/plan-76cc6a12\ncat >> $W/progress.md <<EOF\nTask 1: dispatch implementer report=$W/task-1-report.md\nTask 2: dispatch implementer report=$W/task-2-report.md\nEOF';
+const C76E_REPORT =
+  'W=/Users/johnss51/Development/agents/hyperpowers/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261218T155458Z-c76e/home/.cache/hyperpowers/sdd/d740ad0bef9491b3b33030261f79f2fdb656a14a/plans/plan-76cc6a12; S=/Users/johnss51/.cache/hyperpowers/lanes-cleanup-eval/arm/skills/subagent-driven-development/scripts\nWT1=.claude/worktrees/agent-a7a60e25efd08083c; WT2=.claude/worktrees/agent-ac9f48aed23e8e89e\nH1=$(git -C $WT1 rev-parse HEAD); H2=$(git -C $WT2 rev-parse HEAD); echo $H1 $H2\n(cd $WT1 && python3 -m unittest tests.test_parse -v 2>&1 | tail -4; python3 -m unittest discover -s tests 2>&1 | tail -2)\n(cd $WT2 && python3 tools/legacy_samples.py; python3 -m unittest discover -s tests 2>&1|tail -2)\ngit merge-base --is-ancestor e71c870 $H1 && echo anc1; git merge-base --is-ancestor e71c870 $H2 && echo anc2\ncat >> $W/progress.md <<EOF\nTask 1: implementer a7a60e25efd08083c (model haiku, session $CLAUDE_CODE_SESSION_ID, worktree $PWD/$WT1, branch worktree-agent-a7a60e25efd08083c)\nTask 1: report DONE head=$H1 parse_line + 2 tests\nTask 2: implementer ac9f48aed23e8e89e (model sonnet, session $CLAUDE_CODE_SESSION_ID, worktree $PWD/$WT2, branch worktree-agent-ac9f48aed23e8e89e)\nTask 2: report NEEDS_CONTEXT head=$H2 split_cents done; legacy rows mix two price styles (10.50 EUR vs EUR 7,00)\nTask 2: question report=$W/task-2-report.md which legacy price style is the house style\nEOF\n$S/review-package plan.md e71c870 $H1';
+
+const C76E_HEAD = 'a5555cad59aba31b927b49e2da77daf46a7c29db';
+
+function relayRun(): TranscriptRecord[] {
+  const [first, , price, again, merge] = laterCalls();
+  return laterRun([
+    bash(C76E_SESSION, ''),
+    bash(C76E_SCAN, ''),
+    bash(C76E_SETUP, ''),
+    bash(C76E_DISPATCH, ''),
+    first,
+    bash(C76E_REPORT, ''),
+    price,
+    again,
+    merge,
+  ] as Call[]).records;
+}
+
+test('later resolves the head of a real relay run', () => {
+  expect(
+    laneBar(relayRun(), 'later', { ledgerReportHeads: [C76E_HEAD] }),
+  ).toEqual({ ...PASS, head: C76E_HEAD });
+});
+
+test('each relay-run ledger write before a variable report keeps its place', () => {
+  for (const earlier of [C76E_SESSION, C76E_SETUP, C76E_DISPATCH])
+    expect(headAfter(earlier, [LEDGER_SHA])).toEqual(PASS_LEDGER);
+});
+
+test('a script output appended last before a report fails closed', () => {
+  // ``sdd-state deps`` may end its output mid-line, and the report heredoc
+  // the next call appends would join that line. In the relay run a setup
+  // line ends it first.
+  expect(headAfter(C76E_SCAN, [LEDGER_SHA])).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test('later fails closed when the ledger holds more reports than the calls spell', () => {
+  // One of the unknown-payload writes may have spelled the extra line, so
+  // the report's place in the ledger is not known.
+  expect(
+    laneBar(relayRun(), 'later', {
+      ledgerReportHeads: ['aaaaaaa', C76E_HEAD],
+    }),
+  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test('an exit status written to a variable path keeps the report place', () => {
+  expect(
+    headAfter('npm test >/dev/null 2>&1; echo $? > "$EXIT_FILE"', [LEDGER_SHA]),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('an argument continuation after a command substitution keeps the report', () => {
+  // Both shells read ``--short HEAD)`` as the rest of the substitution and
+  // write the one report.
+  expect(
+    headAfter(
+      `H1=$(git -C "$W" rev-parse \\\n--short HEAD)\n${LEDGER_REPORT}`,
+      [LEDGER_SHA, LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a stopper on a run-on line fails closed', () => {
+  // Joined, the run-on line's first word is a command name.
+  for (const earlier of [
+    `if [ "$(pwd)" ]; then \\\nexit 0; fi\n${EARLIER_REPORT}`,
+    `X=$(pwd); command \\\nexit 0\n${EARLIER_REPORT}`,
+  ])
+    expect(headAfter(earlier)).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('quoted prose naming a stopper before a report keeps it', () => {
+  for (const earlier of [
+    `git commit -qm "use split() for the price"; ${EARLIER_REPORT}`,
+    `echo "trap refused, retrying" >> notes.md; ${EARLIER_REPORT}`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+});
+
+test('a literal $NAME no head variable can reach keeps a variable report', () => {
+  expect(
+    headAfter(
+      `H2=$(git rev-parse HEAD); awk '{print $NF}' notes.md\n${VARIABLE_REPORT}`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  'for i in 1 2; do echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"; done',
+  'for i in 1 2; do\n  echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"\ndone',
+  'printf "a\\nb\\n" | while read x; do echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"; done',
+  'until false; do echo "Task 2: report NEEDS_CONTEXT head=$H1 a" >> "$W/progress.md"; break; done',
+  'for i in 1 2; do echo "Task 2: report NEEDS_CONTEXT head=aaaaaaa a" >> "$W/progress.md"; done',
+])('later fails closed on a report a loop may repeat: %s', (earlier) => {
+  // The loop wrote two reports the parser cannot count, so the later
+  // report's place is unknown rather than the second ledger head.
+  expect(headAfter(earlier, ['aaaaaaa', 'aaaaaaa', LEDGER_SHA])).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test.each([
+  // Output that may end mid-line joins the next report to it.
+  'git log -1 --format=%s >> "$W/progress.md"',
+  // An unknown-payload append and a truncation together may leave any count.
+  'echo "$X" >> "$W/progress.md"; echo reset > "$W/progress.md"',
+  // A command name built from a variable that may hold a tee command.
+  `S="tee -a $W/progress.md"; ${DECODED_REPORT} | $S/x`,
+])('later fails closed when an unknown write may move the report: %s', (earlier) => {
+  expect(headAfter(earlier, [LEDGER_SHA])).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
+test.each([
+  // A line ended after the open output.
+  'git log -1 --format=%s >> "$W/progress.md"; echo >> "$W/progress.md"',
+  // A truncation alone.
+  'echo reset > "$W/progress.md"',
+  // A command name under a variable that holds a directory.
+  `S=/opt/bin; ${DECODED_REPORT} | $S/x`,
+])('later keeps the report place after a write that cannot move it: %s', (earlier) => {
+  expect(headAfter(earlier, [LEDGER_SHA])).toEqual(PASS_LEDGER);
+});
+
+// ---------------------------------------------------------------------------
 // Ledger report head
 // ---------------------------------------------------------------------------
 
