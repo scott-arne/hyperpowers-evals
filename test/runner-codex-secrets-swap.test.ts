@@ -18,9 +18,10 @@ import { stopRunOnSigint } from '../src/runner/stopped.ts';
 
 // A coding agent that is still running at teardown can replace
 // <run home>/.codex with a symlink to the operator's own Codex directory. The
-// driver swaps it at the earliest point the cleanup allows: right after the
-// cleanup's first filesystem call on .codex (its inspection, or its move into
-// quarantine). The cleanup must then remove nothing through the link. In
+// driver swaps it right after the cleanup's first filesystem call on .codex
+// past the existence probe that skips runs with no .codex (its inspection, or
+// its move into quarantine); in 'codex-at-probe' mode it swaps right after
+// that probe. The cleanup must then remove nothing through the link. In
 // 'home' swap mode the driver replaces the run home itself with a symlink at
 // the same point, so anything the cleanup later wrote under home/ would land in
 // the link target. In 'home-at-check' mode it replaces the run home with a
@@ -41,10 +42,11 @@ function driver(dir: string): string {
       'const [mode, outRoot, runDir, home, operator, target] = process.argv.slice(2);',
       'const codex = `${home}/.codex`;',
       'let swapped = false;',
+      'let probed = false;',
       'function swap(): void {',
       '  if (swapped) return;',
       '  swapped = true;',
-      "  const linked = target === 'codex' ? codex : home;",
+      "  const linked = target.startsWith('codex') ? codex : home;",
       '  fs.rmSync(linked, { recursive: true, force: true });',
       '  fs.symlinkSync(operator, linked);',
       '}',
@@ -52,7 +54,12 @@ function driver(dir: string): string {
       '  ...fs,',
       '  lstatSync: (...a: Parameters<typeof fs.lstatSync>) => {',
       '    const r = fs.lstatSync(...a);',
-      "    if (target === 'home-at-check' ? a[0] === home : a[0] === codex) swap();",
+      "    if (target === 'home-at-check') {",
+      '      if (a[0] === home) swap();',
+      '    } else if (a[0] === codex) {',
+      "      if (probed || target === 'codex-at-probe') swap();",
+      '      probed = true;',
+      '    }',
       '    return r;',
       '  },',
       '  renameSync: (...a: Parameters<typeof fs.renameSync>) => {',
@@ -91,7 +98,7 @@ interface SwapRun {
   readonly stdout: string;
 }
 
-type SwapTarget = 'codex' | 'home' | 'home-at-check';
+type SwapTarget = 'codex' | 'codex-at-probe' | 'home' | 'home-at-check';
 
 function runWithSwap(
   mode: 'normal' | 'sigint',
@@ -187,6 +194,24 @@ test('SIGINT path: a .codex swapped for a symlink mid-cleanup keeps the operator
     expectOperatorIntact(r);
     expect(r.stdout).toContain('status=2');
     expect(existsSync(join(r.runDir, 'verdict.json'))).toBe(true);
+  } finally {
+    rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('a .codex swapped for a symlink as the cleanup probes it keeps the operator files', () => {
+  // The agent removed its own .codex, so no sanitized directory is left.
+  const r = runWithSwap('normal', 'codex-at-probe');
+  try {
+    expect(r.stdout).toContain('swapped=true');
+    expect(r.stdout).toContain('status=0');
+    expect(readFileSync(join(r.operator, 'auth.json'), 'utf8')).toBe(
+      '{"tok":"operator"}\n',
+    );
+    expect(readFileSync(join(r.operator, 'config.toml'), 'utf8')).toBe(
+      'model = "operator"\n',
+    );
+    expect(quarantines(r.runDir)).toEqual([]);
   } finally {
     rmSync(r.dir, { recursive: true, force: true });
   }
@@ -315,6 +340,28 @@ test('a workspace directory replaced by a symlink above a real home is refused',
     expectRefused(r, message);
   } finally {
     rmSync(r.dir, { recursive: true, force: true });
+  }
+});
+
+test('a run with no .codex under a workspaces symlink is left alone', () => {
+  // Only Codex runs provision .codex; an output root whose workspaces/ is a
+  // symlink (to another disk) must not fail every other run's teardown.
+  const dir = mkdtempSync(join(tmpdir(), 'codex-none-'));
+  try {
+    const outRoot = join(dir, 'out');
+    const runDir = join(outRoot, 'r1');
+    const elsewhere = join(dir, 'elsewhere');
+    const claude = join(elsewhere, 'r1', 'home', '.claude');
+    mkdirSync(runDir, { recursive: true });
+    mkdirSync(claude, { recursive: true });
+    symlinkSync(elsewhere, join(outRoot, 'workspaces'));
+
+    removeRunCodexSecrets(outRoot, runDir);
+
+    expect(existsSync(claude)).toBe(true);
+    expect(quarantines(runDir)).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

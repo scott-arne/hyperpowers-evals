@@ -1113,9 +1113,12 @@ function resolveLaunchCwd(workdir: string): string {
 // directory that resolves to its place under the real output root. Anything
 // else is refused untouched and reported as a failed cleanup. The run home is
 // derived here from outRoot and the run id, as allocateWorkspace lays it out,
-// so neither caller can name a different directory. The check and the rename
-// are separate calls: an agent still running can in principle swap home/
-// between them, which only stopping the agent before teardown would close.
+// so neither caller can name a different directory. A run with no home/.codex
+// (every agent but Codex) returns before the check: there is nothing to move,
+// and an output root whose workspaces/ is a symlink would otherwise fail its
+// teardown. The check and the rename are separate calls: an agent still
+// running can in principle swap home/ between them, which only stopping the
+// agent before teardown would close.
 export function removeRunCodexSecrets(outRoot: string, runDir: string): void {
   const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   const codexDir = join(runHomeDir, '.codex');
@@ -1125,6 +1128,10 @@ export function removeRunCodexSecrets(outRoot: string, runDir: string): void {
   );
   let quarantined = false;
   try {
+    // No .codex (every agent but Codex): nothing to move or refuse.
+    if (lstatSync(codexDir, { throwIfNoEntry: false }) === undefined) {
+      return;
+    }
     quarantined = moveToQuarantine(codexDir, quarantine, () =>
       runHomeIsOwn(runHomeDir, outRoot),
     );
