@@ -840,8 +840,8 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
   } else {
     // A fixture could link tokens.css at a file with the right token that
     // lives outside the app, so the link is never followed out of the root.
-    // The file is read through one descriptor that is checked against a
-    // contained path, closing the retarget race.
+    // The file is read through one descriptor opened from a contained path
+    // (see readInsideRoot for how each platform closes the retarget race).
     const tokens = readInsideRoot(opts.root, tokensPath);
     if (tokens === null) {
       failures.push(
