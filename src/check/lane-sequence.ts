@@ -862,7 +862,8 @@ const CALL_STOPPER = /(?:^|[\s;&|(])trap(?=\s)|\(\s*\)|(?:^|[\s;&|])function\s/;
 // function, or change how the shell runs later commands: builtins that only
 // print, test or change directory, the keywords that open a ``for`` or
 // ``case`` (whose bodies are read as commands of their own), and programs,
-// which run in a child process. Every other command may (``exit``, ``exec``
+// which run in a child process (a child that signals its parent, as
+// ``kill $PPID`` does, is an accepted limit). Every other command may (``exit``, ``exec``
 // with a command, ``set -u``, ``shopt -so``, ``source``, ``eval``, zsh's
 // ``bye`` and ``noglob``, ``false``, which stops its and-or list), so the
 // list is an allowlist: a stopper missing from a list of stoppers would let
