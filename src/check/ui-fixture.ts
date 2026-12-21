@@ -8,12 +8,16 @@
 // UsageError), and the CLI maps every throw to exit 127.
 
 import {
+  closeSync,
   existsSync,
+  fstatSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -746,6 +750,45 @@ export function resolveInsideRoot(root: string, file: string): string | null {
   }
 }
 
+/**
+ * Read `file` as text, only if it lies inside `root`.
+ *
+ * A resolved pathname can still be swapped for a link (or have a parent
+ * directory swapped) between the check and the read. So the file is opened
+ * once and read through that descriptor, then the original path is resolved
+ * again: it must still be contained and name the same inode as the descriptor.
+ * A swap before the open fails that comparison; a swap after it cannot change
+ * what the descriptor reads.
+ *
+ * @param beforeOpen Test-only hook run after the first resolve and before the
+ *   open, to exercise the swap window deterministically.
+ * @returns The file text, or null when the file is outside the root, changed
+ *   under the check, or cannot be read.
+ */
+export function readInsideRoot(
+  root: string,
+  file: string,
+  beforeOpen?: (resolved: string) => void,
+): string | null {
+  const resolved = resolveInsideRoot(root, file);
+  if (resolved === null) return null;
+  beforeOpen?.(resolved);
+  let fd: number | undefined;
+  try {
+    fd = openSync(resolved, 'r');
+    const opened = fstatSync(fd);
+    const again = resolveInsideRoot(root, file);
+    if (again === null) return null;
+    const now = statSync(again);
+    if (now.dev !== opened.dev || now.ino !== opened.ino) return null;
+    return readFileSync(fd, 'utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
 function checkAccentSwept(opts: CheckOptions): CheckResult {
   if (opts.old === undefined || opts.new === undefined) {
     throw new UsageError('accent-swept needs --old and --new');
@@ -781,14 +824,14 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
   } else {
     // A fixture could link tokens.css at a file with the right token that
     // lives outside the app, so the link is never followed out of the root.
-    // The read uses the path the check resolved, closing the retarget race.
-    const resolved = resolveInsideRoot(opts.root, tokensPath);
-    if (resolved === null) {
+    // The file is read through one descriptor that is checked against a
+    // contained path, closing the retarget race.
+    const tokens = readInsideRoot(opts.root, tokensPath);
+    if (tokens === null) {
       failures.push(
         `${prefix} ${TOKENS_FILE}: tokens.css points outside --root`,
       );
     } else {
-      const tokens = readFileSync(resolved, 'utf8');
       const failure = accentTokenFailure(tokens, newHex);
       if (failure) failures.push(`${prefix} ${TOKENS_FILE}: ${failure}`);
     }

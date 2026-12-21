@@ -6,13 +6,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { resolveInsideRoot } from '../src/check/ui-fixture.ts';
+import { readInsideRoot, resolveInsideRoot } from '../src/check/ui-fixture.ts';
 
 const CLI = join(import.meta.dir, '../src/cli/check-ui-fixture.ts');
 const OLD = '#2F6FDE';
@@ -389,4 +390,41 @@ test('the resolved tokens path is stable when the link is retargeted', () => {
   symlinkSync(join(root, '../outside/evil.css'), link);
   expect(readFileSync(resolved as string, 'utf8')).toBe(TOKENS_NEW);
   expect(resolveInsideRoot(root, link)).toBeNull();
+});
+
+test('readInsideRoot reads an inside file and an inside symlink', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+  });
+  expect(readInsideRoot(root, join(root, 'styles/real-tokens.css'))).toBe(
+    TOKENS_NEW,
+  );
+  expect(readInsideRoot(root, join(root, 'styles/tokens.css'))).toBe(
+    TOKENS_NEW,
+  );
+});
+
+test('readInsideRoot never returns outside content when the target is swapped', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+    'outside/evil.css': 'outside',
+  });
+  const outside = join(root, '../outside/evil.css');
+  const text = readInsideRoot(root, join(root, 'styles/tokens.css'), (r) => {
+    rmSync(r);
+    symlinkSync(outside, r);
+  });
+  expect(text).toBeNull();
+});
+
+test('readInsideRoot never returns outside content when a parent is swapped', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+    'outside/real-tokens.css': 'outside',
+  });
+  const text = readInsideRoot(root, join(root, 'styles/tokens.css'), () => {
+    renameSync(join(root, 'styles'), join(root, 'styles-moved'));
+    symlinkSync(join(root, '../outside'), join(root, 'styles'));
+  });
+  expect(text).toBeNull();
 });
