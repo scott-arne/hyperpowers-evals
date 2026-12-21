@@ -9,6 +9,7 @@
 
 import {
   closeSync,
+  constants,
   existsSync,
   fstatSync,
   mkdtempSync,
@@ -735,35 +736,41 @@ function listFiles(root: string): string[] {
  * Callers must read the returned path, not `file`: reading the original link
  * after the check would let a retargeted symlink escape the boundary.
  *
- * @returns The resolved path, or null when it is outside the root or cannot
- *   be resolved.
+ * @returns The resolved path, or null when it is outside the root.
+ * @throws When `file` or `root` cannot be resolved.
  */
 export function resolveInsideRoot(root: string, file: string): string | null {
-  try {
-    const resolved = realpathSync(file);
-    const rel = relative(realpathSync(root), resolved);
-    const outside =
-      rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-    return outside ? null : resolved;
-  } catch {
-    return null;
-  }
+  const resolved = realpathSync(file);
+  const rel = relative(realpathSync(root), resolved);
+  const outside = rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+  return outside ? null : resolved;
 }
+
+// macOS O_NOFOLLOW_ANY (macOS 11+): the open fails with ELOOP when any
+// component of the path is a symlink. Node and Bun do not export it in
+// fs.constants, so the value comes from <sys/fcntl.h>.
+const O_NOFOLLOW_ANY = 0x20000000;
 
 /**
  * Read `file` as text, only if it lies inside `root`.
  *
- * A resolved pathname can still be swapped for a link (or have a parent
- * directory swapped) between the check and the read. So the file is opened
- * once and read through that descriptor, then the original path is resolved
- * again: it must still be contained and name the same inode as the descriptor.
- * A swap before the open fails that comparison; a swap after it cannot change
- * what the descriptor reads.
+ * A resolved pathname can still have a component swapped for a link between
+ * the check and the open. On macOS the contained realpath, which has no
+ * symlink components, is opened with O_NOFOLLOW_ANY, so a successful open
+ * proves no component was relinked, and nothing after the open looks at a
+ * pathname again. Elsewhere the file is opened, then the original path is
+ * resolved again and must still be contained and name the descriptor's
+ * inode; a relink between that re-resolve and its stat can still pass there,
+ * a narrow window left open because the supported setup is one macOS host.
+ *
+ * The open is non-blocking so a FIFO cannot hang the check.
  *
  * @param beforeOpen Test-only hook run after the first resolve and before the
  *   open, to exercise the swap window deterministically.
- * @returns The file text, or null when the file is outside the root, changed
- *   under the check, or cannot be read.
+ * @returns The file text, or null when the file is outside the root or a
+ *   path component changed under the check.
+ * @throws When the file is not a regular file or cannot be read, so a broken
+ *   measurement exits 127 instead of reading as a verdict.
  */
 export function readInsideRoot(
   root: string,
@@ -773,19 +780,28 @@ export function readInsideRoot(
   const resolved = resolveInsideRoot(root, file);
   if (resolved === null) return null;
   beforeOpen?.(resolved);
-  let fd: number | undefined;
+  const darwin = process.platform === 'darwin';
+  const flags =
+    constants.O_RDONLY | constants.O_NONBLOCK | (darwin ? O_NOFOLLOW_ANY : 0);
+  let fd: number;
   try {
-    fd = openSync(resolved, 'r');
+    fd = openSync(resolved, flags);
+  } catch (err) {
+    if (darwin && (err as NodeJS.ErrnoException).code === 'ELOOP') return null;
+    throw err;
+  }
+  try {
     const opened = fstatSync(fd);
-    const again = resolveInsideRoot(root, file);
-    if (again === null) return null;
-    const now = statSync(again);
-    if (now.dev !== opened.dev || now.ino !== opened.ino) return null;
+    if (!darwin) {
+      const again = resolveInsideRoot(root, file);
+      if (again === null) return null;
+      const now = statSync(again);
+      if (now.dev !== opened.dev || now.ino !== opened.ino) return null;
+    }
+    if (!opened.isFile()) throw new Error(`${file} is not a regular file`);
     return readFileSync(fd, 'utf8');
-  } catch {
-    return null;
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    closeSync(fd);
   }
 }
 

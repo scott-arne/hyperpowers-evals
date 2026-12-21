@@ -428,3 +428,63 @@ test('readInsideRoot never returns outside content when a parent is swapped', ()
   });
   expect(text).toBeNull();
 });
+
+// The reviewer's interleaving: the parent directory is a real directory when
+// resolved, and is relinked to an outside directory before the open. On
+// macOS the open refuses any symlinked component, and nothing after the open
+// looks at a pathname again, so the later steps of that interleaving (restore
+// the directory, relink it before a re-check) have nothing left to fool. The
+// hook can only place the relink before the open; the test proves that relink
+// alone yields the refusal, with the swap still in place afterwards so the
+// refusal cannot come from a broken setup.
+test.if(process.platform === 'darwin')(
+  'readInsideRoot refuses a parent relinked between resolve and open',
+  () => {
+    const root = linkedRoot('root/styles/real-tokens.css', {
+      'root/styles/real-tokens.css': TOKENS_NEW,
+      'outside/real-tokens.css': 'OUTSIDE',
+    });
+    const text = readInsideRoot(root, join(root, 'styles/tokens.css'), () => {
+      renameSync(join(root, 'styles'), join(root, 'styles-moved'));
+      symlinkSync(join(root, '../outside'), join(root, 'styles'));
+    });
+    expect(text).toBeNull();
+    expect(readFileSync(join(root, 'styles/real-tokens.css'), 'utf8')).toBe(
+      'OUTSIDE',
+    );
+  },
+);
+
+test('a directory at tokens.css is broken, not outside the root', () => {
+  const root = makeRoot({ 'app.css': 'body {}\n' });
+  mkdirSync(join(root, 'styles/tokens.css'), { recursive: true });
+  const r = run(root);
+  expect(r.code).toBe(127);
+  expect(r.output).toContain('not a regular file');
+  expect(r.output).not.toContain('points outside');
+});
+
+test('a FIFO at tokens.css is broken and does not hang', () => {
+  const root = makeRoot({ 'app.css': 'body {}\n' });
+  mkdirSync(join(root, 'styles'));
+  const fifo = join(root, 'styles/tokens.css');
+  expect(Bun.spawnSync(['mkfifo', fifo]).exitCode).toBe(0);
+  const proc = Bun.spawnSync(
+    [
+      'bun',
+      CLI,
+      '--root',
+      root,
+      '--check',
+      'accent-swept',
+      '--old',
+      OLD,
+      '--new',
+      NEW,
+    ],
+    { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 },
+  );
+  expect(proc.signalCode ?? null).toBeNull();
+  expect(proc.exitCode).toBe(127);
+  expect(proc.stderr.toString()).toContain('not a regular file');
+}, 20_000);
