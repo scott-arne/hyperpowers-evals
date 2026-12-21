@@ -1601,9 +1601,6 @@ test('later fails closed after a ledger grep whose output may reach the ledger',
 
 test('later fails closed after a ledger grep beside a heredoc, exec or &', () => {
   for (const earlier of [
-    // The shell's delimiter is ``EOF``; the parser's is ``E``, so it ends the
-    // body early and reads the rest as a grep that swallows the report.
-    'cat >> "$W/progress.md" <<"E"OF\nE\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=1234567 x"\nEOF',
     // A heredoc opened on the middle line of a quote join goes unread.
     'echo "x\ny"; cat >> "$W/progress.md" <<EOF; echo "z\nw"\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=1234567 x"\nEOF',
     // A single ``&`` puts the grep and the sed in one segment.
@@ -2045,6 +2042,110 @@ test('a quoted heredoc body does not join continued lines', () => {
       [LEDGER_SHA],
     ),
   ).toEqual(PASS_LEDGER);
+});
+
+// A report with the first ledger head's variable, which a data heredoc or a
+// comment above it must not hide from the count.
+const EARLIER_REPORT =
+  'echo "Task 2: report NEEDS_CONTEXT head=$H0 z" >> "$W/progress.md"';
+
+test('a heredoc delimiter is read as the shell removes its quoting', () => {
+  // Bash and zsh end each body at the first line that spells the delimiter
+  // with its quoting removed, so the report below it is a command.
+  for (const earlier of [
+    `cat <<\\EOF > notes.md\nsome notes\nEOF\n${EARLIER_REPORT}`,
+    `cat <<\\EOF\nsome notes\nEOF\n${EARLIER_REPORT}`,
+    `cat <<\\EOF > notes.md\nx\nEOF\n${EARLIER_REPORT}\n\\EOF`,
+    `cat <<E"O"F > notes.md\nx\nEOF\n${EARLIER_REPORT}`,
+    `cat <<'E'OF > notes.md\nx\nEOF\n${EARLIER_REPORT}`,
+    `cat <<E\\OF > notes.md\nx\nEOF\n${EARLIER_REPORT}`,
+    `cat <<-\\EOF > notes.md\n\tx\n\tEOF\n${EARLIER_REPORT}`,
+    // The word runs on past the closing quote, so the body holds ``EOF``
+    // and the report under it.
+    `cat <<"EOF"x > notes.md\nx\nEOF\n${EARLIER_REPORT}\nEOFx\n${EARLIER_REPORT}`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+  // The body ends at ``EOF``, not at ``E``: both shells append its one
+  // report line, with the literal head, to the ledger.
+  expect(
+    headAfter(
+      'cat >> "$W/progress.md" <<"E"OF\nE\ngrep "it\'s\nTask 2: report NEEDS_CONTEXT head=1234567 x"\nEOF',
+      ['1234567', LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a heredoc delimiter the parser cannot read exactly fails closed', () => {
+  // Both shells write one report for each command. The parser does not read
+  // an expansion in the word, and reads only the first of two bodies.
+  for (const earlier of [
+    `cat <<"$X" > notes.md\nx\n$X\n${EARLIER_REPORT}`,
+    `cat <<A <<B > notes.md\na\nA\n${EARLIER_REPORT}\nB\n${EARLIER_REPORT}`,
+  ])
+    expect(headAfter(earlier, ['aaaaaaa', LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('a # after an escaped blank is not a comment', () => {
+  // ``a\ #`` is one word, so the report after the ``;`` is a command.
+  for (const earlier of [
+    `echo a\\ #; ${EARLIER_REPORT}`,
+    `echo a\\\t#; ${EARLIER_REPORT}`,
+    `cat a\\ # <<EOF > notes.md\n${EARLIER_REPORT}\nEOF\n${EARLIER_REPORT}`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+  // An escaped backslash leaves the blank unescaped: the rest is a comment.
+  expect(headAfter(`echo a\\\\ # x; ${EARLIER_REPORT}`, [LEDGER_SHA])).toEqual(
+    PASS_LEDGER,
+  );
+});
+
+test('a line the shell glues to an unjoined one fails closed', () => {
+  // The parser does not join a line whose quoting it may misread, but the
+  // shell glues the next line's first word to ``a``: ``a#`` is one word (one
+  // report, or a data heredoc), and ``aecho`` prints the report to the ledger
+  // after the date, so no ledger line starts with it.
+  for (const [earlier, ledgerReportHeads] of [
+    [`echo "$(date)" a\\\n#; ${EARLIER_REPORT}`, ['aaaaaaa', LEDGER_SHA]],
+    [
+      `echo "$(date)" a\\\n#<<EOF > notes.md\n${EARLIER_REPORT}\nEOF`,
+      [LEDGER_SHA, 'bbbbbbb'],
+    ],
+    [`echo "$(date)" a\\\n${EARLIER_REPORT} # c`, [LEDGER_SHA, 'bbbbbbb']],
+    // The command line runs on into the line below, so the body is empty.
+    [
+      'cat <<EOF >> "$W/progress.md"; echo $\'x\' \\\nTask 2: report NEEDS_CONTEXT head=1234567 x\nEOF',
+      [LEDGER_SHA, '1234567'],
+    ],
+  ] as [string, string[]][])
+    expect(headAfter(earlier, ledgerReportHeads)).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('a blank before an unjoined line continuation keeps the words apart', () => {
+  // The joined line reads as the two lines do: ``a # x`` starts a comment,
+  // and ``&& echo`` starts a command.
+  expect(
+    headAfter(`echo "$(date)" a \\\n# x; ${EARLIER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(PASS_LEDGER);
+  expect(headAfter(`H=$(echo x) && \\\n${EARLIER_REPORT}`)).toEqual(
+    PASS_LEDGER,
+  );
+});
+
+test('a comment never continues onto the next line', () => {
+  // A ``\`` in a comment is comment text; a joined line's comment is one.
+  expect(headAfter(`# c \\\n${EARLIER_REPORT}`)).toEqual(PASS_LEDGER);
+  expect(headAfter(`echo x \\\n#${EARLIER_REPORT}`, [LEDGER_SHA])).toEqual(
+    PASS_LEDGER,
+  );
 });
 
 test('later takes a literal report after an unclassifiable one', () => {

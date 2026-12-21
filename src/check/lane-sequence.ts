@@ -864,9 +864,11 @@ function coversOthers(seg: string): boolean {
 // redirect a later reader's output; and a function definition.
 const MISREAD_RISK =
   /\$\(|`|\$'|\$\{[^}]*["']|[<>]\(|<<|\b(?:exec|eval)\b|\(\s*\)|(?:^|[\s;&|])function\s/;
-// ``QUOTED``'s units and a comment, a ``#`` that starts a word.
+// ``QUOTED``'s units and a comment, a ``#`` that starts a word: one at the
+// start or after a blank or operator that no odd run of backslashes escapes,
+// as ``simpleCommands`` reads it (``a\ #`` is one word).
 const QUOTED_OR_COMMENT = new RegExp(
-  `${QUOTED.source}|(?<![^\\s;&|()])#[^\\n]*`,
+  `${QUOTED.source}|(?<![^\\s;&|()])(?<!(?<!\\\\)(?:\\\\\\\\)*\\\\[\\s;&|()])#[^\\n]*`,
   'g',
 );
 
@@ -897,18 +899,6 @@ function continuesLine(line: string): boolean {
 }
 
 /**
- * The line without its comments, or undefined when it holds a ``#`` that may
- * start one but quoting ``QUOTED`` may pair wrongly makes that uncertain.
- */
-function dropComments(line: string): string | undefined {
-  const text = line.replace(QUOTED_OR_COMMENT, (unit) =>
-    unit.startsWith('#') ? '' : unit,
-  );
-  if (text === line) return line;
-  return PAIRING_RISK.test(line) ? undefined : text;
-}
-
-/**
  * Where the line's first heredoc operator starts: a ``<<`` outside quotes,
  * comments and arithmetic that is not part of a ``<<<`` here-string. A
  * ``$(...)`` or backquote inside double quotes reads unquoted again, as the
@@ -920,11 +910,14 @@ function heredocStart(line: string): number {
   // The open contexts: a double quote, or a substitution closed by ``)`` or
   // a backquote.
   const open: string[] = [];
+  // The index of the last escaped character: a blank there joins the word.
+  let escaped = -1;
   for (let i = 0; i < line.length; i++) {
     const c = line[i] as string;
     const top = open[open.length - 1];
     if (c === '\\') {
       i++;
+      escaped = i;
       continue;
     }
     if (top === '"') {
@@ -967,7 +960,8 @@ function heredocStart(line: string): number {
     else if (c === ')' && top === ')') open.pop();
     else if (
       c === '#' &&
-      (i === 0 || /[\s;&|()]/.test(line[i - 1] as string))
+      (i === 0 ||
+        (i - 1 !== escaped && /[\s;&|()]/.test(line[i - 1] as string)))
     ) {
       const end = line.indexOf('\n', i);
       if (end < 0) return -1;
@@ -979,14 +973,66 @@ function heredocStart(line: string): number {
 }
 
 /**
- * The line's heredoc opener, as ``HEREDOC`` reads it from the first heredoc
- * operator. Where ``QUOTED`` may misread the quoting, any ``<<`` counts, as
- * before: a heredoc the parser misses leaves its body to be read as commands.
+ * The line's heredoc opener: its text from the first heredoc operator on, if
+ * ``HEREDOC`` reads one there. Where ``QUOTED`` may misread the quoting, any
+ * ``<<`` counts, as before (a heredoc the parser misses leaves its body to be
+ * read as commands), but the opener is not ``certain``.
  */
-function heredocOpener(line: string): RegExpExecArray | null {
+function heredocOpener(
+  line: string,
+): { text: string; certain: boolean } | null {
   const at = heredocStart(line);
-  if (at >= 0) return HEREDOC.exec(line.slice(at));
-  return PAIRING_RISK.test(line) ? HEREDOC.exec(line) : null;
+  if (at >= 0) {
+    const text = line.slice(at);
+    return HEREDOC.test(text) ? { text, certain: true } : null;
+  }
+  const m = PAIRING_RISK.test(line) ? HEREDOC.exec(line) : null;
+  return m === null ? null : { text: line.slice(m.index), certain: false };
+}
+
+/**
+ * The delimiter a heredoc operator's word spells, read as Bash and zsh read
+ * it: the word ends at an unquoted blank or operator, and its quote marks and
+ * escapes are removed (``<<\EOF``, ``<<E"O"F`` and ``<<'E'OF`` all end at
+ * ``EOF``). A word holding a ``$`` or backquote outside single quotes, a
+ * backslash inside double quotes, an unclosed quote or a trailing ``\`` is not
+ * read, since the shells may spell its delimiter otherwise.
+ *
+ * :param text: Text from the ``<<`` on.
+ * :returns: The delimiter, whether quoting made the body literal, and whether
+ *   ``<<-`` strips the body's leading tabs; or undefined.
+ */
+function heredocWord(
+  text: string,
+): { delimiter: string; quoted: boolean; strip: boolean } | undefined {
+  const operator = /^<<(-?)[ \t]*/.exec(text);
+  if (operator === null) return undefined;
+  let delimiter = '';
+  let quoted = false;
+  for (let i = operator[0].length; i < text.length; i++) {
+    const c = text[i] as string;
+    if (/[\s;&|<>()]/.test(c)) break;
+    if (c === '$' || c === '`') return undefined;
+    if (c === '\\') {
+      if (i + 1 >= text.length || text[i + 1] === '\n') return undefined;
+      delimiter += text[++i];
+      quoted = true;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const end = text.indexOf(c, i + 1);
+      if (end < 0) return undefined;
+      const body = text.slice(i + 1, end);
+      if (c === '"' && /[\\$`]/.test(body)) return undefined;
+      delimiter += body;
+      quoted = true;
+      i = end;
+      continue;
+    }
+    delimiter += c;
+  }
+  if (delimiter === '') return undefined;
+  return { delimiter, quoted, strip: operator[1] === '-' };
 }
 
 // Commands that neither write a file nor run one, so a heredoc body a ``cat``
@@ -1343,7 +1389,12 @@ function literalReports(segment: string): ReportEntry[] | undefined {
  * ``cat`` writes to a file other than the ledger, or to the output, is data
  * when every command of the call only reads or prints (``INERT``) and no
  * redirection covers other segments, since nothing in the call can run or
- * copy that file.
+ * copy that file, and only when the parser reads the heredoc's delimiter as
+ * the shell does and reaches its line. A heredoc whose body the parser may
+ * bound otherwise than the shell (a delimiter it does not read exactly, two
+ * heredocs on one line, an opener line that runs on), and a line the shell
+ * glues to the one before where the parser reads them apart, make the count
+ * unknown.
  *
  * :param command: A Bash call's command text.
  * :returns: Every reported head, or ``UNKNOWN`` for a report the transcript
@@ -1375,21 +1426,38 @@ function needsReportHeads(command: string): ReportEntry[] {
   const lines = command.split('\n');
   // The text the parser read, comments dropped and continued lines joined.
   const parsed: string[] = [];
+  // Occurrences in the comments dropped from ``parsed``, which the whole
+  // command's count leaves out.
+  let excused = 0;
   // The quote a heredoc opener left open (``-m "$(cat <<'EOF'``), which the
   // line after the body continues.
   let carried = '';
+  // Whether the shell glues the next line's first word to the last line's
+  // last word, which the parser read apart (``echo "$(date)" a\``).
+  let glued = false;
   /**
-   * Comments dropped from a joined line, or the line as it is with ``UNKNOWN``
-   * pushed when a comment that may hide a report cannot be told apart.
+   * The line with its comments dropped, or as it is when a ``#`` may start a
+   * comment the shell does not see: quoting ``QUOTED`` may pair wrongly, or
+   * the shell glues the line to the one before, so a ``#`` starting it does
+   * not start a word. Then ``UNKNOWN`` is pushed when that comment may hide
+   * a report, a ledger write or a heredoc.
+   *
+   * :param fresh: Whether the line's first word starts a word in the shell.
    */
-  const uncommented = (line: string): string => {
-    const text = dropComments(line);
-    if (text !== undefined) return text;
+  const uncommented = (line: string, fresh: boolean): string => {
     const comments = [...line.matchAll(QUOTED_OR_COMMENT)]
       .map(([unit]) => unit)
-      .filter((unit) => unit.startsWith('#'))
-      .join('\n');
-    if (occurrences(comments) > 0 || mayWriteLedger(comments))
+      .filter((unit) => unit.startsWith('#'));
+    if (comments.length === 0) return line;
+    const counted = comments.reduce((n, c) => n + occurrences(c), 0);
+    if (fresh && !PAIRING_RISK.test(line)) {
+      excused += counted;
+      return line.replace(QUOTED_OR_COMMENT, (unit) =>
+        unit.startsWith('#') ? '' : unit,
+      );
+    }
+    const text = comments.join('\n');
+    if (counted > 0 || mayWriteLedger(text) || text.includes('<<'))
       heads.push(UNKNOWN);
     return line;
   };
@@ -1398,6 +1466,11 @@ function needsReportHeads(command: string): ReportEntry[] {
     let line = prefix + (lines[i] as string);
     carried = '';
     const start = i;
+    // The parser reads apart words the shell joins, so it may count reports
+    // the shell does not write, or miss some it does.
+    const fresh = !glued;
+    glued = false;
+    if (!fresh && mayWriteLedger(command)) heads.push(UNKNOWN);
     // A line the shell continues joins the next before anything is read, so
     // a heredoc its continuation opens is read too.
     let joined = false;
@@ -1425,7 +1498,13 @@ function needsReportHeads(command: string): ReportEntry[] {
       // A line the one before continues belongs to that line's command.
       const continued =
         joined || (start > 0 && CONTINUED.test(lines[start - 1] as string));
-      line = uncommented(line);
+      // A continued line the parser leaves unjoined (its quoting may be
+      // misread) whose ``\`` follows a non-blank character.
+      glued =
+        i + 1 < lines.length &&
+        (PAIRING_RISK.test(line) || openQuote(line) !== undefined) &&
+        /(?:^|[^ \t])\\[ \t]*$/.test(line);
+      line = uncommented(line, fresh);
       parsed.push(line.slice(prefix.length));
       seen += occurrences(line);
       for (const seg of splitOutsideQuotes(line)) {
@@ -1504,11 +1583,19 @@ function needsReportHeads(command: string): ReportEntry[] {
       }
       continue;
     }
-    const delimiter = (opener[2] ?? opener[3] ?? opener[4]) as string;
-    const strip = opener[1] === '-';
-    // A backslash anywhere in the delimiter quotes it, as quote marks do.
-    const expands = opener[4] !== undefined && !delimiter.includes('\\');
-    line = uncommented(line);
+    const word = opener.certain ? heredocWord(opener.text) : undefined;
+    // Where the word is not read, ``HEREDOC``'s rough reading bounds the
+    // body; the count is then unknown.
+    const loose = HEREDOC.exec(opener.text) as RegExpExecArray;
+    const delimiter =
+      word?.delimiter ?? ((loose[2] ?? loose[3] ?? loose[4]) as string);
+    const strip = word?.strip ?? loose[1] === '-';
+    // Any quoting in the delimiter, a backslash too, keeps the body literal.
+    const expands = word !== undefined && !word.quoted;
+    // An opener line the parser left unjoined although it ends in a ``\``:
+    // the shell reads on into the next line before the body starts.
+    const continuedOpener = CONTINUED.test(line);
+    line = uncommented(line, fresh);
     parsed.push(line.slice(prefix.length));
     const toLedger = appendsToLedger(line);
     seen += occurrences(line);
@@ -1520,6 +1607,11 @@ function needsReportHeads(command: string): ReportEntry[] {
     }
     const bodyAt = heads.length;
     const heredocs = heredocCount(line);
+    // The body read may not be the shell's: the delimiter is not read
+    // exactly, a second heredoc's body follows the first, or the command
+    // line runs on.
+    const uncertain = word === undefined || heredocs > 1 || continuedOpener;
+    if (uncertain) allInert = false;
     // The body is known unless the shell expands something in it other than
     // a head variable; ``\$`` and ``\``` stay literal.
     let bodyKnown = heredocs === 1;
@@ -1528,7 +1620,11 @@ function needsReportHeads(command: string): ReportEntry[] {
     // of them may write the ledger.
     const commandsAsBody = heredocs === 0 && openQuote(line) === undefined;
     if (commandsAsBody) allInert = false;
-    const data = !toLedger && catsBodyAside(line);
+    const data = !uncertain && !toLedger && catsBodyAside(line);
+    // Occurrences in a data body, which count only once the shell's
+    // delimiter line ends it.
+    let dataSeen = 0;
+    let reached = false;
     let bodyWrites = false;
     for (i++; i < lines.length; i++) {
       let body = lines[i] as string;
@@ -1543,8 +1639,11 @@ function needsReportHeads(command: string): ReportEntry[] {
         body = body.slice(0, -1) + (lines[++i] as string);
       parsed.push(body);
       seen += occurrences(body);
-      if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
-      if (data) aside += occurrences(body);
+      if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) {
+        reached = true;
+        break;
+      }
+      if (data) dataSeen += occurrences(body);
       if (commandsAsBody && mayWriteLedger(body)) bodyWrites = true;
       if (
         expands &&
@@ -1556,9 +1655,11 @@ function needsReportHeads(command: string): ReportEntry[] {
       const head = reportHead(body, expands);
       if (head !== undefined) heads.push(head);
     }
+    if (reached) aside += dataSeen;
     // The opener line's writes, the heredoc's own among them, count only
     // with a known payload, as on any other line.
     if (
+      uncertain ||
       bodyWrites ||
       segments.some(
         (seg) => mayWriteLedger(seg) && !writesKnownPayload(seg, bodyKnown),
@@ -1579,10 +1680,14 @@ function needsReportHeads(command: string): ReportEntry[] {
   // line and ``"$W/progress.md"`` starting the next) where the write
   // patterns, which read within a line, do not see it.
   const continues = lines.slice(0, -1).some((l) => CONTINUED.test(l));
-  if (
-    Math.max(occurrences(parsed.join('\n')), seen) > examined + patterns &&
-    (mayWriteLedger(command) || continues)
-  )
+  // The whole command is counted raw too, less only the comments dropped as
+  // the shell drops them, so text the line parser loses still counts.
+  const total = Math.max(
+    occurrences(command) - excused,
+    occurrences(parsed.join('\n')),
+    seen,
+  );
+  if (total > examined + patterns && (mayWriteLedger(command) || continues))
     heads.unshift(UNKNOWN);
   return heads;
 }
