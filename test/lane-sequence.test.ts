@@ -1820,6 +1820,35 @@ test.each([
   });
 });
 
+// A ledger write counts only when its payload is fully known: printf builds
+// the report from its arguments, and a case-insensitive filesystem, a glob or
+// a brace expansion may make a command tee or a target the ledger.
+const PRINTF_ARGUMENTS_REPORT = String.raw`printf 'Task %d: report NEEDS_CONTEXT head=%s a\n' 2 "$H1"`;
+test.each([
+  `${PRINTF_ARGUMENTS_REPORT} >> ${DECODED_LEDGER}`,
+  String.raw`printf '%s: report NEEDS_CONTEXT head=%s a\n' "Task 2" "$H1" >> "$W/progress.md"`,
+  `${PRINTF_ARGUMENTS_REPORT} | tee -a ${DECODED_LEDGER}`,
+  String.raw`printf '%s: report NEEDS_CONTEXT head=%s a\n' "Task 2" "$H1" | tee -a "$W/progress.md"`,
+  `${DECODED_REPORT} >> "$W/Progress.md"`,
+  `${DECODED_REPORT} >> "$W/PROGRESS.MD"`,
+  `${DECODED_REPORT} | TEE -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | /usr/bin/Tee -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | /usr/bin/te[e] -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | {tee,} -a ${DECODED_LEDGER}`,
+  `${DECODED_REPORT} | tee -a $W/{progress,notes}.md`,
+  // A ``<<`` the shell does not open makes the parser read the next lines
+  // as a heredoc body; they are commands.
+  `echo "a << b"\n${PRINTF_ARGUMENTS_REPORT} >> ${DECODED_LEDGER}`,
+  `cat <<< "x"\n${PRINTF_ARGUMENTS_REPORT} >> ${DECODED_LEDGER}`,
+  // cat reads the second heredoc, whose body the parser reads as commands.
+  `cat <<A; cat >> ${DECODED_LEDGER} <<B\nA\n$(${PRINTF_ARGUMENTS_REPORT})\nB`,
+])('later fails closed on a payload or writer it cannot know %s', (earlier) => {
+  expect(unknownAfter(earlier)).toEqual({
+    passed: false,
+    reason: NO_HEAD_REASON,
+  });
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {

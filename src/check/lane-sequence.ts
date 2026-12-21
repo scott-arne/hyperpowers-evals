@@ -455,18 +455,25 @@ function reportOccurrences(text: string): number {
 
 /**
  * A word as the shell decodes it, for classifying a target or a command name.
- * A character the shell takes literally that would otherwise expand or glob
- * (``$``, a backquote, ``*``, ``?``, ``[``) reads as ``_``.
+ * A character the shell takes literally that would otherwise expand, glob or
+ * open a brace expansion (``$``, a backquote, ``*``, ``?``, ``[``, ``{``)
+ * reads as ``_``.
  */
 function wordText(word: string): string {
   let text = '';
   for (const piece of shellPieces(word)) {
-    if (piece.literal) text += piece.text.replace(/[$`*?[]/g, '_');
-    else if (piece.quoted) text += piece.text.replace(/[*?[]/g, '_');
+    if (piece.literal) text += piece.text.replace(/[$`*?[{]/g, '_');
+    else if (piece.quoted) text += piece.text.replace(/[*?[{]/g, '_');
     else text += piece.text;
   }
   return text;
 }
+
+// An unquoted glob in ``wordText``: ``*``, ``?``, or a closed bracket
+// expression (a lone ``[``, the test command, is literal).
+const GLOB = /[*?]|\[[^\]]*\]/;
+// An unquoted brace expansion in ``wordText``: ``{a,b}`` or ``{1..3}``.
+const BRACE_EXPANSION = /\{[^{}]*(?:,|\.\.)[^{}]*\}/;
 
 // One part of a redirection target or command word: an ANSI-C or other quoted
 // string, an escape, a ``$(...)``, ``${...}`` or backquote expansion, or a
@@ -480,8 +487,10 @@ const TARGET_WORD = new RegExp(`(?:${TARGET_PART.source})+`, 'g');
 // Truncating writes count too: they drop the reports the ledger held, so the
 // transcript's count no longer lines up with it. ``>&N`` and ``>&-`` are
 // dups, not files.
+// A ``(`` right after the target is an extended (Bash ``@(...)``) or zsh glob
+// group, which may name the ledger.
 const FILE_WRITE = new RegExp(
-  String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*>\|?)\s*(?=(${TARGET_WORD.source}))`,
+  String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*>\|?)\s*(?=(${TARGET_WORD.source})(\()?)`,
   'g',
 );
 // A word, or a character that ends a simple command.
@@ -501,39 +510,61 @@ const WRAPPERS = new Set([
   'timeout',
   'xargs',
 ]);
+// Reserved words after which a command name still follows.
+const RESERVED = new Set([
+  '!',
+  '{',
+  'do',
+  'elif',
+  'else',
+  'if',
+  'then',
+  'until',
+  'while',
+]);
 // A word a wrapper or assignment prefix may hold before the command name: an
 // option, a number (``nice -n 5``) or an assignment (``VAR=1``).
 const PREFIX_WORD = /^(?:-|\d+$|[A-Za-z_][A-Za-z0-9_]*=)/;
 
 /**
  * Whether a target word may name the ledger, as the shell decodes it: it ends
- * in progress.md (``$W/progress\.md``, ``"$W/progress".md``), its last path
- * component holds an expansion or an unquoted glob character (``"$W/$F"``,
- * ``"$P"``, ``"$W/`ls`"``), or it ends in an expansion, whose value may hold
- * a ``/`` (``"$(ledger_path)"``).
+ * in progress.md in any letter case, since the filesystem may fold case
+ * (``$W/progress\.md``, ``"$W/progress".md``, ``$W/Progress.md``), its last
+ * path component holds an expansion or an unquoted glob character
+ * (``"$W/$F"``, ``"$P"``, ``"$W/`ls`"``), it holds an unquoted brace
+ * expansion (``$W/{progress,notes}.md``), or it ends in an expansion, whose
+ * value may hold a ``/`` (``"$(ledger_path)"``).
  */
 function mayNameLedger(word: string): boolean {
-  const text = wordText(word);
+  const text = wordText(word).toLowerCase();
   if (text.endsWith('progress.md') || /[)}`]$/.test(text)) return true;
+  if (BRACE_EXPANSION.test(text)) return true;
   return /[$`*?[]/.test(text.slice(text.lastIndexOf('/') + 1));
 }
 
 /**
  * Whether a ``tee`` in the text may write the ledger. A word counts as
- * ``tee`` by its decoded basename (``/usr/bin/tee``, ``"tee"``, ``t\ee``,
- * ``$'tee'``) wherever it stands in its command, so a wrapper or assignment
- * before it (``env``, ``sudo -n``, ``VAR=1``) does not hide it. So does a
- * command name the shell expands (``$TEE``, ``"$(command -v tee)"``), which
+ * ``tee`` by its decoded basename in any letter case, since the filesystem
+ * may fold it (``/usr/bin/tee``, ``"tee"``, ``t\ee``, ``$'tee'``, ``TEE``,
+ * zsh's ``=tee``), wherever it stands in its command, so a wrapper or
+ * assignment before it (``env``, ``sudo -n``, ``VAR=1``) does not hide it.
+ * So does a command name the shell expands, globs or brace-expands
+ * (``$TEE``, ``"$(command -v tee)"``, ``/usr/bin/te[e]``, ``{tee,}``), which
  * may be ``tee``. A ``tee`` that ``xargs`` runs takes its targets from input
  * the transcript cannot see; any other ``tee`` writes the ledger when an
- * argument that is not an option ``mayNameLedger``.
+ * argument that is not an option ``mayNameLedger``, or is followed directly
+ * by a glob group's ``(``.
  */
 function teeMayWriteLedger(text: string): boolean {
   let tee = false;
   let xargs = false;
   let commandName = true;
-  for (const [token] of text.matchAll(COMMAND_TOKEN)) {
+  // Where the last argument of a tee ended.
+  let argumentEnd = -1;
+  for (const m of text.matchAll(COMMAND_TOKEN)) {
+    const token = m[0];
     if (/^[|;&()\n]$/.test(token)) {
+      if (tee && token === '(' && m.index === argumentEnd) return true;
       tee = false;
       xargs = false;
       commandName = true;
@@ -542,16 +573,23 @@ function teeMayWriteLedger(text: string): boolean {
     const word = wordText(token);
     if (tee) {
       if (!word.startsWith('-') && mayNameLedger(token)) return true;
+      argumentEnd = m.index + token.length;
       continue;
     }
-    const base = word.slice(word.lastIndexOf('/') + 1);
-    if (base === 'tee' || (commandName && /[$`]/.test(word))) {
+    const base = word
+      .slice(word.lastIndexOf('/') + 1)
+      .replace(/^=/, '')
+      .toLowerCase();
+    const expands =
+      /[$`]/.test(word) || GLOB.test(base) || BRACE_EXPANSION.test(word);
+    if (base === 'tee' || (commandName && expands)) {
       if (xargs) return true;
       tee = true;
       continue;
     }
     if (base === 'xargs') xargs = true;
-    commandName &&= WRAPPERS.has(base) || PREFIX_WORD.test(word);
+    commandName &&=
+      WRAPPERS.has(base) || RESERVED.has(word) || PREFIX_WORD.test(word);
   }
   return false;
 }
@@ -587,12 +625,193 @@ function mayWriteLedger(text: string, depth = 0): boolean {
   for (const m of text.matchAll(FILE_WRITE)) {
     const target = m[2] as string;
     if (m[1]?.endsWith('>&') && /^(?:\d+|-)$/.test(target)) continue;
-    if (mayNameLedger(target)) return true;
+    if (m[3] !== undefined || mayNameLedger(target)) return true;
   }
   if (teeMayWriteLedger(text)) return true;
   return (
     depth < 3 && quotedBodies(text).some((b) => mayWriteLedger(b, depth + 1))
   );
+}
+
+// One unit of a segment as the shell reads it: an ANSI-C or other quoted
+// string, an escape, a substitution, a redirection operator (whose ``&`` does
+// not end a command), a separator, blanks, a ``#``, or plain text.
+const COMMAND_UNIT =
+  /\$'(?:[^'\\]|\\[\s\S])*'?|\$?"(?:[^"\\]|\\[\s\S])*"?|'[^']*'?|\\[\s\S]|\$\([^)]*\)?|`[^`]*`?|\d*(?:&>>?|>>|>&|>\||<<<|<<-?|<&|<>|>|<)|\|&|&&|\|\||[|&()\n]|[^\S\n]+|[^\\'"$`|&()<>#\s]+|[\s\S]/y;
+const REDIRECTION_OPERATOR = /^\d*(?:&>>?|>>|>&|>\||<<<|<<-?|<&|<>|>|<)$/;
+
+/** A simple command of a segment, its words without its redirections. */
+interface SimpleCommand {
+  /** Its text, comments dropped. */
+  text: string;
+  /** Its words, still quoted, without redirection operators or targets. */
+  words: string[];
+  /** Whether a pipe feeds it the previous command's output. */
+  piped: boolean;
+  /** How many heredocs (``<<``, ``<<-``) feed it. */
+  heredocs: number;
+}
+
+/**
+ * The simple commands of a segment, split at pipes, ``&``, parentheses and
+ * newlines outside quotes. A ``#`` that starts a word comments out the rest
+ * of its line.
+ */
+function simpleCommands(segment: string): SimpleCommand[] {
+  const fresh = (piped: boolean): SimpleCommand => ({
+    text: '',
+    words: [],
+    piped,
+    heredocs: 0,
+  });
+  const commands = [fresh(false)];
+  const unit = new RegExp(COMMAND_UNIT.source, 'y');
+  let word = '';
+  let target = false;
+  let wordStart = true;
+  const endWord = (command: SimpleCommand): void => {
+    if (word !== '' && !target) command.words.push(word);
+    if (word !== '') target = false;
+    word = '';
+  };
+  while (unit.lastIndex < segment.length) {
+    const m = unit.exec(segment);
+    if (m === null) break;
+    const text = m[0];
+    const command = commands[commands.length - 1] as SimpleCommand;
+    if (text === '#' && wordStart) {
+      const end = segment.indexOf('\n', unit.lastIndex);
+      unit.lastIndex = end < 0 ? segment.length : end;
+      continue;
+    }
+    if (/^(?:\|&?|&&?|\|\||[()\n])$/.test(text)) {
+      endWord(command);
+      target = false;
+      commands.push(fresh(text === '|' || text === '|&'));
+      wordStart = true;
+      continue;
+    }
+    command.text += text;
+    if (/^\s+$/.test(text)) {
+      endWord(command);
+      wordStart = true;
+    } else if (REDIRECTION_OPERATOR.test(text)) {
+      endWord(command);
+      target = true;
+      if (/^<<-?$/.test(text)) command.heredocs++;
+      wordStart = true;
+    } else {
+      word += text;
+      wordStart = false;
+    }
+  }
+  endWord(commands[commands.length - 1] as SimpleCommand);
+  return commands;
+}
+
+// A ``head=$NAME`` or ``head=${NAME}`` token in decoded text.
+const HEAD_VARIABLE =
+  /(?:^|(?<=\s))head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/g;
+
+/**
+ * Whether the shell writes a word as the transcript shows it: no expansion,
+ * glob, brace expansion or tilde in it, other than a ``head=$NAME`` token,
+ * whose value the ledger lookup reads.
+ */
+function knownWord(word: string): boolean {
+  let text = '';
+  let unquoted = '';
+  for (const piece of shellPieces(word)) {
+    if (piece.literal) {
+      text += piece.text.replace(/[$`]/g, '_');
+      unquoted += '_'.repeat(piece.text.length);
+    } else {
+      text += piece.text;
+      unquoted += piece.quoted
+        ? '_'.repeat(piece.text.length)
+        : piece.text.replace(/\$\{[^}]*\}/g, (e) => '_'.repeat(e.length));
+    }
+  }
+  if (GLOB.test(unquoted) || /[[{]/.test(unquoted) || unquoted.startsWith('~'))
+    return false;
+  return !/[$`]/.test(text.replace(HEAD_VARIABLE, ''));
+}
+
+/** A word as the shell writes it, once its quoting is removed. */
+function decodedWord(word: string): string {
+  return shellPieces(word)
+    .map((piece) => piece.text)
+    .join('');
+}
+
+/**
+ * Whether the transcript shows all a simple command writes to stdout: a
+ * literal ``echo``, a ``printf`` whose literal format has no conversion
+ * (``printf '%s\n'`` with literal arguments too, one per line), or ``tee``
+ * and ``cat`` (with no file) passing on input that is known. A ``\c`` stops
+ * the output where the text goes on, so it is not known either.
+ *
+ * :param stdinKnown: Whether the command's input is known.
+ */
+function outputKnown(command: SimpleCommand, stdinKnown: boolean): boolean {
+  const [name, ...args] = command.words;
+  if (name === 'echo') {
+    let flags = 0;
+    while (flags < args.length && /^-[neE]+$/.test(args[flags] as string))
+      flags++;
+    const payload = args.slice(flags);
+    return (
+      payload.every(knownWord) &&
+      !payload.some((a) => decodedWord(a).includes('\\c'))
+    );
+  }
+  if (name === 'printf') {
+    const rest = decodedWord(args[0] ?? '') === '--' ? args.slice(1) : args;
+    const [format, ...values] = rest;
+    if (format === undefined || decodedWord(format).startsWith('-'))
+      return false;
+    if (!knownWord(format) || !values.every(knownWord)) return false;
+    const text = decodedWord(format);
+    if (text.includes('\\c')) return false;
+    if (text.replace(/%%/g, '').includes('%')) return text === '%s\\n';
+    return true;
+  }
+  if (name === 'tee' || (name === 'cat' && args.length === 0))
+    return stdinKnown;
+  return false;
+}
+
+/** How many heredocs the text opens outside quotes. */
+function heredocCount(text: string): number {
+  return simpleCommands(text).reduce((n, c) => n + c.heredocs, 0);
+}
+
+/**
+ * Whether every write in the segment that may reach the ledger writes a
+ * payload the transcript shows in full (``outputKnown``). A pipe passes the
+ * previous command's output on; a heredoc feeds its command the body.
+ *
+ * :param segment: A segment's text.
+ * :param heredocKnown: Whether the body of the heredoc the segment opens is
+ *   known: the parser read it as the line's only heredoc, and nothing in it
+ *   expands.
+ */
+function writesKnownPayload(segment: string, heredocKnown = false): boolean {
+  const commands = simpleCommands(segment);
+  let previous = false;
+  let writes = false;
+  for (const command of commands) {
+    const stdin =
+      command.heredocs > 0 ? heredocKnown : command.piped && previous;
+    const known = outputKnown(command, stdin);
+    if (mayWriteLedger(command.text)) {
+      writes = true;
+      if (!known) return false;
+    }
+    previous = known;
+  }
+  // A write that splitting lost (it spans a separator) is not known.
+  return writes || !mayWriteLedger(segment);
 }
 
 /**
@@ -794,6 +1013,20 @@ function reportHead(
  *   truncating ``>``, a write to a path a variable may name such as ``"$P"``
  *   or ``"$W/$F"``, a command's output).
  *
+ * Beneath those rules the count trusts only a payload it knows in full. Any
+ * write that may reach the ledger (``mayWriteLedger``: a redirection or
+ * ``tee``, named in any letter case or through a glob or brace expansion)
+ * yields ``UNKNOWN`` unless its payload is literal ``echo`` arguments, a
+ * literal ``printf`` format with no conversion (or ``printf '%s\n'`` with
+ * literal arguments), or such output passed on by ``tee`` or ``cat``, or a
+ * heredoc body read as the line's only heredoc, where nothing expands other
+ * than a ``head=$NAME`` token (``outputKnown``). A printf conversion fed by
+ * arguments, a ``$(...)``, a variable, a glob or another command's output
+ * may spell a report the transcript does not show, whatever text the
+ * command holds. When the parser reads lines as the body of a ``<<`` the
+ * shell does not open (``echo "a << b"``), those lines are commands, and
+ * one that may write the ledger yields ``UNKNOWN`` too.
+ *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
  * occurrence the parser examined on a ledger-append report line, whatever it
@@ -874,7 +1107,17 @@ function needsReportHeads(command: string): ReportEntry[] {
           !/[|>&]|\\\s*$|(?:^|\s)tee(?=\s|$)/.test(seg.replace(QUOTED, ' '))
         )
           read += occurrences(seg);
-        if (!ECHO.test(seg) || !appendsToLedger(seg)) {
+        // A write that may reach the ledger counts only with a payload the
+        // transcript shows in full: printf conversions, expansions, globs
+        // and the output of other commands may spell a report it cannot see.
+        if (mayWriteLedger(seg) && !writesKnownPayload(seg)) {
+          heads.push(UNKNOWN);
+          continue;
+        }
+        // Only a lone echo/printf is read as one ledger write: behind a pipe
+        // its output reaches the ledger through another command.
+        const piped = simpleCommands(seg).some((c) => c.piped);
+        if (!ECHO.test(seg) || !appendsToLedger(seg) || piped) {
           // A ledger write with report text but no echo/printf argument to
           // read it from (``tee``, ``&>>``, ``>> "$P"``, a command's output).
           if (occurrences(seg) > 0 && mayWriteLedger(seg)) heads.push(UNKNOWN);
@@ -914,17 +1157,42 @@ function needsReportHeads(command: string): ReportEntry[] {
     const expands = opener[4] !== undefined && !delimiter.includes('\\');
     const toLedger = appendsToLedger(line);
     seen += occurrences(line);
-    for (const seg of splitOutsideQuotes(line))
-      if (coversOthers(seg)) shared = true;
+    const segments = splitOutsideQuotes(line);
+    for (const seg of segments) if (coversOthers(seg)) shared = true;
+    const bodyAt = heads.length;
+    const heredocs = heredocCount(line);
+    // The body is known unless the shell expands something in it other than
+    // a head variable; ``\$`` and ``\``` stay literal.
+    let bodyKnown = heredocs === 1;
+    // With no heredoc outside quotes on a line that leaves none open
+    // (``echo "a << b"``, ``cat <<< x``), the lines read as a body are
+    // commands, and one of them may write the ledger.
+    const commandsAsBody = heredocs === 0 && openQuote(line) === undefined;
+    let bodyWrites = false;
     for (i++; i < lines.length; i++) {
       const body = lines[i] as string;
       seen += occurrences(body);
       if ((strip ? body.replace(/^\t+/, '') : body) === delimiter) break;
+      if (commandsAsBody && mayWriteLedger(body)) bodyWrites = true;
+      if (
+        expands &&
+        /[$`]/.test(body.replace(/\\[\\$`]/g, '').replace(HEAD_VARIABLE, ''))
+      )
+        bodyKnown = false;
       if (!toLedger || !body.startsWith(REPORT)) continue;
       examined += occurrences(body);
       const head = reportHead(body, expands);
       if (head !== undefined) heads.push(head);
     }
+    // The opener line's writes, the heredoc's own among them, count only
+    // with a known payload, as on any other line.
+    if (
+      bodyWrites ||
+      segments.some(
+        (seg) => mayWriteLedger(seg) && !writesKnownPayload(seg, bodyKnown),
+      )
+    )
+      heads.splice(bodyAt, 0, UNKNOWN);
     carried = openQuote(line) ?? '';
   }
   // The risk words count as the shell decodes them too (``e\xec``, ``"ex"ec``).
