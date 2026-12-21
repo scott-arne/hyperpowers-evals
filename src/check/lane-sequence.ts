@@ -634,12 +634,18 @@ function plainPath(word: string, plain: PlainVariable | undefined): boolean {
 // An ``IFS`` assignment followed by a command word, which it only prefixes.
 const PREFIX_IFS =
   /^=(?:"[^"]*"|'[^']*'|\\.|[^\s;&|()<>"'\\])*[ \t]+[^\s;&|()<>#]/;
-// A value an assignment gives a variable that holds no blank: literal text,
-// quoted or not, and other variables and the working directory
-// (``S=/a/scripts``, ``SS=$S/x``, ``R=$(pwd)/wt``); ``W="/a b"`` does not
-// match.
-const PLAIN_VALUE =
-  /^=(?:"[^"$`\\\s]*"|'[^'\s]*'|\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)|\$\(pwd\)|[^\s"'$`\\;&|()<>])*(?=[\s;&|)]|$)/;
+// A ``git rev-parse`` substitution, whose output is an object id or a path
+// (``$(git -C "$WT" rev-parse --short HEAD)``, ``$(git rev-parse
+// --show-toplevel)``).
+const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|[^\s()$\`'"\\;&|<>]+))?[ \t]+rev-parse(?:[ \t]+[^\s()$\`'"\\;&|<>]+)*\)`;
+// A value an assignment gives a variable that holds no blank and no ``\``
+// and does not start with ``-``: literal text, quoted or not, and other
+// variables, the working directory and ``GIT_REV_PARSE`` (``S=/a/scripts``,
+// ``SS=$S/x``, ``R=$(pwd)/wt``); ``W="/a b"``, ``M='\c'`` and ``M=-n`` do
+// not match.
+const PLAIN_VALUE = new RegExp(
+  String.raw`^=(?!['"]?-)(?:"[^"$\`\\\s]*"|'[^'\s\\]*'|\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)|\$\(pwd\)|${GIT_REV_PARSE}|[^\s"'$\`\\;&|()<>])*(?=[\s;&|)]|$)`,
+);
 
 /**
  * Which variables a command holds plain values in: those it never names
@@ -648,12 +654,15 @@ const PLAIN_VALUE =
  * environment (the Bash tool keeps no variables between calls), which holds
  * paths and ids, so it counts as plain too. A name the command uses any other
  * way (``read S``, ``for S in``, ``S=$(...)``, ``S="a b"``) is not plain.
+ * No name is plain once the command sources a file or runs ``eval``
+ * (``runsOtherCode``), since that code may set any variable.
  */
 function plainVariables(command: string): PlainVariable {
   // Fields split at other characters change any unquoted expansion, unless
   // the assignment only prefixes one command (``IFS=: read a b``).
   for (const m of command.matchAll(/(?<![\w$])IFS(?!\w)/g))
     if (!PREFIX_IFS.test(command.slice(m.index + 3))) return () => false;
+  if (runsOtherCode(command)) return () => false;
   const plain = (name: string, seen: Set<string>): boolean => {
     if (seen.has(name)) return false;
     const use = new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w)`, 'g');
@@ -666,6 +675,102 @@ function plainVariables(command: string): PlainVariable {
     return true;
   };
   return (name) => plain(name, new Set());
+}
+
+/**
+ * Whether a command sources a file (``.``, ``source``) or runs ``eval``,
+ * where a command name may stand (``A=1 . ./env``, ``builtin source f``).
+ * The bodies ``withoutHeredocBodies`` drops are data, not commands
+ * (``(see \`notes.py\`). More``).
+ */
+function runsOtherCode(command: string): boolean {
+  return splitOutsideQuotes(withoutHeredocBodies(command)).some((segment) =>
+    simpleCommands(segment).some((c) => {
+      for (const word of c.words.map(decodedWord)) {
+        if (word === '.' || word === 'source' || word === 'eval') return true;
+        if (
+          !WRAPPERS.has(word) &&
+          !RESERVED.has(word) &&
+          !PREFIX_WORD.test(word)
+        )
+          return false;
+      }
+      return false;
+    }),
+  );
+}
+
+/**
+ * The command without the bodies of heredocs the parser bounds as the shell
+ * does: a line's only heredoc, outside any quote earlier lines left open,
+ * whose delimiter ``heredocWord`` reads and a later line closes. Any other
+ * body stays and is read as commands, which can only find more code run.
+ */
+function withoutHeredocBodies(command: string): string {
+  const kept: string[] = [];
+  let body: string[] = [];
+  let word: ReturnType<typeof heredocWord>;
+  for (const line of command.split('\n')) {
+    if (word !== undefined) {
+      body.push(line);
+      if ((word.strip ? line.replace(/^\t+/, '') : line) === word.delimiter) {
+        word = undefined;
+        body = [];
+      }
+      continue;
+    }
+    const before = openQuote(kept.join('\n'));
+    kept.push(line);
+    const opener = heredocOpener(line);
+    if (
+      opener?.certain === true &&
+      before === undefined &&
+      heredocCount(line) === 1
+    )
+      word = heredocWord(opener.text);
+  }
+  return [...kept, ...body].join('\n');
+}
+
+// A variable expansion with no operator (``$S``, ``${S}``), its name in group
+// 1 or 2, or a special parameter that holds only digits (``$?``, ``$#``,
+// ``$$``, ``$!``).
+const SIMPLE_EXPANSION =
+  /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*)|[?#$!])/g;
+// A substitution whose output is a date, a path or an object id, which holds
+// no ``\c`` and starts with no ``-``, as an environment value does:
+// ``$(date -u +%FT%TZ)``, ``$(pwd)``, ``GIT_REV_PARSE``.
+const PLAIN_SUBSTITUTION = new RegExp(
+  String.raw`\$\((?:date(?:[ \t]+[^\s()$\`'"\\;&|<>]+)*|pwd)\)|${GIT_REV_PARSE}`,
+  'g',
+);
+
+/**
+ * Whether every expansion in the words is a variable that holds a plain value
+ * (``plainVariables``), a special parameter that holds only digits or a
+ * ``PLAIN_SUBSTITUTION``, and no unquoted glob or brace expansion stands in
+ * them. Any other value may hold a ``\c`` or start with ``-n``, which an
+ * ``echo`` or ``printf`` reads as leaving its line open: a captured value
+ * (``M=$(cat f)``), a sourced one, another substitution, a default
+ * (``${M:-...}``), a positional parameter or a file name.
+ */
+function expandsOnlyPlain(
+  words: string[],
+  plain: PlainVariable | undefined,
+): boolean {
+  const stripped = words.map((w) => w.replace(PLAIN_SUBSTITUTION, '_'));
+  for (const piece of stripped.flatMap(shellPieces)) {
+    if (piece.literal) continue;
+    let known = true;
+    const rest = piece.text.replace(SIMPLE_EXPANSION, (_e, braced, bare) => {
+      const name = (braced ?? bare) as string | undefined;
+      if (name !== undefined && plain?.(name) !== true) known = false;
+      return '_';
+    });
+    if (!known || /[$`]/.test(rest)) return false;
+    if (!piece.quoted && (GLOB.test(rest) || /[[{]/.test(rest))) return false;
+  }
+  return true;
 }
 
 /**
@@ -951,10 +1056,12 @@ function substitutionMayWrite(segment: string, plain?: PlainVariable): boolean {
 /**
  * Whether every command in the segment that may write the ledger ends its
  * output with a newline: an ``echo`` or ``printf`` that ``leavesLineOpen``
- * does not flag and no ``\c`` stops, or a ``cat`` of a heredoc body that has
- * a line. The output of any other command may end mid-line.
+ * does not flag, no ``\c`` stops, and that expands only plain values
+ * (``expandsOnlyPlain``), or a ``cat`` of a heredoc body that has a line.
+ * The output of any other command may end mid-line.
  *
  * :param bodyLines: Whether the heredoc the segment opens has a body line.
+ * :param plain: The command's ``plainVariables``.
  */
 function endsLine(
   segment: string,
@@ -966,7 +1073,8 @@ function endsLine(
   return simpleCommands(segment).every((command) => {
     if (!mayWriteLedger(command.text, 0, plain)) return true;
     const name = decodedWord(command.words[0] ?? '');
-    if (name === 'echo' || name === 'printf') return true;
+    if (name === 'echo' || name === 'printf')
+      return expandsOnlyPlain(command.words.slice(1), plain);
     return name === 'cat' && command.heredocs === 1 && bodyLines;
   });
 }

@@ -2659,6 +2659,35 @@ test('an exit status written to a variable path keeps the report place', () => {
   ).toEqual(PASS_LEDGER);
 });
 
+test('an echo of a captured or sourced value fails closed', () => {
+  // The value may hold a ``\c`` (zsh's echo honours it) or start with
+  // ``-n``, either of which leaves the line open: the value adds one report
+  // and the next report joins its line, which the ledger reader skips, so
+  // the ledger's one head is not the variable report's.
+  for (const earlier of [
+    'M=$(cat /tmp/m.txt); echo "$M" >> "$W/progress.md"',
+    'M=$(cat /tmp/m.txt); echo $M >> "$W/progress.md"',
+    '. /tmp/env.sh; echo "$M" >> "$W/progress.md"',
+    'echo "$(cat /tmp/m.txt)" >> "$W/progress.md"',
+    'M=\'-n\'; echo $M bbbbbbb >> "$W/progress.md"',
+  ])
+    expect(headAfter(earlier, ['bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('an echo of a git rev-parse value keeps the report place', () => {
+  // An object id or a path holds no ``\c`` and starts with no ``-``, and a
+  // heredoc body's text is no ``.`` command.
+  expect(
+    headAfter(
+      `cat > "$W/notes.md" <<'EOF'\nsee (\`tools/x.py\`). More\nEOF\nH=$(git -C "$WT" rev-parse --short HEAD); echo "Task 1: commit $H at $(date -u +%FT%TZ)" >> "$W/progress.md"`,
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
 test('an argument continuation after a command substitution keeps the report', () => {
   // Both shells read ``--short HEAD)`` as the rest of the substitution and
   // write the one report.
