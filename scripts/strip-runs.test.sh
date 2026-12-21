@@ -105,8 +105,8 @@ cat "$work/out3.txt"
 [ ! -e "$link/home/.codex" ] && [ ! -L "$link/home/.codex" ] || fail "the symlinked home/.codex link must be removed"
 echo "PASS: strip-runs unlinks a symlinked home/.codex and leaves its target alone"
 
-# Case 7: the runner leaves a .codex-quarantine-* in the record directory when
-# its Codex cleanup fails or .codex reappeared meanwhile. The copied secrets in
+# Case 7: the runner's Codex cleanup leaves a .codex-quarantine-* in the record
+# directory, holding the session logs. Any copied secrets still in
 # it are removed and the session logs kept; a quarantine that is a symlink is
 # never entered, and a secret name that is a symlink loses only the link.
 quar="$work/results/scenario-codex-20260107T000000Z-abcd"
