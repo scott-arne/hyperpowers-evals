@@ -24,15 +24,15 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`,
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Tasks 6 and 8 deferred minors
 
-# 2026-12-21: UI fixture clip model corner cases
+# 2026-12-21: UI fixture clip-path shape is not modelled
 
-`src/check/ui-fixture-page.js`: clip-path is walked through `clipParent`, so an absolute menu whose containing block lies above a clip-path ancestor escapes it (collect clip-path along the plain parentElement chain); the clip-path comment says "(at most) the border box", wrong for a margin-box reference box, and `inset(100%)` or `circle(0)` on a wrapper is not seen as fully clipped; `contain: paint` on `html` is ignored; a `display: contents` ancestor's own position still steers `clipParent` (return `flatParent(el)` for a boxless element).
+`src/check/ui-fixture-page.js` models a clip-path as its element's border box: the shape is not modelled, so a margin-box reference box is understated, and `inset(100%)` or `circle(0)` on a wrapper is not seen as fully clipped.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 9 deferred minors
 
-# 2026-12-21: check-ui-fixture CLI test gaps and messages
+# 2026-12-21: check-ui-fixture CLI message gaps
 
-A symlinked `styles/` directory, a symlinked root and a dangling tokens link are traced correct but untested; the no-result fake-Chrome test asserts only exit 127, not the message; a link removed between `existsSync` and `resolveInsideRoot` reports "points outside --root" instead of "missing"; off macOS the re-resolve/stat window in `readInsideRoot` remains (documented; the supported setup is one macOS host).
+The no-result fake-Chrome test asserts only exit 127, not the message; a link removed between `existsSync` and `resolveInsideRoot` reports "points outside --root" instead of "missing"; off macOS the re-resolve/stat window in `readInsideRoot` remains (documented; the supported setup is one macOS host).
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 10 deferred minors
 
