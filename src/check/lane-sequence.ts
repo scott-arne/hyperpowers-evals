@@ -873,13 +873,10 @@ const BACKGROUND = /(?<![&>|])&(?![&>])/;
 const CALL_STOPPER = /(?:^|[\s;&|(])trap(?=\s)|\(\s*\)|(?:^|[\s;&|])function\s/;
 
 /**
- * Whether a segment of an and-or list may keep the list's later parts from
- * running although the call succeeds: it runs in the background, or one of
- * its commands is in ``LIST_STOPPERS`` or has a name the shell expands or
- * globs.
+ * Whether one of a segment's commands has a name in ``stoppers``, or a name
+ * the shell expands or globs, which may be any of them.
  */
-function mayStopList(segment: string): boolean {
-  if (BACKGROUND.test(segment.replace(QUOTED, ' '))) return true;
+function namesStopper(segment: string, stoppers: Set<string>): boolean {
   return simpleCommands(segment).some((command) => {
     for (const word of command.words) {
       const text = decodedWord(word);
@@ -887,9 +884,53 @@ function mayStopList(segment: string): boolean {
         continue;
       // A lone ``[`` or ``[[`` is the test command, not a glob.
       if (text === '[' || text === '[[') return false;
-      return LIST_STOPPERS.has(text) || /[$`*?[{]/.test(word);
+      return stoppers.has(text) || /[$`*?[{]/.test(word);
     }
     return false;
+  });
+}
+
+/**
+ * Whether a segment of an and-or list may keep the list's later parts from
+ * running although the call succeeds: it runs in the background, or one of
+ * its commands is in ``LIST_STOPPERS`` or has a name the shell expands or
+ * globs.
+ */
+function mayStopList(segment: string): boolean {
+  if (BACKGROUND.test(segment.replace(QUOTED, ' '))) return true;
+  return namesStopper(segment, LIST_STOPPERS);
+}
+
+// Commands after which the rest of the call may not run although the call
+// succeeds: those of ``LIST_STOPPERS`` that may end the shell or run code the
+// transcript does not show, and ``alias``, which may make a later command
+// name any of them. ``false`` stops only its and-or list.
+const CALL_STOPPERS = new Set(
+  [...LIST_STOPPERS, 'alias'].filter((name) => name !== 'false'),
+);
+
+// An option word of ``set`` or ``setopt`` that may turn on ``errexit`` or
+// zsh's ``err_return``.
+const ERREXIT_OPTION = /^[-+][A-Za-z]*e|^(?:no_?)?err_?(?:exit|return)$/i;
+
+/**
+ * Whether a segment may keep the rest of the call from running although the
+ * call succeeds: one of its commands is in ``CALL_STOPPERS`` or has a name
+ * the shell expands or globs, it holds a ``trap`` or a function definition,
+ * or it turns on ``errexit``, which ends a subshell or pipeline part early
+ * while a later command still sets the call's status. Read wherever the
+ * segment stands: a stopper inside a compound command (``{ exit 0; }``,
+ * ``if ...; then exit; fi``) or behind ``||`` (``cd x || exit 0``) ends the
+ * call too.
+ */
+function mayStopCall(segment: string): boolean {
+  if (CALL_STOPPER.test(segment) || CALL_STOPPER.test(decodeShell(segment)))
+    return true;
+  if (namesStopper(segment, CALL_STOPPERS)) return true;
+  return simpleCommands(segment).some((command) => {
+    const words = command.words.map(decodedWord);
+    const at = words.findIndex((w) => w === 'set' || w === 'setopt');
+    return at >= 0 && words.slice(at + 1).some((w) => ERREXIT_OPTION.test(w));
   });
 }
 
@@ -916,22 +957,44 @@ function leavesLineOpen(segment: string): boolean {
 
 // A C-style escape that spells a ``$`` (``\x24``, ``\044``, ``\u0024``).
 const DOLLAR_ESCAPE = /\\(?:x0*24|0*44|[uU]0*24)/i;
+// A ``$`` and the character after it that makes it start an expansion.
+const EXPANSION_START = /\$[A-Za-z0-9_{(@*#?$!\-[]/g;
+// Ends a quoted piece in ``writesLiteralDollar``: a ``$`` before it cannot
+// start an expansion.
+const PIECE_END = '\x02';
 
 /**
- * Whether command text spells a ``$NAME`` the shell takes literally (quoted,
+ * Whether the shell writes a ``$`` of the text literally: one it quotes or
+ * escapes, or one no name, brace, parenthesis or special parameter follows
+ * (``D=$``, ``"a$"``, ``"$\"x"``).
+ */
+function writesLiteralDollar(text: string): boolean {
+  const written = shellPieces(text)
+    .map((piece) =>
+      piece.literal
+        ? piece.text.replace(/\$/g, LITERAL_DOLLAR)
+        : piece.quoted
+          ? `${piece.text}${PIECE_END}`
+          : piece.text,
+    )
+    .join('');
+  return (
+    written.includes(LITERAL_DOLLAR) ||
+    written.replace(EXPANSION_START, '').includes('$')
+  );
+}
+
+/**
+ * Whether command text spells a ``$`` the shell takes literally (quoted,
  * escaped, or written by an escape), also in a quoted script or substitution
- * inside it: a variable may then hold ``$NAME`` (``H1='$H0'``), and a report
- * naming that variable writes ``head=$H0``, which the ledger lookup skips.
+ * inside it: a variable may then hold ``$NAME`` (``H1='$H0'``, or a lone
+ * ``$`` joined to a name later: ``D='$'; H1="${D}H0"``), and a report naming
+ * that variable writes ``head=$H0``, which the ledger lookup skips.
  *
  * :param depth: How many quoted strings deep the text sits.
  */
 function spellsLiteralName(text: string, depth = 0): boolean {
-  // ``writtenWord`` marks a ``$`` the shell writes literally.
-  const literal = writtenWord(text)
-    .split(LITERAL_DOLLAR)
-    .slice(1)
-    .some((after) => /^[A-Za-z_{]/.test(after));
-  if (literal || DOLLAR_ESCAPE.test(text)) return true;
+  if (writesLiteralDollar(text) || DOLLAR_ESCAPE.test(text)) return true;
   return (
     depth < 3 && quotedBodies(text).some((b) => spellsLiteralName(b, depth + 1))
   );
@@ -1483,13 +1546,18 @@ function literalReports(segment: string): ReportEntry[] | undefined {
  * report after its closing quote (``'... it'\''s'``) counts when the decoded
  * payload writes the one report with the head the quotes show.
  *
- * Three more shapes yield ``UNKNOWN``: a ledger write whose echo or printf
+ * Five more shapes yield ``UNKNOWN``: a ledger write whose echo or printf
  * output may end without a newline (``echo -n``), since the next append joins
  * its line; report text behind ``&&`` or ``||``, unless its and-or list ends
  * the call (which succeeded, so every part ran), only ``&&`` joins it, and no
- * part may stop it early (``mayStopList``, a ``trap`` or a function); and a
- * variable head in a call that spells a literal ``$NAME`` (``H1='$H0'``),
- * which the variable may hold, so that the ledger line reads ``head=$H0``.
+ * part may stop it early (``mayStopList``, a ``trap`` or a function); every
+ * report after a segment that may end the call with status 0 wherever it
+ * stands (``mayStopCall``: ``exit`` in a compound command or behind ``||``,
+ * an alias, ``errexit``); a variable head in a call that writes a literal
+ * ``$`` (``H1='$H0'``, ``D='$'; H1="${D}H0"``), which the variable may hold,
+ * so that the ledger line reads ``head=$H0``; and every report of a call
+ * whose command text holds ``$$'``, whose quotes Bash and zsh pair
+ * differently.
  *
  * Those rules name shapes, and the line parser misreads others (quotes nested
  * in ``$(...)``, an echo of a heredoc), so a backstop counts every report
@@ -1597,6 +1665,12 @@ function needsReportHeads(command: string): ReportEntry[] {
   let carry = '';
   const callStops =
     CALL_STOPPER.test(command) || CALL_STOPPER.test(decodeShell(command));
+  // Where in ``heads`` the reports after the call's first segment that
+  // ``mayStopCall`` start: the call may have ended there with status 0.
+  let stopAt: number | undefined;
+  const noteStop = (seg: string): void => {
+    if (stopAt === undefined && mayStopCall(seg)) stopAt = heads.length;
+  };
   /**
    * End the list being read. A part behind ``&&`` or ``||`` ran for sure only
    * when the list ends the call, which succeeded (a failed call's reports
@@ -1746,6 +1820,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         // start is marked, for ``closeList`` to judge.
         if (enterSegment(seg, sep, k === 0) === true && occurrences(seg) > 0)
           list.marks.push(heads.length);
+        noteStop(seg);
         if (coversOthers(seg)) shared = true;
         if (!inert(seg)) allInert = false;
         // A reader or printer whose output no pipe, ``tee``, redirection or
@@ -1870,6 +1945,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         if (mayWriteLedger(seg)) behind = true;
         behindReports += occurrences(seg);
       }
+      noteStop(seg);
       if (coversOthers(seg)) shared = true;
       if (!inert(seg)) allInert = false;
       if (mayWriteLedger(seg)) ledgerWrites++;
@@ -1970,6 +2046,10 @@ function needsReportHeads(command: string): ReportEntry[] {
     for (const [k, head] of heads.entries())
       if (head === VARIABLE) heads[k] = UNKNOWN;
   closeList(true);
+  // A stopper ``closeList`` inserted ``UNKNOWN`` before only moves the reports
+  // after it one place on, which that ``UNKNOWN`` already makes unknown.
+  if (stopAt !== undefined && stopAt < heads.length)
+    heads.splice(stopAt, 0, UNKNOWN);
   if (allInert && !shared) examined += aside;
   // The risk words count as the shell decodes them too (``e\xec``, ``"ex"ec``).
   const misread =
@@ -1991,6 +2071,12 @@ function needsReportHeads(command: string): ReportEntry[] {
   );
   if (total > examined + patterns && (mayWriteLedger(command) || continues))
     heads.unshift(UNKNOWN);
+  // After a ``$$`` Bash reads ``'`` as a plain quote, while zsh reads ``$'``
+  // at the second ``$`` as an ANSI-C quote, so the shells may pair the
+  // quotes after it, and run the reports there, differently. A heredoc body
+  // is not read for quotes.
+  else if (/\$\$'/.test(commandText) && mayWriteLedger(command))
+    heads.unshift(UNKNOWN);
   return heads;
 }
 
@@ -1999,7 +2085,8 @@ function needsReportHeads(command: string): ReportEntry[] {
  *
  * :param call: A tool call.
  * :returns: The reported heads, and whether the call failed (errored or
- *   unanswered), in which case whether its appends ran is unknown.
+ *   unanswered) or ran in the background, in which case whether its appends
+ *   ran is unknown.
  */
 function callReportHeads(call: Call): {
   heads: ReportEntry[];
@@ -2008,9 +2095,12 @@ function callReportHeads(call: Call): {
   const command = call.input['command'];
   if (call.name !== 'Bash' || typeof command !== 'string')
     return { heads: [], failed: false };
+  // A background call's result comes at launch, not with its exit status,
+  // so the rules that rest on call success do not hold for it.
   return {
     heads: needsReportHeads(command),
-    failed: call.result === undefined,
+    failed:
+      call.result === undefined || call.input['run_in_background'] === true,
   };
 }
 

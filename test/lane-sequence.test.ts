@@ -2391,6 +2391,100 @@ test("an ANSI-C quote a \\' leaves open hides the lines below it", () => {
     });
 });
 
+test('a stopper anywhere before a report fails closed', () => {
+  // Each exits 0 in both shells without writing the report: ``exit`` inside
+  // a compound command, behind ``||`` or on its own line, a command name
+  // that expands to ``exit``, ``errexit`` ending a subshell whose status a
+  // later command replaces, a function, ``break`` and an alias (Bash with
+  // ``expand_aliases``; zsh fails on the alias, so the call fails there).
+  for (const earlier of [
+    `{ exit 0; } && ${EARLIER_REPORT}`,
+    `if true; then exit 0; fi && ${EARLIER_REPORT}`,
+    `{ true; exit; } && ${EARLIER_REPORT}`,
+    `test -n "" || { echo skip; exit 0; }\n${EARLIER_REPORT}`,
+    `cd /nonexistent || exit 0\n${EARLIER_REPORT}`,
+    `exit 0\n${EARLIER_REPORT}`,
+    `X=exit; $X 0\n${EARLIER_REPORT}`,
+    `(set -e; false; ${EARLIER_REPORT}); true`,
+    `(exit 0; ${EARLIER_REPORT}) | cat`,
+    `f() { exit 0; }\nf\n${EARLIER_REPORT}`,
+    `for i in 1; do break; ${EARLIER_REPORT}; done`,
+    `alias t='exit 0'\nt && ${EARLIER_REPORT}`,
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('a stopper after the report keeps it', () => {
+  expect(headAfter(`${EARLIER_REPORT}; exit 0`)).toEqual(PASS_LEDGER);
+  expect(headAfter(`echo $'it\\'s'; ${EARLIER_REPORT}`)).toEqual(PASS_LEDGER);
+});
+
+test('a lone literal $ joined to a name later fails closed', () => {
+  // Each sets ``H1`` to ``$H0``, so both shells write ``head=$H0``.
+  for (const assign of [
+    `printf -v H1 '%sH0' '$'`,
+    `D='$'; H1="\${D}H0"`,
+    `D=$; H1="\${D}H0"`,
+    `H1="$"H0`,
+  ])
+    expect(
+      headAfter(`${assign}; ${LEDGER_REPORT}`, [LEDGER_SHA, 'bbbbbbb']),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+});
+
+test("a $$' before a report fails closed", () => {
+  // Bash reads ``$$`` and then a plain quote that runs over the report line
+  // to the comment, so it writes nothing; zsh reads ``$'a\'b'`` and writes
+  // the report.
+  const earlier = `echo $$'a\\'b'\n${EARLIER_REPORT}\n# '`;
+  for (const ledgerReportHeads of [
+    [LEDGER_SHA, 'bbbbbbb'],
+    ['aaaaaaa', LEDGER_SHA],
+  ])
+    expect(headAfter(earlier, ledgerReportHeads)).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+  // A heredoc body is not read for quotes.
+  expect(
+    headAfter(
+      `cat >> "$W/progress.md" <<'EOF'\nprice $$'x\nEOF\n${EARLIER_REPORT}`,
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test("a background call's report fails closed", () => {
+  // The result arrives at launch, so it says nothing of the exit status:
+  // the failed ``test`` leaves the append unrun.
+  const [first, , price, again, merge] = laterCalls();
+  for (const command of [
+    `test -e nonexistent && ${EARLIER_REPORT}`,
+    EARLIER_REPORT,
+  ]) {
+    const background: Call = {
+      name: 'Bash',
+      input: { command, run_in_background: true },
+      result: 'Command running in background with ID: bash_1',
+    };
+    const records = laterRun([
+      background,
+      first,
+      bash(VARIABLE_REPORT, ''),
+      price,
+      again,
+      merge,
+    ] as Call[]).records;
+    expect(
+      laneBar(records, 'later', {
+        ledgerReportHeads: [LEDGER_SHA, 'bbbbbbb'],
+      }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
+
 test('later takes a literal report after an unclassifiable one', () => {
   expect(
     laneBar(laterAfterEarlier(UNCLASSIFIABLE_REPORT, NEEDS), 'later', {
