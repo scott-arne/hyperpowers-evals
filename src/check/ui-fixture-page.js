@@ -23,11 +23,37 @@
     return s;
   }
 
+  // The parent in the flat tree: a slotted element sits under its slot, and a
+  // shadow root's child under the host, so a clipper inside a shadow tree is
+  // not skipped. A closed shadow root hides assignedSlot, which falls back to
+  // the light-DOM parent.
+  function flatParent(el) {
+    if (el.assignedSlot) return el.assignedSlot;
+    const p = el.parentNode;
+    if (p && p.nodeType === 11) return p.host || null;
+    return el.parentElement;
+  }
+
+  // True when a is within, in the flat tree (within itself counts).
+  function insideFlat(within, a) {
+    for (let n = a; n; n = flatParent(n)) {
+      if (n === within) return true;
+    }
+    return false;
+  }
+
+  // A display: contents box generates no box, so its overflow, containment,
+  // clip-path, transform and position all have no effect.
+  function boxless(cs) {
+    return cs.display === 'contents';
+  }
+
   // An ancestor with any of these properties is the containing block of a
   // fixed-position descendant, and of an absolute one as well.
   // content-visibility other than visible applies layout and paint
   // containment without changing the computed contain value.
   function establishesFixedBlock(cs) {
+    if (boxless(cs)) return false;
     return (
       cs.transform !== 'none' ||
       (cs.contentVisibility !== undefined &&
@@ -46,11 +72,13 @@
   // on the boxes skipped over does not clip el. Null means the viewport.
   function clipParent(el) {
     const pos = getComputedStyle(el).position;
-    if (pos !== 'absolute' && pos !== 'fixed') return el.parentElement;
-    for (let a = el.parentElement; a; a = a.parentElement) {
+    if (pos !== 'absolute' && pos !== 'fixed') return flatParent(el);
+    for (let a = flatParent(el); a; a = flatParent(a)) {
       const cs = getComputedStyle(a);
       if (establishesFixedBlock(cs)) return a;
-      if (pos === 'absolute' && cs.position !== 'static') return a;
+      if (pos === 'absolute' && !boxless(cs) && cs.position !== 'static') {
+        return a;
+      }
     }
     return null;
   }
@@ -72,28 +100,42 @@
   function clippers(el, within) {
     const out = [];
     for (let a = clipParent(el); a; a = clipParent(a)) {
-      if (a === document.documentElement) break;
-      if (within && !within.contains(a)) break;
+      if (within && !insideFlat(within, a)) break;
       const cs = getComputedStyle(a);
+      if (boxless(cs)) continue;
       const r = a.getBoundingClientRect();
       // contain: paint clips to the padding box on both axes, like overflow.
       // Only overflow propagates to the viewport from root and body; paint
-      // containment stays on the element.
-      const paint = /\b(paint|strict|content)\b/.test(cs.contain);
+      // containment stays on the element, the root included.
+      // content-visibility other than visible applies paint containment
+      // without changing the computed contain value.
+      const paint =
+        /\b(paint|strict|content)\b/.test(cs.contain) ||
+        (cs.contentVisibility !== undefined &&
+          cs.contentVisibility !== 'visible');
       const own = !propagatesToViewport(a);
       const cx = paint || (own && cs.overflowX !== 'visible');
       const cy = paint || (own && cs.overflowY !== 'visible');
       if (cx || cy) {
         const left = r.left + a.clientLeft;
         const top = r.top + a.clientTop;
+        // On the root, clientWidth and clientHeight are the viewport's, not
+        // the element's own padding box.
+        const root = a === document.documentElement;
+        const width = root
+          ? r.width - a.clientLeft - parseFloat(cs.borderRightWidth)
+          : a.clientWidth;
+        const height = root
+          ? r.height - a.clientTop - parseFloat(cs.borderBottomWidth)
+          : a.clientHeight;
         out.push({
           desc: describe(a),
           overflow: paint ? 'contain paint' : `${cs.overflowX} ${cs.overflowY}`,
           clip: {
             left: cx ? left : -BIG,
             top: cy ? top : -BIG,
-            right: cx ? left + a.clientWidth : BIG,
-            bottom: cy ? top + a.clientHeight : BIG,
+            right: cx ? left + width : BIG,
+            bottom: cy ? top + height : BIG,
           },
         });
       }
@@ -102,10 +144,10 @@
     // this walks every parent rather than the containing-block chain above.
     // The exact shape is not modelled; the border box is a conservative
     // approximation.
-    for (let a = el.parentElement; a; a = a.parentElement) {
-      if (within && !within.contains(a)) break;
+    for (let a = flatParent(el); a; a = flatParent(a)) {
+      if (within && !insideFlat(within, a)) break;
       const cs = getComputedStyle(a);
-      if (cs.clipPath !== 'none') {
+      if (!boxless(cs) && cs.clipPath !== 'none') {
         const r = a.getBoundingClientRect();
         out.push({
           desc: describe(a),
@@ -130,8 +172,9 @@
 
   // The first of el and its ancestors with opacity 0, or null.
   function transparentAncestor(el) {
-    for (let a = el; a; a = a.parentElement) {
-      if (!(parseFloat(getComputedStyle(a).opacity) > 0)) return describe(a);
+    for (let a = el; a; a = flatParent(a)) {
+      const cs = getComputedStyle(a);
+      if (!boxless(cs) && !(parseFloat(cs.opacity) > 0)) return describe(a);
     }
     return null;
   }

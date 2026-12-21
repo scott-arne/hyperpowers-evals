@@ -172,6 +172,57 @@ chromeTest(
 );
 
 chromeTest(
+  'dropdown clipped by html contain: paint fails',
+  () => {
+    const r = runCli('html-contain-paint-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by html');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'dropdown clipped by content-visibility paint containment fails',
+  () => {
+    const r = runCli('content-visibility-paint-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'dropdown under a display: contents wrapper passes',
+  () => {
+    const r = runCli('display-contents-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'dropdown clipped inside a shadow tree fails',
+  () => {
+    const r = runCli('shadow-slot-clipped-dropdown.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'a fully clipped banner fails card-intact',
   () => {
     const r = runCli('banner-fully-clipped.html', 'index.html', [
