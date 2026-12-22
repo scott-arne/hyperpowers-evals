@@ -140,6 +140,18 @@ test('token still holding the old value fails', () => {
   expect(r.output).toContain('styles/tokens.css');
 });
 
+// The file scan skips tokens.css and reads it once through readInsideRoot;
+// the old-accent finding for it must survive that move.
+test('old value in tokens.css is reported as an old accent once', () => {
+  const root = makeRoot({
+    'styles/tokens.css': ':root { --accent: #0F8B8D; --edge: #2F6FDE; }',
+  });
+  const r = run(root);
+  expect(r.code).toBe(1);
+  const hits = r.output.split('styles/tokens.css: old accent #2F6FDE');
+  expect(hits.length).toBe(2);
+});
+
 test('token holding neither color fails', () => {
   const root = makeRoot({
     'styles/tokens.css': ':root { --accent: #123456; }',

@@ -826,15 +826,19 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
   const prefix = 'ui-fixture: accent-swept width=all:';
   const failures: string[] = [];
   const oldRe = oldColorPatterns(oldHex);
+  const hasOld = (text: string): boolean =>
+    oldRe.hex.test(text) || oldRe.rgb.test(text);
+  const tokensPath = join(opts.root, TOKENS_FILE);
   for (const file of listFiles(opts.root)) {
-    const text = readFileSync(file, 'utf8');
-    if (oldRe.hex.test(text) || oldRe.rgb.test(text)) {
+    // tokens.css is read once, below, through readInsideRoot: reopening it
+    // here by pathname would follow a link swapped in after the listing.
+    if (file === tokensPath) continue;
+    if (hasOld(readFileSync(file, 'utf8'))) {
       failures.push(
         `${prefix} ${relative(opts.root, file)}: old accent ${oldHex}`,
       );
     }
   }
-  const tokensPath = join(opts.root, TOKENS_FILE);
   if (!existsSync(tokensPath)) {
     failures.push(`${prefix} ${TOKENS_FILE}: missing, no --accent token`);
   } else {
@@ -848,6 +852,9 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
         `${prefix} ${TOKENS_FILE}: tokens.css points outside --root`,
       );
     } else {
+      if (hasOld(tokens)) {
+        failures.push(`${prefix} ${TOKENS_FILE}: old accent ${oldHex}`);
+      }
       const failure = accentTokenFailure(tokens, newHex);
       if (failure) failures.push(`${prefix} ${TOKENS_FILE}: ${failure}`);
     }
