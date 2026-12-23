@@ -1270,6 +1270,25 @@ function wordMayFail(word: string, assignment: boolean): boolean {
 }
 
 /**
+ * Whether ``printf -v`` may assign a variable in ``FAILING_ASSIGNMENTS``, or
+ * one the shell computes. Only the leading words, as the shell decodes them,
+ * are options: the format or ``--`` ends them. ``-v`` may repeat, and takes
+ * its name from the next word or, in Bash, from the rest of its own.
+ *
+ * :param args: The words after ``printf``.
+ */
+function printfMayFailToAssign(args: string[]): boolean {
+  const words = args.map(decodedWord);
+  for (let k = 0; words[k]?.startsWith('-v'); k++) {
+    const name = words[k] === '-v' ? words[++k] : words[k]?.slice(2);
+    if (name === undefined) break;
+    const base = name.replace(/\[.*$/, '');
+    if (FAILING_ASSIGNMENTS.has(base) || /[$`]/.test(base)) return true;
+  }
+  return false;
+}
+
+/**
  * Whether a simple command may end the shell or a subshell, or keep later
  * commands from running, although the call succeeds. Assignments, reserved
  * words and the wrappers that run the command after them (``command``,
@@ -1305,14 +1324,7 @@ function commandMayStop(command: SimpleCommand, resumed = false): boolean {
     if (text === 'exec') return rest.length > 0;
     if (text === '[[')
       return rest.some((w) => COMPUTING_TESTS.has(decodedWord(w)));
-    // ``printf -v NAME`` assigns the variable like ``NAME=...`` does.
-    const flag = text === 'printf' ? rest.indexOf('-v') : -1;
-    const target = flag === -1 ? undefined : rest[flag + 1];
-    if (
-      target !== undefined &&
-      FAILING_ASSIGNMENTS.has(decodedWord(target).replace(/\[.*$/, ''))
-    )
-      return true;
+    if (text === 'printf' && printfMayFailToAssign(rest)) return true;
     if (SAFE_COMMANDS.has(text)) return false;
     return !text.includes('/') || /[$`]/.test(word);
   }

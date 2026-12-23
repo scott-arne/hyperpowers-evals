@@ -2545,6 +2545,13 @@ test('a stopper or write the later bar missed fails closed', () => {
     `(options=x; ${EARLIER_REPORT}); true`,
     `(POSIXLY_CORRECT=1; : > /nonexist/x; ${EARLIER_REPORT}); true`,
     `(printf -v UID x; ${EARLIER_REPORT}); true`,
+    `(printf "-v" UID x; ${EARLIER_REPORT}); true`,
+    `(printf -\\v UID x; ${EARLIER_REPORT}); true`,
+    `(printf -v OUT -v UID x; ${EARLIER_REPORT}); true`,
+    // Bash reads an attached name, and posix mode then exits it.
+    `(printf -vPOSIXLY_CORRECT 1; : > /nonexist/x; ${EARLIER_REPORT}); true`,
+    // A name the shell computes may be any of them.
+    `(printf -v $N x; ${EARLIER_REPORT}); true`,
     `(echo x<1-9>; ${EARLIER_REPORT}); true`,
   ])
     expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
@@ -2563,6 +2570,9 @@ test('safe arithmetic and printf -v still keep the report', () => {
     `(echo "$(( 10 * 3 ))"; ${EARLIER_REPORT}); true`,
     `(echo "$[0]"; ${EARLIER_REPORT}); true`,
     `(printf -v OUT x; ${EARLIER_REPORT}); true`,
+    // After ``--`` or the format, ``-v`` is only an argument.
+    `(printf -- -v UID; ${EARLIER_REPORT}); true`,
+    `(printf '%s' -v UID; ${EARLIER_REPORT}); true`,
   ])
     expect(headAfter(earlier)).toEqual(PASS_LEDGER);
 });
