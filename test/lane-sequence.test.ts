@@ -3082,3 +3082,13 @@ test('the CLI exits 127 on a repeated flag', () => {
     127,
   );
 });
+
+test('a bar fails with a reason when a Bash command is too complex to parse', () => {
+  const tooComplex = `${'cat <<x\nx\n(( a '.repeat(3000)}\nsdd-state start docs/plan.md 3`;
+  const b = new Builder()
+    .message(bash(tooComplex, 'status=started task=3 base=abc'))
+    .message(MERGE2);
+  const r = laneBar(b.records, 'refill');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('too complex to parse');
+});

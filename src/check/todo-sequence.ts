@@ -175,32 +175,54 @@ interface Word {
 }
 
 /**
- * Budget shared by every lex call over one command, for the ``((`` probes.
+ * Thrown when a command is too tangled to parse within the work budget.
  *
- * A probe scans ahead to find its closing parenthesis. Memoising makes scans
- * of one memo disjoint, but a heredoc body, a nested substitution or an
- * unclosed ``((`` can still force rescans, so the work done inside probe scans
- * is capped in proportion to the command length. Once it is spent every later
- * ``((`` reads as arithmetic (the rule before probing existed), which keeps the
- * checker linear on adversarial input at the price of one verdict that only
- * such input can reach.
+ * The result is indeterminate, so callers must fail closed rather than guess
+ * which ``((`` is arithmetic and which is a pair of subshells.
+ */
+export class CommandTooComplexError extends Error {
+  constructor() {
+    super('command too complex to parse');
+    this.name = 'CommandTooComplexError';
+  }
+}
+
+/**
+ * State shared by every lex call over one command, for the ``((`` probes.
+ *
+ * A probe scans ahead to find its closing parenthesis. Its answer depends only
+ * on the command text and the probed index, so ``probes`` caches every fresh
+ * probe result by absolute index: a nested substitution body re-lexed by an
+ * outer probe scan reuses the inner answers instead of scanning again, which
+ * keeps nested ``$( ((`` linear. What remains can still be quadratic on
+ * adversarial text, so the work done inside probe scans is capped in
+ * proportion to the command length. The cap bounds runtime; exhausting it
+ * throws ``CommandTooComplexError`` so the check fails closed, because any
+ * guess would corrupt the trusted call tally.
  */
 interface Shared {
   /** Lexer steps taken inside probe scans so far. */
   work: number;
   cap: number;
-  /** True once ``work`` passed ``cap``; sticky. */
-  spent: boolean;
   /** Probe scans currently running, nested ones included. */
   scanning: number;
+  /** Fresh-probe results: ``(`` index to whether it starts a (( command. */
+  probes: Map<number, boolean>;
+  /**
+   * Substitution start index to the index just past its body. A body is lexed
+   * by rules that depend only on where it starts, so every later scan that
+   * crosses it skips it instead of lexing it again.
+   */
+  ends: Map<number, number>;
 }
 
-function newShared(command: string): Shared {
+function newShared(command: string, cap?: number): Shared {
   return {
     work: 0,
-    cap: 8 * command.length + 50000,
-    spent: false,
+    cap: cap ?? 8 * command.length + 50000,
     scanning: 0,
+    probes: new Map(),
+    ends: new Map(),
   };
 }
 
@@ -286,9 +308,10 @@ function lex(
   const openStack: number[] = [];
   // True when the ( at ``at`` starts a (( arithmetic command: its closing ) is
   // directly followed by another ). Equals a fresh arithmetic-mode scan from
-  // ``at``, except once ``shared.spent`` is set, when it answers true.
+  // ``at``.
   const isArithClose = (at: number): boolean => {
-    if (shared.spent) return true;
+    const known = shared.probes.get(at);
+    if (known !== undefined) return known;
     if (memo !== undefined && at >= memo.from && at < memo.to) {
       const e = memo.close.get(at);
       if (e !== undefined) return command[e + 1] === ')';
@@ -300,15 +323,16 @@ function lex(
     shared.scanning++;
     const end = lex(command, at + 1, ')', true, close, shared).end;
     shared.scanning--;
-    if (shared.spent) return true;
     const e = close.get(at);
+    const answer = e !== undefined && command[e + 1] === ')';
+    shared.probes.set(at, answer);
     memo = {
       from: at,
       to: e === undefined ? end : e + 1,
       closed: e !== undefined,
       close,
     };
-    return e !== undefined && command[e + 1] === ')';
+    return answer;
   };
 
   const mark = () => {
@@ -356,14 +380,18 @@ function lex(
   // Appends a substitution to the word verbatim; returns the index past it.
   const substitution = (i: number): number => {
     const backtick = command[i] === '`';
-    const end = lex(
-      command,
-      backtick ? i + 1 : i + 2,
-      backtick ? '`' : ')',
-      !backtick && command[i + 2] === '(',
-      undefined,
-      shared,
-    ).end;
+    let end = shared.ends.get(i);
+    if (end === undefined) {
+      end = lex(
+        command,
+        backtick ? i + 1 : i + 2,
+        backtick ? '`' : ')',
+        !backtick && command[i + 2] === '(',
+        undefined,
+        shared,
+      ).end;
+      shared.ends.set(i, end);
+    }
     if (plain < 0) plain = text.length;
     text += command.slice(i, end);
     inWord = true;
@@ -372,11 +400,8 @@ function lex(
 
   let i = start;
   while (i < command.length) {
-    if (shared.scanning > 0 && ++shared.work > shared.cap) shared.spent = true;
-    // A spent budget makes every probe answer by the fallback, so whatever a
-    // probe scan was still reading is discarded and can stop here.
-    if (shared.spent && shared.scanning > 0)
-      return { commands, end: command.length };
+    if (shared.scanning > 0 && ++shared.work > shared.cap)
+      throw new CommandTooComplexError();
     const c = command[i] as string;
     if (c === '\\') {
       if (command[i + 1] === '\n') {
@@ -682,13 +707,20 @@ export interface SddStateCall {
  * a heredoc body, a comment, a substitution) does not.
  *
  * :param command: The Bash command text.
+ * :param budget: Probe work cap override; tests use it to force exhaustion.
  * :returns: The calls that name a plan, and for ``start``, ``done`` and
  *   ``merge`` a numeric task number. Verbs other than those and ``status``,
  *   ``next`` and ``finish`` read as ``other``.
+ * :raises CommandTooComplexError: When parsing exceeds the work budget.
  */
-export function sddStateCalls(command: string): SddStateCall[] {
+export function sddStateCalls(
+  command: string,
+  budget?: number,
+): SddStateCall[] {
   const calls: SddStateCall[] = [];
-  for (const words of lex(command).commands) {
+  const shared = newShared(command, budget);
+  for (const words of lex(command, 0, undefined, false, undefined, shared)
+    .commands) {
     let k = 0;
     while (k < words.length) {
       const w = words[k] as Word;
@@ -752,6 +784,7 @@ export function replayTodoSequence(
   let firstDispatch: string[] | undefined;
   const seenCalls = new Set<string>();
   let pos = 0;
+  const tooComplex: string[] = [];
 
   for (const rec of records) {
     for (const b of rec.message?.content ?? []) {
@@ -809,7 +842,17 @@ export function replayTodoSequence(
         // A command can batch several sdd-state calls; each counts only when
         // the result carries that task's own status line, so a refused call
         // beside an accepted one is not recorded.
-        for (const call of sddStateCalls(input.command)) {
+        let calls: SddStateCall[];
+        try {
+          calls = sddStateCalls(input.command);
+        } catch (e) {
+          if (!(e instanceof CommandTooComplexError)) throw e;
+          tooComplex.push(
+            `call ${pos}: Bash command too complex to parse, so its sdd-state calls cannot be trusted`,
+          );
+          continue;
+        }
+        for (const call of calls) {
           if (call.verb !== 'start' && call.verb !== 'done') continue;
           const resultLine = new RegExp(
             `status=${call.verb === 'start' ? 'started' : 'done'} task=${call.task}(?:\\s|$)`,
@@ -821,7 +864,7 @@ export function replayTodoSequence(
     }
   }
 
-  const reasons: string[] = [];
+  const reasons: string[] = [...tooComplex];
   const same = (a: string[]) =>
     a.length === expected.length && a.every((s, i) => s === expected[i]);
 

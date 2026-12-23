@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  CommandTooComplexError,
   isConversationRecord,
   type SddStateCall,
   sddStateCalls,
@@ -3029,6 +3030,24 @@ export function laneBar(
   records: TranscriptRecord[],
   bar: LaneBar,
   options: LaneBarOptions = {},
+): LaneBarResult {
+  try {
+    return judgeLaneBar(records, bar, options);
+  } catch (e) {
+    // An unparseable command makes its sdd-state calls untrustworthy, so the
+    // bar fails with the reason instead of reading a guessed tally.
+    if (e instanceof CommandTooComplexError)
+      return fail(
+        'a Bash command was too complex to parse, so its sdd-state calls cannot be trusted',
+      );
+    throw e;
+  }
+}
+
+function judgeLaneBar(
+  records: TranscriptRecord[],
+  bar: LaneBar,
+  options: LaneBarOptions,
 ): LaneBarResult {
   const { calls, messages: msgs } = readSession(records);
   switch (bar) {

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  CommandTooComplexError,
   readMainTranscript,
   replayTodoSequence,
   type SddStateCall,
@@ -1207,8 +1208,6 @@ test.each([
 // Each real heredoc body invalidates the memo, so these shapes rebuild it once
 // per body unless the work spent on probe scans is capped.
 test.each([
-  ['unclosed (( after each heredoc', 'cat <<x\nx\n(( a '.repeat(3000)],
-  ['unclosed ((( after each heredoc', 'cat <<x\nx\n((( a '.repeat(3000)],
   ['closed (( after each heredoc', 'cat <<x\nx\n(( a )) '.repeat(3000)],
   [
     'every (( closing far away',
@@ -1225,6 +1224,54 @@ test('nested $( (( levels are lexed in linear time', () => {
   const t0 = performance.now();
   const calls = sddStateCalls(
     `${'$( (( a '.repeat(24)}${' )) )'.repeat(24)}\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// An unclosed (( after every heredoc defeats the probe memo, so each probe
+// scans to the end of the command. That is quadratic, so the work cap ends it
+// and the parse reports itself indeterminate instead of guessing.
+const TOO_COMPLEX = `${'cat <<x\nx\n(( a '.repeat(3000)}\nscripts/sdd-state done p.md 3`;
+
+test.each([
+  ['(( a', 'cat <<x\nx\n(( a '.repeat(3000)],
+  ['((( a', 'cat <<x\nx\n((( a '.repeat(3000)],
+])('an unclosed %s after each heredoc fails closed, fast', (_n, body) => {
+  const t0 = performance.now();
+  expect(() => sddStateCalls(`${body}\nscripts/sdd-state done p.md 3`)).toThrow(
+    CommandTooComplexError,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+});
+
+test('an exhausted budget is signalled for a small command', () => {
+  expect(() =>
+    sddStateCalls('(( a ))\nscripts/sdd-state done p.md 3', 0),
+  ).toThrow(CommandTooComplexError);
+});
+
+test('replay fails with a too-complex reason, never a silent call list', () => {
+  const b = cleanRun();
+  b.call('Bash', { command: TOO_COMPLEX }, 'status=done task=3');
+  const r = replayTodoSequence(b.records, SEED, EXPECTED);
+  expect(r.passed).toBe(false);
+  expect(
+    r.reasons.some((x) => /^call \d+: .*too complex to parse/.test(x)),
+  ).toBe(true);
+});
+
+// Codex's valid reproducer: nested substitutions each holding an arithmetic
+// probe once exhausted the budget, after which the subshell pair below read
+// as arithmetic and a fake heredoc call appeared.
+const SUBSHELL_PAIR =
+  '\n((echo a)|(cat <<E2\nscripts/sdd-state start p.md 9\nE2\n))\nscripts/sdd-state done p.md 3';
+test.each([
+  12, 24, 64, 1000,
+])('nested $( (( to depth %i is parsed exactly and fast', (k) => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'$( (( a '.repeat(k)}${' )) )'.repeat(k)}${SUBSHELL_PAIR}`,
   );
   expect(performance.now() - t0).toBeLessThan(500);
   expect(calls).toEqual([{ verb: 'done', task: 3 }]);
