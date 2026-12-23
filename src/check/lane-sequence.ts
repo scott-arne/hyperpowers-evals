@@ -1276,17 +1276,27 @@ function wordMayFail(word: string, assignment: boolean): boolean {
  * identifier (``--``, ``1x``, ``a-b``, the empty word), and a computed name
  * may be any of these. Only the leading words, as the shell decodes them, are
  * options: the format or ``--`` ends them. ``-v`` may repeat, and takes its
- * name from the next word or, in Bash, from the rest of its own.
+ * name from the next word or, in Bash, from the rest of its own. A word the
+ * shell computes may be ``-v`` too, so it may stop the call when the next word
+ * names one of ``FAILING_ASSIGNMENTS``. Where both words are computed
+ * (``printf $F $N``) a flag cannot be told from a format, and the call is
+ * trusted.
  *
  * :param args: The words after ``printf``.
  */
 function printfMayFailToAssign(args: string[]): boolean {
   const words = args.map(decodedWord);
-  for (let k = 0; words[k]?.startsWith('-v'); k++) {
-    const name = words[k] === '-v' ? words[++k] : words[k]?.slice(2);
+  for (let k = 0; k < words.length; k++) {
+    const word = words[k] as string;
+    const flag = word.startsWith('-v');
+    if (!flag && !/[$`]/.test(liveText(args[k] as string))) break;
+    const name = flag && word !== '-v' ? word.slice(2) : words[++k];
     if (name === undefined) break;
     const base = /^([A-Za-z_]\w*)(?:\[\d+\])?$/.exec(name)?.[1];
-    if (base === undefined || FAILING_ASSIGNMENTS.has(base)) return true;
+    const failing = base !== undefined && FAILING_ASSIGNMENTS.has(base);
+    // Only a literal ``-v`` shows that the next word has to be a name.
+    if (failing || (flag && base === undefined)) return true;
+    if (!flag) break;
   }
   return false;
 }

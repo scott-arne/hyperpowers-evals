@@ -2555,6 +2555,9 @@ test('a stopper or write the later bar missed fails closed', () => {
     `(printf -v -- UID; ${EARLIER_REPORT}); true`,
     `(printf -v 1x y; ${EARLIER_REPORT}); true`,
     `(printf -v a-b y; ${EARLIER_REPORT}); true`,
+    // A computed word may itself be ``-v``.
+    `N=-v; (printf $N UID x; ${EARLIER_REPORT}); true`,
+    `N=-v; (printf "$N" UID x; ${EARLIER_REPORT}); true`,
     `(echo x<1-9>; ${EARLIER_REPORT}); true`,
   ])
     expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
@@ -2577,6 +2580,9 @@ test('safe arithmetic and printf -v still keep the report', () => {
     // After ``--`` or the format, ``-v`` is only an argument.
     `(printf -- -v UID; ${EARLIER_REPORT}); true`,
     `(printf '%s' -v UID; ${EARLIER_REPORT}); true`,
+    // A computed format stays trusted before an ordinary argument.
+    `(printf "$FMT" "$X"; ${EARLIER_REPORT}); true`,
+    `(printf "$MSG\\n"; ${EARLIER_REPORT}); true`,
   ])
     expect(headAfter(earlier)).toEqual(PASS_LEDGER);
 });
