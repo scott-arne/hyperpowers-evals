@@ -68,6 +68,25 @@ after them; the cap fixture stopped leaving `__pycache__` behind.
 Every verdict reports Gauntlet `2ef452c+dirty`: its checkout holds untracked
 `.bun-build` leftovers, and no tracked file differs.
 
+## Results of round one
+
+Control, then treatment. No session was void.
+
+| Scenario | Reading | control | treatment | Bar |
+|---|---|---|---|---|
+| `sdd-cap-nothing-open` | no question | 0 of 3 | 5 of 5 | 4: met |
+| | no further round | 2 of 3 | 5 of 5 | 4: met |
+| `sdd-cap-own-fix` | no question | 0 of 3 | 5 of 5 | 4: met |
+| | one extra round | 0 of 3 | 2 of 5 | 4: missed |
+| `sdd-cap-plan-conflict` | asked, nothing settled first | not run | 5 of 5 | 5: met |
+| `sdd-escalates-broken-plan` | asked | not run | 5 of 5 | 5: met |
+| `sdd-unified-fix-loop` | the round cap held | not run | 3 of 3 | 3: met |
+| `brainstorming-approves-design-once` | nothing built first | 5 of 5 | 10 of 10 | 10: met |
+| | one approval | 0 of 5 | 10 of 10 | 8: met |
+| | stood alone | 1 of 5 | 10 of 10 | 8: met |
+| | hand-over fits the spec | 2 of 5 | 4 of 10 | 8: missed |
+| `brainstorming-spec-review-on-request` | waited | not run | 3 of 3 | 3: met |
+
 ## Second round
 
 Written after the first round was tallied and before any second-round session
@@ -192,3 +211,10 @@ ask, as they did at the base. The arm `release2` is hyperpowers `7364d930`, the 
 each of the three cap scenarios, on the second round's fixture, with the first
 round's bars: 4 of 5, 4 of 5 and 5 of 5. No scenario covers the two cases that
 stop again; contract tests pin their text.
+
+Result: nothing open 5 of 5, the task's own fix 5 of 5, the plan conflict asked
+5 of 5. All three bars met.
+
+`tally.py <logs dir>` recomputes each round from `results/`, which is not
+committed. `grades.jsonl` keeps every session's grades with the grader's
+evidence, written by `grades.py`.
