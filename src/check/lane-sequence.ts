@@ -1614,6 +1614,22 @@ function writesFile(command: SimpleCommand): boolean {
 const INPUT_REDIRECT = /(?<!<)<(?![<&(])/;
 
 /**
+ * Whether a simple command is a report that writes only its own text: an
+ * ``echo`` or ``printf`` that names its head by a variable and spells no
+ * literal name. Its append leaves nothing to read back.
+ */
+function writesOwnReport(command: SimpleCommand): boolean {
+  const words = command.words.map(decodedWord);
+  const name = words[commandNameAt(words)];
+  return (
+    (name === 'echo' || name === 'printf') &&
+    // ``search`` starts at 0 whatever the global regex's ``lastIndex`` holds.
+    words.join(' ').search(HEAD_VARIABLE) >= 0 &&
+    !spellsLiteralName(command.text)
+  );
+}
+
+/**
  * The names a simple command sets from input the checker cannot see: an
  * assignment whose value holds a substitution other than a
  * ``PLAIN_SUBSTITUTION`` (with what ``revParseNeeds`` names plain too), every
@@ -1655,9 +1671,13 @@ function unseenNames(command: SimpleCommand, plain: PlainVariable): string[] {
  * ``read H1``, ``printf -v H1``, ``declare -n H1=X``), and passes on the
  * values of the names it reads or holds. A literal ``$`` elsewhere
  * (``awk '{print $1}'``) cannot reach the head. It can through a file: where
- * a simple command both spells one and writes a file, a later read of the file
- * may go by another path (``./?1``), so every name the call sets from input
- * the checker cannot see (``unseenNames``) counts as spelled.
+ * the call spells one and also writes a file, in the same simple command or
+ * another (``echo '$H0' | tee a1``), a later read of the file may go by
+ * another path (``./?1``), so every name the call sets from input the checker
+ * cannot see (``unseenNames``) counts as spelled. A write is a ``writesFile``
+ * command other than the report's own append (``writesOwnReport``): every
+ * call that carries a report appends it, and counting that append would taint
+ * the captured names of any such call that spells a ``$``.
  *
  * :param lines: The command lines the parser read as commands.
  * :param command: The whole command, heredoc bodies included, where the
@@ -1677,7 +1697,10 @@ function spellsHeadName(lines: string[], command: string): boolean {
     ),
   }));
   const spelled = new Set<string>();
-  if (simple.some((c) => spellsLiteralName(c.text) && writesFile(c))) {
+  if (
+    simple.some((c) => spellsLiteralName(c.text)) &&
+    simple.some((c) => writesFile(c) && !writesOwnReport(c))
+  ) {
     const plain = plainVariables(command);
     for (const c of simple)
       for (const n of unseenNames(c, plain)) spelled.add(n);

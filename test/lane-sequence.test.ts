@@ -2323,6 +2323,21 @@ test.each([
 });
 
 test.each([
+  "echo '$H0' | tee a1",
+  "(echo '$H0') > a1",
+  "{ echo '$H0'; } > a1",
+  "echo '$H0' | cat > a1",
+  "echo '$H0' | tee a1 head=$H1",
+])('a literal name another command writes to a file fails closed: %s', (write) => {
+  expect(
+    headAfter(`${write}; H1=$(cat ./?1)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
   "tee '$H0'",
   `"tee" '$H0'`,
   "echo '$H0' >| ./a1",
@@ -2340,6 +2355,15 @@ test('an awk to a file beside a rev-parse head keeps the report', () => {
   expect(
     headAfter(
       `awk '{print $1}' f > out; H1=$(git rev-parse --short HEAD)\n${LEDGER_REPORT}`,
+      [LEDGER_SHA, LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a literal name beside another file write keeps a rev-parse head', () => {
+  expect(
+    headAfter(
+      `echo 'head=$H0'; echo x > out; H1=$(git rev-parse --short HEAD)\n${LEDGER_REPORT}`,
       [LEDGER_SHA, LEDGER_SHA],
     ),
   ).toEqual(PASS_LEDGER);
