@@ -446,7 +446,10 @@ function lex(
         command[i + 1] === '(' &&
         arithPrefix(words) &&
         !(own && top.state === 'pattern') &&
-        arithBase < 0
+        arithBase < 0 &&
+        // Bash reads (( as arithmetic only when the inner ) is directly
+        // followed by another ); otherwise it is a pair of subshells.
+        command[lex(command, i + 2, ')', true).end] === ')'
       ) {
         arithBase = depth;
       }

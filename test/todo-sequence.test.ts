@@ -1174,6 +1174,11 @@ test.each([
   ['function body', 'f() (( n = 1<<2 ))'],
   ['function body, spaced', 'f ()  (( n = 1<<2 ))'],
   ['function keyword', 'function f (( n = 1<<2 ))'],
+  ['coproc quoted name', 'coproc "a" (( n = 1<<2 ))'],
+  ['coproc command word', 'coproc ls (( n = 1<<2 ))'],
+  ['function quoted name', 'function "f" (( n = 1<<2 ))'],
+  ['nested parens', '(( n = (1<<2) + 3 ))'],
+  ['leading inner paren', '(( (1<<2) ))'],
   ['function keyword and parens', 'function f() (( n = 1<<2 ))'],
   ['function keyword, newline', 'function f\n(( n = 1<<2 ))'],
   ['function body if', 'f() if (( n = 1<<2 )); then :; fi'],
@@ -1209,11 +1214,26 @@ test('$(( )) shift stays harmless', () => {
   );
 });
 
-test('case inside unclosed $(( is a plain word', () => {
-  const tail = '; scripts/sdd-state done p.md 7';
-  expect(sddStateCalls(`x=$((case 1)${tail}`)).toEqual(
-    sddStateCalls(`x=$((word 1)${tail}`),
-  );
+test('case inside an unclosed $(( is a plain word', () => {
+  expect(
+    sddStateCalls('x=$((case 1 in x) ); scripts/sdd-state done p.md 7'),
+  ).toEqual([{ verb: 'done', task: 7 }]);
+});
+
+test('a (( whose inner ) is not followed by ) is a subshell pair', () => {
+  expect(
+    sddStateCalls(
+      '((echo a)|(cat <<EOF\nscripts/sdd-state start p.md 9\nEOF\n))\nscripts/sdd-state done p.md 3',
+    ),
+  ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a case body after function f is a function body', () => {
+  expect(
+    sddStateCalls(
+      'x=$(function f case x in x) echo inf;; esac); scripts/sdd-state done p.md 4',
+    ),
+  ).toEqual([{ verb: 'done', task: 4 }]);
 });
 
 test('case inside closed $(( is a plain word', () => {

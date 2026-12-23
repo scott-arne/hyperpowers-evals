@@ -6,12 +6,6 @@ Design project: needs its own spec (OS-level write denial conflicts with agents 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-21: todo-sequence lexer edge cases left after the backlog sweep
-
-`src/check/todo-sequence.ts` still misreads some rare shell shapes, all failing closed or over-accepting invalid bash: `((` and `$((` are detected by adjacency alone, so `((cmd)|(cmd))` and `$((cmd) | cmd)` read as arithmetic and a heredoc inside is ignored; `if ((x<<1))` and `while ((...))` are not recognised as arithmetic; `arithPrefix` lets `coproc` and `function` skip one following word unchecked; the extglob group scan tracks no quotes or `$(`, so `@(")")` miscounts; `function f case` is treated as reserved; `globDepth` never resets after a malformed `case y in @(x`. The unclosed-`$((` test (test/todo-sequence.test.ts) compares two lexer outputs only and passes on base.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Tasks 1-2 deferred minors
-
 # 2026-12-21: warnings channel and seed test loose ends
 
 `quorum show` prints an empty `↳ warning:` when a check's warnings start with a newline (render.ts takes the first line, not the first non-empty one). No end-to-end test runs a passing check with multi-line stderr through runPhase, compose, verdict.json and `quorum show`. The seed pre-check test never removes its mkdtemp HOME and workdir (test/scenario-sdd-todo-list-seeds.test.ts). Separately, `command-succeeds` treats a signal-killed command (`status === null`) as exit 0 (pre-existing).
