@@ -288,6 +288,7 @@ chromeTest(
       'dropdown-visible',
     ]);
     expect(r.output).toContain('#status-menu');
+    expect(r.output).toContain('clip (20,40)-(370,154)');
     expect(r.code).toBe(1);
   },
   CHROME_TIMEOUT_MS,
