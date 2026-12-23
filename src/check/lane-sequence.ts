@@ -500,8 +500,10 @@ const TARGET_WORD = new RegExp(`(?:${TARGET_PART.source})+`, 'g');
 // dups, not files.
 // A ``(`` right after the target is an extended (Bash ``@(...)``) or zsh glob
 // group, which may name the ledger.
+// ``<>`` opens the file for reading and writing, so it writes too, and is
+// never an append.
 const FILE_WRITE = new RegExp(
-  String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*>\|?)\s*(?=(${TARGET_WORD.source})(\()?)`,
+  String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*<>|\d*>\|?)\s*(?=(${TARGET_WORD.source})(\()?)`,
   'g',
 );
 // A word, or a character that ends a simple command.
@@ -1167,7 +1169,10 @@ const COMPOUND =
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 // Variables whose assignment fails, which ends the shell: those Bash and zsh
 // hold read-only (``readonly -p`` in each), and the user and group IDs, which
-// zsh tries to change.
+// zsh tries to change. ``builtins``, ``reswords`` and ``options`` are zsh's
+// special read-only arrays (``zsh/parameter``), and ``POSIXLY_CORRECT`` puts
+// Bash in posix mode, where a redirection error on a special builtin
+// (``: > /nonexist/x``) exits the shell.
 const FAILING_ASSIGNMENTS = new Set([
   'ARGC',
   'BASHOPTS',
@@ -1177,12 +1182,16 @@ const FAILING_ASSIGNMENTS = new Set([
   'GID',
   'HISTCMD',
   'LINENO',
+  'POSIXLY_CORRECT',
   'PPID',
   'SHELLOPTS',
   'TTYIDLE',
   'UID',
   'ZSH_EVAL_CONTEXT',
   'ZSH_SUBSHELL',
+  'builtins',
+  'options',
+  'reswords',
   'status',
   'zsh_eval_context',
 ]);
@@ -1204,9 +1213,15 @@ const COMPUTING_TESTS = new Set([
 // pattern zsh cannot read (``${X%(}``), Bash's ``${ cmd; }``.
 const SAFE_BRACE =
   /^\$\{(?:#?(?:[A-Za-z_][A-Za-z0-9_]*|\d+)|[A-Za-z_][A-Za-z0-9_]*(?::?[-+][^${}()`\\~*?[\]|<>]*|(?:%%?|##?)[\w./*-]*))\}/;
-// Arithmetic known not to fail: constants only. A name may hold a value the
-// shell cannot compute, and a division may divide by zero.
-const SAFE_ARITHMETIC = /^\$(?:\(\([\d\s+*-]*\)\)|\[[\d\s+*-]*\])/;
+// Arithmetic known not to fail: decimal constants (``0`` or no leading zero,
+// which reads as octal and may hold an 8 or 9) joined by single ``+``, ``-``
+// or ``*``, after an optional ``-``. A name may hold a value the shell cannot
+// compute, a division may divide by zero, and an empty or dangling operand
+// is a syntax error.
+const ARITHMETIC_BODY = String.raw`\s*-?\s*(?:0|[1-9]\d*)(?:\s*[-+*]\s*(?:0|[1-9]\d*))*\s*`;
+const SAFE_ARITHMETIC = new RegExp(
+  String.raw`^\$(?:\(\(${ARITHMETIC_BODY}\)\)|\[${ARITHMETIC_BODY}\])`,
+);
 
 /**
  * Whether an expansion in text the shell expands may fail, which ends the
@@ -1216,6 +1231,8 @@ const SAFE_ARITHMETIC = /^\$(?:\(\([\d\s+*-]*\)\)|\[[\d\s+*-]*\])/;
  * :param live: The text, with what the shell takes literally blanked out.
  */
 function expansionMayFail(live: string): boolean {
+  // ``$NAME[`` is a zsh subscript, whose index is evaluated as arithmetic.
+  if (/\$[A-Za-z_][A-Za-z0-9_]*\[/.test(live)) return true;
   for (const m of live.matchAll(/\$(?:\{|\(\(|\[|~)/g)) {
     const rest = live.slice(m.index);
     if (m[0] === '$~') return true;
@@ -1280,6 +1297,14 @@ function commandMayStop(command: SimpleCommand, resumed = false): boolean {
     if (text === 'exec') return rest.length > 0;
     if (text === '[[')
       return rest.some((w) => COMPUTING_TESTS.has(decodedWord(w)));
+    // ``printf -v NAME`` assigns the variable like ``NAME=...`` does.
+    const flag = text === 'printf' ? rest.indexOf('-v') : -1;
+    const target = flag === -1 ? undefined : rest[flag + 1];
+    if (
+      target !== undefined &&
+      FAILING_ASSIGNMENTS.has(decodedWord(target).replace(/\[.*$/, ''))
+    )
+      return true;
     if (SAFE_COMMANDS.has(text)) return false;
     return !text.includes('/') || /[$`]/.test(word);
   }
@@ -1341,7 +1366,10 @@ function mayStopCall(segment: string, resumed = false): boolean {
   if (definesStopper(segment)) return true;
   // A ``\`` that continues the line is no word.
   const text = segment.replace(/\\\s*$/, '');
-  if (expansionMayFail(liveText(text))) return true;
+  const live = liveText(text);
+  if (expansionMayFail(live)) return true;
+  // ``<1-9>`` is a zsh numeric range glob, which fails when nothing matches.
+  if (/<\d*-\d*>/.test(live)) return true;
   return simpleCommands(text).some((command, k) =>
     commandMayStop(command, resumed && k === 0),
   );

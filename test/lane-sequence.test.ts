@@ -2528,6 +2528,45 @@ test('an expansion that may fail before a report fails closed', () => {
     });
 });
 
+test('a stopper or write the later bar missed fails closed', () => {
+  // ``<>`` opens a file for writing; a zsh subscript, arithmetic the shell
+  // cannot compute, zsh's special arrays, Bash's posix mode, ``printf -v``
+  // into a read-only name and a numeric range glob each end the subshell
+  // or write around the ledger.
+  for (const earlier of [
+    `exec 3<>"$W/progress.md"; echo "Task 2: report NEEDS_CONTEXT head=$H0 z" >&3`,
+    `echo "Task 2: report NEEDS_CONTEXT head=$H0 z" 1<>"$W/progress.md"`,
+    `(echo "$X[1/0]"; ${EARLIER_REPORT}); true`,
+    `(echo $((1+)); ${EARLIER_REPORT}); true`,
+    `(echo $((08)); ${EARLIER_REPORT}); true`,
+    `(echo $[08]; ${EARLIER_REPORT}); true`,
+    `(builtins=x; ${EARLIER_REPORT}); true`,
+    `(reswords=x; ${EARLIER_REPORT}); true`,
+    `(options=x; ${EARLIER_REPORT}); true`,
+    `(POSIXLY_CORRECT=1; : > /nonexist/x; ${EARLIER_REPORT}); true`,
+    `(printf -v UID x; ${EARLIER_REPORT}); true`,
+    `(echo x<1-9>; ${EARLIER_REPORT}); true`,
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('safe arithmetic and printf -v still keep the report', () => {
+  for (const earlier of [
+    // One expression per row, and quoted where it holds ``*`` or ``[``: a
+    // bare ``*`` or ``[0]`` word is a glob zsh may fail on, a limit this
+    // test does not exercise.
+    `(echo $((1+2)); ${EARLIER_REPORT}); true`,
+    `(echo $((-1)); ${EARLIER_REPORT}); true`,
+    `(echo "$(( 10 * 3 ))"; ${EARLIER_REPORT}); true`,
+    `(echo "$[0]"; ${EARLIER_REPORT}); true`,
+    `(printf -v OUT x; ${EARLIER_REPORT}); true`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+});
+
 test('a word zsh may fail on before a report fails closed', () => {
   // zsh ends the subshell; Bash writes the report, so the shells disagree:
   // a glob that matches nothing, ``~user`` naming no user (as an argument
