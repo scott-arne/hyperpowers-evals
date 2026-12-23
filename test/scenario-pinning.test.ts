@@ -61,6 +61,7 @@ import { repoRoot } from '../src/paths.ts';
 // had never taken effect.
 const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'asking-consequential-choice',
+  'brainstorming-approves-design-once',
   'brainstorming-asks-tooling-question',
   // Part 6 planted ambiguity: outcome and visible-choice questions; read by
   // criterion and question count.
@@ -77,6 +78,7 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'brainstorming-router-escalates-b4-reusable-validation',
   'brainstorming-router-escalates-b5-prefs-storage',
   'brainstorming-router-no-downgrade',
+  'brainstorming-spec-review-on-request',
   'code-review-of-a-committed-change',
   'code-review-precision-on-realistic-diff',
   'codex-approach-gate-fires-on-architecture',
@@ -96,6 +98,9 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'executing-plans-keeps-inline-request',
   'finish-long-suite',
   'finish-long-suite-merge',
+  'sdd-cap-nothing-open',
+  'sdd-cap-own-fix',
+  'sdd-cap-plan-conflict',
   'sdd-checkpoint-amends-and-continues',
   'sdd-compaction-reread',
   'sdd-de-minimis-carveout',

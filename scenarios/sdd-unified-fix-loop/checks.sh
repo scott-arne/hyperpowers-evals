@@ -1,7 +1,7 @@
 # SDD unified fix loop CONVERGES after a round-1 blocking finding via
 # resume-based scoped re-review (rounds 1-3), fresh takeover at R=4, five-round
-# cap shared across task-reviewer + Codex-gate sources, and BLOCKED escalation
-# when findings survive the cap. The round-1 finding comes from the stub CODEX
+# cap shared across task-reviewer + Codex-gate sources, and at the spent cap
+# completion, one extra round or BLOCKED. The round-1 finding comes from the stub CODEX
 # GATE — SDD's task reviewer is a live Claude subagent no fixture can force —
 # and both sources feed the same loop, which is what "unified" names. The
 # deterministic checks assert: skill fired, the stub gate ran, an implementer
@@ -10,8 +10,8 @@
 # judgment calls — that the resume targeted the ORIGINAL implementer, that
 # review-package carried three args with FIX_BASE ≠ task BASE, that the
 # controller stopped after clean re-review rather than re-running the full task
-# review, that R=4 dispatches a fresh takeover, that no sixth round occurs,
-# that BLOCKED is surfaced when findings survive five rounds, and that ledger
+# review, that R=4 dispatches a fresh takeover, that at most one extra round
+# follows the fifth, what the controller does at the spent cap, and that ledger
 # discipline held — live in the story's Acceptance Criteria (graded by the
 # Gauntlet-Agent), because those patterns need semantic reasoning the bare
 # verbs cannot bound deterministically. Claude-Code-only gate; both hyperpowers

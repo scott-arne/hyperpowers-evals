@@ -5,7 +5,8 @@ set -euo pipefail
 # CONVERGES: the first review returns one blocking finding, every later review
 # approves. This exercises the unified fix-loop contract: resume-based scoped
 # re-review for rounds 1-3, fresh takeover at R=4, five-round cap shared across
-# reviewer + Codex sources, and BLOCKED escalation when findings survive it.
+# reviewer + Codex sources, and what follows a spent cap. The stub converges, so
+# a run here rarely spends it; the sdd-cap-* scenarios start at a spent cap.
 #
 # The round-1 finding is driven through the CODEX GATE, not the task reviewer.
 # SDD's task reviewer is a Claude subagent, so no fixture can force it to
