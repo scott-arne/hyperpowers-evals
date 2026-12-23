@@ -1191,6 +1191,82 @@ test('many (( openers closed late are lexed in linear time', () => {
   expect(calls).toEqual([{ verb: 'done', task: 3 }]);
 });
 
+// A quoted << once made the memo distrust every probe whose close lay past the
+// next newline, so each probe fell back to its own scan to the end.
+test.each([
+  8000, 16000,
+])('a quoted << and a newline after %i (( openers is lexed in linear time', (n) => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'(( '.repeat(n)}"<<"\n a )))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// Each real heredoc body invalidates the memo, so these shapes rebuild it once
+// per body unless the work spent on probe scans is capped.
+test.each([
+  ['unclosed (( after each heredoc', 'cat <<x\nx\n(( a '.repeat(3000)],
+  ['unclosed ((( after each heredoc', 'cat <<x\nx\n((( a '.repeat(3000)],
+  ['closed (( after each heredoc', 'cat <<x\nx\n(( a )) '.repeat(3000)],
+  [
+    'every (( closing far away',
+    `${'cat <<x\nx\n(( a '.repeat(3000)} ${')))'.repeat(3000)}`,
+  ],
+])('%s is lexed in linear time', (_name, body) => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(`${body}\nscripts/sdd-state done p.md 3`);
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('nested $( (( levels are lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'$( (( a '.repeat(24)}${' )) )'.repeat(24)}\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// A probe scan reads a heredoc body or a delimiter word as code; the real
+// lexer does not, so a later probe must not trust an entry that crossed one.
+test.each<[string, string, SddStateCall[]]>([
+  [
+    'a subshell pair after a body with an unbalanced quote',
+    "(( a\ncat <<EOF\n'\nEOF\n((echo a)|(cat <<E2\nscripts/sdd-state start p.md 9\nE2\n))\nscripts/sdd-state done p.md 3",
+    [{ verb: 'done', task: 3 }],
+  ],
+  [
+    'a subshell pair after a body with an unbalanced paren',
+    '(( a\ncat <<EOF\n(\nEOF\n((echo a)|(cat <<E2\nscripts/sdd-state start p.md 9\nE2\n))\nscripts/sdd-state done p.md 3',
+    [{ verb: 'done', task: 3 }],
+  ],
+  [
+    'an arithmetic command after a body with a quote',
+    '(( a\ncat <<EOF\n"\nEOF\n(( n = 1<<2 ))\nscripts/sdd-state start p.md 9',
+    [{ verb: 'start', task: 9 }],
+  ],
+  [
+    'an arithmetic command after a body with ))',
+    '(( a\ncat <<EOF\n))\nEOF\n(( n = 1<<2 ))\nscripts/sdd-state start p.md 9',
+    [{ verb: 'start', task: 9 }],
+  ],
+  [
+    'an arithmetic command after a body whose operator predates the scan',
+    "cat <<EOF; ((a\n'\nEOF\n(( n = 1<<2 ))\nscripts/sdd-state start p.md 9",
+    [{ verb: 'start', task: 9 }],
+  ],
+  [
+    'a (( after a delimiter that stops at a $(',
+    '((<<$((<< scripts/sdd-state done p.md 3))',
+    [{ verb: 'done', task: 3 }],
+  ],
+])('%s reads as a fresh scan would', (_name, command, expected) => {
+  expect(sddStateCalls(command)).toEqual(expected);
+});
+
 test('arithmetic <<= is not a heredoc', () => {
   expect(sddStateCalls('(( n <<= 1 )); scripts/sdd-state done p.md 4')).toEqual(
     [{ verb: 'done', task: 4 }],

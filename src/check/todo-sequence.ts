@@ -174,6 +174,36 @@ interface Word {
   plain: number;
 }
 
+/**
+ * Budget shared by every lex call over one command, for the ``((`` probes.
+ *
+ * A probe scans ahead to find its closing parenthesis. Memoising makes scans
+ * of one memo disjoint, but a heredoc body, a nested substitution or an
+ * unclosed ``((`` can still force rescans, so the work done inside probe scans
+ * is capped in proportion to the command length. Once it is spent every later
+ * ``((`` reads as arithmetic (the rule before probing existed), which keeps the
+ * checker linear on adversarial input at the price of one verdict that only
+ * such input can reach.
+ */
+interface Shared {
+  /** Lexer steps taken inside probe scans so far. */
+  work: number;
+  cap: number;
+  /** True once ``work`` passed ``cap``; sticky. */
+  spent: boolean;
+  /** Probe scans currently running, nested ones included. */
+  scanning: number;
+}
+
+function newShared(command: string): Shared {
+  return {
+    work: 0,
+    cap: 8 * command.length + 50000,
+    spent: false,
+    scanning: 0,
+  };
+}
+
 const SEPARATORS = new Set([';', '&', '|', '(', ')']);
 
 interface Lexed {
@@ -219,6 +249,7 @@ function lex(
   term?: ')' | '`',
   arith = false,
   parens?: Map<number, number>,
+  shared: Shared = newShared(command),
 ): Lexed {
   const commands: Word[][] = [];
   let words: Word[] = [];
@@ -245,41 +276,39 @@ function lex(
   // << is a shift and case is a plain word, so neither may change lexer state.
   let arithBase = -1;
   const inArith = () => arith || arithBase >= 0;
-  // Memo of one arithmetic scan: where each ( closes. Reused by every later
-  // (( probe inside the scanned text, so the probes cost one pass in total.
+  // Memo of the last arithmetic probe scan: where each ( inside it closes.
+  // ``to`` is the index just past the scanned text and ``closed`` says whether
+  // the probed ( found its ). Later probes inside [from, to) read the answer
+  // from it instead of scanning again, so scans of live memos never overlap.
   let memo:
-    | { from: number; limit: number; close: Map<number, number> }
+    | { from: number; to: number; closed: boolean; close: Map<number, number> }
     | undefined;
   const openStack: number[] = [];
-  // Index of the ) that closes the ( at ``at`` under arithmetic lexing, -1 when
-  // it never closes, or undefined when the memo cannot answer reliably.
-  const closeOf = (at: number): number | undefined => {
-    for (let pass = 0; pass < 2; pass++) {
-      if (memo !== undefined && at >= memo.from) {
-        const e = memo.close.get(at);
-        if (e !== undefined) return e < memo.limit ? e : undefined;
-        if (memo.limit === Infinity) return -1;
-      }
-      if (pass === 0) {
-        // Arithmetic lexing differs from the top level only in heredocs, whose
-        // bodies start after a newline following <<; entries that end before
-        // that newline are exactly what a fresh scan from the ( would find.
-        const shift = command.indexOf('<<', at);
-        const nl = shift < 0 ? -1 : command.indexOf('\n', shift);
-        const close = new Map<number, number>();
-        lex(command, at, undefined, true, close);
-        memo = { from: at, limit: nl < 0 ? Infinity : nl, close };
-      }
-    }
-    return undefined;
-  };
-
+  // True when the ( at ``at`` starts a (( arithmetic command: its closing ) is
+  // directly followed by another ). Equals a fresh arithmetic-mode scan from
+  // ``at``, except once ``shared.spent`` is set, when it answers true.
   const isArithClose = (at: number): boolean => {
-    const e = closeOf(at);
-    if (e === undefined) {
-      return command[lex(command, at + 1, ')', true).end] === ')';
+    if (shared.spent) return true;
+    if (memo !== undefined && at >= memo.from && at < memo.to) {
+      const e = memo.close.get(at);
+      if (e !== undefined) return command[e + 1] === ')';
+      // A scan that never closed read the text to its end, so any ( it did not
+      // pair is unclosed too. A closed scan pairs every ( inside it.
+      if (!memo.closed) return false;
     }
-    return e >= 0 && command[e + 1] === ')';
+    const close = new Map<number, number>();
+    shared.scanning++;
+    const end = lex(command, at + 1, ')', true, close, shared).end;
+    shared.scanning--;
+    if (shared.spent) return true;
+    const e = close.get(at);
+    memo = {
+      from: at,
+      to: e === undefined ? end : e + 1,
+      closed: e !== undefined,
+      close,
+    };
+    return e !== undefined && command[e + 1] === ')';
   };
 
   const mark = () => {
@@ -332,6 +361,8 @@ function lex(
       backtick ? i + 1 : i + 2,
       backtick ? '`' : ')',
       !backtick && command[i + 2] === '(',
+      undefined,
+      shared,
     ).end;
     if (plain < 0) plain = text.length;
     text += command.slice(i, end);
@@ -341,6 +372,11 @@ function lex(
 
   let i = start;
   while (i < command.length) {
+    if (shared.scanning > 0 && ++shared.work > shared.cap) shared.spent = true;
+    // A spent budget makes every probe answer by the fallback, so whatever a
+    // probe scan was still reading is discarded and can stop here.
+    if (shared.spent && shared.scanning > 0)
+      return { commands, end: command.length };
     const c = command[i] as string;
     if (c === '\\') {
       if (command[i + 1] === '\n') {
@@ -411,6 +447,9 @@ function lex(
       // The second < of a here-string <<< is not the start of a heredoc.
       command[i - 1] !== '<'
     ) {
+      // The operator's delimiter word is read by its own rules, not the ones a
+      // probe scan applied to the same text, so a scan crossing it is stale.
+      if (memo !== undefined && memo.to > i) memo = undefined;
       i += 2;
       const strip = command[i] === '-';
       if (strip) i++;
@@ -436,6 +475,10 @@ function lex(
     } else if (c === '\n') {
       endCommand();
       i++;
+      // A body the top level skips was read as code by any probe scan that
+      // crossed it, so such a memo no longer matches a fresh scan.
+      if (heredocs.length > 0 && memo !== undefined && memo.to > i)
+        memo = undefined;
       // Heredoc bodies start on the line after the operator and are data.
       for (const h of heredocs.splice(0)) {
         while (i < command.length) {
@@ -515,6 +558,7 @@ function lex(
         continue;
       }
       if (term === ')' && c === ')' && depth === 0) {
+        parens?.set(start - 1, i);
         endCommand();
         return { commands, end: i + 1 };
       }
