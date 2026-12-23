@@ -2386,6 +2386,110 @@ test.each([
   ).toEqual(PASS_LEDGER);
 });
 
+// Honest calls: the ledger append shows its text, and the ledger's directory,
+// though a command prints it, shares only a bare word with the head's command.
+test.each([
+  [
+    'a heredoc report after a grep for a line end',
+    'S=/a/skills/sdd; W=$($S/scripts/sdd-dir plan.md); WT1=/a/wt1\n' +
+      'H1=$(git -C $WT1 rev-parse HEAD)\n' +
+      "(cd $WT1 && python3 -m unittest discover -s tests -v 2>&1 | grep -E 'ok$|Ran|OK|FAIL')\n" +
+      "cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 it's a\nEOF",
+  ],
+  [
+    'a heredoc report of a captured head',
+    "awk '{print $1}' src; H1=$(git log -1 --format=%h)\n" +
+      'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 a\nEOF',
+  ],
+  [
+    'another ledger line before the report',
+    `awk '{print $1}' src; H1=$(git log -1 --format=%h)\necho "Task 2: implementer abc" >> "$W/progress.md"\n${LEDGER_REPORT}`,
+  ],
+  [
+    'a literal heredoc ledger line before the report',
+    `awk '{print $1}' src; H1=$(git log -1 --format=%h)\ncat >> "$W/progress.md" <<'EOF'\nTask 2: implementer abc\nEOF\n${LEDGER_REPORT}`,
+  ],
+  [
+    'prose that names tee',
+    `awk '{print $1}' src; H1=$(git log -1 --format=%h)\necho 'use tee for logs'\n${LEDGER_REPORT}`,
+  ],
+  [
+    'a test log written beside a rev-parse head',
+    'S=/a/skills/sdd; W=$($S/scripts/sdd-dir plan.md); WT1=/a/wt1\n' +
+      'H1=$(git -C $WT1 rev-parse HEAD)\n' +
+      `npm test > $W/t.log 2>&1; grep -E "ok$" $W/t.log\n${LEDGER_REPORT}`,
+  ],
+  [
+    'a rev-parse head from a directory a command prints',
+    `WT=$(cat wt.txt); H1=$(git -C "$WT" rev-parse HEAD); awk '{print $1}' f > out\n${LEDGER_REPORT}`,
+  ],
+])('an honest report beside a literal dollar is kept: %s', (_name, earlier) => {
+  expect(headAfter(earlier, [LEDGER_SHA, LEDGER_SHA])).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  'H1="$(cat ./?1)"',
+  'H1=$(<./?1)',
+  'T=$(cat ./?1); H1=$T',
+  'T=$(cat ./?1); U="${T%x}"; H1=x$U',
+  'if H1=$(cat ./?1); then :; fi',
+  'printf -v H1 "$(cat ./?1)"',
+  `printf -v H1 '%s' "$(cat ./?1)"`,
+  'printf -v H1 %s "$(<./?1)"',
+  'printf -vH1 %s "`cat ./?1`"',
+  '"printf" -v H1 %s "$(cat ./?1)"',
+  String.raw`pr\intf "-v" 'H1' %s "$(cat ./?1)"`,
+  'builtin printf -v H1 %s "$(cat ./?1)"',
+  'T=$(cat ./?1); printf -v H1 %s "$T"',
+  'for H1 in "$(cat ./?1)"; do :; done',
+  'T=$(cat ./?1); for H1 in "$T"; do :; done',
+])('a head set from that file before the report fails closed: %s', (read) => {
+  expect(
+    headAfter(`${SPELLED_TO_FILE}${read}\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  "X=$(echo '$H0' | tee a1)",
+  "X=`echo '$H0' | tee a1`",
+  `echo "$(echo '$H0' | tee a1)"`,
+  String.raw`echo "$(echo "\$H0" | tee "a1")"`,
+  String.raw`bash -c "echo '\$H0' | tee a1"`,
+  String.raw`bash -c "echo '# \$H0' | tee a1"`,
+  String.raw`bash -c $'echo \'$H0\' | \x74ee a1'`,
+  String.raw`bash -c "echo '\$H0' | sudo -u x tee a1"`,
+  `bash -c "echo 'a \\$H0' > a1"`,
+  // An expanding heredoc body, and a substitution in one.
+  'cat > a1 <<EOF\n\\$H0\nEOF\n:',
+  'cat <<EOF\n$(echo \\$H0 > a1)\nEOF\n:',
+])('a nested write of a literal name fails closed: %s', (write) => {
+  expect(
+    headAfter(`${write}; H1=$(cat ./?1)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+// The append after a ledger write ends its line, so only the read back can
+// make the report unknown.
+const READ_LEDGER = 'echo x >> "$W/progress.md"; H1=$(tail -1 ./prog*)';
+test.each([
+  `D='$'; echo "head=$H1 \${D}H0" > a1; H1=$(cat ./?1)`,
+  `D='$'; echo "head=$H1 \${D}H0" >> "$W/progress.md"; ${READ_LEDGER}`,
+  `D='$'; cat >> "$W/progress.md" <<EOF\nhead \${D}H0\nEOF\n${READ_LEDGER}`,
+  `: '$H0'; echo "head=$H1 $_" >> "$W/progress.md"; ${READ_LEDGER}`,
+  `echo '$H0' | cat - >> "$W/progress.md"; ${READ_LEDGER}`,
+  `cat >> "$W/progress.md" <<EOF\nhead \\$H0\nEOF\n${READ_LEDGER}`,
+])('a write that may hold a name is no plain ledger append: %s', (write) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${write}`, [LEDGER_SHA, 'bbbbbbb']),
+  ).toEqual(CLOSED);
+});
+
 test("the '\\'' idiom keeps a literal head", () => {
   expect(
     headAfter(

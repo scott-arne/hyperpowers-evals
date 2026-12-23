@@ -1367,35 +1367,47 @@ function wordMayFail(word: string, assignment: boolean): boolean {
 }
 
 /**
- * Whether ``printf -v`` may end the shell: it names a variable in
- * ``FAILING_ASSIGNMENTS``, or something other than a plain name with an
- * optional constant subscript. zsh ends the shell on a name that is no
- * identifier (``--``, ``1x``, ``a-b``, the empty word), and a computed name
- * may be any of these. Only the leading words, as the shell decodes them, are
- * options: the format or ``--`` ends them. ``-v`` may repeat, and takes its
- * name from the next word or, in Bash, from the rest of its own. A word the
- * shell computes may be ``-v`` too, so it may stop the call when the next word
- * names one of ``FAILING_ASSIGNMENTS``. Where both words are computed
- * (``printf $F $N``) a flag cannot be told from a format, and the call is
- * trusted.
+ * The names ``printf -v`` may set, as the shell decodes them, each with
+ * whether a literal ``-v`` precedes it. Only the leading words are options:
+ * the format or ``--`` ends them. ``-v`` may repeat, and takes its name from
+ * the next word or, in Bash, from the rest of its own. A word the shell
+ * computes may be ``-v`` too.
  *
  * :param args: The words after ``printf``.
  */
-function printfMayFailToAssign(args: string[]): boolean {
+function printfTargets(args: string[]): { name: string; flag: boolean }[] {
   const words = args.map(decodedWord);
+  const targets: { name: string; flag: boolean }[] = [];
   for (let k = 0; k < words.length; k++) {
     const word = words[k] as string;
     const flag = word.startsWith('-v');
     if (!flag && !/[$`]/.test(liveText(args[k] as string))) break;
     const name = flag && word !== '-v' ? word.slice(2) : words[++k];
     if (name === undefined) break;
-    const base = /^([A-Za-z_]\w*)(?:\[\d+\])?$/.exec(name)?.[1];
-    const failing = base !== undefined && FAILING_ASSIGNMENTS.has(base);
-    // Only a literal ``-v`` shows that the next word has to be a name.
-    if (failing || (flag && base === undefined)) return true;
+    targets.push({ name, flag });
     if (!flag) break;
   }
-  return false;
+  return targets;
+}
+
+/**
+ * Whether ``printf -v`` may end the shell: it names a variable in
+ * ``FAILING_ASSIGNMENTS``, or something other than a plain name with an
+ * optional constant subscript. zsh ends the shell on a name that is no
+ * identifier (``--``, ``1x``, ``a-b``, the empty word), and a computed name
+ * may be any of these. A computed word that may be ``-v`` (``printfTargets``)
+ * may stop the call when the next word names one of ``FAILING_ASSIGNMENTS``.
+ * Where both words are computed (``printf $F $N``) a flag cannot be told from
+ * a format, and the call is trusted.
+ *
+ * :param args: The words after ``printf``.
+ */
+function printfMayFailToAssign(args: string[]): boolean {
+  return printfTargets(args).some(({ name, flag }) => {
+    const base = /^([A-Za-z_]\w*)(?:\[\d+\])?$/.exec(name)?.[1];
+    // Only a literal ``-v`` shows that the next word has to be a name.
+    return base === undefined ? flag : FAILING_ASSIGNMENTS.has(base);
+  });
 }
 
 /**
@@ -1591,21 +1603,111 @@ function spellsLiteralName(text: string, depth = 0): boolean {
 // A name as a bare word, not one an expansion reads (``$NAME``, ``${NAME}``).
 const BARE_NAME = /(?<![\w$])(?<!\$\{)[A-Za-z_][A-Za-z0-9_]*/g;
 
+/** The body of a heredoc the parser read, its continued lines joined. */
+interface HeredocBody {
+  text: string;
+  /** Whether the shell expands it (an unquoted delimiter). */
+  expands: boolean;
+}
+
 /**
- * Whether a simple command writes a file: a ``FILE_WRITE`` other than a dup,
- * or a ``tee`` with a file argument. ``/dev/null`` holds nothing to read back.
+ * Whether a heredoc body spells a ``$`` the shell takes literally: any in a
+ * literal body, and ``\$H0`` or a lone ``$`` in one the shell expands, whose
+ * quote marks are plain text, as an apostrophe inside double quotes is.
  */
-function writesFile(command: SimpleCommand): boolean {
-  for (const m of command.text.matchAll(FILE_WRITE)) {
+function bodySpellsLiteralName(body: HeredocBody): boolean {
+  if (DOLLAR_ESCAPE.test(body.text)) return true;
+  return body.expands
+    ? writesLiteralDollar(`"${body.text.replace(/"/g, ' ')}"`)
+    : body.text.includes('$');
+}
+
+/**
+ * Whether a simple command of the text is a ``tee`` with a file argument.
+ * ``/dev/null`` holds nothing to read back.
+ *
+ * :param anywhere: Whether a ``tee`` counts wherever it stands in its command,
+ *   not only as its name or behind a wrapper (``sudo -u x tee``): quoted text
+ *   may be prose (``'use tee for logs'``).
+ */
+function teesFile(text: string, anywhere: boolean): boolean {
+  return splitOutsideQuotes(text)
+    .flatMap(simpleCommands)
+    .some((command) => {
+      const words = command.words.map(decodedWord);
+      const tee = words.findIndex((w) => /(?:^=?|\/)tee$/i.test(w));
+      return (
+        tee >= 0 &&
+        (anywhere ||
+          tee === commandNameAt(words) ||
+          words.slice(0, tee).some((w) => WRAPPERS.has(w))) &&
+        words
+          .slice(tee + 1)
+          .some((w) => !w.startsWith('-') && w !== '/dev/null')
+      );
+    });
+}
+
+/**
+ * Whether the text writes a file: a ``FILE_WRITE`` other than a dup or to
+ * ``/dev/null``, or a ``teesFile``, in the text or in a substitution or quoted
+ * script inside it.
+ *
+ * :param depth: How many quoted strings deep the text sits.
+ */
+function writesFile(text: string, depth = 0): boolean {
+  for (const m of text.matchAll(FILE_WRITE)) {
     const target = m[2] as string;
     if (m[1]?.endsWith('>&') && /^(?:\d+|-)$/.test(target)) continue;
     if (decodedWord(target) !== '/dev/null') return true;
   }
-  const words = command.words.map(decodedWord);
-  const tee = words.findIndex((w) => /(?:^=?|\/)tee$/i.test(w));
+  // The text with every quote mark, escape and substitution opener gone, so a
+  // nested command stands on its own however deep its quoting is.
+  const flat = decodedWord(text)
+    .replace(/\$?["']|\\/g, '')
+    .replace(/\$\(|`/g, '\n')
+    .replace(/#/g, '_');
   return (
-    tee >= 0 &&
-    words.slice(tee + 1).some((w) => !w.startsWith('-') && w !== '/dev/null')
+    teesFile(text, depth === 0) ||
+    teesFile(flat, false) ||
+    (depth < 3 && quotedBodies(text).some((b) => writesFile(b, depth + 1)))
+  );
+}
+
+/** The names the text expands (``$NAME``, ``${NAME...``). */
+function expandedNames(text: string): string[] {
+  return [...text.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map(
+    (m) => m[1] as string,
+  );
+}
+
+/**
+ * Whether a simple command only appends text the call shows to the ledger: an
+ * ``echo`` or ``printf`` no pipe feeds, or a ``cat`` fed only by its heredoc,
+ * where neither the command nor the body spells a literal name or expands a
+ * name in ``spelled`` or one the shell sets. Its append leaves no such name to
+ * read back.
+ */
+function appendsShownText(
+  command: SimpleCommand,
+  body: HeredocBody | undefined,
+  spelled: Set<string>,
+): boolean {
+  if (command.piped || !appendsToLedger(command.text)) return false;
+  const words = command.words.map(decodedWord);
+  const at = commandNameAt(words);
+  const name = words[at];
+  const cats =
+    name === 'cat' &&
+    at === words.length - 1 &&
+    command.heredocs === 1 &&
+    // Its heredoc is its only input redirection.
+    /^[^<]*<<-?[^<]*$/.test(unquotedText(command.text));
+  if (!cats && name !== 'echo' && name !== 'printf') return false;
+  if (spellsLiteralName(command.text)) return false;
+  if (body !== undefined && bodySpellsLiteralName(body)) return false;
+  return !expandedNames(`${command.text}\n${body?.text ?? ''}`).some(
+    (n) => spelled.has(n) || SHELL_SET.has(n),
   );
 }
 
@@ -1613,54 +1715,99 @@ function writesFile(command: SimpleCommand): boolean {
 // substitution.
 const INPUT_REDIRECT = /(?<!<)<(?![<&(])/;
 
-/**
- * Whether a simple command is a report that writes only its own text: an
- * ``echo`` or ``printf`` that names its head by a variable and spells no
- * literal name. Its append leaves nothing to read back.
- */
-function writesOwnReport(command: SimpleCommand): boolean {
-  const words = command.words.map(decodedWord);
-  const name = words[commandNameAt(words)];
-  return (
-    (name === 'echo' || name === 'printf') &&
-    // ``search`` starts at 0 whatever the global regex's ``lastIndex`` holds.
-    words.join(' ').search(HEAD_VARIABLE) >= 0 &&
-    !spellsLiteralName(command.text)
-  );
+/** Names a simple command sets, and what the shell expands to set them. */
+interface VariableSetting {
+  names: string[];
+  /**
+   * The value's live text, each ``PLAIN_SUBSTITUTION`` (with what
+   * ``revParseNeeds`` names plain too) blanked out; undefined where the value
+   * is input.
+   */
+  value?: string;
 }
 
 /**
- * The names a simple command sets from input the checker cannot see: an
- * assignment whose value holds a substitution other than a
- * ``PLAIN_SUBSTITUTION`` (with what ``revParseNeeds`` names plain too), every
- * bare word of a command with an input redirection, and the names ``read``,
- * ``mapfile`` or ``readarray`` sets, ``REPLY`` or ``MAPFILE`` among them.
+ * What a simple command sets: the name of each assignment word, of
+ * ``printf -v`` and of ``for`` or ``select``, with their values; and from
+ * input, every bare word of a command with an input redirection and the names
+ * ``read``, ``mapfile`` or ``readarray`` sets, ``REPLY`` or ``MAPFILE`` among
+ * them.
  */
-function unseenNames(command: SimpleCommand, plain: PlainVariable): string[] {
-  const names: string[] = [];
+function variableSettings(
+  command: SimpleCommand,
+  plain: PlainVariable,
+): VariableSetting[] {
+  const live = (words: string[]): string =>
+    liveText(
+      words
+        .join(' ')
+        .replace(PLAIN_SUBSTITUTION, (match) =>
+          revParseNeeds(match).every(plain) ? '_' : match,
+        ),
+    );
+  const settings: VariableSetting[] = [];
   for (const word of command.words) {
     const name = ASSIGNMENT.exec(decodedWord(word))?.[1];
-    if (name === undefined) continue;
-    const rest = word.replace(PLAIN_SUBSTITUTION, (match) =>
-      revParseNeeds(match).every(plain) ? '_' : match,
-    );
-    if (/\$\(|`/.test(liveText(rest))) names.push(name);
+    if (name !== undefined)
+      settings.push({ names: [name], value: live([word]) });
   }
   if (INPUT_REDIRECT.test(unquotedText(command.text)))
-    names.push(...[...command.text.matchAll(BARE_NAME)].map(([n]) => n));
+    settings.push({
+      names: [...command.text.matchAll(BARE_NAME)].map(([n]) => n),
+    });
   const words = command.words.map(decodedWord);
   const at = commandNameAt(words);
-  const reader = words[at];
-  if (reader === 'read' || reader === 'mapfile' || reader === 'readarray') {
-    names.push(reader === 'read' ? 'REPLY' : 'MAPFILE');
+  const name = words[at];
+  if (name === 'printf') {
+    const args = command.words.slice(at + 1);
+    settings.push({
+      // Without a subscript (``H1[0]``).
+      names: printfTargets(args).map((t) => t.name.replace(/\[.*/s, '')),
+      value: live(args),
+    });
+  } else if (name === 'for' || name === 'select') {
+    const list = words.indexOf('in', at + 1);
+    if (list >= 0)
+      settings.push({
+        names: words.slice(at + 1, list),
+        value: live(command.words.slice(list + 1)),
+      });
+  } else if (name === 'read' || name === 'mapfile' || name === 'readarray') {
+    const names = [name === 'read' ? 'REPLY' : 'MAPFILE'];
     for (const word of words.slice(at + 1)) {
       // ``read -ra NAME`` may join the name to the option (``-raNAME``).
       const joined = /^-[A-Za-z]*?[aA](\w+)$/.exec(word)?.[1];
       if (joined !== undefined) names.push(joined);
       names.push(...(word.match(/[A-Za-z_]\w*/g) ?? []));
     }
+    settings.push({ names });
   }
-  return names;
+  return settings;
+}
+
+/**
+ * The names the commands set from input the checker cannot see: from input
+ * itself, from a substitution other than a plain one, or from a value that
+ * expands another such name. Two commands that only share a bare word pass
+ * nothing on.
+ */
+function unseenNames(
+  commands: SimpleCommand[],
+  plain: PlainVariable,
+): Set<string> {
+  const settings = commands.flatMap((c) => variableSettings(c, plain));
+  const unseen = new Set<string>();
+  for (let size = -1; size !== unseen.size; ) {
+    size = unseen.size;
+    for (const { names, value } of settings)
+      if (
+        value === undefined ||
+        /\$\(|`/.test(value) ||
+        expandedNames(value).some((n) => unseen.has(n))
+      )
+        for (const n of names) unseen.add(n);
+  }
+  return unseen;
 }
 
 /**
@@ -1673,38 +1820,37 @@ function unseenNames(command: SimpleCommand, plain: PlainVariable): string[] {
  * (``awk '{print $1}'``) cannot reach the head. It can through a file: where
  * the call spells one and also writes a file, in the same simple command or
  * another (``echo '$H0' | tee a1``), a later read of the file may go by
- * another path (``./?1``), so every name the call sets from input the checker
- * cannot see (``unseenNames``) counts as spelled. A write is a ``writesFile``
- * command other than the report's own append (``writesOwnReport``): every
- * call that carries a report appends it, and counting that append would taint
- * the captured names of any such call that spells a ``$``.
+ * another path (``./?1``), so a head the call sets from input the checker
+ * cannot see (``unseenNames``) may hold it too. An append of shown text to
+ * the ledger (``appendsShownText``) is no such write: every call that carries
+ * a report makes one, and counting it would fail the captured head of any
+ * such call that spells a ``$``.
  *
  * :param lines: The command lines the parser read as commands.
+ * :param bodies: The heredoc bodies, by the index of the line that opens each.
  * :param command: The whole command, heredoc bodies included, where the
  *   report lines name their head variables.
  */
-function spellsHeadName(lines: string[], command: string): boolean {
+function spellsHeadName(
+  lines: string[],
+  bodies: Map<number, HeredocBody>,
+  command: string,
+): boolean {
   const heads = [...command.matchAll(HEAD_VARIABLE)].map((m) =>
     m[0].replace(/^head=\$\{?|\}$/g, ''),
   );
   if (heads.length === 0) return false;
-  const simple = lines.flatMap(splitOutsideQuotes).flatMap(simpleCommands);
+  const simple = lines.flatMap((line, k) =>
+    splitOutsideQuotes(line)
+      .flatMap(simpleCommands)
+      .map((c) => ({ ...c, body: c.heredocs > 0 ? bodies.get(k) : undefined })),
+  );
   const commands = simple.map((c) => ({
     text: c.text,
     sets: [...c.text.matchAll(BARE_NAME)].map(([n]) => n),
-    reads: [...c.text.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map(
-      (m) => m[1] as string,
-    ),
+    reads: expandedNames(c.text),
   }));
   const spelled = new Set<string>();
-  if (
-    simple.some((c) => spellsLiteralName(c.text)) &&
-    simple.some((c) => writesFile(c) && !writesOwnReport(c))
-  ) {
-    const plain = plainVariables(command);
-    for (const c of simple)
-      for (const n of unseenNames(c, plain)) spelled.add(n);
-  }
   for (let changed = true; changed; ) {
     changed = false;
     for (const c of commands) {
@@ -1720,7 +1866,24 @@ function spellsHeadName(lines: string[], command: string): boolean {
         }
     }
   }
-  return heads.some((n) => spelled.has(n));
+  if (heads.some((n) => spelled.has(n))) return true;
+  // ``needsReportHeads`` judges a ``$NAME`` in a literal body itself.
+  const expanding = [...bodies.values()].filter((b) => b.expands);
+  const spells =
+    simple.some((c) => spellsLiteralName(c.text)) ||
+    expanding.some(bodySpellsLiteralName);
+  if (!spells) return false;
+  const writes =
+    simple.some(
+      (c) => writesFile(c.text) && !appendsShownText(c, c.body, spelled),
+    ) ||
+    // A substitution in an expanding body runs too.
+    expanding.some((b) =>
+      b.text.match(/\$\([^)]*\)?|`[^`]*`?/g)?.some((s) => writesFile(s)),
+    );
+  if (!writes) return false;
+  const unseen = unseenNames(simple, plainVariables(command));
+  return heads.some((n) => unseen.has(n));
 }
 
 // An echo/printf, which may open a subshell: ``(echo ... >> progress.md)``.
@@ -2437,6 +2600,7 @@ function needsReportHeads(command: string): ReportEntry[] {
   // read it back.
   let commandText = '';
   const commandLines: string[] = [];
+  const bodies = new Map<number, HeredocBody>();
   let literalBody = false;
   let literalData = false;
   // The and-or list being read: whether ``||`` joins it, whether a part may
@@ -2907,6 +3071,7 @@ function needsReportHeads(command: string): ReportEntry[] {
     // write the ledger.
     let bodyLines = false;
     let bodySubstitutionWrites = false;
+    const bodyText: string[] = [];
     for (i++; i < lines.length; i++) {
       let body = lines[i] as string;
       // The shell joins a body line ending in an unescaped ``\`` to the next
@@ -2925,6 +3090,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         break;
       }
       bodyLines = true;
+      bodyText.push(body);
       if (data) dataSeen += occurrences(body);
       if (commandsAsBody && writes(body)) bodyWrites = true;
       if (expands && substitutionMayWrite(body, plain))
@@ -2944,6 +3110,10 @@ function needsReportHeads(command: string): ReportEntry[] {
       if (head !== undefined) heads.push(head);
     }
     if (reached) aside += dataSeen;
+    bodies.set(commandLines.length - 1, {
+      text: bodyText.join('\n'),
+      expands,
+    });
     // A part behind ``&&`` or ``||`` matters only where it writes reports:
     // report text in its body, or in itself.
     if ((behind && seen > seenBeforeBody) || behindReports > 0)
@@ -2994,7 +3164,7 @@ function needsReportHeads(command: string): ReportEntry[] {
   if (
     literalBody ||
     (literalData && !(allInert && !shared)) ||
-    spellsHeadName(commandLines, command)
+    spellsHeadName(commandLines, bodies, command)
   )
     for (const [k, head] of heads.entries())
       if (head === VARIABLE) heads[k] = UNKNOWN;
