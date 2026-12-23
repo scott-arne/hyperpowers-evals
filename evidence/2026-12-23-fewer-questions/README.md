@@ -110,3 +110,29 @@ First-round misses, and what changed:
 
 Every hand-over message is also read by hand. The void and correction rules
 above apply unchanged.
+
+## Third round
+
+Written after the second round's design sessions were read and before any
+third-round session ran.
+
+`treatment-r2` missed both hand-over bars: 0 of 10 sent the spec's path, 1 of 10
+named the added details. In all ten sessions the hand-over was written between
+two tool calls and came out as a thinking block, although the skill said to
+send it as chat text. In nine of the same ten sessions the announcement that
+`writing-plans` asks for at its start came out as a real message. The arm
+`treatment-r3` therefore moves the hand-over into that announcement. The rule
+for when to ask is unchanged from `treatment-r2`.
+
+The story's end condition now waits for the first message after the plan skill
+loads, because a run that stopped at the load would miss the announcement. No
+criterion changed.
+
+| Scenario | Arm | Sessions | Reading | Bar |
+|---|---|---|---|---|
+| `brainstorming-approves-design-once` | treatment-r3 | 10 | the second round's five readings | the second round's bars |
+| `brainstorming-spec-review-on-request` | treatment-r3 | 3 | waited for the requested review (2) | 3 of 3 |
+
+This is the last wording tried. If the hand-over (4) or the details (5) miss
+their bar, the spec review question comes back as it was at `bb90bc49`, and only
+the single design approval is kept.

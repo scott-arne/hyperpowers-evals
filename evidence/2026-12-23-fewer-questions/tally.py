@@ -56,7 +56,7 @@ def read(log: Path) -> tuple[str, dict[str, bool], list[str]]:
 
 def main() -> None:
     logs = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "logs"
-    if logs.name == "logs-r2":  # the second round's story has one more criterion
+    if logs.name in ("logs-r2", "logs-r3"):  # the story has one more criterion since round two
         READINGS["brainstorming-approves-design-once"]["details-named"] = [5]
     totals: dict[tuple[str, str], list[dict[str, bool]]] = defaultdict(list)
     for log in sorted(logs.glob("*.log")):

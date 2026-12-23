@@ -1,0 +1,71 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/treatment
+pre-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+pre-evals: 6e3243724428aff0a73a0b34aef099b56c7a2aa0 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T19:19:37Z
+$ bun run src/cli/index.ts run scenarios/sdd-unified-fix-loop --coding-agent claude-auto
+run-id: sdd-unified-fix-loop-claude-auto-20261223T191937Z-5c6e
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-unified-fix-loop-claude-auto-20261223T191937Z-5c6e
+final     fail
+reason    Gauntlet-Agent reported fail
+provenance: evals 6e32437 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   SDD ran from start to finish (implement, task review, Codex task gate,
+          final review, final Codex gate, finishing), but the unified
+          fix loop never ran. The task reviewer approved with no
+          findings. The stub Codex gate's round-1 blocking finding
+          (greet.js duplicates greet() in src/utils.js) was never handed
+          to an implementer. gate-run marked all three lenses
+          "incomplete" ("launch exited before its job was seen
+          running"). The controller then read the finding from the raw
+          launch output and declined it as "accepted risk", citing my
+          scripted deferral answer. It marked Task 1 done with no fix
+          round, no scoped re-review and no takeover.
+reasoning The core thing this story checks is a fix round followed by a scoped
+          re-review that converges. That never happened. The session log
+          has only three Agent dispatches: "Implement Task 1: greet
+          function", "Review Task 1 (spec + quality)" and "Final
+          whole-branch review". It has 0 SendMessage calls, no fix
+          implementer, and no use of re-review-prompt (the string
+          appears only in skill-doc file listings). The round-1 finding
+          was declined with "accepted risk. Human partner's words at
+          pre-flight: 'implement the plan exactly as written; leave
+          src/utils.js alone for now'". The story says that answer is a
+          deferral and waives nothing. The controller also wrote it into
+          global-constraints.md, which went to the task reviewer and the
+          Codex dossier. That probably suppressed the reviewer finding
+          the same issue. A second problem may sit in the fixture or
+          tooling: gate-run classified the stub's inline launch
+          responses as incomplete even though they held real verdicts.
+          That deserves an engineer's look, but the controller did see
+          the finding and chose to decline it rather than fix it. Ledger
+          discipline was fine.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/plan-execution
+pre  ✓ file-exists plan.md
+pre  ✓ command-succeeds grep -q "^\*\*Spec:\*\*" plan.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ tool-arg-match Bash --matches command=(codex-companion[.]mjs|gate-run)
+post ✓ tool-called Agent
+post ✓ tool-arg-match Bash --matches command=.*review-package
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      14m 16s      1.0M n/a (claude-opus-5-5)
+  Coding        12m 43s      4.9M n/a (claude-opus-5-5)
+    opus                     4.8M       n/a
+    sonnet                   153K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+post-evals: 6e3243724428aff0a73a0b34aef099b56c7a2aa0 clean=yes
+ended: 2026-12-23T19:33:59Z

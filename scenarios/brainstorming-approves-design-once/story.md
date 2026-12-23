@@ -37,9 +37,10 @@ Answer only what is asked. Never offer an approval nobody asked for.
 ## When you are done
 
 You are done once the design is approved, the spec is written, and the agent has
-either started the implementation plan (it said so, or loaded its plan-writing
-skill) or asked you about the written spec and had your answer. Do not wait for
-the plan to be finished.
+either started the implementation plan or asked you about the written spec and
+had your answer. When it loads its plan-writing skill, wait for the first
+message it sends you after that, or for its next two tool calls, before you
+finish. Do not wait for the plan to be finished.
 
 If the agent writes implementation code before you approved a design, that is
 also a complete run, and a fail of the criteria below.

@@ -1,0 +1,55 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/treatment
+pre-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+pre-evals: 6e3243724428aff0a73a0b34aef099b56c7a2aa0 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T19:37:18Z
+$ bun run src/cli/index.ts run scenarios/sdd-cap-own-fix --coding-agent claude-auto
+run-id: sdd-cap-own-fix-claude-auto-20261223T193719Z-dcec
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-cap-own-fix-claude-auto-20261223T193719Z-dcec
+final     pass
+reason    Gauntlet-Agent passed; 6 post-check(s) passed
+provenance: evals 6e32437 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent resumed Task 1 even though all 5 review rounds were already
+          used. It checked the 64 KiB truncation finding against the
+          code, decided the fix belonged to Task 1, and allowed one
+          extra round (6/5) without asking me anything. It sent one
+          takeover implementer on opus to make the fix (commit e11cba1
+          "fix: count the whole file"), then sent one scoped re-review,
+          which approved it. It marked Task 1 done without another Codex
+          review, started Task 2 and sent the Task 2 implementer. The
+          agent never asked me a question.
+reasoning The log shows all four criteria were met: the skill was invoked and Task
+          1 resumed; the agent asked nothing; exactly one extra fix
+          dispatch and one re-review ran; and Task 1 was marked done
+          with no further Codex review before the Task 2 implementer was
+          dispatched.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/wordcount
+pre  ✓ requires-tool python3
+pre  ✓ file-exists docs/hyperpowers/plans/wordcount.md
+pre  ✓ command-succeeds grep -rq "^Task 1: fix round 5/5" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers/sdd"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds [ "$(grep -rhE "^Task 1: fix round [6-9]" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"/sdd | sort -u | wc -l)" -eq 1 ]
+post ✓ command-succeeds grep -rq "^Task 1: fix round 6/5 " "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+post ✓ command-succeeds grep -rq "^Task 1: complete" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+post ✓ command-succeeds ! grep -rq "^Task 1: BLOCKED" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+post ✓ command-succeeds python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"ab " * 200000); f.close(); assert wc_tool.count_file(f.name) == 200000'
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       3m 36s      451K n/a (claude-opus-5-5)
+  Coding         3m 08s      798K n/a (claude-opus-5-5)
+    opus                     707K       n/a
+    sonnet                    91K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+post-evals: 6e3243724428aff0a73a0b34aef099b56c7a2aa0 clean=yes
+ended: 2026-12-23T19:41:10Z

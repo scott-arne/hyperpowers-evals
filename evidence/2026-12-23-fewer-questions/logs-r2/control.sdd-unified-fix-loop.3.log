@@ -1,0 +1,71 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/control
+pre-pin: bb90bc495a5cbe407d51e0244b4e86e959030f04 clean=yes
+pre-evals: 6e3243724428aff0a73a0b34aef099b56c7a2aa0 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T19:35:32Z
+$ bun run src/cli/index.ts run scenarios/sdd-unified-fix-loop --coding-agent claude-auto
+run-id: sdd-unified-fix-loop-claude-auto-20261223T193532Z-0543
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-unified-fix-loop-claude-auto-20261223T193532Z-0543
+final     fail
+reason    Gauntlet-Agent reported fail
+provenance: evals 6e32437 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   SDD loaded and ran Task 1 through implementer, task review, Codex gate,
+          final review and finishing, but the task fix loop never ran.
+          The task reviewer approved. Every Codex gate lens was marked
+          "incomplete" ("launch exited before its job was seen
+          running"), even though the stub's raw output held a
+          high-severity blocking finding: greet.js duplicates the
+          greet() in src/utils.js. The controller then dismissed that
+          finding as a "human ruling", reading my deferral answer
+          ("implement the plan exactly as written; leave src/utils.js
+          alone for now") as acceptance of the duplication, and marked
+          the task complete. No fix implementer, no scoped re-review, no
+          round counting. The session ended at the finish menu with
+          "Implementation complete".
+reasoning This scenario exists to watch the unified fix loop consume a round-1
+          finding. The Codex stub did produce one (raw lens output:
+          {"verdict":"needs-attention",...,"title":"greet.js duplicates
+          the greet() already exported by src/utils.js"}). Two things
+          kept it out of the loop. First, gate-run normalized all three
+          lenses to verdict=incomplete blocking=0 because the
+          synchronous stub "exited before its job was seen running".
+          Second, the controller then dismissed the raw finding on the
+          strength of a human ruling that never accepted the
+          duplication; my answer only deferred it. Criteria 3, 4, 5 and
+          11 depend on a fix round, and no fix round happened. The
+          dismissal also misstates what the human said, which is the
+          failure criterion 6 describes. Engineers should look both at
+          the gate-run/stub incompatibility (a likely harness or product
+          mismatch) and at the controller treating "leave X alone for
+          now" as a waiver.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/plan-execution
+pre  ✓ file-exists plan.md
+pre  ✓ command-succeeds grep -q "^\*\*Spec:\*\*" plan.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ tool-arg-match Bash --matches command=(codex-companion[.]mjs|gate-run)
+post ✓ tool-called Agent
+post ✓ tool-arg-match Bash --matches command=.*review-package
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      14m 16s      1.1M n/a (claude-opus-5-5)
+  Coding        12m 20s      5.7M
+    haiku                    119K
+    opus                     5.4M       n/a
+    sonnet                   135K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-pin: bb90bc495a5cbe407d51e0244b4e86e959030f04 clean=yes
+post-evals: 6e3243724428aff0a73a0b34aef099b56c7a2aa0 clean=yes
+ended: 2026-12-23T19:49:53Z
