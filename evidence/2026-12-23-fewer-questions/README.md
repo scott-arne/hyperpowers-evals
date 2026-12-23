@@ -216,5 +216,6 @@ Result: nothing open 5 of 5, the task's own fix 5 of 5, the plan conflict asked
 5 of 5. All three bars met.
 
 `tally.py <logs dir>` recomputes each round from `results/`, which is not
-committed. `grades.jsonl` keeps every session's grades with the grader's
+committed. The old commit ids in the logs map to the pushed ones through
+`evidence/history-rewrite-2026-12-23.tsv`. `grades.jsonl` keeps every session's grades with the grader's
 evidence, written by `grades.py`.
