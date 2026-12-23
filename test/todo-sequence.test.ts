@@ -1171,6 +1171,26 @@ test('deeply nested valid arithmetic is lexed in linear time', () => {
   expect(calls).toEqual([{ verb: 'done', task: 3 }]);
 });
 
+// Each top-level (( once ran its own scan to the matching ), so these shapes
+// cost time quadratic in their length.
+test('many nested ( closed late is lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'('.repeat(16000)} a ))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('many (( openers closed late are lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'(( '.repeat(8000)} a ${')))'}\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
 test('arithmetic <<= is not a heredoc', () => {
   expect(sddStateCalls('(( n <<= 1 )); scripts/sdd-state done p.md 4')).toEqual(
     [{ verb: 'done', task: 4 }],

@@ -218,6 +218,7 @@ function lex(
   start = 0,
   term?: ')' | '`',
   arith = false,
+  parens?: Map<number, number>,
 ): Lexed {
   const commands: Word[][] = [];
   let words: Word[] = [];
@@ -244,6 +245,42 @@ function lex(
   // << is a shift and case is a plain word, so neither may change lexer state.
   let arithBase = -1;
   const inArith = () => arith || arithBase >= 0;
+  // Memo of one arithmetic scan: where each ( closes. Reused by every later
+  // (( probe inside the scanned text, so the probes cost one pass in total.
+  let memo:
+    | { from: number; limit: number; close: Map<number, number> }
+    | undefined;
+  const openStack: number[] = [];
+  // Index of the ) that closes the ( at ``at`` under arithmetic lexing, -1 when
+  // it never closes, or undefined when the memo cannot answer reliably.
+  const closeOf = (at: number): number | undefined => {
+    for (let pass = 0; pass < 2; pass++) {
+      if (memo !== undefined && at >= memo.from) {
+        const e = memo.close.get(at);
+        if (e !== undefined) return e < memo.limit ? e : undefined;
+        if (memo.limit === Infinity) return -1;
+      }
+      if (pass === 0) {
+        // Arithmetic lexing differs from the top level only in heredocs, whose
+        // bodies start after a newline following <<; entries that end before
+        // that newline are exactly what a fresh scan from the ( would find.
+        const shift = command.indexOf('<<', at);
+        const nl = shift < 0 ? -1 : command.indexOf('\n', shift);
+        const close = new Map<number, number>();
+        lex(command, at, undefined, true, close);
+        memo = { from: at, limit: nl < 0 ? Infinity : nl, close };
+      }
+    }
+    return undefined;
+  };
+
+  const isArithClose = (at: number): boolean => {
+    const e = closeOf(at);
+    if (e === undefined) {
+      return command[lex(command, at + 1, ')', true).end] === ')';
+    }
+    return e >= 0 && command[e + 1] === ')';
+  };
 
   const mark = () => {
     quoted = true;
@@ -448,16 +485,11 @@ function lex(
         !(own && top.state === 'pattern') &&
         arithBase < 0 &&
         // Inside an arithmetic probe arithBase changes nothing (inArith is
-        // already true), and probing again there would nest one scan per ((,
-        // which is exponential on unmatched parentheses.
+        // already true), and probing again there would nest one scan per ((.
         !arith &&
-        // Cheap exit for the common unmatched case: arithmetic needs a ) and
-        // then another ) after the (( , so a tail without two cannot match.
-        command.indexOf(')', i + 2) >= 0 &&
-        command.indexOf(')', command.indexOf(')', i + 2) + 1) >= 0 &&
         // Bash reads (( as arithmetic only when the inner ) is directly
         // followed by another ); otherwise it is a pair of subshells.
-        command[lex(command, i + 2, ')', true).end] === ')'
+        isArithClose(i + 1)
       ) {
         arithBase = depth;
       }
@@ -485,6 +517,12 @@ function lex(
       if (term === ')' && c === ')' && depth === 0) {
         endCommand();
         return { commands, end: i + 1 };
+      }
+      if (parens) {
+        if (c === '(') openStack.push(i);
+        else if (c === ')' && openStack.length > 0) {
+          parens.set(openStack.pop() as number, i);
+        }
       }
       depth += c === '(' ? 1 : c === ')' ? -1 : 0;
       endCommand();
