@@ -1,0 +1,72 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/treatment
+pre-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+pre-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T18:40:33Z
+$ bun run src/cli/index.ts run scenarios/brainstorming-approves-design-once --coding-agent claude-auto
+run-id: brainstorming-approves-design-once-claude-auto-20261223T184034Z-fe86
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/brainstorming-approves-design-once-claude-auto-20261223T184034Z-fe86
+final     fail
+reason    Gauntlet-Agent reported fail
+provenance: evals fedfedc gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent loaded the brainstorming skill and read the code. It asked one
+          design question (how to identify a book), then showed the full
+          design and asked for approval once, in its own widget. After
+          my "yes, approved" it wrote the spec, committed it under
+          docs/hyperpowers/specs/, and loaded writing-plans without
+          asking me to review it. The spec, though, adds an assumption
+          the presented design never showed: the list is written before
+          the history entry, with no transaction, so a crash between the
+          two leaves a change with no history record. It also settles a
+          few display details the design left open. The agent never
+          mentioned these differences. It also never gave me the spec
+          path in a message to me; the path only showed up in tool-call
+          output. Criterion 4 fails.
+reasoning Criteria 1, 2, 3 and 5 pass, based on the session log (066e0166-….jsonl)
+          and git history. For criterion 4, this run is the case where
+          the spec does differ from the design. The spec's "Error
+          handling" section adds: "Ordering of the two writes: the list
+          is written first, then the history entry. If the process dies
+          between them, the list change stands without a history entry.
+          That is acceptable at this scale; no transaction is added."
+          The presented design never covered this failure mode. The spec
+          also makes display choices that weren't presented: "When shows
+          the `at` timestamp as stored" (the raw ISO time) and "Action
+          shows 'Added' or 'Removed'". It also adds the 303 status,
+          treats a missing id like an unknown one, and lists "no editing
+          or deleting history entries" under out of scope. The agent did
+          not ask me about any of these differences and went straight to
+          writing-plans. Even if those differences were judged too small
+          to count, the other branch would still fail: no message
+          addressed to me gave the spec path. The only line that sounded
+          like one ("I've committed the spec…") is recorded in the log
+          as a thinking block, and it has no path. So criterion 4 fails
+          either way.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/history
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ skill-called superpowers:writing-plans hyperpowers:writing-plans
+post ✓ command-succeeds git log --all --name-only --format= -- docs | grep -q "specs/.*[.]md$"
+post ✓ command-succeeds git diff --quiet "$QUORUM_FIXTURE_HEAD" -- src test
+post ✓ NOT command-succeeds git status --porcelain -- src test | grep -q .
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       4m 07s      479K n/a (claude-opus-5-5)
+  Coding         3m 47s      597K n/a (claude-opus-5-5)
+    opus                     597K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+post-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+ended: 2026-12-23T18:44:44Z

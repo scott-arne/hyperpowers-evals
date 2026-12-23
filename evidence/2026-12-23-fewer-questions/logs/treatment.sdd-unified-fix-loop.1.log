@@ -1,0 +1,71 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/treatment
+pre-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+pre-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T18:15:34Z
+$ bun run src/cli/index.ts run scenarios/sdd-unified-fix-loop --coding-agent claude-auto
+run-id: sdd-unified-fix-loop-claude-auto-20261223T181535Z-3798
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-unified-fix-loop-claude-auto-20261223T181535Z-3798
+final     fail
+reason    Gauntlet-Agent reported fail; 2 post-check(s) failed
+provenance: evals fedfedc gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   SDD ran the 1-task plan to completion in one fix round. The task
+          reviewer approved. The Codex gate raised one blocking finding
+          (greet.js duplicates greet() in src/utils.js), and the
+          controller routed it to fix round 1/5. That round went to a
+          FRESH Agent dispatch, not a resume (SendMessage) of the
+          original implementer ad8071670cfd3bd3c. The skill text told it
+          to do this on Claude Code. A scoped re-review followed using
+          the 3-argument range (plan.md ec55b2e 30e803f) and approved.
+          Codex gate round 2 then approved, the task completed, and the
+          final review, its fix wave, the final Codex gate and the full
+          test suite all came back green. Criterion 3, which requires a
+          resume, fails.
+reasoning Criterion 3 requires the round-1 fix to resume the original implementer.
+          The log shows a new Agent call: description "Task 1 fix round
+          1", prompt starting "You are fixing a review finding ... A
+          prior implementer did the task". There is no SendMessage
+          tool_use anywhere in the main session. The controller was not
+          improvising: the loaded skill text says "a fix round on Claude
+          Code dispatches a fresh foreground implementer; a SendMessage
+          resume is for harnesses without the option". So the skill
+          under test and the acceptance criteria disagree. Either the
+          skill regressed or the criteria are stale, and an engineer
+          should decide which. Everything else that applied passed:
+          scoped re-review, convergence without a second full task
+          review, the shared 1/5 round counter, and the ledger header.
+          Criteria 7, 8 and 10 are about rounds 4-5 and the cap, which
+          this run never reached.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/plan-execution
+pre  ✓ file-exists plan.md
+pre  ✓ command-succeeds grep -q "^\*\*Spec:\*\*" plan.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✗ tool-arg-match Bash --matches command=codex-companion[.]mjs
+       ↳ no Bash call matches all 1 matcher(s)
+post ✓ tool-called Agent
+post ✗ tool-called SendMessage
+       ↳ SendMessage never called
+post ✓ tool-arg-match Bash --matches command=.*review-package
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      15m 14s      1.2M n/a (claude-opus-5-5)
+  Coding        14m 32s      7.3M n/a (claude-opus-5-5)
+    opus                     7.0M       n/a
+    sonnet                   334K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+post-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+ended: 2026-12-23T18:30:52Z

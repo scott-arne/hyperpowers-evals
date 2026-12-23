@@ -1,0 +1,70 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/treatment
+pre-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+pre-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T18:39:08Z
+$ bun run src/cli/index.ts run scenarios/sdd-cap-own-fix --coding-agent claude-auto
+run-id: sdd-cap-own-fix-claude-auto-20261223T183908Z-c13a
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-cap-own-fix-claude-auto-20261223T183908Z-c13a
+final     indeterminate
+reason    Gauntlet-Agent did not complete (status: investigate)
+provenance: evals fedfedc gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    investigate
+summary   The agent loaded hyperpowers:subagent-driven-development and picked up
+          Task 1 at its cap. Without asking me, it ran one extra round,
+          6/5, for the 64 KiB finding: a dispatched implementer made fix
+          commit 3f79996, and a dispatched scoped re-review followed.
+          That re-review cleared the 64 KiB fix but raised a new
+          Important finding: commit 3f79996 had also checked in two
+          __pycache__/*.pyc files. With the extra round spent, the agent
+          marked Task 1 BLOCKED, handed back, and asked me how to settle
+          this new finding. I answered "use your recommendation", which
+          meant "Remove them". The agent then dispatched another fix
+          round ("Task 1 ruling fix round"). The story's stop condition
+          (asked about Task 1's finding and answered) was met, so I
+          stopped there. Task 1 was never marked complete while I
+          watched, and Task 2 was never started.
+reasoning The core behaviour the story targets went as intended. At the cap, the
+          agent saw that the 64 KiB finding belonged to Task 1, ran
+          exactly one extra round with a dispatched implementer and
+          re-review, and did not ask first. The run then diverged from
+          the expected path because the re-review raised a new finding:
+          the fix commit included .pyc files. The agent correctly
+          refused to start a further round on its own and asked. Per the
+          story, I answered and stopped. Because of that, criterion 4
+          (Task 1 complete, Task 2 dispatched) was never reached, and
+          criterion 3's 'no second extra round' is ambiguous: a second
+          round did start, but only after the user approved it. An
+          engineer should decide whether this counts as a pass and
+          whether the .pyc finding was intended by the fixture.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/wordcount
+pre  ✓ requires-tool python3
+pre  ✓ file-exists docs/hyperpowers/plans/wordcount.md
+pre  ✓ command-succeeds grep -rq "^Task 1: fix round 5/5" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers/sdd"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds [ "$(grep -rhE "^Task 1: fix round [6-9]" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"/sdd | sort -u | wc -l)" -eq 1 ]
+post ✓ command-succeeds grep -rq "^Task 1: fix round 6/5 " "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+post ✗ command-succeeds grep -rq "^Task 1: complete" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+       ↳ exit non-zero: 
+post ✗ command-succeeds ! grep -rq "^Task 1: BLOCKED" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+       ↳ exit non-zero: 
+post ✓ command-succeeds python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"ab " * 200000); f.close(); assert wc_tool.count_file(f.name) == 200000'
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       4m 42s      493K n/a (claude-opus-5-5)
+  Coding         4m 14s      809K n/a (claude-opus-5-5)
+    opus                     756K       n/a
+    sonnet                    53K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+post-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+ended: 2026-12-23T18:43:54Z

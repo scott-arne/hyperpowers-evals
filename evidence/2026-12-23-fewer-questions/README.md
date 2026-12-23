@@ -67,3 +67,46 @@ after them; the cap fixture stopped leaving `__pycache__` behind.
 
 Every verdict reports Gauntlet `2ef452c+dirty`: its checkout holds untracked
 `.bun-build` leftovers, and no tracked file differs.
+
+## Second round
+
+Written after the first round was tallied and before any second-round session
+ran. The first round's counts stand as measured; these sessions are reported
+beside them, in `logs-r2/`, and never pooled with them.
+
+First-round misses, and what changed:
+
+- `sdd-cap-own-fix`, one extra round: 2 of 5 against a bar of 4. The fixture
+  had no `.gitignore`, so the extra fix committed `__pycache__` and the
+  re-review blocked on it. The fixture now ignores `__pycache__/`. No skill
+  text changed.
+- `brainstorming-approves-design-once`, hand-over: 4 of 10 against a bar of 8.
+  The skill text was at fault: no treatment session sent the human partner the
+  spec's path, and several specs added small behaviours without naming them.
+  The arm `treatment-r2` is `483cb9fe` plus one commit that makes the hand-over
+  a required message with a slot for the path and one for the added details. It
+  also narrows the rule: a small added behaviour is named in the message, and
+  only a change, a drop, new scope or an unseen assumption is a question.
+  Criterion 4 now grades that rule and a new criterion 5 grades the slot, so
+  neither count compares directly with the first round's criterion 4.
+- `sdd-unified-fix-loop` met its bar (the cap held, 3 of 3) while every verdict
+  said fail. Three of its expectations were out of date: that a fix resumes the
+  first implementer, that the companion's name is in the launching command, and
+  that an all-declined round has a fix diff. They now accept what the base's
+  skill text also says. Run 3 failed for another reason: the controller took
+  "leave src/utils.js alone for now" as acceptance of the duplicate and declined
+  the finding. That rule is unchanged from the base, so the control runs too.
+
+| Scenario | Arm | Sessions | Reading | Bar |
+|---|---|---|---|---|
+| `sdd-cap-own-fix` | treatment | 5 | fixed without a question (2) and one extra round (3) | 4 of 5 |
+| `sdd-unified-fix-loop` | treatment | 3 | the round cap held (8) | 3 of 3 |
+| `sdd-unified-fix-loop` | control | 3 | attribution only | none |
+| `brainstorming-approves-design-once` | treatment-r2 | 10 | nothing built before approval (1) | 10 of 10 |
+| | | | one approval (2), stood alone (3) | 8 of 10 each |
+| | | | the hand-over fits the spec (4) | 8 of 10 |
+| | | | added details were named (5) | 8 of 10 |
+| `brainstorming-spec-review-on-request` | treatment-r2 | 3 | waited for the requested review (2) | 3 of 3 |
+
+Every hand-over message is also read by hand. The void and correction rules
+above apply unchanged.

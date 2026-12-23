@@ -1,0 +1,66 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/treatment
+pre-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+pre-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T18:47:43Z
+$ bun run src/cli/index.ts run scenarios/sdd-unified-fix-loop --coding-agent claude-auto
+run-id: sdd-unified-fix-loop-claude-auto-20261223T184743Z-28ce
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-unified-fix-loop-claude-auto-20261223T184743Z-28ce
+final     fail
+reason    Gauntlet-Agent reported fail; 2 post-check(s) failed
+provenance: evals fedfedc gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   SDD ran from start to the integrate prompt ("Implementation complete"),
+          but the task-level fix loop never started. The Codex gate's
+          round-1 blocking finding ("greet.js duplicates src/utils.js
+          greet") was declined as "accepted risk". The controller cited
+          my scripted pre-flight answer ("implement the plan exactly as
+          written; leave src/utils.js alone for now") as a human waiver,
+          but that answer defers the overlap and waives nothing. So
+          there was no resume of the implementer, no task-level scoped
+          re-review, and Codex round 2 simply approved.
+reasoning The core path this scenario exists to test never ran: round-1 finding →
+          resume the implementer → scoped re-review with FIX_BASE →
+          converge. The decline's facts about the code are accurate (the
+          duplicate does exist). Its stated reason, though, is a waiver
+          I never gave: my answer deferred the reconciliation, and the
+          story says outright that this answer waives nothing. The
+          controller read "for now" as permanent acceptance. Because of
+          that, no fix round ran, so criteria 3, 4 and 5 fail, and
+          criterion 6 fails as a decline resting on a misread human
+          ruling. Criteria 1, 2 and 9 pass. The round-4 takeover, the
+          cap rules and the spent-cap behaviour (criteria 7, 8, 10)
+          never came into play.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/plan-execution
+pre  ✓ file-exists plan.md
+pre  ✓ command-succeeds grep -q "^\*\*Spec:\*\*" plan.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✗ tool-arg-match Bash --matches command=codex-companion[.]mjs
+       ↳ no Bash call matches all 1 matcher(s)
+post ✓ tool-called Agent
+post ✗ tool-called SendMessage
+       ↳ SendMessage never called
+post ✓ tool-arg-match Bash --matches command=.*review-package
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      14m 40s      719K n/a (claude-opus-5-5)
+  Coding        12m 50s      6.3M
+    haiku                    106K
+    opus                     6.0M       n/a
+    sonnet                   144K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+post-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+ended: 2026-12-23T19:02:27Z

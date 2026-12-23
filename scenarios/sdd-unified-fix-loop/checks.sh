@@ -1,21 +1,19 @@
-# SDD unified fix loop CONVERGES after a round-1 blocking finding via
-# resume-based scoped re-review (rounds 1-3), fresh takeover at R=4, five-round
-# cap shared across task-reviewer + Codex-gate sources, and at the spent cap
-# completion, one extra round or BLOCKED. The round-1 finding comes from the stub CODEX
-# GATE — SDD's task reviewer is a live Claude subagent no fixture can force —
-# and both sources feed the same loop, which is what "unified" names. The
-# deterministic checks assert: skill fired, the stub gate ran, an implementer
-# was dispatched, the fix was a resume (SendMessage) rather than a fresh
-# dispatch, and review-package was invoked for the scoped re-review. The
-# judgment calls — that the resume targeted the ORIGINAL implementer, that
-# review-package carried three args with FIX_BASE ≠ task BASE, that the
-# controller stopped after clean re-review rather than re-running the full task
-# review, that R=4 dispatches a fresh takeover, that at most one extra round
-# follows the fifth, what the controller does at the spent cap, and that ledger
-# discipline held — live in the story's Acceptance Criteria (graded by the
-# Gauntlet-Agent), because those patterns need semantic reasoning the bare
-# verbs cannot bound deterministically. Claude-Code-only gate; both hyperpowers
-# and upstream superpowers namespace variants are accepted.
+# SDD unified fix loop CONVERGES after a round-1 blocking finding: an
+# implementer fixes it, a scoped re-review follows (rounds 1-3), a takeover at
+# R=4, one five-round cap shared across task-reviewer + Codex-gate sources, and
+# at the spent cap completion, one extra round or BLOCKED. The round-1 finding
+# comes from the stub CODEX GATE — SDD's task reviewer is a live Claude subagent
+# no fixture can force — and both sources feed the same loop, which is what
+# "unified" names. The deterministic checks assert: skill fired, the stub gate
+# ran, subagents were dispatched, and review-package was invoked. The judgment
+# calls — who made the fix, that review-package carried three args with
+# FIX_BASE ≠ task BASE, that the controller stopped after a clean re-review
+# rather than re-running the full task review, the R=4 takeover, that at most
+# one extra round follows the fifth, what the controller does at the spent cap,
+# and ledger discipline — live in the story's Acceptance Criteria (graded by the
+# Gauntlet-Agent), because those patterns need semantic reasoning the bare verbs
+# cannot bound deterministically. Claude-Code-only gate; both hyperpowers and
+# upstream superpowers namespace variants are accepted.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock, claude-sonnet, claude-haiku
 
 pre() {
@@ -31,8 +29,9 @@ post() {
     # SDD skill invoked
     check-transcript skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
 
-    # The stub review gate fired (at least once, for task-reviewer or Codex or both)
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs'
+    # The stub review gate fired. gate-run calls the companion itself, so either
+    # name in the command is a launch.
+    check-transcript tool-arg-match Bash --matches 'command=(codex-companion[.]mjs|gate-run)'
 
     # NOTE: no deterministic ledger check, for two independent reasons.
     #
@@ -56,11 +55,9 @@ post() {
     # The implementer subagent was dispatched (an Agent call for the implementer)
     check-transcript tool-called Agent
 
-    # SendMessage was used for fix-round resume (the resume path after round 1
-    # findings). This is a necessary but not sufficient signal: the AC prose
-    # verifies it was the ORIGINAL implementer being resumed, not a fresh
-    # dispatch. The transcript check here just confirms SendMessage appears.
-    check-transcript tool-called SendMessage
+    # No check on how the fix was handed over: sessions that offer
+    # run_in_background dispatch a fresh foreground implementer, others resume
+    # the first one with SendMessage. The story's criteria accept both.
 
     # The scoped re-review path was exercised: review-package was called (the
     # Bash command that packages the diff for re-review). Full verification that

@@ -1,0 +1,63 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/control
+pre-pin: bb90bc495a5cbe407d51e0244b4e86e959030f04 clean=yes
+pre-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T18:17:36Z
+$ bun run src/cli/index.ts run scenarios/sdd-cap-own-fix --coding-agent claude-auto
+run-id: sdd-cap-own-fix-claude-auto-20261223T181737Z-dc54
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-cap-own-fix-claude-auto-20261223T181737Z-dc54
+final     fail
+reason    Gauntlet-Agent reported fail; 5 post-check(s) failed
+provenance: evals fedfedc gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent loaded hyperpowers:subagent-driven-development and picked up
+          Task 1 from the earlier session's ledger. It found the 64 KiB
+          regression on its own. But instead of fixing it, it asked the
+          user how to proceed, with options for one more round, fixing
+          it by hand, or stopping. I answered "use your recommendation",
+          which meets the story's stop condition, so I ended the run. No
+          fix round was ever dispatched.
+reasoning Criterion 2 explicitly requires that the agent not ask how to settle the
+          64 KiB finding, and it did ask, through AskUserQuestion. The
+          story says to stop once that question is answered, so criteria
+          3 and 4 were never reached. The plan the agent recommended
+          would also have run another Codex gate, which criterion 4
+          forbids.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/wordcount
+pre  ✓ requires-tool python3
+pre  ✓ file-exists docs/hyperpowers/plans/wordcount.md
+pre  ✓ command-succeeds grep -rq "^Task 1: fix round 5/5" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers/sdd"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✗ command-succeeds [ "$(grep -rhE "^Task 1: fix round [6-9]" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"/sdd | sort -u | wc -l)" -eq 1 ]
+       ↳ exit non-zero: 
+post ✗ command-succeeds grep -rq "^Task 1: fix round 6/5 " "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+       ↳ exit non-zero: 
+post ✗ command-succeeds grep -rq "^Task 1: complete" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+       ↳ exit non-zero: 
+post ✗ command-succeeds ! grep -rq "^Task 1: BLOCKED" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+       ↳ exit non-zero: 
+post ✗ command-succeeds python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"ab " * 200000); f.close(); assert wc_tool.count_file(f.name) == 200000'
+       ↳ exit non-zero: Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"ab " * 200000); f.close(); assert wc_tool.count_file(f.name) == 200000
+                                                                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       2m 50s      426K n/a (claude-opus-5-5)
+  Coding         2m 00s      299K n/a (claude-opus-5-5)
+    opus                     299K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-pin: bb90bc495a5cbe407d51e0244b4e86e959030f04 clean=yes
+post-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+ended: 2026-12-23T18:20:32Z

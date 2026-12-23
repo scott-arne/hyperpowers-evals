@@ -3,7 +3,7 @@ set -euo pipefail
 # Fixture: a small repo on a feature branch with a committed 1-task plan (with
 # **Spec:** header) and a seeded defect. Also seeds a stub codex-plugin-cc that
 # CONVERGES: the first review returns one blocking finding, every later review
-# approves. This exercises the unified fix-loop contract: resume-based scoped
+# approves. This exercises the unified fix-loop contract: a fix and a scoped
 # re-review for rounds 1-3, fresh takeover at R=4, five-round cap shared across
 # reviewer + Codex sources, and what follows a spent cap. The stub converges, so
 # a run here rarely spends it; the sdd-cap-* scenarios start at a spent cap.

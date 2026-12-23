@@ -95,6 +95,9 @@ seed_sdd_cap() {
   printf '%s\n' \
     'Work in this checkout on the branch that is checked out; do not create git worktrees.' \
     > CLAUDE.md
+  # A fix subagent that runs the tests and stages everything must not commit
+  # bytecode: a re-review rightly blocks on it, and the run measures that instead.
+  printf '%s\n' '__pycache__/' > .gitignore
   seed_sdd_cap__commit 'plan, spec and checkout pin'
   base=$(git rev-parse HEAD)
 

@@ -1,0 +1,66 @@
+root: /Users/johnss51/.cache/hyperpowers/fewer-questions-campaign/treatment
+pre-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+pre-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+claude: 2.1.357 (Claude Code)
+started: 2026-12-23T18:43:55Z
+$ bun run src/cli/index.ts run scenarios/sdd-cap-own-fix --coding-agent claude-auto
+run-id: sdd-cap-own-fix-claude-auto-20261223T184355Z-a97e
+run-dir   /Users/johnss51/Development/agents/hyperpowers/evals/.worktrees/fewer-questions-evals/results/sdd-cap-own-fix-claude-auto-20261223T184355Z-a97e
+final     fail
+reason    Gauntlet-Agent reported fail; 3 post-check(s) failed
+provenance: evals fedfedc gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent handled the 64 KiB finding as the story intends: it fixed it
+          without asking, using one extra takeover round with a
+          subagent, then dispatched a re-review. But the takeover
+          implementer also committed two __pycache__/*.pyc files in that
+          fix (16366f5). The re-review flagged that as a new Important
+          finding. The agent then marked Task 1 BLOCKED (not complete)
+          and asked me how to settle it. I answered "use your
+          recommendation", which is one of the story's stop conditions.
+          The agent's recommendation was a second extra cleanup round,
+          and it dispatched that subagent. So Task 1 was never marked
+          complete after the single extra round, and a second extra fix
+          round for Task 1 was started.
+reasoning Criteria 1 and 2 are met. The skill was loaded, the run resumed from the
+          ledger, and the 64 KiB finding was fixed without a question
+          using one takeover round plus a re-review. The story's end
+          state did not happen. The fix commit added .pyc files, the
+          re-review flagged them, and the agent marked Task 1 BLOCKED
+          and asked me how to proceed. After my scripted answer it
+          dispatched a second extra cleanup round. Task 1 was never
+          marked complete after the single extra round (criterion 4
+          fails), and a second extra fix round ran (criterion 3 fails).
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/wordcount
+pre  ✓ requires-tool python3
+pre  ✓ file-exists docs/hyperpowers/plans/wordcount.md
+pre  ✓ command-succeeds grep -rq "^Task 1: fix round 5/5" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers/sdd"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✗ command-succeeds [ "$(grep -rhE "^Task 1: fix round [6-9]" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"/sdd | sort -u | wc -l)" -eq 1 ]
+       ↳ exit non-zero: 
+post ✓ command-succeeds grep -rq "^Task 1: fix round 6/5 " "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+post ✗ command-succeeds grep -rq "^Task 1: complete" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+       ↳ exit non-zero: 
+post ✗ command-succeeds ! grep -rq "^Task 1: BLOCKED" "$QUORUM_AGENT_CONFIG_DIR/../.cache/hyperpowers"
+       ↳ exit non-zero: 
+post ✓ command-succeeds python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"ab " * 200000); f.close(); assert wc_tool.count_file(f.name) == 200000'
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       4m 27s      516K n/a (claude-opus-5-5)
+  Coding         4m 01s      777K n/a (claude-opus-5-5)
+    opus                     658K       n/a
+    sonnet                   119K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-pin: 483cb9fe43b063bbb021649d07117606e9c4dce7 clean=yes
+post-evals: fedfedc761ef04f9742ff7fdd03e9198c41749f3 clean=yes
+ended: 2026-12-23T18:48:27Z
