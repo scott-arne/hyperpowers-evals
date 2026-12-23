@@ -447,6 +447,14 @@ function lex(
         arithPrefix(words) &&
         !(own && top.state === 'pattern') &&
         arithBase < 0 &&
+        // Inside an arithmetic probe arithBase changes nothing (inArith is
+        // already true), and probing again there would nest one scan per ((,
+        // which is exponential on unmatched parentheses.
+        !arith &&
+        // Cheap exit for the common unmatched case: arithmetic needs a ) and
+        // then another ) after the (( , so a tail without two cannot match.
+        command.indexOf(')', i + 2) >= 0 &&
+        command.indexOf(')', command.indexOf(')', i + 2) + 1) >= 0 &&
         // Bash reads (( as arithmetic only when the inner ) is directly
         // followed by another ); otherwise it is a pair of subshells.
         command[lex(command, i + 2, ')', true).end] === ')'

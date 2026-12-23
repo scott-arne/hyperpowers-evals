@@ -1141,6 +1141,36 @@ test('arithmetic << is not a heredoc', () => {
   ).toEqual([{ verb: 'done', task: 3 }]);
 });
 
+// The (( lookahead once recursed into itself: exponential on unmatched
+// parentheses and quadratic on deep valid nesting.
+test('a long run of unmatched ( is lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'('.repeat(2000)}\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a short unmatched ( run with a closer does not blow up', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'('.repeat(40)}))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('deeply nested valid arithmetic is lexed in linear time', () => {
+  const n = 10000;
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `((${'('.repeat(n)}1${')'.repeat(n)}))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
 test('arithmetic <<= is not a heredoc', () => {
   expect(sddStateCalls('(( n <<= 1 )); scripts/sdd-state done p.md 4')).toEqual(
     [{ verb: 'done', task: 4 }],
