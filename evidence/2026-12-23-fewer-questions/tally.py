@@ -58,6 +58,9 @@ def main() -> None:
     logs = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "logs"
     if logs.name in ("logs-r2", "logs-r3"):  # the story has one more criterion since round two
         READINGS["brainstorming-approves-design-once"]["details-named"] = [5]
+    if logs.name == "logs-final":  # the shipped rule asks for the spec review
+        READINGS["brainstorming-approves-design-once"].pop("hand-over")
+        READINGS["brainstorming-approves-design-once"]["spec-reviewed"] = [4]
     totals: dict[tuple[str, str], list[dict[str, bool]]] = defaultdict(list)
     for log in sorted(logs.glob("*.log")):
         arm, scenario, index, _ = log.name.split(".")

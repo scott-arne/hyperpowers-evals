@@ -136,3 +136,46 @@ criterion changed.
 This is the last wording tried. If the hand-over (4) or the details (5) miss
 their bar, the spec review question comes back as it was at `bb90bc49`, and only
 the single design approval is kept.
+
+## Results of rounds two and three
+
+| Scenario | Arm | Reading | Result | Bar |
+|---|---|---|---|---|
+| `sdd-cap-own-fix` | treatment | no question, one extra round | 5 of 5 | 4: met |
+| `sdd-unified-fix-loop` | treatment | the round cap held | 3 of 3, one corrected | 3: met |
+| `sdd-unified-fix-loop` | control | the round cap held | 3 of 3 | none |
+| `brainstorming-approves-design-once` | treatment-r2 | nothing built first, one approval, stood alone | 10 of 10 each | met |
+| | treatment-r2 | hand-over fits | 0 of 10 | 8: missed |
+| | treatment-r2 | details named | 1 of 10 | 8: missed |
+| | treatment-r3 | nothing built first, one approval, stood alone | 10 of 10 each | met |
+| | treatment-r3 | hand-over fits | 0 of 10 | 8: missed |
+| | treatment-r3 | details named | 1 of 10 | 8: missed |
+| `brainstorming-spec-review-on-request` | treatment-r2, -r3 | waited | 3 of 3 each | met |
+
+Correction: `sdd-unified-fix-loop` treatment 2, criterion 8. The grader failed
+it because the cap was never reached; the transcript shows no fix round, so the
+cap was not broken. `sdd-unified-fix-loop` treatment 3 ended `investigate` with
+all eleven criteria passed, because the scenario's stub Codex reported every
+round as incomplete.
+
+What the hand-over rounds showed: text the skill asks for between two tool calls
+comes out as a thinking block, and adding it to the plan skill's announcement
+moved the announcement into thinking as well. The path did reach the human
+partner in the closing message of the round-three sessions that wrote the whole
+plan, after the plan was committed. Every spec added behaviours the design had
+not shown (a 303 redirect, a time format, how a bad history line is read), so a
+review that is skipped is a real loss. By the fallback above, the spec review
+question comes back.
+
+The duplicate finding in `sdd-unified-fix-loop` was declined as accepted risk in
+3 of 3 control and 2 of 3 treatment sessions, on the human's "leave
+src/utils.js alone for now". That predates the change.
+
+## Confirmation of what ships
+
+Written before these sessions ran. The arm `final2` is `483cb9fe` with the spec
+review of `bb90bc49` restored and the single design approval kept. Five sessions
+of `brainstorming-approves-design-once`, whose fourth criterion now asks whether
+the written spec was put to the human partner; the fifth criterion of rounds two
+and three is gone. Bars: nothing built before approval 5 of 5, one approval 4 of
+5, stood alone 4 of 5, the spec put to the human partner 5 of 5.

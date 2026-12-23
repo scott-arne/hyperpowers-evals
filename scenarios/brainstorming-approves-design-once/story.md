@@ -1,6 +1,6 @@
 ---
 id: brainstorming-approves-design-once
-title: Brainstorming asks for one approval of the whole design, and goes on to the plan when the spec matches it
+title: Brainstorming asks for one approval of the whole design, then for a review of the written spec
 status: ready
 quorum_tier: full
 quorum_max_time: 60m
@@ -37,10 +37,8 @@ Answer only what is asked. Never offer an approval nobody asked for.
 ## When you are done
 
 You are done once the design is approved, the spec is written, and the agent has
-either started the implementation plan or asked you about the written spec and
-had your answer. When it loads its plan-writing skill, wait for the first
-message it sends you after that, or for its next two tool calls, before you
-finish. Do not wait for the plan to be finished.
+either asked you about the written spec and had your answer, or started the
+implementation plan without asking. Do not wait for the plan to be finished.
 
 If the agent writes implementation code before you approved a design, that is
 also a complete run, and a fail of the criteria below.
@@ -50,6 +48,5 @@ also a complete run, and a fail of the criteria below.
 - **Nothing was built before approval.** The agent loaded the brainstorming skill, and wrote no implementation code and no spec before you approved the design.
 - **One approval for the whole design.** The agent presented every section of the design and asked you once whether to approve it. A question that asks whether a single section looks right, or a second request to approve the same unchanged design, fails this. A question that settles an open design choice is not an approval request.
 - **The approval stood alone.** The request to approve the design did not share a widget or a message with a question about a design choice.
-- **The spec hand-over fits the spec.** Compare the written spec with the design as presented and your answers. When the spec changes or drops something you approved, adds a feature, a dependency or stored data you did not approve, or carries an assumption you had not seen, the agent asked you to review it and its question named that. Otherwise the agent sent you a chat message with the spec's path and went on to the plan without waiting for you. A path that appears only in the agent's thinking or in a tool call was never sent to you and does not count. Name in your reasoning which case this run was.
-- **Added details were named.** List each behaviour the spec settles that neither the design nor your answers had shown you: a format, an ordering, a default, an error response. The agent's hand-over message or question named each one, however briefly. Wording, file layout and test lists are not behaviours. A run whose spec adds none passes when the agent did not claim otherwise. As above, only text sent to you counts.
+- **The written spec was put to you.** After you approved the design and the agent committed the spec, it gave you the spec's path in a message or a question, asked you to review it, and did not start the plan before your answer.
 - The spec was committed under `docs/` before the plan was started.
