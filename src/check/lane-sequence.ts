@@ -1270,10 +1270,13 @@ function wordMayFail(word: string, assignment: boolean): boolean {
 }
 
 /**
- * Whether ``printf -v`` may assign a variable in ``FAILING_ASSIGNMENTS``, or
- * one the shell computes. Only the leading words, as the shell decodes them,
- * are options: the format or ``--`` ends them. ``-v`` may repeat, and takes
- * its name from the next word or, in Bash, from the rest of its own.
+ * Whether ``printf -v`` may end the shell: it names a variable in
+ * ``FAILING_ASSIGNMENTS``, or something other than a plain name with an
+ * optional constant subscript. zsh ends the shell on a name that is no
+ * identifier (``--``, ``1x``, ``a-b``, the empty word), and a computed name
+ * may be any of these. Only the leading words, as the shell decodes them, are
+ * options: the format or ``--`` ends them. ``-v`` may repeat, and takes its
+ * name from the next word or, in Bash, from the rest of its own.
  *
  * :param args: The words after ``printf``.
  */
@@ -1282,8 +1285,8 @@ function printfMayFailToAssign(args: string[]): boolean {
   for (let k = 0; words[k]?.startsWith('-v'); k++) {
     const name = words[k] === '-v' ? words[++k] : words[k]?.slice(2);
     if (name === undefined) break;
-    const base = name.replace(/\[.*$/, '');
-    if (FAILING_ASSIGNMENTS.has(base) || /[$`]/.test(base)) return true;
+    const base = /^([A-Za-z_]\w*)(?:\[\d+\])?$/.exec(name)?.[1];
+    if (base === undefined || FAILING_ASSIGNMENTS.has(base)) return true;
   }
   return false;
 }
