@@ -640,9 +640,10 @@ const PREFIX_IFS =
 // A ``git rev-parse`` substitution, whose output is an object id or a path
 // (``$(git -C "$WT" rev-parse --short HEAD)``, ``$(git rev-parse
 // --show-toplevel)``). Only flags that print one of those are read, since
-// another may print text the arguments spell (``--flags -ne``). The rev word
-// holds no ``,``, so no brace expansion turns it into such flags.
-const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|[^\s()$\`'"\\;&|<>]+))?[ \t]+rev-parse(?:[ \t]+(?:--short(?:=\d+)?|--verify|--show-toplevel|--abbrev-ref|--git-dir|--show-prefix))*(?:[ \t]+(?!-)[^\s()$\`'"\\;&|<>,]+)?\)`;
+// another may print text the arguments spell (``--flags -ne``). No glob or
+// brace list in the ``-C`` directory or the rev word may turn them into such
+// words. Group 1 is an unquoted ``-C`` variable, whose value the shell splits.
+const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?|[^\s()$\`'"\\;&|<>,*?[\]{}]+))?[ \t]+rev-parse(?:[ \t]+(?:--short(?:=\d+)?|--verify|--show-toplevel|--abbrev-ref|--git-dir|--show-prefix))*(?:[ \t]+(?!-)[^\s()$\`'"\\;&|<>,*?[\]]+)?\)`;
 // A value an assignment gives a variable that holds no blank and no ``\``
 // and does not start with ``-``: literal text, quoted or not, and other
 // variables, the working directory and ``GIT_REV_PARSE`` (``S=/a/scripts``,
@@ -778,16 +779,23 @@ const SIMPLE_EXPANSION =
 // A substitution whose output is a date, a path or an object id, which holds
 // no ``\c`` and starts with no ``-``, as an environment value does:
 // ``$(date -u +%FT%TZ)``, ``$(pwd)``, ``GIT_REV_PARSE``. A ``date`` takes only
-// ``-u`` and a ``+%`` format, since ``+-n`` prints ``-n``.
+// ``-u`` and a format that leaves no ``-n`` to print first or, unquoted, to
+// split into: it starts with a conversion that always prints something (not
+// ``+-n``, ``+%p-n``, ``+%r-n`` in a locale with no am/pm, and ``%z`` may
+// start with ``-``), and no conversion may print a blank (``%n``, ``%t``, or
+// through a padding flag, width or ``E``/``O`` modifier: BSD ``%En`` is a
+// newline). It holds no glob or brace.
+const DATE_LETTER = '[A-DF-NP-Za-mo-su-z]';
+const DATE_FORMAT = String.raw`\+(?=%(?:%|-?(?![pPrzZ])${DATE_LETTER}))(?:%%|%-?${DATE_LETTER}|[^\s()$\`'"\\;&|<>%,*?[\]{}])+`;
 const PLAIN_SUBSTITUTION = new RegExp(
-  String.raw`\$\((?:date(?:[ \t]+-u)?(?:[ \t]+\+%[^\s()$\`'"\\;&|<>]*)?|pwd)\)|${GIT_REV_PARSE}`,
+  String.raw`\$\((?:date(?:[ \t]+-u)?(?:[ \t]+${DATE_FORMAT})?|pwd)\)|${GIT_REV_PARSE}`,
   'g',
 );
 
 /**
  * Whether every expansion in the words is a variable that holds a plain value
  * (``plainVariables``), a special parameter that holds only digits or a
- * ``PLAIN_SUBSTITUTION``, and no unquoted glob or brace expansion stands in
+ * ``PLAIN_SUBSTITUTION`` (whose unquoted ``-C`` variable is plain too), and no unquoted glob or brace expansion stands in
  * them. Any other value may hold a ``\c`` or start with ``-n``, which an
  * ``echo`` or ``printf`` reads as leaving its line open: a captured value
  * (``M=$(cat f)``), a sourced one, another substitution, a default
@@ -797,7 +805,12 @@ function expandsOnlyPlain(
   words: string[],
   plain: PlainVariable | undefined,
 ): boolean {
-  const stripped = words.map((w) => w.replace(PLAIN_SUBSTITUTION, '_'));
+  // A substitution left in place fails on its ``$``.
+  const stripped = words.map((w) =>
+    w.replace(PLAIN_SUBSTITUTION, (match, dir: string | undefined) =>
+      dir === undefined || plain?.(dir) === true ? '_' : match,
+    ),
+  );
   for (const piece of stripped.flatMap(shellPieces)) {
     if (piece.literal) continue;
     let known = true;

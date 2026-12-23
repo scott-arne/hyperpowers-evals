@@ -2785,6 +2785,29 @@ test('a value the shell or a rev-parse flag may set fails closed', () => {
     `X=$(cat f); builtin "declare" "-n" M=X; echo "$M" ${report}`,
     `alias s=.\ns /tmp/env.sh\necho "$M" ${report}`,
     `\\alias s=.\ns /tmp/env.sh\necho "$M" ${report}`,
+    `X=$(cat f); local -n M=X; echo "$M" ${report}`,
+    `X=$(cat f); nameref -n M=X; echo "$M" ${report}`,
+    // Unquoted, a blank or empty conversion leaves ``-n`` a field of its own.
+    `echo $(date -u +%n-n) ${report}`,
+    `echo $(date +%t-n) ${report}`,
+    `echo $(date +%_n-n) ${report}`,
+    `echo $(date +%En-n) ${report}`,
+    `echo $(date +%p-n) ${report}`,
+    `echo $(date +%-Z-n) ${report}`,
+    // ``%r`` is empty in some locales and ``%z`` may start with ``-``.
+    `echo $(date +%r-n) ${report}`,
+    `echo $(date +%z-n) ${report}`,
+    `echo $(date +%F*) ${report}`,
+    `echo $(date +%F\\n) ${report}`,
+    // A glob or brace expansion may name files or words that are flags.
+    `echo $(git rev-parse *) ${report}`,
+    `echo $(git rev-parse HEA?) ${report}`,
+    `echo $(git rev-parse [-]-flags) ${report}`,
+    `echo $(git -C {.,rev-parse,--flags,-ne} rev-parse HEAD) ${report}`,
+    `echo $(git -C * rev-parse HEAD) ${report}`,
+    // Unquoted, a captured directory splits into words the same way.
+    `D=$(cat f); echo "$(git -C $D rev-parse HEAD)" ${report}`,
+    `D=$(cat f); H=$(git -C \${D} rev-parse HEAD); echo "$H" ${report}`,
   ])
     expect({ earlier, result: headAfter(earlier, ['bbbbbbb']) }).toEqual({
       earlier,
@@ -2802,6 +2825,49 @@ test('plain dates, allowed rev-parse flags and a quoted heredoc keep the report'
   expect(
     headAfter(
       `cat > /tmp/n <<'EOF'\nE\\\nOF\n. /tmp/env.sh\nEOF\necho "$M" bbbbbbb >> "$W/progress.md"`,
+      ['bbbbbbb'],
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: 'bbbbbbb' });
+  for (const date of [
+    '+%F',
+    '+%s',
+    '+%FT%TZ',
+    '+%Y-%m-%d',
+    '+%Y%m%dT%H%M%SZ',
+    '+%-d',
+  ])
+    expect({
+      date,
+      result: headAfter(`echo $(date -u ${date}) bbbbbbb >> "$W/progress.md"`, [
+        'bbbbbbb',
+      ]),
+    }).toEqual({
+      date,
+      result: { passed: true, reason: 'pass', head: 'bbbbbbb' },
+    });
+  for (const rev of [
+    'HEAD^{commit}',
+    '@{u}',
+    'HEAD~1',
+    'HEAD^',
+    'origin/main',
+    '--short=8 a..b',
+  ])
+    expect({
+      rev,
+      result: headAfter(
+        `echo "$(git -C $WT rev-parse ${rev})" bbbbbbb >> "$W/progress.md"`,
+        ['bbbbbbb'],
+      ),
+    }).toEqual({
+      rev,
+      result: { passed: true, reason: 'pass', head: 'bbbbbbb' },
+    });
+  // An even number of backslashes leaves the newline, so the next line closes
+  // the unquoted heredoc and the ``.`` line stays body text.
+  expect(
+    headAfter(
+      `cat > /tmp/n <<EOF\n. /tmp/env.sh\nE\\\\\nEOF\necho "$M" bbbbbbb >> "$W/progress.md"`,
       ['bbbbbbb'],
     ),
   ).toEqual({ passed: true, reason: 'pass', head: 'bbbbbbb' });
