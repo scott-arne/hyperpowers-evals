@@ -2808,6 +2808,14 @@ test('a value the shell or a rev-parse flag may set fails closed', () => {
     // Unquoted, a captured directory splits into words the same way.
     `D=$(cat f); echo "$(git -C $D rev-parse HEAD)" ${report}`,
     `D=$(cat f); H=$(git -C \${D} rev-parse HEAD); echo "$H" ${report}`,
+    // ``--git-dir`` prints ``GIT_DIR`` as the environment spells it.
+    `export GIT_DIR=-n; echo "$(git rev-parse --git-dir)" ${report}`,
+    `export GIT_DIR=-n; H=$(git rev-parse --git-dir); echo "$H" ${report}`,
+    `read GIT_DIR; echo "$(git rev-parse --git-dir)" ${report}`,
+    `GIT_DIR=$(cat f); H=$(git -C wt rev-parse --git-dir); echo "$H" ${report}`,
+    // ``--abbrev-ref`` prints the name of a ref plumbing may set to ``-n``.
+    `git symbolic-ref HEAD refs/heads/-n; echo "$(git rev-parse --abbrev-ref HEAD)" ${report}`,
+    `git symbolic-ref HEAD 'refs/heads/'-n; B=$(git rev-parse --abbrev-ref HEAD); echo "$B" ${report}`,
   ])
     expect({ earlier, result: headAfter(earlier, ['bbbbbbb']) }).toEqual({
       earlier,
@@ -2861,6 +2869,20 @@ test('plain dates, allowed rev-parse flags and a quoted heredoc keep the report'
       ),
     }).toEqual({
       rev,
+      result: { passed: true, reason: 'pass', head: 'bbbbbbb' },
+    });
+  // ``--git-dir`` with no ``GIT_DIR`` in the command, or a plain one.
+  for (const earlier of [
+    'echo "$(git rev-parse --git-dir)"',
+    'H=$(git rev-parse --git-dir); echo "$H"',
+    'export GIT_DIR=/a/.git; echo "$(git rev-parse --git-dir)"',
+    'GIT_DIR=/a/.git; H=$(git rev-parse --git-dir); echo "$H"',
+  ])
+    expect({
+      earlier,
+      result: headAfter(`${earlier} bbbbbbb >> "$W/progress.md"`, ['bbbbbbb']),
+    }).toEqual({
+      earlier,
       result: { passed: true, reason: 'pass', head: 'bbbbbbb' },
     });
   // An even number of backslashes leaves the newline, so the next line closes

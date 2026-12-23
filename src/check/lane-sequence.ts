@@ -642,8 +642,30 @@ const PREFIX_IFS =
 // --show-toplevel)``). Only flags that print one of those are read, since
 // another may print text the arguments spell (``--flags -ne``). No glob or
 // brace list in the ``-C`` directory or the rev word may turn them into such
-// words. Group 1 is an unquoted ``-C`` variable, whose value the shell splits.
+// words. Group 1 is an unquoted ``-C`` variable (see ``revParseNeeds``).
 const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?|[^\s()$\`'"\\;&|<>,*?[\]{}]+))?[ \t]+rev-parse(?:[ \t]+(?:--short(?:=\d+)?|--verify|--show-toplevel|--abbrev-ref|--git-dir|--show-prefix))*(?:[ \t]+(?!-)[^\s()$\`'"\\;&|<>,*?[\]]+)?\)`;
+// Stands among the variables a substitution hangs on for the ref names
+// ``--abbrev-ref`` prints; no variable has this name.
+const REF_NAMES = '--abbrev-ref';
+// A full branch or tag name that starts with ``-``, which only plumbing
+// (``git symbolic-ref``, ``git update-ref``) can create.
+const DASH_REF = /refs\/(?:heads|tags)\/-/;
+
+/**
+ * The variables whose values decide whether a ``GIT_REV_PARSE`` substitution
+ * prints a plain value: an unquoted ``-C`` variable, which the shell splits,
+ * ``GIT_DIR``, which ``--git-dir`` prints as the environment spells it
+ * (``-n``), and ``REF_NAMES`` for ``--abbrev-ref``.
+ */
+function revParseNeeds(substitution: string): string[] {
+  const needs: string[] = [];
+  const dir = new RegExp(GIT_REV_PARSE).exec(substitution)?.[1];
+  if (dir !== undefined) needs.push(dir);
+  if (/[ \t]--git-dir(?![\w-])/.test(substitution)) needs.push('GIT_DIR');
+  if (/[ \t]--abbrev-ref(?![\w-])/.test(substitution)) needs.push(REF_NAMES);
+  return needs;
+}
+
 // A value an assignment gives a variable that holds no blank and no ``\``
 // and does not start with ``-``: literal text, quoted or not, and other
 // variables, the working directory and ``GIT_REV_PARSE`` (``S=/a/scripts``,
@@ -674,6 +696,8 @@ const SHELL_SET = new Set([
  * environment (the Bash tool keeps no variables between calls), which holds
  * paths and ids, so it counts as plain too. A name the command uses any other
  * way (``read S``, ``for S in``, ``S=$(...)``, ``S="a b"``) is not plain.
+ * A value from ``GIT_REV_PARSE`` also needs what ``revParseNeeds`` names, and
+ * ``REF_NAMES`` is plain unless the command spells a ``DASH_REF``.
  * A ``SHELL_SET`` name is never plain. No name is plain once the command
  * sources a file, runs ``eval`` or ``alias``, or declares a nameref
  * (``runsOtherCode``), since any variable may then change.
@@ -686,12 +710,23 @@ function plainVariables(command: string): PlainVariable {
   if (runsOtherCode(command)) return () => false;
   const plain = (name: string, seen: Set<string>): boolean => {
     if (seen.has(name) || SHELL_SET.has(name)) return false;
+    if (name === REF_NAMES) return !DASH_REF.test(decodeShell(command));
     const use = new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w)`, 'g');
     for (const m of command.matchAll(use)) {
       const value = PLAIN_VALUE.exec(command.slice(m.index + name.length));
       if (value === null) return false;
-      for (const ref of value[0].matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g))
-        if (!plain(ref[1] as string, new Set([...seen, name]))) return false;
+      const refs = [
+        ...Array.from(
+          value[0].matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g),
+          (ref) => ref[1] as string,
+        ),
+        ...Array.from(
+          value[0].matchAll(new RegExp(GIT_REV_PARSE, 'g')),
+          ([substitution]) => revParseNeeds(substitution),
+        ).flat(),
+      ];
+      for (const ref of refs)
+        if (!plain(ref, new Set([...seen, name]))) return false;
     }
     return true;
   };
@@ -795,8 +830,8 @@ const PLAIN_SUBSTITUTION = new RegExp(
 /**
  * Whether every expansion in the words is a variable that holds a plain value
  * (``plainVariables``), a special parameter that holds only digits or a
- * ``PLAIN_SUBSTITUTION`` (whose unquoted ``-C`` variable is plain too), and no unquoted glob or brace expansion stands in
- * them. Any other value may hold a ``\c`` or start with ``-n``, which an
+ * ``PLAIN_SUBSTITUTION`` (with what ``revParseNeeds`` names plain too), and no
+ * unquoted glob or brace expansion stands in them. Any other value may hold a ``\c`` or start with ``-n``, which an
  * ``echo`` or ``printf`` reads as leaving its line open: a captured value
  * (``M=$(cat f)``), a sourced one, another substitution, a default
  * (``${M:-...}``), a positional parameter or a file name.
@@ -807,8 +842,10 @@ function expandsOnlyPlain(
 ): boolean {
   // A substitution left in place fails on its ``$``.
   const stripped = words.map((w) =>
-    w.replace(PLAIN_SUBSTITUTION, (match, dir: string | undefined) =>
-      dir === undefined || plain?.(dir) === true ? '_' : match,
+    w.replace(PLAIN_SUBSTITUTION, (match) =>
+      revParseNeeds(match).every((name) => plain?.(name) === true)
+        ? '_'
+        : match,
     ),
   );
   for (const piece of stripped.flatMap(shellPieces)) {
