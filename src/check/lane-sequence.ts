@@ -1706,7 +1706,8 @@ function appendsShownText(
   if (!cats && name !== 'echo' && name !== 'printf') return false;
   if (spellsLiteralName(command.text)) return false;
   if (body !== undefined && bodySpellsLiteralName(body)) return false;
-  return !expandedNames(`${command.text}\n${body?.text ?? ''}`).some(
+  // Its words leave out the redirection target, which is not appended.
+  return !expandedNames(`${command.words.join(' ')}\n${body?.text ?? ''}`).some(
     (n) => spelled.has(n) || SHELL_SET.has(n),
   );
 }

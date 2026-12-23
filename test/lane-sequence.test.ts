@@ -2410,6 +2410,10 @@ test.each([
     `awk '{print $1}' src; H1=$(git log -1 --format=%h)\ncat >> "$W/progress.md" <<'EOF'\nTask 2: implementer abc\nEOF\n${LEDGER_REPORT}`,
   ],
   [
+    'a ledger directory that shares a word with a literal dollar',
+    `W=$(sdd-dir docs/plan.md); echo 'costs $5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
     'prose that names tee',
     `awk '{print $1}' src; H1=$(git log -1 --format=%h)\necho 'use tee for logs'\n${LEDGER_REPORT}`,
   ],
