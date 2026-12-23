@@ -639,8 +639,10 @@ const PREFIX_IFS =
   /^=(?:"[^"]*"|'[^']*'|\\.|[^\s;&|()<>"'\\])*[ \t]+[^\s;&|()<>#]/;
 // A ``git rev-parse`` substitution, whose output is an object id or a path
 // (``$(git -C "$WT" rev-parse --short HEAD)``, ``$(git rev-parse
-// --show-toplevel)``).
-const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|[^\s()$\`'"\\;&|<>]+))?[ \t]+rev-parse(?:[ \t]+[^\s()$\`'"\\;&|<>]+)*\)`;
+// --show-toplevel)``). Only flags that print one of those are read, since
+// another may print text the arguments spell (``--flags -ne``). The rev word
+// holds no ``,``, so no brace expansion turns it into such flags.
+const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|[^\s()$\`'"\\;&|<>]+))?[ \t]+rev-parse(?:[ \t]+(?:--short(?:=\d+)?|--verify|--show-toplevel|--abbrev-ref|--git-dir|--show-prefix))*(?:[ \t]+(?!-)[^\s()$\`'"\\;&|<>,]+)?\)`;
 // A value an assignment gives a variable that holds no blank and no ``\``
 // and does not start with ``-``: literal text, quoted or not, and other
 // variables, the working directory and ``GIT_REV_PARSE`` (``S=/a/scripts``,
@@ -650,6 +652,20 @@ const PLAIN_VALUE = new RegExp(
   String.raw`^=(?!['"]?-)(?:"[^"$\`\\\s]*"|'[^'\s\\]*'|\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)|\$\(pwd\)|${GIT_REV_PARSE}|[^\s"'$\`\\;&|()<>])*(?=[\s;&|)]|$)`,
 );
 
+// Variables the shell itself sets, from input or a match the command's text
+// does not show.
+const SHELL_SET = new Set([
+  '_',
+  'BASH_REMATCH',
+  'COPROC',
+  'MAPFILE',
+  'MATCH',
+  'OPTARG',
+  'REPLY',
+  'match',
+  'reply',
+]);
+
 /**
  * Which variables a command holds plain values in: those it never names
  * other than in an expansion or in an assignment of a value with no blank
@@ -657,8 +673,9 @@ const PLAIN_VALUE = new RegExp(
  * environment (the Bash tool keeps no variables between calls), which holds
  * paths and ids, so it counts as plain too. A name the command uses any other
  * way (``read S``, ``for S in``, ``S=$(...)``, ``S="a b"``) is not plain.
- * No name is plain once the command sources a file or runs ``eval``
- * (``runsOtherCode``), since that code may set any variable.
+ * A ``SHELL_SET`` name is never plain. No name is plain once the command
+ * sources a file, runs ``eval`` or ``alias``, or declares a nameref
+ * (``runsOtherCode``), since any variable may then change.
  */
 function plainVariables(command: string): PlainVariable {
   // Fields split at other characters change any unquoted expansion, unless
@@ -667,7 +684,7 @@ function plainVariables(command: string): PlainVariable {
     if (!PREFIX_IFS.test(command.slice(m.index + 3))) return () => false;
   if (runsOtherCode(command)) return () => false;
   const plain = (name: string, seen: Set<string>): boolean => {
-    if (seen.has(name)) return false;
+    if (seen.has(name) || SHELL_SET.has(name)) return false;
     const use = new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w)`, 'g');
     for (const m of command.matchAll(use)) {
       const value = PLAIN_VALUE.exec(command.slice(m.index + name.length));
@@ -680,17 +697,24 @@ function plainVariables(command: string): PlainVariable {
   return (name) => plain(name, new Set());
 }
 
+// Commands that declare a variable, and with an ``-n`` flag a nameref.
+const DECLARERS = new Set(['declare', 'local', 'nameref', 'typeset']);
+
 /**
- * Whether a command sources a file (``.``, ``source``) or runs ``eval``,
- * where a command name may stand (``A=1 . ./env``, ``builtin source f``).
- * The bodies ``withoutHeredocBodies`` drops are data, not commands
- * (``(see \`notes.py\`). More``).
+ * Whether a command sources a file (``.``, ``source``), runs ``eval`` or
+ * ``alias`` (which may rename either), or declares a nameref, through which a
+ * name reads another's value, where a command name may stand (``A=1 . ./env``,
+ * ``builtin source f``). The bodies ``withoutHeredocBodies`` drops are data,
+ * not commands (``(see \`notes.py\`). More``).
  */
 function runsOtherCode(command: string): boolean {
   return splitOutsideQuotes(withoutHeredocBodies(command)).some((segment) =>
     simpleCommands(segment).some((c) => {
-      for (const word of c.words.map(decodedWord)) {
-        if (word === '.' || word === 'source' || word === 'eval') return true;
+      const words = c.words.map(decodedWord);
+      for (const [i, word] of words.entries()) {
+        if (['.', 'source', 'eval', 'alias'].includes(word)) return true;
+        if (DECLARERS.has(word))
+          return words.slice(i + 1).some((w) => /^-.*n/.test(w));
         if (
           !WRAPPERS.has(word) &&
           !RESERVED.has(word) &&
@@ -708,15 +732,26 @@ function runsOtherCode(command: string): boolean {
  * does: a line's only heredoc, outside any quote earlier lines left open,
  * whose delimiter ``heredocWord`` reads and a later line closes. Any other
  * body stays and is read as commands, which can only find more code run.
+ * An unquoted delimiter's body lines join at a trailing ``\`` before they are
+ * compared, as the shell joins them.
  */
 function withoutHeredocBodies(command: string): string {
   const kept: string[] = [];
   let body: string[] = [];
   let word: ReturnType<typeof heredocWord>;
+  // The body lines a trailing ``\`` has run on so far.
+  let joined = '';
   for (const line of command.split('\n')) {
     if (word !== undefined) {
       body.push(line);
-      if ((word.strip ? line.replace(/^\t+/, '') : line) === word.delimiter) {
+      const whole = joined + line;
+      // An odd number of backslashes: the last one escapes the newline.
+      if (!word.quoted && /(?<!\\)(?:\\\\)*\\$/.test(whole)) {
+        joined = whole.slice(0, -1);
+        continue;
+      }
+      joined = '';
+      if ((word.strip ? whole.replace(/^\t+/, '') : whole) === word.delimiter) {
         word = undefined;
         body = [];
       }
@@ -742,9 +777,10 @@ const SIMPLE_EXPANSION =
   /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*)|[?#$!])/g;
 // A substitution whose output is a date, a path or an object id, which holds
 // no ``\c`` and starts with no ``-``, as an environment value does:
-// ``$(date -u +%FT%TZ)``, ``$(pwd)``, ``GIT_REV_PARSE``.
+// ``$(date -u +%FT%TZ)``, ``$(pwd)``, ``GIT_REV_PARSE``. A ``date`` takes only
+// ``-u`` and a ``+%`` format, since ``+-n`` prints ``-n``.
 const PLAIN_SUBSTITUTION = new RegExp(
-  String.raw`\$\((?:date(?:[ \t]+[^\s()$\`'"\\;&|<>]+)*|pwd)\)|${GIT_REV_PARSE}`,
+  String.raw`\$\((?:date(?:[ \t]+-u)?(?:[ \t]+\+%[^\s()$\`'"\\;&|<>]*)?|pwd)\)|${GIT_REV_PARSE}`,
   'g',
 );
 

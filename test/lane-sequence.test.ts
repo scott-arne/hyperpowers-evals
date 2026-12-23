@@ -2758,6 +2758,65 @@ test('an echo of a git rev-parse value keeps the report place', () => {
   ).toEqual(PASS_LEDGER);
 });
 
+test('a value the shell or a rev-parse flag may set fails closed', () => {
+  const report = 'bbbbbbb >> "$W/progress.md"';
+  const hidden = [
+    'REPLY',
+    'BASH_REMATCH',
+    '_',
+    'OPTARG',
+    'MAPFILE',
+    'COPROC',
+    'match',
+    'reply',
+    'MATCH',
+  ].map((name) => `echo "$${name}" ${report}`);
+  for (const earlier of [
+    `echo "$(date +-n)" ${report}`,
+    `echo "$(git rev-parse --flags -ne)" ${report}`,
+    // Brace expansion makes flags of a word that starts with ``{``.
+    `echo "$(git rev-parse {--flags,-ne})" ${report}`,
+    `H=$(git rev-parse --flags -ne); echo "$H" ${report}`,
+    `cat > /tmp/n <<EOF\nE\\\nOF\n. /tmp/env.sh\nEOF\necho "$M" ${report}`,
+    ...hidden,
+    `X=$(cat f); declare -n M=X; echo "$M" ${report}`,
+    `X=$(cat f); typeset -n M=X; echo "$M" ${report}`,
+    // The shell removes quoting and runs a builtin behind a wrapper.
+    `X=$(cat f); builtin "declare" "-n" M=X; echo "$M" ${report}`,
+    `alias s=.\ns /tmp/env.sh\necho "$M" ${report}`,
+    `\\alias s=.\ns /tmp/env.sh\necho "$M" ${report}`,
+  ])
+    expect({ earlier, result: headAfter(earlier, ['bbbbbbb']) }).toEqual({
+      earlier,
+      result: { passed: false, reason: NO_HEAD_REASON },
+    });
+});
+
+test('plain dates, allowed rev-parse flags and a quoted heredoc keep the report', () => {
+  expect(
+    headAfter(
+      'H=$(git rev-parse --short=12 HEAD); B=$(git rev-parse --abbrev-ref HEAD); T=$(git rev-parse --show-toplevel); V=$(git rev-parse --verify HEAD); echo "Task 1: commit $H on $B in $T ($V) at $(date) $(date -u +%FT%TZ)" >> "$W/progress.md"',
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+  expect(
+    headAfter(
+      `cat > /tmp/n <<'EOF'\nE\\\nOF\n. /tmp/env.sh\nEOF\necho "$M" bbbbbbb >> "$W/progress.md"`,
+      ['bbbbbbb'],
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: 'bbbbbbb' });
+  // Prose that only mentions a nameref or an alias declares none.
+  for (const earlier of [
+    'echo "declare -n is a nameref"',
+    'git commit -m "add alias support"',
+  ])
+    expect(
+      headAfter(`${earlier}; echo "$M" bbbbbbb >> "$W/progress.md"`, [
+        'bbbbbbb',
+      ]),
+    ).toEqual({ passed: true, reason: 'pass', head: 'bbbbbbb' });
+});
+
 test('an argument continuation after a command substitution keeps the report', () => {
   // Both shells read ``--short HEAD)`` as the rest of the substitution and
   // write the one report.
