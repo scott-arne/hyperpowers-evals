@@ -29,7 +29,7 @@ function checksShWith(body: string): string {
 test("a passing check's multi-line stderr reaches quorum show as one warning line", async () => {
   const workdir = tmp('wd-');
   const checksSh = checksShWith(
-    'pre() { :; }\npost() {\n  command-succeeds \'printf "\\nfirst\\nsecond\\n" >&2\'\n}\n',
+    'pre() { :; }\npost() {\n  command-succeeds \'printf "\\nfirst\\nsec%sond\\n" "" >&2\'\n}\n',
   );
   const { records } = await runPhase({
     checksSh,
@@ -56,8 +56,7 @@ test("a passing check's multi-line stderr reaches quorum show as one warning lin
   });
   expect(proc.status).toBe(0);
   expect(proc.stdout).toContain('↳ warning: first');
-  // The check's own command text names `second`, so only the warning lines
-  // are inspected.
+  expect(proc.stdout).not.toContain('second');
   const warningLines = proc.stdout
     .split('\n')
     .filter((l) => l.includes('↳ warning:'));
