@@ -1,7 +1,7 @@
 // Tests for the lane-sequence check: the five bars a parallel-lanes SDD run
 // is scored on, and the CLI that wraps them.
 
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -2418,6 +2418,46 @@ test.each([
     `awk '{print $1}' src; H1=$(git log -1 --format=%h)\necho 'use tee for logs'\n${LEDGER_REPORT}`,
   ],
   [
+    'tee as a word echo prints',
+    `echo tee logs '$H0'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a grep pattern',
+    `grep -n tee '$x' f; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee in a quoted alternation',
+    `grep -nE 'cat|tee' '$x' f; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a pattern behind a wrapper',
+    `sudo -n timeout 5 grep tee '$x' f; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee looked up by command -v',
+    `command -v tee jq; echo '$5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee printed after a substitution',
+    `echo $(date) tee logs '$5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee printed after a quoted substitution',
+    `echo "$(date) tee logs" '$5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a word in a substitution',
+    `X=$(sudo echo tee logs '$5'); H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a pattern in a quoted substitution',
+    `echo "$(grep -nE 'cat|tee' '$x' f)"; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a pattern in a quoted script',
+    `bash -c "grep -E 'a|tee' 'x$' f"; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
     'a test log written beside a rev-parse head',
     'S=/a/skills/sdd; W=$($S/scripts/sdd-dir plan.md); WT1=/a/wt1\n' +
       'H1=$(git -C $WT1 rev-parse HEAD)\n' +
@@ -2476,6 +2516,120 @@ test.each([
       'bbbbbbb',
     ]),
   ).toEqual(CLOSED);
+});
+
+// The report stands before the read: some of these commands may stop a call,
+// which alone makes a later report unknown.
+describe.each([
+  'sudo tee a1',
+  'sudo -u x tee a1',
+  'sudo -nu x tee a1',
+  'sudo --user x tee a1',
+  'nice tee a1',
+  'nice -n 5 tee a1',
+  'timeout 5 tee a1',
+  'timeout -s KILL 5s tee a1',
+  'FOO=1 tee a1',
+  'env -u X FOO=1 tee a1',
+  'xargs -I {} tee {}',
+  'stdbuf -o L tee a1',
+  'time -p tee a1',
+  'command -p tee a1',
+  'builtin tee a1',
+  'exec -a x tee a1',
+  'nohup tee a1',
+  '/usr/bin/sudo /usr/bin/env tee a1',
+  '"sudo" -u "$U" tee a1',
+  String.raw`t\ee a1`,
+  '/usr/bin/tee a1',
+  'find . -exec tee a1 {} +',
+  'find . -execdir sudo tee a1 {} +',
+  'if tee a1; then :; fi',
+  'time { tee a1; }',
+])('a tee run as %s', (tee) => {
+  test.each([
+    `echo '$H0' | ${tee}`,
+    `X=$(echo '$H0' | ${tee})`,
+    `echo "$(echo "$(date)" '$H0' | ${tee})"`,
+    `bash -c "echo '\\$H0' | ${tee.replace(/["\\$]/g, '\\$&')}"`,
+  ])('writes a file that taints a read back: %s', (write) => {
+    expect(
+      headAfter(`${LEDGER_REPORT}\n${write}; H1=$(cat ./?1)`, [
+        LEDGER_SHA,
+        'bbbbbbb',
+      ]),
+    ).toEqual(CLOSED);
+  });
+});
+
+test.each([
+  `X=$(case a in a) tee '$H0';; esac)`,
+  `bash -c 'echo $H0 | tee '"$F"`,
+  `echo '$H0' | env -S"tee a1"`,
+  "X=$(echo '$H0' | sudo $OPTS tee a1)",
+  "X=$(echo '$H0' | ${SUDO:-sudo} -n tee a1)",
+  String.raw`echo "$(bash -c "echo '\$H0' | \"tee\" 'a'1")"`,
+  "X=`{ echo '$H0' | t\\\\ee a1; }`",
+])('a tee reached another way fails closed: %s', (write) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${write}; H1=$(cat ./?1)`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+// An element assignment and a program name the checker does not know may stop
+// a call, so the report stands before the read here too.
+test.each([
+  'H1[0]=$(cat ./?1)',
+  'T[0]=$(cat ./?1); H1=${T[0]}',
+  'T[0]+=$(cat ./?1); H1=${T[0]}',
+  'T[1]=$(cat ./?1); H1=$T[1]',
+  'T[i+1]=$(cat ./?1); H1=${T[@]}',
+  'declare "T[0]=$(cat ./?1)"; H1=$T',
+  'T["0"]=$(cat ./?1); H1=$T',
+  'U=$(cat ./?1); T[0]=$U; H1=$T',
+  'H1=($(cat ./?1))',
+  'T=($(cat ./?1)); H1=${T[0]}',
+  'T+=("$(cat ./?1)"); H1=$T',
+  'T=(x `cat ./?1` y); H1=${T[1]}',
+  'T=(x\n"$(cat ./?1)"\n); H1=${T[1]}',
+  'T=([0]=$(cat ./?1)); H1=$T',
+  'U=$(cat ./?1); T=("$U"); H1=$T',
+  'T[0]=($(cat ./?1)); H1=$T',
+])('an array set from that file fails closed: %s', (read) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${SPELLED_TO_FILE}${read}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  `${SPELLED_TO_FILE}H1=(A=$(cat ./?1))`,
+  `${SPELLED_TO_FILE}T=(A=$(cat ./?1)); H1=$T`,
+  `${SPELLED_TO_FILE}T=(\nA=$(cat ./?1)\n); H1=$T`,
+  // zsh reads ``$T`` as every element.
+  "T=(echo '$H0'); H1=$T",
+])('an array set before the report fails closed: %s', (read) => {
+  expect(
+    headAfter(`${read}\n${LEDGER_REPORT}`, [LEDGER_SHA, 'bbbbbbb']),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  'T[0]=$(git rev-parse HEAD); H1=${T[0]}',
+  'T=($(git rev-parse HEAD)); H1=${T[0]}',
+  'T=($(cat log)); H1=$(git rev-parse HEAD)',
+])('an array beside a rev-parse head keeps the report: %s', (read) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${SPELLED_TO_FILE}${read}`, [
+      LEDGER_SHA,
+      LEDGER_SHA,
+    ]),
+  ).toEqual(PASS_LEDGER);
 });
 
 // The append after a ledger write ends its line, so only the read back can

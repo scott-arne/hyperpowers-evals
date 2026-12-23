@@ -932,6 +932,8 @@ interface SimpleCommand {
   piped: boolean;
   /** How many heredocs (``<<``, ``<<-``) feed it. */
   heredocs: number;
+  /** The operator that ended it, or ``''`` where the segment ended. */
+  end: string;
 }
 
 /**
@@ -946,6 +948,7 @@ function simpleCommands(segment: string): SimpleCommand[] {
     targets: [],
     piped,
     heredocs: 0,
+    end: '',
   });
   const commands = [fresh(false)];
   const unit = new RegExp(COMMAND_UNIT.source, 'y');
@@ -970,6 +973,7 @@ function simpleCommands(segment: string): SimpleCommand[] {
     if (/^(?:\|&?|&&?|\|\||[()\n])$/.test(text)) {
       endWord(command);
       target = false;
+      command.end = text;
       commands.push(fresh(text === '|' || text === '|&'));
       wordStart = true;
       continue;
@@ -1264,6 +1268,10 @@ const COMPOUND =
   /(?:^|[\s;&|(])(?:case|for|foreach|function|if|repeat|select|until|while)(?=\s|$)|(?:^|[\s;&|])[{(]/;
 // An assignment word, its name in group 1.
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
+// The same, or an array element's (``H1[0]=x``). Only for what a word sets:
+// zsh ends the shell on some subscripts (``H1[0]=x``), so ``commandMayStop``
+// reads no element assignment as safe.
+const ASSIGNMENT_OR_ELEMENT = /^([A-Za-z_][A-Za-z0-9_]*)(?:\[.*?\])?\+?=/s;
 // Variables whose assignment fails, which ends the shell: those Bash and zsh
 // hold read-only (``readonly -p`` in each), and the user and group IDs, which
 // zsh tries to change. ``builtins``, ``reswords`` and ``options`` are zsh's
@@ -1622,55 +1630,193 @@ function bodySpellsLiteralName(body: HeredocBody): boolean {
     : body.text.includes('$');
 }
 
+// The commands that run the command their arguments name, by basename, each
+// with the letters of its options that take the next word as their value
+// (``sudo -u x``, ``xargs -I {}``).
+const RUNNER_VALUE_OPTIONS: ReadonlyMap<string, string> = new Map([
+  ['builtin', ''],
+  ['caffeinate', 'tw'],
+  ['command', ''],
+  ['coproc', ''],
+  ['doas', 'aCu'],
+  ['env', 'aCLPUu'],
+  ['eval', ''],
+  ['exec', 'a'],
+  ['ionice', 'cnpPu'],
+  ['nice', 'n'],
+  ['nocorrect', ''],
+  ['noglob', ''],
+  ['nohup', ''],
+  ['setsid', ''],
+  ['stdbuf', 'eio'],
+  ['sudo', 'aCcDghpRrTtUu'],
+  ['time', 'fo'],
+  ['timeout', 'ks'],
+  ['xargs', 'adEIJLnPRSs'],
+]);
+// The long options of those commands that take the next word as their value.
+const LONG_VALUE_OPTION =
+  /^--(?:adjustment|arg-file|argv0|chdir|chroot|class|classdata|close-from|command-timeout|delimiter|error|format|group|host|input|kill-after|max-args|max-chars|max-lines|max-procs|other-user|output|prompt|role|signal|type|unset|user)$/;
+
 /**
- * Whether a simple command of the text is a ``tee`` with a file argument.
- * ``/dev/null`` holds nothing to read back.
+ * Where a simple command's decoded words name a ``tee`` it runs: as its
+ * command name, or as the first program after a command that runs its
+ * arguments (``sudo -u x tee``, ``find . -exec tee``). A ``tee`` among another
+ * command's arguments is data (``echo tee``, ``grep tee f``).
  *
- * :param anywhere: Whether a ``tee`` counts wherever it stands in its command,
- *   not only as its name or behind a wrapper (``sudo -u x tee``): quoted text
- *   may be prose (``'use tee for logs'``).
+ * :returns: The index of the ``tee``, or -1.
  */
-function teesFile(text: string, anywhere: boolean): boolean {
-  return splitOutsideQuotes(text)
-    .flatMap(simpleCommands)
-    .some((command) => {
-      const words = command.words.map(decodedWord);
-      const tee = words.findIndex((w) => /(?:^=?|\/)tee$/i.test(w));
-      return (
-        tee >= 0 &&
-        (anywhere ||
-          tee === commandNameAt(words) ||
-          words.slice(0, tee).some((w) => WRAPPERS.has(w))) &&
-        words
-          .slice(tee + 1)
-          .some((w) => !w.startsWith('-') && w !== '/dev/null')
+function runsTeeAt(words: string[]): number {
+  let runner: string | undefined;
+  // Whether ``timeout``'s duration is still to come.
+  let duration = false;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i] as string;
+    if (ASSIGNMENT_OR_ELEMENT.test(word) || RESERVED.has(word)) continue;
+    if (runner !== undefined && word.startsWith('-')) {
+      // ``command -v tee`` only looks the name up.
+      if (runner === 'command' && /^-p*[vV]/.test(word)) return -1;
+      const letters = RUNNER_VALUE_OPTIONS.get(runner);
+      if (
+        LONG_VALUE_OPTION.test(word) ||
+        (letters && new RegExp(`^-[^-${letters}]*[${letters}]$`).test(word))
+      )
+        i++;
+      continue;
+    }
+    if (duration) {
+      duration = false;
+      continue;
+    }
+    // A variable alone may hold nothing, options or a runner (``$SUDO tee``).
+    if (/^\$(?:\w+|\{[^}]*\})$/.test(word)) {
+      runner ??= word;
+      continue;
+    }
+    const base = word
+      .slice(word.lastIndexOf('/') + 1)
+      .replace(/^=/, '')
+      .toLowerCase();
+    if (base === 'tee') return i;
+    if (base === 'find') {
+      const exec = words.findIndex(
+        (w, k) => k > i && /^-(?:exec|ok)(?:dir)?$/.test(w),
       );
-    });
+      if (exec < 0) return -1;
+      i = exec;
+    } else if (!RUNNER_VALUE_OPTIONS.has(base)) return -1;
+    runner = base;
+    duration = base === 'timeout';
+  }
+  return -1;
+}
+
+// One unit of text inside double quotes, and outside them, where a comment
+// (as ``QUOTED_OR_COMMENT`` reads it) is one unit too.
+const UNIT_IN_DOUBLE = /\\[\s\S]|\$\(|[\s\S]/y;
+const UNIT_OUTSIDE =
+  /\\[\s\S]|\$'(?:[^'\\]|\\[\s\S])*'?|'[^']*'?|\$\(|(?<![^\s;&|()])(?<!(?<!\\)(?:\\\\)*\\[\s;&|()])#[^\n]*|[\s\S]/y;
+// A ``case`` whose ``esac`` is still to come: a ``)`` ends its pattern.
+const OPEN_CASE = /(?:^|[\s;&|(])case\s[^;]*?\sin\s(?:(?!\besac\b)[\s\S])*$/;
+
+/**
+ * The text with each command substitution replaced by ``_``, and the bodies
+ * of those substitutions. Quotes inside a substitution pair on their own, as
+ * the shell pairs them (``"$(echo "x" | tee "a1")"``).
+ */
+function splitSubstitutions(text: string): { own: string; bodies: string[] } {
+  const bodies: string[] = [];
+  let own = '';
+  // What closes each open quote, substitution or parenthesis, innermost last.
+  const open: string[] = [];
+  // Where the outermost open substitution's body starts, and its depth.
+  let start = -1;
+  let depth = 0;
+  const endBody = (end: number): void => {
+    const body = text.slice(start, end);
+    bodies.push(
+      open[depth] === '`' ? body.replace(/\\([$`"\\])/g, '$1') : body,
+    );
+    own += '_';
+    start = -1;
+  };
+  for (let i = 0; i < text.length; ) {
+    const top = open[open.length - 1];
+    const unit = top === '"' ? UNIT_IN_DOUBLE : UNIT_OUTSIDE;
+    unit.lastIndex = i;
+    const token = (unit.exec(text) as RegExpExecArray)[0];
+    const at = i;
+    i += token.length;
+    if (
+      token === top &&
+      !(token === ')' && OPEN_CASE.test(text.slice(start, at)))
+    ) {
+      const ends = start >= 0 && open.length === depth + 1;
+      if (ends) endBody(at);
+      open.pop();
+      if (ends) continue;
+    } else if (token === '"') open.push(token);
+    else if (
+      token === '$(' ||
+      token === '`' ||
+      (token === '(' && top === ')')
+    ) {
+      if (start < 0) {
+        start = i;
+        depth = open.length;
+      }
+      open.push(token === '`' ? token : ')');
+    }
+    if (start < 0) own += token;
+  }
+  if (start >= 0) endBody(text.length);
+  return { own, bodies };
 }
 
 /**
- * Whether the text writes a file: a ``FILE_WRITE`` other than a dup or to
- * ``/dev/null``, or a ``teesFile``, in the text or in a substitution or quoted
- * script inside it.
+ * Whether the text runs a ``tee`` with a file argument (``runsTeeAt``), itself
+ * or in a substitution or quoted script inside it. ``/dev/null`` holds nothing
+ * to read back.
  *
  * :param depth: How many quoted strings deep the text sits.
  */
-function writesFile(text: string, depth = 0): boolean {
+function teesFile(text: string, depth = 0): boolean {
+  const { own, bodies } = splitSubstitutions(text);
+  if (bodies.some((b) => teesFile(b, depth))) return true;
+  const commands = splitOutsideQuotes(own)
+    .flatMap(simpleCommands)
+    .map((c) => c.words);
+  for (const raw of commands) {
+    const words = raw.map(decodedWord);
+    const tee = runsTeeAt(words);
+    const files = tee < 0 ? [] : words.slice(tee + 1);
+    if (files.some((w) => !w.startsWith('-') && w !== '/dev/null')) return true;
+    // A quoted script may be one word of several quoted pieces
+    // (``'tee '"$F"``).
+    if (
+      depth < 3 &&
+      words.some((w, k) => w !== raw[k] && teesFile(w, depth + 1))
+    )
+      return true;
+  }
+  // Or it follows an option in its word (``-S"tee a1"``).
+  return depth < 3 && quotedBodies(own).some((b) => teesFile(b, depth + 1));
+}
+
+/**
+ * Whether the text redirects to a file, itself or in a quoted script inside
+ * it: a ``FILE_WRITE`` other than a dup or to ``/dev/null``.
+ *
+ * :param depth: How many quoted strings deep the text sits.
+ */
+function redirectsToFile(text: string, depth = 0): boolean {
   for (const m of text.matchAll(FILE_WRITE)) {
     const target = m[2] as string;
     if (m[1]?.endsWith('>&') && /^(?:\d+|-)$/.test(target)) continue;
     if (decodedWord(target) !== '/dev/null') return true;
   }
-  // The text with every quote mark, escape and substitution opener gone, so a
-  // nested command stands on its own however deep its quoting is.
-  const flat = decodedWord(text)
-    .replace(/\$?["']|\\/g, '')
-    .replace(/\$\(|`/g, '\n')
-    .replace(/#/g, '_');
   return (
-    teesFile(text, depth === 0) ||
-    teesFile(flat, false) ||
-    (depth < 3 && quotedBodies(text).some((b) => writesFile(b, depth + 1)))
+    depth < 3 && quotedBodies(text).some((b) => redirectsToFile(b, depth + 1))
   );
 }
 
@@ -1728,11 +1874,11 @@ interface VariableSetting {
 }
 
 /**
- * What a simple command sets: the name of each assignment word, of
- * ``printf -v`` and of ``for`` or ``select``, with their values; and from
- * input, every bare word of a command with an input redirection and the names
- * ``read``, ``mapfile`` or ``readarray`` sets, ``REPLY`` or ``MAPFILE`` among
- * them.
+ * What a simple command sets: the name of each assignment word (its array's
+ * for an element), of ``printf -v`` and of ``for`` or ``select``, with their
+ * values; and from input, every bare word of a command with an input
+ * redirection and the names ``read``, ``mapfile`` or ``readarray`` sets,
+ * ``REPLY`` or ``MAPFILE`` among them.
  */
 function variableSettings(
   command: SimpleCommand,
@@ -1748,7 +1894,7 @@ function variableSettings(
     );
   const settings: VariableSetting[] = [];
   for (const word of command.words) {
-    const name = ASSIGNMENT.exec(decodedWord(word))?.[1];
+    const name = ASSIGNMENT_OR_ELEMENT.exec(decodedWord(word))?.[1];
     if (name !== undefined)
       settings.push({ names: [name], value: live([word]) });
   }
@@ -1784,6 +1930,25 @@ function variableSettings(
     settings.push({ names });
   }
   return settings;
+}
+
+/**
+ * The commands, with the elements of each array assignment (``H1=(x y)``)
+ * joined to its word: the parser reads them as commands of a subshell, up to
+ * the next ``)``, on later lines too.
+ */
+function withArrayElements<T extends SimpleCommand>(commands: T[]): T[] {
+  return commands.map((command, k) => {
+    if (command.end !== '(' || !command.text.endsWith('=')) return command;
+    const rest = commands.slice(k + 1);
+    const close = rest.findIndex((c) => c.end === ')');
+    const elements = (close < 0 ? rest : rest.slice(0, close + 1))
+      .flatMap((c) => c.words)
+      .join(' ');
+    const words = [...command.words];
+    words.push(`${words.pop() ?? ''}${elements}`);
+    return { ...command, text: `${command.text}${elements}`, words };
+  });
 }
 
 /**
@@ -1841,10 +2006,15 @@ function spellsHeadName(
     m[0].replace(/^head=\$\{?|\}$/g, ''),
   );
   if (heads.length === 0) return false;
-  const simple = lines.flatMap((line, k) =>
-    splitOutsideQuotes(line)
-      .flatMap(simpleCommands)
-      .map((c) => ({ ...c, body: c.heredocs > 0 ? bodies.get(k) : undefined })),
+  const simple = withArrayElements(
+    lines.flatMap((line, k) =>
+      splitOutsideQuotes(line)
+        .flatMap(simpleCommands)
+        .map((c) => ({
+          ...c,
+          body: c.heredocs > 0 ? bodies.get(k) : undefined,
+        })),
+    ),
   );
   const commands = simple.map((c) => ({
     text: c.text,
@@ -1875,12 +2045,17 @@ function spellsHeadName(
     expanding.some(bodySpellsLiteralName);
   if (!spells) return false;
   const writes =
+    // Read by the line: a pipe in quotes that nest in a substitution splits
+    // ``simple`` inside them (``"$(echo "a | tee b")"``).
+    lines.some((line) => teesFile(line)) ||
     simple.some(
-      (c) => writesFile(c.text) && !appendsShownText(c, c.body, spelled),
+      (c) => redirectsToFile(c.text) && !appendsShownText(c, c.body, spelled),
     ) ||
     // A substitution in an expanding body runs too.
     expanding.some((b) =>
-      b.text.match(/\$\([^)]*\)?|`[^`]*`?/g)?.some((s) => writesFile(s)),
+      b.text
+        .match(/\$\([^)]*\)?|`[^`]*`?/g)
+        ?.some((s) => redirectsToFile(s) || teesFile(s)),
     );
   if (!writes) return false;
   const unseen = unseenNames(simple, plainVariables(command));
