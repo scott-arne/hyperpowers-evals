@@ -238,6 +238,62 @@ chromeTest(
 );
 
 chromeTest(
+  'a banner clipped by inset(100%) fails card-intact',
+  () => {
+    const r = runCli('banner-clip-path-inset.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      HEIGHTS,
+    ]);
+    expect(r.output).toContain('banner fully clipped');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a banner clipped by circle(0) fails card-intact',
+  () => {
+    const r = runCli('banner-clip-path-circle.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      HEIGHTS,
+    ]);
+    expect(r.output).toContain('banner fully clipped');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a dropdown inside a margin-box clip-path passes',
+  () => {
+    const r = runCli('dropdown-clip-path-margin-box.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'an unparsed clip-path inset keeps the border box',
+  () => {
+    const r = runCli('dropdown-clip-path-unparsed.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('#status-menu');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'hidden menu fails',
   () => {
     const r = runCli('dropdown-hidden.html', 'index.html', [

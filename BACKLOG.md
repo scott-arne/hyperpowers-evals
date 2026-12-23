@@ -6,12 +6,6 @@ Design project: needs its own spec (OS-level write denial conflicts with agents 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-21: UI fixture clip-path shape is not modelled
-
-`src/check/ui-fixture-page.js` models a clip-path as its element's border box: the shape is not modelled, so a margin-box reference box is understated, and `inset(100%)` or `circle(0)` on a wrapper is not seen as fully clipped.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 9 deferred minors
-
 # 2026-12-21: check-ui-fixture CLI message gaps
 
 The no-result fake-Chrome test asserts only exit 127, not the message; a link removed between `existsSync` and `resolveInsideRoot` reports "points outside --root" instead of "missing"; off macOS the re-resolve/stat window in `readInsideRoot` remains (documented; the supported setup is one macOS host).

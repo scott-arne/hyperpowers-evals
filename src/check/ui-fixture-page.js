@@ -94,6 +94,73 @@
     );
   }
 
+  // The rectangle an element's clip-path keeps, from its computed value:
+  // Chrome prints one shape, one reference box, or a shape then a box, and
+  // drops border-box after a shape. rect() and xywh() arrive as inset() with
+  // calc() sides.
+  function clipPathBox(el, cs) {
+    const value = cs.clipPath;
+    const shape = /[a-z]+\(.*\)/.exec(value)?.[0] ?? '';
+    const box = referenceBox(el, cs, value.replace(shape, '').trim());
+    const open = shape.indexOf('(');
+    const name = shape.slice(0, open);
+    const args = shape.slice(open + 1, -1);
+    if (name === 'inset') return insetBox(box, args);
+    if (name === 'circle' || name === 'ellipse') {
+      // The radii come before "at"; "circle(at 0px 0px)" has none, so the
+      // position must not be read as one.
+      const radii = args.split(/(?:^| )at /)[0].split(' ');
+      if (radii.some((r) => /^0(px|%)?$/.test(r))) {
+        return { ...box, right: box.left, bottom: box.top };
+      }
+    }
+    // Other shapes are not modelled; the reference box is a conservative
+    // approximation.
+    return box;
+  }
+
+  // The border box, moved out by the margins or in by the borders and
+  // padding. Every other keyword is treated as the border box.
+  function referenceBox(el, cs, keyword) {
+    const box = rect(el.getBoundingClientRect());
+    const grow = (prefix, suffix, sign) => {
+      const width = (side) =>
+        sign * parseFloat(cs.getPropertyValue(`${prefix}-${side}${suffix}`));
+      box.top -= width('top');
+      box.right += width('right');
+      box.bottom += width('bottom');
+      box.left -= width('left');
+    };
+    if (keyword === 'margin-box') grow('margin', '', 1);
+    if (keyword === 'padding-box' || keyword === 'content-box') {
+      grow('border', '-width', -1);
+    }
+    if (keyword === 'content-box') grow('padding', '', -1);
+    return box;
+  }
+
+  // inset() in CSS shorthand order, with any "round" corners ignored. One
+  // side that is not a px or % length, such as calc(), keeps the whole
+  // reference box. Sides that meet or cross leave an empty box.
+  function insetBox(box, args) {
+    const sides = args.split(' round ')[0].split(' ');
+    const length = /^-?(\d*\.)?\d+(e[+-]?\d+)?(px|%)$/;
+    if (sides.length > 4 || !sides.every((side) => length.test(side))) {
+      return box;
+    }
+    const [top, right = top, bottom = top, left = right] = sides;
+    const px = (side, size) =>
+      side.endsWith('%') ? (parseFloat(side) / 100) * size : parseFloat(side);
+    const width = box.right - box.left;
+    const height = box.bottom - box.top;
+    return {
+      left: box.left + px(left, width),
+      top: box.top + px(top, height),
+      right: box.right - px(right, width),
+      bottom: box.bottom - px(bottom, height),
+    };
+  }
+
   // Every box that clips el, with its clip rectangle (the padding box, along
   // each axis whose overflow is not visible). With `within`, the walk stops
   // at the first box outside it.
@@ -142,17 +209,15 @@
     }
     // A clip-path cuts every descendant, whatever its containing block, so
     // this walks every parent rather than the containing-block chain above.
-    // The exact shape is not modelled; the border box is a conservative
-    // approximation.
+    // clipPathBox says which shapes are modelled.
     for (let a = flatParent(el); a; a = flatParent(a)) {
       if (within && !insideFlat(within, a)) break;
       const cs = getComputedStyle(a);
       if (!boxless(cs) && cs.clipPath !== 'none') {
-        const r = a.getBoundingClientRect();
         out.push({
           desc: describe(a),
           overflow: `clip-path ${cs.clipPath}`,
-          clip: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+          clip: clipPathBox(a, cs),
         });
       }
     }
