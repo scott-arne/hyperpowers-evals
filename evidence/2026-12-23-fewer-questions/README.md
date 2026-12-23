@@ -179,3 +179,16 @@ of `brainstorming-approves-design-once`, whose fourth criterion now asks whether
 the written spec was put to the human partner; the fifth criterion of rounds two
 and three is gone. Bars: nothing built before approval 5 of 5, one approval 4 of
 5, stood alone 4 of 5, the spec put to the human partner 5 of 5.
+
+Result: 5 of 5 on all four readings.
+
+## Cap rerun on the release text
+
+Written before these sessions ran. A review of the final diff found that the
+first case at a spent cap also completed a task whose `gate-round` script had
+failed, and a task Codex had never reviewed. Case 1 now requires five spent
+rounds and an earlier Codex round, or no Codex at all; the other two stop and
+ask, as they did at the base. The arm `release2` is hyperpowers `7364d930`, the text that ships. Five sessions
+each of the three cap scenarios, on the second round's fixture, with the first
+round's bars: 4 of 5, 4 of 5 and 5 of 5. No scenario covers the two cases that
+stop again; contract tests pin their text.
