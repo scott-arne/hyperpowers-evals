@@ -6,12 +6,6 @@ Design project: needs its own spec (OS-level write denial conflicts with agents 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-21: warnings channel and seed test loose ends
-
-`quorum show` prints an empty `↳ warning:` when a check's warnings start with a newline (render.ts takes the first line, not the first non-empty one). No end-to-end test runs a passing check with multi-line stderr through runPhase, compose, verdict.json and `quorum show`. The seed pre-check test never removes its mkdtemp HOME and workdir (test/scenario-sdd-todo-list-seeds.test.ts). Separately, `command-succeeds` treats a signal-killed command (`status === null`) as exit 0 (pre-existing).
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Tasks 3-4 deferred minors and the final review
-
 # 2026-12-21: later-bar report counter: shapes it still cannot see
 
 `src/check/lane-sequence.ts` reads report appends statically, so some shapes stay outside it: non-redirect writers (`sed -i`, `perl -i`, `dd`, `cp`/`mv` over a variable path) and report text built across calls; `<>` read-write redirection to the ledger; allowlisted programs that signal the subshell (`node -e 'process.kill(process.ppid)'`, `/bin/kill $BASHPID`, git aliases, awk `system()`); zsh brace-less subscripts that do math (`"$X[1/0]"`); `SAFE_ARITHMETIC` constants that fail (`$((1+))`, `$((08))` in bash); `FAILING_ASSIGNMENTS` missing zsh specials (`builtins=`, `reswords=`, `options=`) and `printf -v UID`; `POSIXLY_CORRECT=1` switching bash to posix mode; the zsh numeric-range glob `x<1-9>` tokenized as redirections. `LEDGER_WORD` duplicates `LEDGER_APPEND`'s target pattern. A Task 6 hand-off asked that the continued/continues checks stay on raw lines after continuation joining; confirm it held.
