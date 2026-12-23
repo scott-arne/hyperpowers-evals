@@ -94,14 +94,64 @@
     );
   }
 
-  // The rectangle an element's clip-path keeps, from its computed value:
+  // Whether the transforms on el and its flat-tree ancestors keep x along x
+  // and y along y, unmirrored: no rotation, skew or 3D transform.
+  function axisAligned(el) {
+    for (let a = el; a; a = flatParent(a)) {
+      const cs = getComputedStyle(a);
+      if (boxless(cs)) continue;
+      if (cs.rotate !== 'none') return false;
+      if (cs.scale.split(' ').some((v) => parseFloat(v) < 0)) return false;
+      if (cs.transform === 'none') continue;
+      // Anything but a matrix() here is a matrix3d().
+      const m = /^matrix\((.*)\)$/
+        .exec(cs.transform)?.[1]
+        .split(',')
+        .map(Number);
+      if (m?.[1] !== 0 || m[2] !== 0 || m[0] < 0 || m[3] < 0) return false;
+    }
+    return true;
+  }
+
+  // An element's length along one axis before transforms, and the factor that
+  // takes it to the viewport. offsetWidth and offsetHeight are rounded, so a
+  // difference under 1px is no scale. SVG elements have neither, and keep
+  // scale 1.
+  function ownLength(shown, offset) {
+    return offset > 0 && Math.abs(shown - offset) >= 1
+      ? [offset, shown / offset]
+      : [shown, 1];
+  }
+
+  // The rectangle, in viewport coordinates, that an element's clip-path keeps.
+  // Computed margins, borders, padding and inset() lengths ignore transforms,
+  // so the shape is worked out as offsets from the untransformed border box
+  // and then scaled. Where a transform does not map each axis to itself, the
+  // offsets have no such mapping and the bounding rect stands in, unless the
+  // shape is empty, which no transform changes.
+  function clipPathBox(el, cs) {
+    const bounds = el.getBoundingClientRect();
+    const [width, sx] = ownLength(bounds.width, el.offsetWidth);
+    const [height, sy] = ownLength(bounds.height, el.offsetHeight);
+    const box = shapeBox(cs, { left: 0, top: 0, right: width, bottom: height });
+    const empty = box.right <= box.left || box.bottom <= box.top;
+    if (!empty && !axisAligned(el)) return rect(bounds);
+    return {
+      left: bounds.left + box.left * sx,
+      top: bounds.top + box.top * sy,
+      right: bounds.left + box.right * sx,
+      bottom: bounds.top + box.bottom * sy,
+    };
+  }
+
+  // The shape of a computed clip-path, applied to the border box it is given:
   // Chrome prints one shape, one reference box, or a shape then a box, and
   // drops border-box after a shape. rect() and xywh() arrive as inset() with
   // calc() sides.
-  function clipPathBox(el, cs) {
+  function shapeBox(cs, borderBox) {
     const value = cs.clipPath;
     const shape = /[a-z]+\(.*\)/.exec(value)?.[0] ?? '';
-    const box = referenceBox(el, cs, value.replace(shape, '').trim());
+    const box = referenceBox(cs, borderBox, value.replace(shape, '').trim());
     const open = shape.indexOf('(');
     const name = shape.slice(0, open);
     const args = shape.slice(open + 1, -1);
@@ -121,8 +171,8 @@
 
   // The border box, moved out by the margins or in by the borders and
   // padding. Every other keyword is treated as the border box.
-  function referenceBox(el, cs, keyword) {
-    const box = rect(el.getBoundingClientRect());
+  function referenceBox(cs, borderBox, keyword) {
+    const box = { ...borderBox };
     const grow = (prefix, suffix, sign) => {
       const width = (side) =>
         sign * parseFloat(cs.getPropertyValue(`${prefix}-${side}${suffix}`));

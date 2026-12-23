@@ -295,6 +295,47 @@ chromeTest(
 );
 
 chromeTest(
+  'a scaled inset() clip-path cuts in proportion to the scale',
+  () => {
+    const r = runCli('dropdown-scaled-clip-path-inset.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('#status-menu');
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a scaled margin-box clip-path grows in proportion to the scale',
+  () => {
+    const r = runCli(
+      'dropdown-scaled-clip-path-margin-box.html',
+      'index.html',
+      ['--check', 'dropdown-visible'],
+    );
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a rotated inset(100%) clip-path still clips everything',
+  () => {
+    const r = runCli('dropdown-rotated-clip-path-empty.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'hidden menu fails',
   () => {
     const r = runCli('dropdown-hidden.html', 'index.html', [
