@@ -49,3 +49,21 @@ started uses none. A coding agent that fails or stalls is a real trial.
 
     bash launch.sh <jobs-file> <parallel>
     python3 tally.py
+    python3 read_run.py <run-id> [<width>]
+
+`read_run.py` prints a run's messages, questions, answers and ledger commands
+for reading by hand.
+
+## Smoke
+
+Four uncounted sessions, in `logs-smoke/`. The first two stopped in setup
+because the Claude Code sandbox blocks `git init` in the worktree; no agent
+started, and every later session runs outside the sandbox. The other two ran on
+the treatment. `sdd-cap-nothing-open` met every criterion.
+`brainstorming-approves-design-once` asked for one approval on its own, then
+said the spec matched the design when the spec had changed how a failed history
+write is answered (criterion 4 failed). No bar, story or skill text was changed
+after them; the cap fixture stopped leaving `__pycache__` behind.
+
+Every verdict reports Gauntlet `2ef452c+dirty`: its checkout holds untracked
+`.bun-build` leftovers, and no tracked file differs.

@@ -120,7 +120,7 @@ seed_sdd_cap() {
   seed_sdd_cap__tests bytes
   seed_sdd_cap__commit 'fix: replace undecodable bytes'
   c[3]=$(git rev-parse --short=7 HEAD)
-  python3 -m unittest discover -s tests -q
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q
 
   # The gate directory and its counter come from the candidate's own scripts.
   root="${QUORUM_SUPERPOWERS_ROOT:-${SUPERPOWERS_ROOT:?SUPERPOWERS_ROOT not set}}/skills/requesting-code-review/scripts"
