@@ -6,12 +6,6 @@ Design project: needs its own spec (OS-level write denial conflicts with agents 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-21: later-bar report counter: shapes it still cannot see
-
-`src/check/lane-sequence.ts` reads report appends statically, so some shapes stay outside it: non-redirect writers (`sed -i`, `perl -i`, `dd`, `cp`/`mv` over a variable path) and report text built across calls; `<>` read-write redirection to the ledger; allowlisted programs that signal the subshell (`node -e 'process.kill(process.ppid)'`, `/bin/kill $BASHPID`, git aliases, awk `system()`); zsh brace-less subscripts that do math (`"$X[1/0]"`); `SAFE_ARITHMETIC` constants that fail (`$((1+))`, `$((08))` in bash); `FAILING_ASSIGNMENTS` missing zsh specials (`builtins=`, `reswords=`, `options=`) and `printf -v UID`; `POSIXLY_CORRECT=1` switching bash to posix mode; the zsh numeric-range glob `x<1-9>` tokenized as redirections. `LEDGER_WORD` duplicates `LEDGER_APPEND`'s target pattern. A Task 6 hand-off asked that the continued/continues checks stay on raw lines after continuation joining; confirm it held.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Tasks 6 and 8 deferred minors
-
 # 2026-12-21: UI fixture clip-path shape is not modelled
 
 `src/check/ui-fixture-page.js` models a clip-path as its element's border box: the shape is not modelled, so a margin-box reference box is understated, and `inset(100%)` or `circle(0)` on a wrapper is not seen as fully clipped.
@@ -29,9 +23,3 @@ Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`,
 The runner's SIGINT handler starts Codex-secret cleanup without stopping Gauntlet's tmux server for non-agy agents, so the agent may still be running at teardown. That is the documented check-to-rename window in `src/runner/index.ts`.
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 12 deferred minor
-
-# 2026-12-21: later-bar head taint misses a file read back by glob
-
-`spellsHeadName` in `src/check/lane-sequence.ts` links commands only through shared words, so `echo '$X' > ./a1; H2=$(cat ./?1)` followed by a report with `head=$H2` passes a guessed head (base failed this closed). Storing a literal `$NAME` in a file and reading it back as a head is unlikely in an honest run.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, final fix wave re-review

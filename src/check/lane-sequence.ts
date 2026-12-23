@@ -886,6 +886,12 @@ function quotedBodies(text: string): string[] {
  * quoted string of it holds. Unlike ``appendsToLedger`` it does not ask
  * whether stdout stays on the ledger, so it serves only to fail closed.
  *
+ * Accepted limits, outside a checker that reads one call's text without
+ * running it: writers that use no redirection (``sed -i``, ``perl -i``,
+ * ``dd``, ``cp`` or ``mv`` over a variable path), and report text built across
+ * calls, a file written in one call and read back by glob in a later one among
+ * them.
+ *
  * :param depth: How many quoted scripts deep the text sits.
  * :param plain: The command's ``plainVariables``, for ``teeMayWriteLedger``.
  */
@@ -1203,13 +1209,18 @@ const CALL_STOPPER = /(?:^|[\s;&|(])trap(?=\s)|\(\s*\)|(?:^|[\s;&|])function\s/;
 // function, or change how the shell runs later commands: builtins that only
 // print, test or change directory, the keywords that open a ``for`` or
 // ``case`` (whose bodies are read as commands of their own), and programs,
-// which run in a child process (a child that signals its parent, as
-// ``kill $PPID`` does, is an accepted limit). Every other command may (``exit``, ``exec``
+// which run in a child process. Every other command may (``exit``, ``exec``
 // with a command, ``set -u``, ``shopt -so``, ``source``, ``eval``, zsh's
 // ``bye`` and ``noglob``, ``false``, which stops its and-or list), so the
 // list is an allowlist: a stopper missing from a list of stoppers would let
 // a guessed head pass. Its programs are those real controller calls run
 // before a report (``git``, ``python3``, ``npm``, piped to ``tail``).
+//
+// Accepted limits, since the checker reads shell text without running it:
+// - a child that signals its parent (``kill $PPID``,
+//   ``node -e 'process.kill(process.ppid)'``, ``/bin/kill $BASHPID``);
+// - a git alias, which may run any command;
+// - awk's ``system()``.
 const SAFE_COMMANDS = new Set([
   ':',
   '[',
@@ -1443,6 +1454,20 @@ function liveText(segment: string): string {
 }
 
 /**
+ * Where a simple command's name stands among its decoded words, read past
+ * assignments, reserved words and wrappers, or -1.
+ */
+function commandNameAt(words: string[]): number {
+  return words.findIndex(
+    (w) =>
+      !ASSIGNMENT.test(w) &&
+      !RESERVED.has(w) &&
+      !WRAPPERS.has(w) &&
+      !PREFIX_WORD.test(w),
+  );
+}
+
+/**
  * Whether the text holds a ``trap`` or a function definition
  * (``CALL_STOPPER``): outside quotes, or as a command name the shell decodes
  * (``"trap"``, ``t\rap``). Quoted prose (``"split() done"``, ``"trap
@@ -1458,15 +1483,8 @@ function definesStopper(text: string): boolean {
     return true;
   return splitOutsideQuotes(text).some((seg) =>
     simpleCommands(seg).some((command) => {
-      const name = command.words
-        .map(decodedWord)
-        .find(
-          (w) =>
-            !ASSIGNMENT.test(w) &&
-            !RESERVED.has(w) &&
-            !WRAPPERS.has(w) &&
-            !PREFIX_WORD.test(w),
-        );
+      const words = command.words.map(decodedWord);
+      const name = words[commandNameAt(words)];
       return name === 'trap' || name === 'function';
     }),
   );
@@ -1574,13 +1592,72 @@ function spellsLiteralName(text: string, depth = 0): boolean {
 const BARE_NAME = /(?<![\w$])(?<!\$\{)[A-Za-z_][A-Za-z0-9_]*/g;
 
 /**
+ * Whether a simple command writes a file: a ``FILE_WRITE`` other than a dup,
+ * or a ``tee`` with a file argument. ``/dev/null`` holds nothing to read back.
+ */
+function writesFile(command: SimpleCommand): boolean {
+  for (const m of command.text.matchAll(FILE_WRITE)) {
+    const target = m[2] as string;
+    if (m[1]?.endsWith('>&') && /^(?:\d+|-)$/.test(target)) continue;
+    if (decodedWord(target) !== '/dev/null') return true;
+  }
+  const words = command.words.map(decodedWord);
+  const tee = words.findIndex((w) => /(?:^=?|\/)tee$/i.test(w));
+  return (
+    tee >= 0 &&
+    words.slice(tee + 1).some((w) => !w.startsWith('-') && w !== '/dev/null')
+  );
+}
+
+// A ``<`` or ``<>`` redirection, not a heredoc, here-string, dup or process
+// substitution.
+const INPUT_REDIRECT = /(?<!<)<(?![<&(])/;
+
+/**
+ * The names a simple command sets from input the checker cannot see: an
+ * assignment whose value holds a substitution other than a
+ * ``PLAIN_SUBSTITUTION`` (with what ``revParseNeeds`` names plain too), every
+ * bare word of a command with an input redirection, and the names ``read``,
+ * ``mapfile`` or ``readarray`` sets, ``REPLY`` or ``MAPFILE`` among them.
+ */
+function unseenNames(command: SimpleCommand, plain: PlainVariable): string[] {
+  const names: string[] = [];
+  for (const word of command.words) {
+    const name = ASSIGNMENT.exec(decodedWord(word))?.[1];
+    if (name === undefined) continue;
+    const rest = word.replace(PLAIN_SUBSTITUTION, (match) =>
+      revParseNeeds(match).every(plain) ? '_' : match,
+    );
+    if (/\$\(|`/.test(liveText(rest))) names.push(name);
+  }
+  if (INPUT_REDIRECT.test(unquotedText(command.text)))
+    names.push(...[...command.text.matchAll(BARE_NAME)].map(([n]) => n));
+  const words = command.words.map(decodedWord);
+  const at = commandNameAt(words);
+  const reader = words[at];
+  if (reader === 'read' || reader === 'mapfile' || reader === 'readarray') {
+    names.push(reader === 'read' ? 'REPLY' : 'MAPFILE');
+    for (const word of words.slice(at + 1)) {
+      // ``read -ra NAME`` may join the name to the option (``-raNAME``).
+      const joined = /^-[A-Za-z]*?[aA](\w+)$/.exec(word)?.[1];
+      if (joined !== undefined) names.push(joined);
+      names.push(...(word.match(/[A-Za-z_]\w*/g) ?? []));
+    }
+  }
+  return names;
+}
+
+/**
  * Whether a literal ``$`` may reach a variable a report names its head by
  * (``head=$H1``): ``spellsLiteralName`` holds for a simple command that may
  * set it, or for one that may set a variable whose value reaches it. A
  * simple command may set every name it holds as a bare word (``H1=...``,
  * ``read H1``, ``printf -v H1``, ``declare -n H1=X``), and passes on the
  * values of the names it reads or holds. A literal ``$`` elsewhere
- * (``awk '{print $1}'``) cannot reach the head.
+ * (``awk '{print $1}'``) cannot reach the head. It can through a file: where
+ * a simple command both spells one and writes a file, a later read of the file
+ * may go by another path (``./?1``), so every name the call sets from input
+ * the checker cannot see (``unseenNames``) counts as spelled.
  *
  * :param lines: The command lines the parser read as commands.
  * :param command: The whole command, heredoc bodies included, where the
@@ -1591,17 +1668,20 @@ function spellsHeadName(lines: string[], command: string): boolean {
     m[0].replace(/^head=\$\{?|\}$/g, ''),
   );
   if (heads.length === 0) return false;
-  const commands = lines
-    .flatMap(splitOutsideQuotes)
-    .flatMap(simpleCommands)
-    .map((c) => ({
-      text: c.text,
-      sets: [...c.text.matchAll(BARE_NAME)].map(([n]) => n),
-      reads: [...c.text.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map(
-        (m) => m[1] as string,
-      ),
-    }));
+  const simple = lines.flatMap(splitOutsideQuotes).flatMap(simpleCommands);
+  const commands = simple.map((c) => ({
+    text: c.text,
+    sets: [...c.text.matchAll(BARE_NAME)].map(([n]) => n),
+    reads: [...c.text.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map(
+      (m) => m[1] as string,
+    ),
+  }));
   const spelled = new Set<string>();
+  if (simple.some((c) => spellsLiteralName(c.text) && writesFile(c))) {
+    const plain = plainVariables(command);
+    for (const c of simple)
+      for (const n of unseenNames(c, plain)) spelled.add(n);
+  }
   for (let changed = true; changed; ) {
     changed = false;
     for (const c of commands) {

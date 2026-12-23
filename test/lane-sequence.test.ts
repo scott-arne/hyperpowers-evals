@@ -2285,6 +2285,83 @@ test('a literal variable name reaching a head variable another way fails closed'
     ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+const SPELLED_TO_FILE = "echo '$H0' > ./a1; ";
+const CLOSED = { passed: false, reason: NO_HEAD_REASON };
+
+test('a literal name written to a file and read back by glob fails closed', () => {
+  expect(
+    headAfter(`${SPELLED_TO_FILE}H1=$(cat ./?1)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+// The report stands before the read in these rows: ``read``, ``export`` and
+// a glob may stop a call, which alone makes a later report unknown.
+test.each([
+  'H1=`cat ./?1`',
+  'export "H1=$(cat ./?1)"',
+  'H1="${X:-$(cat ./?1)}"',
+  'D="/x y"; H1=$(git -C $D rev-parse HEAD)',
+  'read -r H1 < ./?1',
+  'sysread H1 < ./?1',
+  String.raw`cat ./?1 | re\ad -r H\1`,
+  'cat ./?1 | command "read" -raH1',
+  'cat ./?1 | read -ra H1',
+  'cat ./?1 | { read; H1=$REPLY; }',
+  'mapfile -t < ./?1; H1=${MAPFILE[0]}',
+  'cat ./?1 | readarray; H1=$MAPFILE',
+  'cat ./?1 | mapfile -t A; H1=${A[0]}',
+])('a name set from unseen input beside that file fails closed: %s', (read) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${SPELLED_TO_FILE}${read}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  "tee '$H0'",
+  `"tee" '$H0'`,
+  "echo '$H0' >| ./a1",
+  `echo '$H0' 1>& "./a1"`,
+])('each file write of a literal name taints a read back: %s', (write) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${write}; H1=$(cat ./?1)`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test('an awk to a file beside a rev-parse head keeps the report', () => {
+  expect(
+    headAfter(
+      `awk '{print $1}' f > out; H1=$(git rev-parse --short HEAD)\n${LEDGER_REPORT}`,
+      [LEDGER_SHA, LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  "echo 'head=$H0' >&2",
+  "echo 'head=$H0' 2>&1",
+  "echo 'head=$H0' >&-",
+  "awk '{print $1}' src 2>/dev/null",
+  "awk '{print $1}' src | tee",
+  "awk '{print $1}' src | tee -a /dev/null",
+  'echo x > out',
+])('no file holding a literal name keeps a captured head: %s', (earlier) => {
+  expect(
+    headAfter(`${earlier}; H1=$(cat log)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      LEDGER_SHA,
+    ]),
+  ).toEqual(PASS_LEDGER);
+});
+
 test("the '\\'' idiom keeps a literal head", () => {
   expect(
     headAfter(
