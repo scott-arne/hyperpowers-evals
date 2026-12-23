@@ -2567,6 +2567,17 @@ test('safe arithmetic and printf -v still keep the report', () => {
     expect(headAfter(earlier)).toEqual(PASS_LEDGER);
 });
 
+test('a quoted numeric range keeps the report', () => {
+  // Both shells take ``<->`` and ``<1-9>`` in double quotes literally.
+  for (const earlier of [
+    `git commit -m "map a <-> b"\n${EARLIER_REPORT}`,
+    `echo "old <-> new"\n${EARLIER_REPORT}`,
+    `(echo "range <1-9>"; ${EARLIER_REPORT}); true`,
+    'echo "Task 2: report NEEDS_CONTEXT head=$H0 a <-> b" >> "$W/progress.md"',
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+});
+
 test('a word zsh may fail on before a report fails closed', () => {
   // zsh ends the subshell; Bash writes the report, so the shells disagree:
   // a glob that matches nothing, ``~user`` naming no user (as an argument

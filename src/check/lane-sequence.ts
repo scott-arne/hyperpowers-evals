@@ -1242,17 +1242,25 @@ function expansionMayFail(live: string): boolean {
 }
 
 /**
+ * The text the shell globs, with every quoted piece (double quotes too)
+ * blanked out.
+ */
+function unquotedText(text: string): string {
+  return shellPieces(text)
+    .map((piece) => (piece.quoted ? '_'.repeat(piece.text.length) : piece.text))
+    .join('');
+}
+
+/**
  * Whether zsh may fail on a word, which ends the shell: an unquoted glob that
  * may match nothing, ``~name`` that may name no user or directory, or
  * ``=cmd`` that may name no command (``==`` too). In an assignment only a
  * ``~name`` after the ``=`` or a ``:`` expands.
  */
 function wordMayFail(word: string, assignment: boolean): boolean {
-  let unquoted = '';
-  for (const piece of shellPieces(word))
-    unquoted += piece.quoted ? '_'.repeat(piece.text.length) : piece.text;
-  unquoted = unquoted.replace(/\$\{[^}]*\}|\$\(\([^)]*\)\)|\$[?#*@$!-]/g, (e) =>
-    '_'.repeat(e.length),
+  const unquoted = unquotedText(word).replace(
+    /\$\{[^}]*\}|\$\(\([^)]*\)\)|\$[?#*@$!-]/g,
+    (e) => '_'.repeat(e.length),
   );
   if (assignment) return /(?:^|[=:])~(?![/:]|$)/.test(unquoted);
   if (/^(?:\[\[?|\]\]?)$/.test(unquoted)) return false;
@@ -1369,7 +1377,7 @@ function mayStopCall(segment: string, resumed = false): boolean {
   const live = liveText(text);
   if (expansionMayFail(live)) return true;
   // ``<1-9>`` is a zsh numeric range glob, which fails when nothing matches.
-  if (/<\d*-\d*>/.test(live)) return true;
+  if (/<\d*-\d*>/.test(unquotedText(text))) return true;
   return simpleCommands(text).some((command, k) =>
     commandMayStop(command, resumed && k === 0),
   );
