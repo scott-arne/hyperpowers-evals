@@ -757,8 +757,16 @@ export type InsideRead =
   | { kind: 'missing' }
   | { kind: 'outside' };
 
-function isMissingError(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException).code === 'ENOENT';
+/**
+ * Turn an ENOENT from reading under `root` into `missing`; rethrow the rest.
+ *
+ * A removed root raises ENOENT too and must throw, so the root is resolved
+ * after the error: one that is gone by now fails there.
+ */
+function missingUnderRoot(root: string, err: unknown): InsideRead {
+  if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  realpathSync(root);
+  return { kind: 'missing' };
 }
 
 /**
@@ -781,24 +789,21 @@ function isMissingError(err: unknown): boolean {
  *   exist, including a link with no target and a removal during the read; or
  *   `outside` when it is outside the root or a path component changed under
  *   the check.
- * @throws When `root` does not exist, the file is not a regular file, or any
- *   other error stops the read, so a broken measurement exits 127 instead of
- *   reading as a verdict.
+ * @throws When `root` does not exist, at entry or by the time a path under it
+ *   is found gone, the file is not a regular file, or any other error stops
+ *   the read, so a broken measurement exits 127 instead of reading as a
+ *   verdict.
  */
 export function readInsideRoot(
   root: string,
   file: string,
   beforeOpen?: (resolved: string) => void,
 ): InsideRead {
-  // A missing root must throw, and resolveInsideRoot resolves the file first,
-  // so its ENOENT alone cannot tell the two apart.
-  realpathSync(root);
   let resolved: string | null;
   try {
     resolved = resolveInsideRoot(root, file);
   } catch (err) {
-    if (isMissingError(err)) return { kind: 'missing' };
-    throw err;
+    return missingUnderRoot(root, err);
   }
   if (resolved === null) return { kind: 'outside' };
   beforeOpen?.(resolved);
@@ -809,11 +814,10 @@ export function readInsideRoot(
   try {
     fd = openSync(resolved, flags);
   } catch (err) {
-    if (isMissingError(err)) return { kind: 'missing' };
     if (darwin && (err as NodeJS.ErrnoException).code === 'ELOOP') {
       return { kind: 'outside' };
     }
-    throw err;
+    return missingUnderRoot(root, err);
   }
   try {
     const opened = fstatSync(fd);
@@ -826,8 +830,7 @@ export function readInsideRoot(
           return { kind: 'outside' };
         }
       } catch (err) {
-        if (isMissingError(err)) return { kind: 'missing' };
-        throw err;
+        return missingUnderRoot(root, err);
       }
     }
     if (!opened.isFile()) throw new Error(`${file} is not a regular file`);

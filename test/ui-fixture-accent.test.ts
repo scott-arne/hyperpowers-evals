@@ -489,6 +489,17 @@ test('readInsideRoot reports a file removed before the open as missing', () => {
   expect(read).toEqual({ kind: 'missing' });
 });
 
+test('readInsideRoot throws when the root is removed before the open', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+  });
+  expect(() =>
+    readInsideRoot(root, join(root, 'styles/real-tokens.css'), () =>
+      rmSync(root, { recursive: true }),
+    ),
+  ).toThrow('ENOENT');
+});
+
 test('readInsideRoot still throws for a link that points at itself', () => {
   const root = linkedRoot('root/styles/tokens.css', {});
   expect(() => readInsideRoot(root, join(root, 'styles/tokens.css'))).toThrow(
