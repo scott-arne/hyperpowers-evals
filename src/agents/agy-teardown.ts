@@ -225,7 +225,19 @@ function parsePid(text: string): number | undefined {
 const NO_SERVER =
   /no server running|error connecting to .* \((No such file or directory|Connection refused)\)$/;
 
-type PaneQuery = { ok: true; lines: string[] } | { ok: false; stderr: string };
+interface CallFailure {
+  readonly status: number | null;
+  readonly stderr: string;
+}
+
+type PaneQuery = { ok: true; lines: string[] } | ({ ok: false } & CallFailure);
+
+// A call without a status usually leaves no output to quote.
+function failureCause({ status, stderr }: CallFailure): string {
+  return status === null
+    ? `no answer within ${COMMAND_OPTIONS.timeoutMs} ms, or killed by a signal`
+    : stderr.trim();
+}
 
 function queryPanes(
   name: string,
@@ -237,7 +249,7 @@ function queryPanes(
   const args = ['-L', name, '-u', 'list-panes', '-a', '-F', format];
   const r = runner.run('tmux', args, COMMAND_OPTIONS);
   if (r.status !== 0) {
-    return { ok: false, stderr: r.stderr };
+    return { ok: false, status: r.status, stderr: r.stderr };
   }
   return { ok: true, lines: r.stdout.split('\n').filter((l) => l !== '') };
 }
@@ -283,7 +295,7 @@ function snapshotProcesses(runner: CommandRunner): Snapshot {
     COMMAND_OPTIONS,
   );
   if (r.status !== 0) {
-    return { ok: false, error: `ps failed: ${r.stderr.trim()}` };
+    return { ok: false, error: `ps failed: ${failureCause(r)}` };
   }
   const rows: ProcessRow[] = [];
   for (const line of r.stdout.split('\n').filter((l) => l !== '')) {
@@ -448,12 +460,23 @@ export function stopRunTmuxServer(
   const matched: { name: string; panes: Pane[] }[] = [];
   const failures: string[] = [];
   for (const name of listing.names) {
-    const started = queryPanes(name, '#{pane_start_path}', runner);
+    let started = queryPanes(name, '#{pane_start_path}', runner);
+    // A server killed while it is being asked, as by a sibling run's stop,
+    // answers `server exited unexpectedly`: a second answer tells whether it is
+    // gone. A call without a status is not repeated, because after a timeout
+    // that would double the wait.
+    if (
+      !started.ok &&
+      started.status !== null &&
+      !NO_SERVER.test(started.stderr.trim())
+    ) {
+      started = queryPanes(name, '#{pane_start_path}', runner);
+    }
     if (!started.ok) {
       // A stale socket left by a finished server.
       if (!NO_SERVER.test(started.stderr.trim())) {
         failures.push(
-          `${name}: list-panes for start paths failed: ${started.stderr.trim()}`,
+          `${name}: list-panes for start paths failed: ${failureCause(started)}`,
         );
       }
       continue;
@@ -464,7 +487,10 @@ export function stopRunTmuxServer(
     const queried = queryPanes(name, '#{pane_pid} #{pane_tty}', runner);
     const panes = queried.ok ? parsePanes(queried.lines) : undefined;
     if (panes === undefined) {
-      failures.push(`${name}: pane query failed or printed no usable pid, tty`);
+      const cause = queried.ok ? '' : `: ${failureCause(queried)}`;
+      failures.push(
+        `${name}: pane query failed or printed no usable pid, tty${cause}`,
+      );
       continue;
     }
     matched.push({ name, panes });

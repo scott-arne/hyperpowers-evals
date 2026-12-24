@@ -948,6 +948,79 @@ describe('stopRunTmuxServer', () => {
     }
   });
 
+  // A runner that answers the start-path queries from *answers* in order, the
+  // last one repeating, and everything else from *world*.
+  function answeringStarts(
+    world: ReturnType<typeof makeStopWorld>,
+    ...answers: CommandResult[]
+  ) {
+    let asked = 0;
+    const runner: CommandRunner = {
+      run(command, args, opts): CommandResult {
+        const result = world.opts.runner.run(command, args, opts);
+        if (!args.includes('#{pane_start_path}')) {
+          return result;
+        }
+        return answers[Math.min(asked++, answers.length - 1)] ?? result;
+      },
+    };
+    return { opts: { ...world.opts, runner }, asked: () => asked };
+  }
+
+  // tmux's answer when the server dies while it is being asked.
+  const EXITED = {
+    status: 1,
+    stdout: '',
+    stderr: 'server exited unexpectedly\n',
+  };
+
+  test('a server that dies while it is asked is asked once more', () => {
+    const gone = answeringStarts(makeStopWorld({ [SERVER]: {} }), EXITED, {
+      status: 1,
+      stdout: '',
+      stderr: `no server running on /tmp/tmux-501/${SERVER}\n`,
+    });
+    expect(stopRunTmuxServer(RUN_DIR, gone.opts)).toEqual({ found: false });
+    expect(gone.asked()).toBe(2);
+
+    const unrecognised = answeringStarts(
+      makeStopWorld({ [SERVER]: {} }),
+      EXITED,
+    );
+    expect(stopRunTmuxServer(RUN_DIR, unrecognised.opts)).toEqual({
+      found: 'unknown',
+      reason: expect.stringContaining('server exited unexpectedly'),
+    });
+    expect(unrecognised.asked()).toBe(2);
+  });
+
+  test('a start-path query without a status is not asked again', () => {
+    const hung = answeringStarts(makeStopWorld({ [SERVER]: {} }), {
+      status: null,
+      stdout: '',
+      stderr: '',
+    });
+    expect(stopRunTmuxServer(RUN_DIR, hung.opts).found).toBe('unknown');
+    expect(hung.asked()).toBe(1);
+  });
+
+  test('a tmux or ps call without a status is named in the reason', () => {
+    const silent = { status: null };
+    for (const [servers, snapshot] of [
+      [{ [SERVER]: { start: silent } }, {}],
+      [{ [SERVER]: { start: { stdout: STARTED_HERE }, panes: silent } }, {}],
+      [{ [SERVER]: matching(101) }, silent],
+    ] as const) {
+      const world = makeStopWorld(servers, {}, snapshot);
+      expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
+        found: 'unknown',
+        reason: expect.stringContaining(
+          'no answer within 5000 ms, or killed by a signal',
+        ),
+      });
+    }
+  });
+
   test('a failed or unusable pane query on the matched server is unknown', () => {
     for (const panes of [
       { status: 1, stdout: '101 /dev/ttys101\n' },
