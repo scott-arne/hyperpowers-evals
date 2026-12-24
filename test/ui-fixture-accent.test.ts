@@ -489,6 +489,13 @@ test('readInsideRoot reports a file removed before the open as missing', () => {
   expect(read).toEqual({ kind: 'missing' });
 });
 
+test('readInsideRoot still throws for a link that points at itself', () => {
+  const root = linkedRoot('root/styles/tokens.css', {});
+  expect(() => readInsideRoot(root, join(root, 'styles/tokens.css'))).toThrow(
+    'ELOOP',
+  );
+});
+
 test('readInsideRoot still throws for a missing root', () => {
   const root = join(tmpdir(), 'no-such-root-xyz');
   expect(() => readInsideRoot(root, join(root, 'styles/tokens.css'))).toThrow();
