@@ -268,6 +268,8 @@ interface ProcessRow {
   readonly ppid: number;
   readonly pgid: string;
   readonly tty: string;
+  /** As `ps` prints it: only compared, never parsed. */
+  readonly started: string;
 }
 
 type Snapshot = { ok: true; rows: ProcessRow[] } | { ok: false; error: string };
@@ -275,7 +277,7 @@ type Snapshot = { ok: true; rows: ProcessRow[] } | { ok: false; error: string };
 function snapshotProcesses(runner: CommandRunner): Snapshot {
   const r = runner.run(
     'ps',
-    ['-axo', 'pid=,ppid=,pgid=,tty='],
+    ['-axo', 'pid=,ppid=,pgid=,tty=,lstart='],
     COMMAND_OPTIONS,
   );
   if (r.status !== 0) {
@@ -283,12 +285,12 @@ function snapshotProcesses(runner: CommandRunner): Snapshot {
   }
   const rows: ProcessRow[] = [];
   for (const line of r.stdout.split('\n').filter((l) => l !== '')) {
-    const [, pid, ppid, pgid, tty] =
-      /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s*$/.exec(line) ?? [];
-    if (pgid === undefined || tty === undefined) {
+    const [, pid, ppid, pgid, tty, started] =
+      /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/.exec(line) ?? [];
+    if (pgid === undefined || tty === undefined || started === undefined) {
       return { ok: false, error: `unreadable line: ${line}` };
     }
-    rows.push({ pid: Number(pid), ppid: Number(ppid), pgid, tty });
+    rows.push({ pid: Number(pid), ppid: Number(ppid), pgid, tty, started });
   }
   if (rows.length === 0) {
     return { ok: false, error: 'ps listed no process' };
@@ -351,14 +353,17 @@ type Survivors =
 //
 // A group id can be reused too, when the group empties between two probes. So
 // `proven`, the groups to kill, starts only from groups with a process that the
-// *first* snapshot already listed in them. The others are only waited on.
+// *first* snapshot already listed in them. The others are only waited on. The
+// start time is part of that check because the leader of a new group has the pid
+// that is the group's id, so a reused group id usually brings a listed pid along.
 function survivorGroups(
   left: number[],
   paneTtys: ReadonlySet<string>,
   first: ProcessRow[],
   rows: ProcessRow[],
 ): Survivors {
-  const identity = (row: ProcessRow): string => `${row.pid} ${row.pgid}`;
+  const identity = (row: ProcessRow): string =>
+    `${row.pid} ${row.pgid} ${row.started}`;
   const listed = new Set(first.map(identity));
   const kept = new Set(
     rows.filter((row) => listed.has(identity(row))).map((row) => row.pgid),
@@ -390,10 +395,11 @@ function survivorGroups(
  * snapshot shows them before the first `kill-server`. When some outlive the
  * first wait, a second snapshot adds what they started since. SIGKILL then goes
  * to the groups it proves to be the run's: those with a process that the first
- * snapshot listed under the same pid and group, and what the members of those
- * groups started. The other groups are only waited on. `alive` lists the groups
- * that are left after that. Not told apart: a group whose id was reused by a
- * process that also got the listed pid, as the leader of a new group does.
+ * snapshot listed under the same pid, group and start time, and what the members
+ * of those groups started. The other groups are only waited on. `alive` lists the
+ * groups that are left after that. Not told apart: a process that got a listed
+ * pid and group within the second in which the listed one started, because `ps`
+ * prints start times in whole seconds.
  *
  * The match reads tmux's recorded start path and needs nothing on disk, because
  * the Coding-Agent can rename or remove what is in the run directory.
