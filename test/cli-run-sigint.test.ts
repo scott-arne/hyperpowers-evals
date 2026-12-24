@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
@@ -98,18 +99,16 @@ function pidGone(pid: number): boolean {
 // The real CLI on `scenario()`. TMUX_TMPDIR is private: the stop asks every
 // `gauntlet-*` server in the socket directory, and one of another run on this
 // host that does not answer would change the exit status. `env` can replace any
-// of these. `ownGroup` makes the CLI lead a process group, so a test can signal
-// the group as a terminal's Ctrl-C does.
+// of these. The CLI leads a process group, so a test can signal the group as a
+// terminal's Ctrl-C does, and `reap` can end the mock gauntlet with the CLI.
 function startRun(
   outRoot: string,
   {
     args = [],
     env = {},
-    ownGroup = false,
   }: {
     args?: string[];
     env?: Record<string, string>;
-    ownGroup?: boolean;
   } = {},
 ) {
   const child = spawn(
@@ -137,7 +136,7 @@ function startRun(
         ...env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
-      detached: ownGroup,
+      detached: true,
     },
   );
   const exited = new Promise<number | null>((resolveExit) => {
@@ -146,13 +145,19 @@ function startRun(
   return { child, exited };
 }
 
-// The child must outlive a test body even if an assertion throws; reap it.
+// The CLI and its mock gauntlet outlive a test body that throws before its first
+// signal; kill their group. Not once the CLI has exited: its pid, and so the
+// group id, may belong to another process by then.
 async function reap(
   child: ChildProcess,
   exited: Promise<number | null>,
 ): Promise<void> {
-  if (child.exitCode === null && child.signalCode === null) {
-    child.kill('SIGKILL');
+  if (
+    child.pid !== undefined &&
+    child.exitCode === null &&
+    child.signalCode === null
+  ) {
+    process.kill(-child.pid, 'SIGKILL');
   }
   await exited;
 }
@@ -375,12 +380,18 @@ test('a second Ctrl-C during the stop leaves its tmux call alone (exit 2)', asyn
     ].join('\n'),
   );
   chmodSync(join(stub, 'tmux'), 0o755);
+  // Start the stub once here: the first start of a new script can take seconds on
+  // a loaded host, and the stop gives each tmux call 5 s.
+  writeFileSync(release, '');
+  spawnSync(join(stub, 'tmux'));
+  expect(existsSync(started)).toBe(true);
+  rmSync(started);
+  rmSync(release);
   const { child, exited } = startRun(outRoot, {
     env: {
       PATH: `${stub}:${MOCK}:${process.env['PATH'] ?? ''}`,
       TMUX_TMPDIR: sockets,
     },
-    ownGroup: true,
   });
   try {
     const runDir = await waitForHang(outRoot);
