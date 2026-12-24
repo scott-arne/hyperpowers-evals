@@ -1,6 +1,6 @@
 import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { getEnv } from '../env.ts';
 import { type CommandRunner, defaultCommandRunner } from './command-runner.ts';
 
@@ -106,4 +106,212 @@ export function killRunTmuxServer(
     }
   }
   return false;
+}
+
+export type SocketListing =
+  | { ok: true; names: string[] }
+  | { ok: false; reason: string };
+
+/**
+ * `listGauntletSockets` for a caller that must know whether it really looked:
+ * only an absent directory is an empty listing.
+ */
+export function listGauntletSocketsStrict(
+  dir: string = socketDir(),
+): SocketListing {
+  let step = 'stat';
+  try {
+    if (!statSync(dir).isDirectory()) {
+      return { ok: false, reason: `socket dir ${dir} is not a directory` };
+    }
+    step = 'read';
+    const names = readdirSync(dir)
+      .filter((name) => name.startsWith('gauntlet-'))
+      .sort();
+    return { ok: true, names };
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT') {
+      return { ok: true, names: [] };
+    }
+    return { ok: false, reason: `socket dir ${dir}: ${step} failed: ${code}` };
+  }
+}
+
+export type AgentStop =
+  | { found: false }
+  | { found: true; stopped: true }
+  | { found: true; stopped: false; alive: number[] }
+  | { found: 'unknown'; reason: string };
+
+export interface StopRunTmuxServerOptions {
+  readonly runner?: CommandRunner;
+  readonly listSockets?: () => SocketListing;
+  /** Whether any member of the process group *pid* leads is alive. */
+  readonly alive?: (pid: number) => boolean;
+  readonly signalGroup?: (pid: number, signal: 'SIGKILL') => void;
+  readonly now?: () => number;
+  readonly sleep?: (ms: number) => void;
+}
+
+const POLL_MS = 50;
+const EXIT_WAIT_MS = 3000;
+const KILL_WAIT_MS = 1000;
+
+/**
+ * Whether the process group *pgid* has a member. A tmux pane process leads its
+ * own group, and probing the group catches a member that outlives the leader.
+ */
+export function groupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'EPERM') {
+      return true;
+    }
+    if (code === 'ESRCH') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+function killGroup(pgid: number, signal: 'SIGKILL'): void {
+  try {
+    process.kill(-pgid, signal);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      throw error;
+    }
+  }
+}
+
+// Synchronous, so the wait works inside a signal handler.
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+// Signalling a group of 1 or below would reach every process of the user (-1) or
+// the caller's own group (0), and a value past int32 could wrap into either.
+function parsePid(line: string): number | undefined {
+  const pid = /^\d+$/.test(line) ? Number(line) : 0;
+  return pid > 1 && pid <= 0x7fffffff ? pid : undefined;
+}
+
+type PaneQuery = { ok: true; lines: string[] } | { ok: false; stderr: string };
+
+function queryPanes(
+  name: string,
+  format: string,
+  runner: CommandRunner,
+): PaneQuery {
+  // -u: in a non-UTF-8 locale tmux prints `_` for each non-ASCII character,
+  // and a start path altered that way matches nothing.
+  const args = ['-L', name, '-u', 'list-panes', '-a', '-F', format];
+  const r = runner.run('tmux', args);
+  if (r.status !== 0) {
+    return { ok: false, stderr: r.stderr };
+  }
+  return { ok: true, lines: r.stdout.split('\n').filter((l) => l !== '') };
+}
+
+/**
+ * Stop every gauntlet tmux server with a pane started under *runDir*'s results
+ * directory, and report whether every pane process group exited.
+ *
+ * The match reads tmux's recorded start path and needs nothing on disk, because
+ * the Coding-Agent can rename or remove what is in the run directory.
+ *
+ * `found: false` is proof that no such server exists. Anything that could not
+ * be inspected is `found: 'unknown'`, unless a matched pane is still alive.
+ */
+export function stopRunTmuxServer(
+  runDir: string,
+  opts: StopRunTmuxServerOptions = {},
+): AgentStop {
+  const runner = opts.runner ?? defaultCommandRunner;
+  const listSockets = opts.listSockets ?? listGauntletSocketsStrict;
+  const alive = opts.alive ?? groupAlive;
+  const signalGroup = opts.signalGroup ?? killGroup;
+  const now = opts.now ?? Date.now;
+  const sleep = opts.sleep ?? sleepSync;
+
+  const listing = listSockets();
+  if (!listing.ok) {
+    return { found: 'unknown', reason: listing.reason };
+  }
+
+  const prefixes = [resolve(runDir), realpathSafe(runDir)].map(
+    (base) => join(base, 'gauntlet-agent', 'results') + sep,
+  );
+  const startedInRun = (path: string): boolean =>
+    [path, realpathSafe(path)].some((candidate) =>
+      prefixes.some((prefix) => candidate.startsWith(prefix)),
+    );
+
+  const servers: string[] = [];
+  const pids = new Set<number>();
+  const failures: string[] = [];
+  for (const name of listing.names) {
+    const started = queryPanes(name, '#{pane_start_path}', runner);
+    if (!started.ok) {
+      // A stale socket left by a finished server.
+      if (!/no server running|error connecting to/.test(started.stderr)) {
+        failures.push(
+          `${name}: list-panes for start paths failed: ${started.stderr.trim()}`,
+        );
+      }
+      continue;
+    }
+    if (!started.lines.some(startedInRun)) {
+      continue;
+    }
+    const panes = queryPanes(name, '#{pane_pid}', runner);
+    const parsed = panes.ok ? panes.lines.map(parsePid) : [];
+    if (parsed.length === 0 || parsed.includes(undefined)) {
+      failures.push(`${name}: pane pid query failed or printed no usable pid`);
+      continue;
+    }
+    servers.push(name);
+    for (const pid of parsed) {
+      if (pid !== undefined) {
+        pids.add(pid);
+      }
+    }
+  }
+
+  // The status is not read: the liveness wait and SIGKILL decide.
+  for (const name of servers) {
+    runner.run('tmux', ['-L', name, 'kill-server']);
+  }
+
+  const waitForExit = (groups: number[], limit: number): number[] => {
+    const deadline = now() + limit;
+    let left = groups.filter(alive);
+    while (left.length > 0 && now() < deadline) {
+      sleep(POLL_MS);
+      left = left.filter(alive);
+    }
+    return left;
+  };
+
+  let left = waitForExit([...pids], EXIT_WAIT_MS);
+  for (const pid of left) {
+    try {
+      signalGroup(pid, 'SIGKILL');
+    } catch {
+      // The second wait reports a group that stayed alive.
+    }
+  }
+  left = waitForExit(left, KILL_WAIT_MS);
+
+  if (left.length > 0) {
+    return { found: true, stopped: false, alive: left };
+  }
+  if (failures.length > 0) {
+    return { found: 'unknown', reason: failures.join('; ') };
+  }
+  return servers.length > 0 ? { found: true, stopped: true } : { found: false };
 }
