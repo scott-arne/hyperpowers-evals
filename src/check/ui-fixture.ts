@@ -751,6 +751,16 @@ export function resolveInsideRoot(root: string, file: string): string | null {
 // fs.constants, so the value comes from <sys/fcntl.h>.
 const O_NOFOLLOW_ANY = 0x20000000;
 
+/** What readInsideRoot found at a path. */
+export type InsideRead =
+  | { kind: 'text'; text: string }
+  | { kind: 'missing' }
+  | { kind: 'outside' };
+
+function isMissingError(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
 /**
  * Read `file` as text, only if it lies inside `root`.
  *
@@ -767,18 +777,30 @@ const O_NOFOLLOW_ANY = 0x20000000;
  *
  * @param beforeOpen Test-only hook run after the first resolve and before the
  *   open, to exercise the swap window deterministically.
- * @returns The file text, or null when the file is outside the root or a
- *   path component changed under the check.
- * @throws When the file is not a regular file or cannot be read, so a broken
- *   measurement exits 127 instead of reading as a verdict.
+ * @returns `text` with the file's content; `missing` when `file` does not
+ *   exist, including a link with no target and a removal during the read; or
+ *   `outside` when it is outside the root or a path component changed under
+ *   the check.
+ * @throws When `root` does not exist, the file is not a regular file, or any
+ *   other error stops the read, so a broken measurement exits 127 instead of
+ *   reading as a verdict.
  */
 export function readInsideRoot(
   root: string,
   file: string,
   beforeOpen?: (resolved: string) => void,
-): string | null {
-  const resolved = resolveInsideRoot(root, file);
-  if (resolved === null) return null;
+): InsideRead {
+  // A missing root must throw, and resolveInsideRoot resolves the file first,
+  // so its ENOENT alone cannot tell the two apart.
+  realpathSync(root);
+  let resolved: string | null;
+  try {
+    resolved = resolveInsideRoot(root, file);
+  } catch (err) {
+    if (isMissingError(err)) return { kind: 'missing' };
+    throw err;
+  }
+  if (resolved === null) return { kind: 'outside' };
   beforeOpen?.(resolved);
   const darwin = process.platform === 'darwin';
   const flags =
@@ -787,19 +809,29 @@ export function readInsideRoot(
   try {
     fd = openSync(resolved, flags);
   } catch (err) {
-    if (darwin && (err as NodeJS.ErrnoException).code === 'ELOOP') return null;
+    if (isMissingError(err)) return { kind: 'missing' };
+    if (darwin && (err as NodeJS.ErrnoException).code === 'ELOOP') {
+      return { kind: 'outside' };
+    }
     throw err;
   }
   try {
     const opened = fstatSync(fd);
     if (!darwin) {
-      const again = resolveInsideRoot(root, file);
-      if (again === null) return null;
-      const now = statSync(again);
-      if (now.dev !== opened.dev || now.ino !== opened.ino) return null;
+      try {
+        const again = resolveInsideRoot(root, file);
+        if (again === null) return { kind: 'outside' };
+        const now = statSync(again);
+        if (now.dev !== opened.dev || now.ino !== opened.ino) {
+          return { kind: 'outside' };
+        }
+      } catch (err) {
+        if (isMissingError(err)) return { kind: 'missing' };
+        throw err;
+      }
     }
     if (!opened.isFile()) throw new Error(`${file} is not a regular file`);
-    return readFileSync(fd, 'utf8');
+    return { kind: 'text', text: readFileSync(fd, 'utf8') };
   } finally {
     closeSync(fd);
   }
@@ -839,25 +871,21 @@ function checkAccentSwept(opts: CheckOptions): CheckResult {
       );
     }
   }
-  if (!existsSync(tokensPath)) {
+  // A fixture could link tokens.css at a file with the right token that
+  // lives outside the app, so the link is never followed out of the root.
+  // The file is read through one descriptor opened from a contained path
+  // (see readInsideRoot for how each platform closes the retarget race).
+  const tokens = readInsideRoot(opts.root, tokensPath);
+  if (tokens.kind === 'missing') {
     failures.push(`${prefix} ${TOKENS_FILE}: missing, no --accent token`);
+  } else if (tokens.kind === 'outside') {
+    failures.push(`${prefix} ${TOKENS_FILE}: tokens.css points outside --root`);
   } else {
-    // A fixture could link tokens.css at a file with the right token that
-    // lives outside the app, so the link is never followed out of the root.
-    // The file is read through one descriptor opened from a contained path
-    // (see readInsideRoot for how each platform closes the retarget race).
-    const tokens = readInsideRoot(opts.root, tokensPath);
-    if (tokens === null) {
-      failures.push(
-        `${prefix} ${TOKENS_FILE}: tokens.css points outside --root`,
-      );
-    } else {
-      if (hasOld(tokens)) {
-        failures.push(`${prefix} ${TOKENS_FILE}: old accent ${oldHex}`);
-      }
-      const failure = accentTokenFailure(tokens, newHex);
-      if (failure) failures.push(`${prefix} ${TOKENS_FILE}: ${failure}`);
+    if (hasOld(tokens.text)) {
+      failures.push(`${prefix} ${TOKENS_FILE}: old accent ${oldHex}`);
     }
+    const failure = accentTokenFailure(tokens.text, newHex);
+    if (failure) failures.push(`${prefix} ${TOKENS_FILE}: ${failure}`);
   }
   return { ok: failures.length === 0, failures };
 }
