@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -23,6 +25,7 @@ import type {
   CommandResult,
   CommandRunner,
 } from '../src/agents/command-runner.ts';
+import { envSnapshot } from '../src/env.ts';
 import { makeTempHome } from './provision-helpers.ts';
 
 // A CommandRunner that records every tmux invocation and answers list-panes for
@@ -179,15 +182,16 @@ const RUN_DIR = '/nonexistent-evals/results/run-1';
 const STARTED_HERE = `${RUN_DIR}/gauntlet-agent/results/x/scratch\n`;
 const SERVER = 'gauntlet-1-aaaaaa';
 const OTHER_SERVER = 'gauntlet-2-bbbbbb';
+const TEARDOWN_MODULE = join(import.meta.dir, '../src/agents/agy-teardown.ts');
 
 interface FakeServer {
   readonly start?: Partial<CommandResult>;
-  readonly pid?: Partial<CommandResult>;
+  readonly panes?: Partial<CommandResult>;
   readonly kill?: Partial<CommandResult>;
 }
 
-// A pane process group. It is gone when its last member is: at `diesAt` on the
-// fake clock, or, with `needsKill`, only once SIGKILL reached the group.
+// A process group. It is gone when its last member is: at `diesAt` on the fake
+// clock, or, with `needsKill`, only once SIGKILL reached the group.
 interface FakeGroup {
   readonly diesAt?: number;
   readonly needsKill?: boolean;
@@ -196,6 +200,7 @@ interface FakeGroup {
 function makeStopWorld(
   servers: Record<string, FakeServer>,
   groups: Record<number, FakeGroup> = {},
+  snapshot: Partial<CommandResult> = { stdout: PANES_ONLY },
 ) {
   let clock = 0;
   const calls: string[][] = [];
@@ -206,8 +211,12 @@ function makeStopWorld(
       calls.push([command, ...args]);
       const server = servers[args[1] ?? ''] ?? {};
       let canned = server.kill;
-      if (args.includes('list-panes')) {
-        canned = args.includes('#{pane_pid}') ? server.pid : server.start;
+      if (command === 'ps') {
+        canned = snapshot;
+      } else if (args.includes('list-panes')) {
+        canned = args.includes('#{pane_start_path}')
+          ? server.start
+          : server.panes;
       }
       return { status: 0, stdout: '', stderr: '', ...canned };
     },
@@ -242,9 +251,22 @@ function makeStopWorld(
   };
 }
 
-function matching(pids: string): FakeServer {
-  return { start: { stdout: STARTED_HERE }, pid: { stdout: pids } };
+// A matching server with one pane per pid, on the tty `/dev/ttys<pid>`.
+function matching(...pids: (number | string)[]): FakeServer {
+  const panes = pids.map((pid) => `${pid} /dev/ttys${pid}\n`).join('');
+  return { start: { stdout: STARTED_HERE }, panes: { stdout: panes } };
 }
+
+// Output of `ps -axo pid=,ppid=,pgid=,tty=` with only the pane processes of the
+// fake servers, plus two processes that belong to no pane.
+const PANES_ONLY = [
+  '    1     0     1 ??      ',
+  '   90     1    90 ttys090 ',
+  '  101     1   101 ttys101 ',
+  '  102     1   102 ttys102 ',
+  '  202     1   202 ttys202 ',
+  '',
+].join('\n');
 
 function killCall(name: string): string[] {
   return ['tmux', '-L', name, 'kill-server'];
@@ -261,7 +283,7 @@ const UNINSPECTABLE: FakeServer = {
 describe('stopRunTmuxServer', () => {
   test('panes that exit after kill-server are stopped without SIGKILL', () => {
     const world = makeStopWorld(
-      { [SERVER]: matching('101\n102\n') },
+      { [SERVER]: matching(101, 102) },
       { 101: { diesAt: 200 }, 102: { diesAt: 200 } },
     );
     expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
@@ -274,7 +296,7 @@ describe('stopRunTmuxServer', () => {
 
   test('a pane that outlives the wait gets SIGKILL to its group', () => {
     const world = makeStopWorld(
-      { [SERVER]: matching('101\n') },
+      { [SERVER]: matching(101) },
       { 101: { needsKill: true } },
     );
     expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
@@ -284,28 +306,171 @@ describe('stopRunTmuxServer', () => {
     expect(world.signals).toEqual([{ pid: 101, signal: 'SIGKILL', at: 3000 }]);
   });
 
-  test('a group that outlives its pane leader is still alive', () => {
-    // The leader is gone long before the deadline; the group probe still reports
-    // the other member, so the group is signalled.
-    const killable = makeStopWorld(
-      { [SERVER]: matching('101\n') },
-      { 101: { needsKill: true } },
-    );
-    expect(stopRunTmuxServer(RUN_DIR, killable.opts)).toEqual({
-      found: true,
-      stopped: true,
-    });
-    expect(killable.signals.map((s) => [s.pid, s.signal])).toEqual([
-      [101, 'SIGKILL'],
-    ]);
+  // Gauntlet types the agent into a pane's interactive bash, whose job control
+  // puts it in a group of its own.
+  for (const [label, rows] of [
+    ['a job of the pane shell', ['  301   101   301 ttys101']],
+    // The agent has left the tty, and the job between it and the pane has not.
+    [
+      'a deeper descendant in its own session',
+      ['  301   250   301 ??', '  250   101   101 ttys101'],
+    ],
+    // Its parent exited, so launchd adopted it: only the tty ties it here.
+    ['a process known only by its tty', ['  300     1   301 ttys101']],
+  ] as const) {
+    test(`${label} is waited on and gets SIGKILL`, () => {
+      const snapshot = { stdout: `${PANES_ONLY}${rows.join('\n')}\n` };
+      const killable = makeStopWorld(
+        { [SERVER]: matching(101) },
+        { 101: { diesAt: 0 }, 301: { needsKill: true } },
+        snapshot,
+      );
+      expect(stopRunTmuxServer(RUN_DIR, killable.opts)).toEqual({
+        found: true,
+        stopped: true,
+      });
+      expect(killable.signals).toEqual([
+        { pid: 301, signal: 'SIGKILL', at: 3000 },
+      ]);
+      // Only the pane's own processes are ever touched.
+      expect(new Set(killable.probed)).toEqual(new Set([101, 301]));
 
-    const immortal = makeStopWorld({ [SERVER]: matching('101\n') });
-    expect(stopRunTmuxServer(RUN_DIR, immortal.opts)).toEqual({
-      found: true,
-      stopped: false,
-      alive: [101],
+      const immortal = makeStopWorld(
+        { [SERVER]: matching(101) },
+        { 101: { diesAt: 0 } },
+        snapshot,
+      );
+      expect(stopRunTmuxServer(RUN_DIR, immortal.opts)).toEqual({
+        found: true,
+        stopped: false,
+        alive: [301],
+      });
     });
+  }
+
+  test('one snapshot is taken, before any kill-server', () => {
+    const world = makeStopWorld(
+      { [SERVER]: matching(101), [OTHER_SERVER]: matching(202) },
+      { 101: { diesAt: 0 }, 202: { diesAt: 0 } },
+    );
+    stopRunTmuxServer(RUN_DIR, world.opts);
+    const steps = world.calls
+      .filter((c) => c[0] === 'ps' || c.includes('kill-server'))
+      .map((c) => c.join(' '));
+    expect(steps).toEqual([
+      'ps -axo pid=,ppid=,pgid=,tty=',
+      killCall(SERVER).join(' '),
+      killCall(OTHER_SERVER).join(' '),
+    ]);
   });
+
+  test('a snapshot that cannot be trusted is unknown and kills nothing', () => {
+    for (const snapshot of [
+      { status: 1, stdout: PANES_ONLY },
+      { status: null, stdout: '' },
+      { stdout: '' },
+      // Unreadable lines, although every pane is listed.
+      { stdout: `${PANES_ONLY}  301   101   301\n` },
+      { stdout: `${PANES_ONLY}  301   101    -1 ttys101\n` },
+      { stdout: `${PANES_ONLY}ps: something else\n` },
+      // The pane pid is missing.
+      { stdout: '   90     1    90 ttys090\n' },
+      // A group that must never be signalled.
+      { stdout: `${PANES_ONLY}  301   101     0 ttys101\n` },
+      { stdout: `${PANES_ONLY}  301   101     1 ttys101\n` },
+    ]) {
+      const world = makeStopWorld({ [SERVER]: matching(101) }, {}, snapshot);
+      expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
+        found: 'unknown',
+        reason: expect.stringContaining(`${SERVER}: process snapshot`),
+      });
+      expect(killCalls(world.calls)).toEqual([]);
+      expect(world.probed).toEqual([]);
+      expect(world.signals).toEqual([]);
+    }
+  });
+
+  test('a pane missing from the snapshot spares only its own server', () => {
+    const world = makeStopWorld(
+      { [SERVER]: matching(999), [OTHER_SERVER]: matching(202) },
+      { 202: { diesAt: 0 } },
+    );
+    expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
+      found: 'unknown',
+      reason: expect.stringContaining(`${SERVER}: process snapshot`),
+    });
+    expect(killCalls(world.calls)).toEqual([killCall(OTHER_SERVER)]);
+  });
+
+  test.skipIf(Bun.which('tmux') === null)(
+    'an agent typed into a real pane that ignores SIGHUP is gone afterwards',
+    async () => {
+      // Short, because a Unix socket path is limited to about 104 bytes.
+      const base = mkdtempSync(join(realpathSync(tmpdir()), 't8-'));
+      const name = 'gauntlet-1-real';
+      // Every tmux client here, the function's included, gets this environment.
+      const env = { ...envSnapshot(), TMUX_TMPDIR: base };
+      const tmux = (...args: string[]): string => {
+        const r = spawnSync('tmux', ['-L', name, ...args], {
+          env,
+          encoding: 'utf8',
+        });
+        expect(r.stderr).toBe('');
+        return r.stdout;
+      };
+      let agent = 0;
+      try {
+        const scratch = join(base, 'gauntlet-agent', 'results', 'x', 'scratch');
+        mkdirSync(scratch, { recursive: true });
+        const pidFile = join(base, 'pid');
+        const script = join(base, 'agent.sh');
+        // The ignored signal survives exec, and the sleep bounds a leak.
+        writeFileSync(
+          script,
+          "trap '' HUP\necho $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n",
+        );
+
+        // The arguments of Gauntlet's TUIAdapter.start and typeAndSubmit.
+        const shell = ['bash', '--norc', '--noprofile', '-i'];
+        const size = ['-x', '120', '-y', '40'];
+        tmux('new-session', '-d', '-s', name, ...size, '-c', scratch, ...shell);
+        tmux('send-keys', '-t', name, '-l', `cd ${base} && sh agent.sh`);
+        tmux('send-keys', '-t', name, 'Enter');
+        const deadline = Date.now() + 30_000;
+        while (!existsSync(pidFile) && Date.now() < deadline) {
+          await Bun.sleep(20);
+        }
+        agent = Number(readFileSync(pidFile, 'utf8'));
+        expect(agent).toBeGreaterThan(1);
+        const pane = Number(tmux('list-panes', '-a', '-F', '#{pane_pid}'));
+        // The agent leads a group of its own, or this test proves nothing.
+        expect(agent).not.toBe(pane);
+        expect(groupAlive(agent)).toBe(true);
+
+        // A child process, so the function's defaults see the private
+        // TMUX_TMPDIR and the shared socket directory is out of reach.
+        const call = `
+          import { stopRunTmuxServer } from ${JSON.stringify(TEARDOWN_MODULE)};
+          const listSockets = () => ({ ok: true, names: [${JSON.stringify(name)}] });
+          console.log(JSON.stringify(stopRunTmuxServer(${JSON.stringify(base)}, { listSockets })));
+        `;
+        const r = spawnSync(process.execPath, ['-e', call], {
+          env,
+          encoding: 'utf8',
+        });
+        expect(r.stderr).toBe('');
+        expect(groupAlive(agent)).toBe(false);
+        expect(JSON.parse(r.stdout)).toEqual({ found: true, stopped: true });
+      } finally {
+        spawnSync('tmux', ['-L', name, 'kill-server'], { env });
+        if (agent > 1 && groupAlive(agent)) {
+          process.kill(-agent, 'SIGKILL');
+        }
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+    90_000,
+  );
 
   test('the default alive probe checks the process group', async () => {
     const leader = spawn(
@@ -342,7 +507,7 @@ describe('stopRunTmuxServer', () => {
   });
 
   test('a pane that outlives both waits is reported alive', () => {
-    const world = makeStopWorld({ [SERVER]: matching('101\n') });
+    const world = makeStopWorld({ [SERVER]: matching(101) });
     expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
       found: true,
       stopped: false,
@@ -370,7 +535,7 @@ describe('stopRunTmuxServer', () => {
 
   test('a pane whose scratch directory was removed still matches', () => {
     const world = makeStopWorld(
-      { [SERVER]: matching('101\n') },
+      { [SERVER]: matching(101) },
       { 101: { diesAt: 100 } },
     );
     expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
@@ -395,7 +560,7 @@ describe('stopRunTmuxServer', () => {
               start: {
                 stdout: `${started}/gauntlet-agent/results/x/scratch\n`,
               },
-              pid: { stdout: '101\n' },
+              panes: { stdout: '101 /dev/ttys101\n' },
             },
           },
           { 101: { diesAt: 0 } },
@@ -405,6 +570,32 @@ describe('stopRunTmuxServer', () => {
           stopped: true,
         });
       }
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  test('a pane started through a symlink on disk matches', () => {
+    const base = mkdtempSync(join(realpathSync(tmpdir()), 'agy-stop-'));
+    try {
+      const real = join(base, 'real-run');
+      const scratch = join('gauntlet-agent', 'results', 'x', 'scratch');
+      mkdirSync(join(real, scratch), { recursive: true });
+      const link = join(base, 'link-run');
+      symlinkSync(real, link);
+      const world = makeStopWorld(
+        {
+          [SERVER]: {
+            ...matching(101),
+            start: { stdout: `${join(link, scratch)}\n` },
+          },
+        },
+        { 101: { diesAt: 0 } },
+      );
+      expect(stopRunTmuxServer(real, world.opts)).toEqual({
+        found: true,
+        stopped: true,
+      });
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
@@ -426,6 +617,41 @@ describe('stopRunTmuxServer', () => {
       rmSync(base, { recursive: true, force: true });
     }
   });
+
+  test('a TMUX_TMPDIR that tmux would ignore is not proof of absence', () => {
+    // tmux falls back to /tmp for an empty value and for a missing directory.
+    // Child processes, so each has its own environment.
+    const base = mkdtempSync(join(tmpdir(), 'agy-stop-'));
+    const evaluate = (expression: string, value: string): unknown => {
+      const call = `
+        import { listGauntletSocketsStrict, strictSocketDir } from ${JSON.stringify(TEARDOWN_MODULE)};
+        console.log(JSON.stringify(${expression}));
+      `;
+      const r = spawnSync(process.execPath, ['-e', call], {
+        env: { ...envSnapshot(), TMUX_TMPDIR: value },
+        encoding: 'utf8',
+      });
+      expect(r.stderr).toBe('');
+      return JSON.parse(r.stdout);
+    };
+    try {
+      const own = `tmux-${process.getuid?.()}`;
+      // The path only: listing it would read the shared socket directory.
+      expect(evaluate('strictSocketDir()', '')).toBe(`/tmp/${own}`);
+      expect(evaluate('strictSocketDir()', base)).toBe(join(base, own));
+      const missing = join(base, 'missing');
+      expect(evaluate('listGauntletSocketsStrict()', missing)).toEqual({
+        ok: false,
+        reason: expect.stringContaining(missing),
+      });
+      expect(evaluate('listGauntletSocketsStrict()', base)).toEqual({
+        ok: true,
+        names: [],
+      });
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   test('the strict listing returns the sorted gauntlet sockets', () => {
     const base = mkdtempSync(join(tmpdir(), 'agy-stop-'));
@@ -523,14 +749,21 @@ describe('stopRunTmuxServer', () => {
     }
   });
 
-  test('a failed or empty pane-pid query on the matched server is unknown', () => {
-    for (const pid of [{ status: 1, stdout: '101\n' }, { stdout: '' }]) {
+  test('a failed or unusable pane query on the matched server is unknown', () => {
+    for (const panes of [
+      { status: 1, stdout: '101 /dev/ttys101\n' },
+      { stdout: '' },
+      // No tty, or ps's placeholder for none, which most daemons share.
+      { stdout: '101 \n' },
+      { stdout: '101 /dev/\n' },
+      { stdout: '101 ??\n' },
+    ]) {
       const world = makeStopWorld({
-        [SERVER]: { start: { stdout: STARTED_HERE }, pid },
+        [SERVER]: { start: { stdout: STARTED_HERE }, panes },
       });
       expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
         found: 'unknown',
-        reason: expect.stringContaining(`${SERVER}: pane pid`),
+        reason: expect.stringContaining(`${SERVER}: pane query`),
       });
       expect(killCalls(world.calls)).toEqual([]);
     }
@@ -538,10 +771,10 @@ describe('stopRunTmuxServer', () => {
 
   test('a pane pid of 1 or below, or not a pid, is never signalled', () => {
     for (const bad of ['1', '0', '-1', '-101', '1.5', '4294967297', 'x', ' ']) {
-      const world = makeStopWorld({ [SERVER]: matching(`101\n${bad}\n`) });
+      const world = makeStopWorld({ [SERVER]: matching(101, bad) });
       expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
         found: 'unknown',
-        reason: expect.stringContaining(`${SERVER}: pane pid`),
+        reason: expect.stringContaining(`${SERVER}: pane query`),
       });
       expect(killCalls(world.calls)).toEqual([]);
       expect(world.probed).toEqual([]);
@@ -551,7 +784,7 @@ describe('stopRunTmuxServer', () => {
 
   test('a failing socket listed first does not hide a later match', () => {
     const exits = makeStopWorld(
-      { [SERVER]: UNINSPECTABLE, [OTHER_SERVER]: matching('101\n') },
+      { [SERVER]: UNINSPECTABLE, [OTHER_SERVER]: matching(101) },
       { 101: { diesAt: 100 } },
     );
     expect(stopRunTmuxServer(RUN_DIR, exits.opts)).toEqual({
@@ -562,7 +795,7 @@ describe('stopRunTmuxServer', () => {
 
     const survives = makeStopWorld({
       [SERVER]: UNINSPECTABLE,
-      [OTHER_SERVER]: matching('101\n'),
+      [OTHER_SERVER]: matching(101),
     });
     expect(stopRunTmuxServer(RUN_DIR, survives.opts)).toEqual({
       found: true,
@@ -573,7 +806,7 @@ describe('stopRunTmuxServer', () => {
 
   test('every matching server is stopped and their panes pooled', () => {
     const world = makeStopWorld(
-      { [SERVER]: matching('101\n'), [OTHER_SERVER]: matching('202\n') },
+      { [SERVER]: matching(101), [OTHER_SERVER]: matching(202) },
       { 101: { diesAt: 100 } },
     );
     expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
@@ -591,7 +824,7 @@ describe('stopRunTmuxServer', () => {
     // Without -u, a tmux client in a non-UTF-8 locale prints `_` for each
     // non-ASCII character of a start path, and the server is not matched.
     const world = makeStopWorld(
-      { [SERVER]: matching('101\n') },
+      { [SERVER]: matching(101) },
       { 101: { diesAt: 0 } },
     );
     stopRunTmuxServer(RUN_DIR, world.opts);
@@ -604,7 +837,7 @@ describe('stopRunTmuxServer', () => {
 
   test('a failed kill-server is decided by the wait and SIGKILL', () => {
     const world = makeStopWorld(
-      { [SERVER]: { ...matching('101\n'), kill: { status: 1 } } },
+      { [SERVER]: { ...matching(101), kill: { status: 1 } } },
       { 101: { needsKill: true } },
     );
     expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
@@ -615,7 +848,7 @@ describe('stopRunTmuxServer', () => {
 
   test('a SIGKILL that throws leaves the group to the second wait', () => {
     // macOS answers EPERM for a group that holds only zombies.
-    const world = makeStopWorld({ [SERVER]: matching('101\n') });
+    const world = makeStopWorld({ [SERVER]: matching(101) });
     expect(
       stopRunTmuxServer(RUN_DIR, {
         ...world.opts,

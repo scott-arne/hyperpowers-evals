@@ -1,6 +1,6 @@
-import { readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { getEnv } from '../env.ts';
 import { type CommandRunner, defaultCommandRunner } from './command-runner.ts';
 
@@ -113,11 +113,21 @@ export type SocketListing =
   | { ok: false; reason: string };
 
 /**
+ * The directory tmux itself uses when TMUX_TMPDIR is empty: it counts as unset.
+ * `socketDir` returns a relative path for that value.
+ */
+export function strictSocketDir(): string {
+  const dir = socketDir();
+  return getEnv('TMUX_TMPDIR') === '' ? join('/tmp', dir) : dir;
+}
+
+/**
  * `listGauntletSockets` for a caller that must know whether it really looked:
- * only an absent directory is an empty listing.
+ * only a directory absent from an existing parent is an empty listing. With a
+ * TMUX_TMPDIR that does not exist, tmux puts its sockets in /tmp instead.
  */
 export function listGauntletSocketsStrict(
-  dir: string = socketDir(),
+  dir: string = strictSocketDir(),
 ): SocketListing {
   let step = 'stat';
   try {
@@ -132,7 +142,10 @@ export function listGauntletSocketsStrict(
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     if (code === 'ENOENT') {
-      return { ok: true, names: [] };
+      const parent = dirname(dir);
+      return existsSync(parent)
+        ? { ok: true, names: [] }
+        : { ok: false, reason: `socket dir ${dir}: ${parent} does not exist` };
     }
     return { ok: false, reason: `socket dir ${dir}: ${step} failed: ${code}` };
   }
@@ -147,7 +160,7 @@ export type AgentStop =
 export interface StopRunTmuxServerOptions {
   readonly runner?: CommandRunner;
   readonly listSockets?: () => SocketListing;
-  /** Whether any member of the process group *pid* leads is alive. */
+  /** Whether the process group with the id *pid* has a member. */
   readonly alive?: (pid: number) => boolean;
   readonly signalGroup?: (pid: number, signal: 'SIGKILL') => void;
   readonly now?: () => number;
@@ -159,8 +172,8 @@ const EXIT_WAIT_MS = 3000;
 const KILL_WAIT_MS = 1000;
 
 /**
- * Whether the process group *pgid* has a member. A tmux pane process leads its
- * own group, and probing the group catches a member that outlives the leader.
+ * Whether the process group *pgid* has a member. Probing the group and not its
+ * leader catches a member that outlives the leader.
  */
 export function groupAlive(pgid: number): boolean {
   try {
@@ -193,10 +206,11 @@ function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-// Signalling a group of 1 or below would reach every process of the user (-1) or
-// the caller's own group (0), and a value past int32 could wrap into either.
-function parsePid(line: string): number | undefined {
-  const pid = /^\d+$/.test(line) ? Number(line) : 0;
+// Also the check for a group id. Signalling a group of 1 or below would reach
+// every process of the user (-1) or the caller's own group (0), and a value past
+// int32 could wrap into either.
+function parsePid(text: string): number | undefined {
+  const pid = /^\d+$/.test(text) ? Number(text) : 0;
   return pid > 1 && pid <= 0x7fffffff ? pid : undefined;
 }
 
@@ -223,17 +237,108 @@ function queryPanes(
   return { ok: true, lines: r.stdout.split('\n').filter((l) => l !== '') };
 }
 
+interface Pane {
+  readonly pid: number;
+  /** As `ps` prints it, without `/dev/`. */
+  readonly tty: string;
+}
+
+// The panes of a server, or undefined when a line does not name a usable pid and
+// a tty. The tty must be a device path: `ps` prints `??` for every process
+// without one, so a pane without a tty would otherwise match every daemon.
+function parsePanes(lines: string[]): Pane[] | undefined {
+  const panes: Pane[] = [];
+  for (const line of lines) {
+    const [, pidText = '', tty = ''] =
+      /^(\d+) \/dev\/([^\s?]+)$/.exec(line) ?? [];
+    const pid = parsePid(pidText);
+    if (pid === undefined) {
+      return undefined;
+    }
+    panes.push({ pid, tty });
+  }
+  return panes.length > 0 ? panes : undefined;
+}
+
+interface ProcessRow {
+  readonly pid: number;
+  readonly ppid: number;
+  readonly pgid: string;
+  readonly tty: string;
+}
+
+type Snapshot = { ok: true; rows: ProcessRow[] } | { ok: false; error: string };
+
+function snapshotProcesses(runner: CommandRunner): Snapshot {
+  const r = runner.run('ps', ['-axo', 'pid=,ppid=,pgid=,tty=']);
+  if (r.status !== 0) {
+    return { ok: false, error: `ps failed: ${r.stderr.trim()}` };
+  }
+  const rows: ProcessRow[] = [];
+  for (const line of r.stdout.split('\n').filter((l) => l !== '')) {
+    const [, pid, ppid, pgid, tty] =
+      /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s*$/.exec(line) ?? [];
+    if (pgid === undefined || tty === undefined) {
+      return { ok: false, error: `unreadable line: ${line}` };
+    }
+    rows.push({ pid: Number(pid), ppid: Number(ppid), pgid, tty });
+  }
+  return { ok: true, rows };
+}
+
+type PaneGroups = { ok: true; groups: number[] } | { ok: false; error: string };
+
+// The process groups that must be gone before the agent counts as stopped.
+// Gauntlet types the agent into a pane's interactive bash, whose job control
+// gives it a group of its own, so the pane's group alone would miss it.
+function paneGroups(panes: Pane[], rows: ProcessRow[]): PaneGroups {
+  const tree = new Set(panes.map((pane) => pane.pid));
+  for (const pid of tree) {
+    if (!rows.some((row) => row.pid === pid)) {
+      return { ok: false, error: `pane pid ${pid} is not listed` };
+    }
+  }
+  // The iteration also visits the pids it adds, so it reaches every depth.
+  for (const pid of tree) {
+    for (const row of rows) {
+      if (row.ppid === pid) {
+        tree.add(row.pid);
+      }
+    }
+  }
+  const ttys = new Set(panes.map((pane) => pane.tty));
+  const groups: number[] = [];
+  for (const row of rows) {
+    if (!tree.has(row.pid) && !ttys.has(row.tty)) {
+      continue;
+    }
+    const group = parsePid(row.pgid);
+    if (group === undefined) {
+      return { ok: false, error: `pid ${row.pid} has group ${row.pgid}` };
+    }
+    groups.push(group);
+  }
+  return { ok: true, groups };
+}
+
 /**
  * Stop every gauntlet tmux server with a pane started under *runDir*'s results
- * directory, and report whether every pane process group exited.
+ * directory, and report whether the processes of its panes exited: the process
+ * groups of each pane's process tree and of everything on its tty, as one `ps`
+ * snapshot shows them before the first `kill-server`. `alive` lists the groups
+ * that survived SIGKILL.
  *
  * The match reads tmux's recorded start path and needs nothing on disk, because
  * the Coding-Agent can rename or remove what is in the run directory.
  *
  * `found: false` is proof that no such server exists. Anything that could not
- * be inspected is `found: 'unknown'`, unless a matched pane is still alive.
+ * be inspected is `found: 'unknown'`, unless a watched group is still alive.
  * A server whose socket was unlinked or renamed cannot be found this way and
  * reads as `found: false`.
+ *
+ * Not seen, and so not covered by `stopped: true`: a process that left both the
+ * pane's process tree and its tty before the snapshot (a daemon), and one that
+ * starts after the snapshot in a group of its own.
  */
 export function stopRunTmuxServer(
   runDir: string,
@@ -259,8 +364,7 @@ export function stopRunTmuxServer(
       prefixes.some((prefix) => candidate.startsWith(prefix)),
     );
 
-  const servers: string[] = [];
-  const pids = new Set<number>();
+  const matched: { name: string; panes: Pane[] }[] = [];
   const failures: string[] = [];
   for (const name of listing.names) {
     const started = queryPanes(name, '#{pane_start_path}', runner);
@@ -276,16 +380,28 @@ export function stopRunTmuxServer(
     if (!started.lines.some(startedInRun)) {
       continue;
     }
-    const panes = queryPanes(name, '#{pane_pid}', runner);
-    const parsed = panes.ok ? panes.lines.map(parsePid) : [];
-    if (parsed.length === 0 || parsed.includes(undefined)) {
-      failures.push(`${name}: pane pid query failed or printed no usable pid`);
+    const queried = queryPanes(name, '#{pane_pid} #{pane_tty}', runner);
+    const panes = queried.ok ? parsePanes(queried.lines) : undefined;
+    if (panes === undefined) {
+      failures.push(`${name}: pane query failed or printed no usable pid, tty`);
       continue;
     }
-    servers.push(name);
-    for (const pid of parsed) {
-      if (pid !== undefined) {
-        pids.add(pid);
+    matched.push({ name, panes });
+  }
+
+  const servers: string[] = [];
+  const groups = new Set<number>();
+  if (matched.length > 0) {
+    const snapshot = snapshotProcesses(runner);
+    for (const { name, panes } of matched) {
+      const watched = snapshot.ok ? paneGroups(panes, snapshot.rows) : snapshot;
+      if (!watched.ok) {
+        failures.push(`${name}: process snapshot: ${watched.error}`);
+        continue;
+      }
+      servers.push(name);
+      for (const group of watched.groups) {
+        groups.add(group);
       }
     }
   }
@@ -295,9 +411,9 @@ export function stopRunTmuxServer(
     runner.run('tmux', ['-L', name, 'kill-server']);
   }
 
-  const waitForExit = (groups: number[], limit: number): number[] => {
+  const waitForExit = (watched: number[], limit: number): number[] => {
     const deadline = now() + limit;
-    let left = groups.filter(alive);
+    let left = watched.filter(alive);
     while (left.length > 0 && now() < deadline) {
       sleep(POLL_MS);
       left = left.filter(alive);
@@ -305,10 +421,10 @@ export function stopRunTmuxServer(
     return left;
   };
 
-  let left = waitForExit([...pids], EXIT_WAIT_MS);
-  for (const pid of left) {
+  let left = waitForExit([...groups], EXIT_WAIT_MS);
+  for (const group of left) {
     try {
-      signalGroup(pid, 'SIGKILL');
+      signalGroup(group, 'SIGKILL');
     } catch {
       // The second wait reports a group that stayed alive.
     }
