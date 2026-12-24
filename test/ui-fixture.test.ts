@@ -349,6 +349,34 @@ chromeTest(
 );
 
 chromeTest(
+  'an inset() beside rotate: 0deg still cuts the dropdown',
+  () => {
+    const r = runCli('dropdown-zero-rotate-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.output).toContain('clip (20,40)-(370,174)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'an inset() beside translateZ still cuts the dropdown',
+  () => {
+    const r = runCli('dropdown-translatez-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.output).toContain('clip (20,40)-(370,174)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'hidden menu fails',
   () => {
     const r = runCli('dropdown-hidden.html', 'index.html', [

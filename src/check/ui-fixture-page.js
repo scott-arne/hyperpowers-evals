@@ -95,20 +95,30 @@
   }
 
   // Whether the transforms on el and its flat-tree ancestors keep x along x
-  // and y along y, unmirrored: no rotation, skew or 3D transform.
+  // and y along y, unmirrored. A turn by whole circles, and a 3D transform
+  // that leaves both axes in place, such as translateZ(), count as aligned.
   function axisAligned(el) {
     for (let a = el; a; a = flatParent(a)) {
       const cs = getComputedStyle(a);
       if (boxless(cs)) continue;
-      if (cs.rotate !== 'none' || cs.offsetPath !== 'none') return false;
+      // The angle is the last token of a computed rotate, after any axis.
+      const turn =
+        cs.rotate === 'none' ? 0 : parseFloat(cs.rotate.split(' ').at(-1));
+      if (turn % 360 !== 0 || cs.offsetPath !== 'none') return false;
       if (cs.scale.split(' ').some((v) => parseFloat(v) < 0)) return false;
-      if (cs.transform === 'none') continue;
-      // Anything but a matrix() here is a matrix3d().
-      const m = /^matrix\((.*)\)$/
-        .exec(cs.transform)?.[1]
-        .split(',')
-        .map(Number);
-      if (m?.[1] !== 0 || m[2] !== 0 || m[0] < 0 || m[3] < 0) return false;
+      const m = new DOMMatrix(cs.transform);
+      const offAxis = [
+        m.m12,
+        m.m13,
+        m.m14,
+        m.m21,
+        m.m23,
+        m.m24,
+        m.m31,
+        m.m32,
+        m.m34,
+      ];
+      if (offAxis.some((v) => v !== 0) || m.m11 < 0 || m.m22 < 0) return false;
     }
     return true;
   }
