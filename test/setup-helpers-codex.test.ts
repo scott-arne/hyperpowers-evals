@@ -60,7 +60,9 @@ describe('installCodexSuperpowersPluginHooks', () => {
       // nor results/ is staged.
       expect(existsSync(join(pluginRoot, 'evals'))).toBe(false);
       const config = await Bun.file(join(home, 'config.toml')).text();
-      expect(config).toContain('plugin_hooks = true');
+      expect(Bun.TOML.parse(config)).toMatchObject({
+        features: { plugin_hooks: true, daemon_auto_start: false },
+      });
       expect(config).toContain('[plugins."superpowers@debug"]');
       // _toml_basic_string escapes `\`->`\\` then `"`->`\"`. Cover BOTH branches:
       expect(config).toContain('[hooks.state."k\\"1"]'); // quote in key escaped
@@ -107,7 +109,9 @@ describe('installCodexSuperpowersPluginHooks', () => {
       );
       expect(existsSync(join(pluginRoot, 'skills/x.md'))).toBe(true);
       const config = await Bun.file(join(givenHome, 'config.toml')).text();
-      expect(config).toContain('plugin_hooks = true');
+      expect(Bun.TOML.parse(config)).toMatchObject({
+        features: { plugin_hooks: true, daemon_auto_start: false },
+      });
       expect(config).toContain('trusted_hash = "h"');
       // No sibling isolated-home built.
       const sibling = join(dirname(wd), `${basename(wd)}-codex-home`);

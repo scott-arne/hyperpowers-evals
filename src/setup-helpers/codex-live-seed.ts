@@ -3,7 +3,8 @@
 // rather than the approving stub in codex-seed.ts. auth.json is copied whole;
 // from the operator's config.toml only the model selection is carried over
 // (seededConfigToml), because the rest of that file configures MCP servers,
-// profiles and trusted projects the session must not inherit.
+// profiles and trusted projects the session must not inherit. The one setting
+// added is FEATURES.
 import {
   existsSync,
   lstatSync,
@@ -21,7 +22,10 @@ import type { HelperContext } from './context.ts';
 
 const NAME = 'seed_codex_plugin_cc_live';
 const VERSION_DIR = /^\d+\.\d+\.\d+$/;
-const MINIMAL_CONFIG = 'model_reasoning_effort = "medium"\n';
+// The Codex daemon outlives the agent's tmux pane, so a teardown cannot find it
+// (see stopRunTmuxServer in agents/agy-teardown.ts).
+const FEATURES = '[features]\ndaemon_auto_start = false\n';
+const MINIMAL_CONFIG = `model_reasoning_effort = "medium"\n\n${FEATURES}`;
 const MODEL_KEYS = ['model', 'model_provider', 'model_reasoning_effort'];
 
 function tomlKey(key: string): string {
@@ -99,7 +103,8 @@ function seededConfigToml(operatorConfig: string): string {
       }
     }
   }
-  return lines.length === 0 ? '' : `${lines.join('\n')}\n`;
+  // Last, because a key written after a table header would belong to the table.
+  return [...lines, '', FEATURES].join('\n');
 }
 
 function compareVersions(a: string, b: string): number {

@@ -215,6 +215,10 @@ export class CodexAgent implements CodingAgent {
 
 // Enable plugins/hooks and the superpowers@debug plugin. The trailing
 // trusted-hash block is appended later by appendTrustedHook.
+//
+// daemon_auto_start is off because Codex otherwise runs its turns in a daemon
+// that outlives the tmux pane and is no descendant of it, so stopRunTmuxServer
+// (agy-teardown.ts) would report the agent stopped while it still works.
 function writePluginHooksConfig(configPath: string): void {
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(
@@ -224,6 +228,7 @@ function writePluginHooksConfig(configPath: string): void {
       'plugins = true',
       'hooks = true',
       'plugin_hooks = true',
+      'daemon_auto_start = false',
       '',
       '[plugins."superpowers@debug"]',
       'enabled = true',

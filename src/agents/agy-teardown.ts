@@ -283,21 +283,22 @@ function snapshotProcesses(runner: CommandRunner): Snapshot {
     }
     rows.push({ pid: Number(pid), ppid: Number(ppid), pgid, tty });
   }
+  if (rows.length === 0) {
+    return { ok: false, error: 'ps listed no process' };
+  }
   return { ok: true, rows };
 }
 
-type PaneGroups = { ok: true; groups: number[] } | { ok: false; error: string };
+type Groups = { ok: true; groups: number[] } | { ok: false; error: string };
 
-// The process groups that must be gone before the agent counts as stopped.
-// Gauntlet types the agent into a pane's interactive bash, whose job control
-// gives it a group of its own, so the pane's group alone would miss it.
-function paneGroups(panes: Pane[], rows: ProcessRow[]): PaneGroups {
-  const tree = new Set(panes.map((pane) => pane.pid));
-  for (const pid of tree) {
-    if (!rows.some((row) => row.pid === pid)) {
-      return { ok: false, error: `pane pid ${pid} is not listed` };
-    }
-  }
+// The groups of the processes *roots*, of all their descendants and of
+// everything on *ttys*.
+function groupsOf(
+  roots: number[],
+  ttys: ReadonlySet<string>,
+  rows: ProcessRow[],
+): Groups {
+  const tree = new Set(roots);
   // The iteration also visits the pids it adds, so it reaches every depth.
   for (const pid of tree) {
     for (const row of rows) {
@@ -306,7 +307,6 @@ function paneGroups(panes: Pane[], rows: ProcessRow[]): PaneGroups {
       }
     }
   }
-  const ttys = new Set(panes.map((pane) => pane.tty));
   const groups: number[] = [];
   for (const row of rows) {
     if (!tree.has(row.pid) && !ttys.has(row.tty)) {
@@ -321,12 +321,42 @@ function paneGroups(panes: Pane[], rows: ProcessRow[]): PaneGroups {
   return { ok: true, groups };
 }
 
+// The process groups that must be gone before the agent counts as stopped.
+// Gauntlet types the agent into a pane's interactive bash, whose job control
+// gives it a group of its own, so the pane's group alone would miss it.
+function paneGroups(panes: Pane[], rows: ProcessRow[]): Groups {
+  const pids = panes.map((pane) => pane.pid);
+  for (const pid of pids) {
+    if (!rows.some((row) => row.pid === pid)) {
+      return { ok: false, error: `pane pid ${pid} is not listed` };
+    }
+  }
+  return groupsOf(pids, new Set(panes.map((pane) => pane.tty)), rows);
+}
+
+// The groups to kill once the servers are gone and the groups *left* are not.
+// It starts from the members of those groups and not from pids of the first
+// snapshot: a pid can be reused in between, the id of a group that never emptied
+// cannot. A pane's tty counts only while a member still holds it, because macOS
+// gives the tty of a dead pane to the next terminal the user opens.
+function survivorGroups(
+  left: number[],
+  paneTtys: ReadonlySet<string>,
+  rows: ProcessRow[],
+): Groups {
+  const members = rows.filter((row) => left.includes(Number(row.pgid)));
+  const held = members.map((row) => row.tty).filter((tty) => paneTtys.has(tty));
+  const pids = members.map((row) => row.pid);
+  return groupsOf(pids, new Set(held), rows);
+}
+
 /**
  * Stop every gauntlet tmux server with a pane started under *runDir*'s results
  * directory, and report whether the processes of its panes exited: the process
  * groups of each pane's process tree and of everything on its tty, as one `ps`
- * snapshot shows them before the first `kill-server`. `alive` lists the groups
- * that survived SIGKILL.
+ * snapshot shows them before the first `kill-server`. When some outlive the
+ * first wait, a second snapshot adds what they started since, and all of it gets
+ * SIGKILL. `alive` lists the groups that survived that.
  *
  * The match reads tmux's recorded start path and needs nothing on disk, because
  * the Coding-Agent can rename or remove what is in the run directory.
@@ -336,9 +366,12 @@ function paneGroups(panes: Pane[], rows: ProcessRow[]): PaneGroups {
  * A server whose socket was unlinked or renamed cannot be found this way and
  * reads as `found: false`.
  *
- * Not seen, and so not covered by `stopped: true`: a process that left both the
- * pane's process tree and its tty before the snapshot (a daemon), and one that
- * starts after the snapshot in a group of its own.
+ * Not seen, and so covered by neither `stopped: true` nor `found: false`: a
+ * process that left both the pane's process tree and its tty before a snapshot
+ * (a daemon), and one started after the first snapshot in a group of its own,
+ * unless the second snapshot finds it below a survivor. Codex runs its turns in
+ * such a daemon by default, so every Codex config an eval run gets turns it off
+ * (`daemon_auto_start = false`); one that is turned back on is not seen.
  */
 export function stopRunTmuxServer(
   runDir: string,
@@ -390,6 +423,7 @@ export function stopRunTmuxServer(
   }
 
   const servers: string[] = [];
+  const paneTtys = new Set<string>();
   const groups = new Set<number>();
   if (matched.length > 0) {
     const snapshot = snapshotProcesses(runner);
@@ -400,6 +434,9 @@ export function stopRunTmuxServer(
         continue;
       }
       servers.push(name);
+      for (const pane of panes) {
+        paneTtys.add(pane.tty);
+      }
       for (const group of watched.groups) {
         groups.add(group);
       }
@@ -422,14 +459,25 @@ export function stopRunTmuxServer(
   };
 
   let left = waitForExit([...groups], EXIT_WAIT_MS);
-  for (const group of left) {
-    try {
-      signalGroup(group, 'SIGKILL');
-    } catch {
-      // The second wait reports a group that stayed alive.
+  if (left.length > 0) {
+    const snapshot = snapshotProcesses(runner);
+    const found = snapshot.ok
+      ? survivorGroups(left, paneTtys, snapshot.rows)
+      : snapshot;
+    if (found.ok) {
+      left = [...new Set([...left, ...found.groups])];
+    } else {
+      failures.push(`second process snapshot: ${found.error}`);
     }
+    for (const group of left) {
+      try {
+        signalGroup(group, 'SIGKILL');
+      } catch {
+        // The second wait reports a group that stayed alive.
+      }
+    }
+    left = waitForExit(left, KILL_WAIT_MS);
   }
-  left = waitForExit(left, KILL_WAIT_MS);
 
   if (left.length > 0) {
     return { found: true, stopped: false, alive: left };
