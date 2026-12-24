@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { envSnapshot } from './env.ts';
 import { repoRoot } from './paths.ts';
 
-/** Raised when a scenario's `setup.sh` exits non-zero; carries its output. */
+/** Raised when a scenario's `setup.sh` fails; carries its output. */
 export class SetupError extends Error {}
 
 /**
@@ -14,8 +14,9 @@ export class SetupError extends Error {}
  *
  * A missing `setup.sh` is a silent no-op; a spawn-level failure (e.g. a
  * non-executable file — `spawnSync` sets `proc.error` with `status` null) throws,
- * rather than being swallowed by the exit-code guard; and a non-zero exit throws
- * a {@link SetupError} carrying the captured stdout and stderr.
+ * rather than being swallowed by the exit-code guard; and a non-zero exit or a
+ * death by signal throws a {@link SetupError} carrying the captured stdout and
+ * stderr.
  */
 export function runSetup(
   scenarioDir: string,
@@ -55,9 +56,12 @@ export function runSetup(
       `setup.sh failed to spawn (${(proc.error as NodeJS.ErrnoException).code ?? proc.error.message})`,
     );
   }
-  if ((proc.status ?? 0) !== 0) {
+  // A null status means a signal ended the script, which is not a success.
+  if (proc.status !== 0) {
+    const ended =
+      proc.status === null ? `killed by ${proc.signal}` : `exit ${proc.status}`;
     throw new SetupError(
-      `setup.sh failed (exit ${proc.status})\nstdout:\n${proc.stdout}\nstderr:\n${proc.stderr}`,
+      `setup.sh failed (${ended})\nstdout:\n${proc.stdout}\nstderr:\n${proc.stderr}`,
     );
   }
 }
