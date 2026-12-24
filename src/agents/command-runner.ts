@@ -13,10 +13,14 @@ export interface CommandOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   // Data written to the child's stdin (e.g. an API key piped to `codex login`).
   readonly input?: string;
+  // Milliseconds after which the child gets SIGKILL; the status is then null.
+  // Without it the call waits for as long as the child runs.
+  readonly timeoutMs?: number;
 }
 
 export interface CommandResult {
-  // Exit status, or null when the process could not be spawned / was signalled.
+  // Exit status, or null when the process could not be spawned, was signalled or
+  // ran into the timeout.
   readonly status: number | null;
   readonly stdout: string;
   readonly stderr: string;
@@ -43,6 +47,9 @@ export class SpawnCommandRunner implements CommandRunner {
       env: options?.env === undefined ? undefined : { ...options.env },
       input: options?.input,
       encoding: 'utf8',
+      ...(options?.timeoutMs === undefined
+        ? {}
+        : { timeout: options.timeoutMs, killSignal: 'SIGKILL' as const }),
     });
     return {
       status: proc.status,

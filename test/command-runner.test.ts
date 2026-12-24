@@ -22,6 +22,24 @@ test('SpawnCommandRunner reports a non-zero status', () => {
   expect(result.status).toBe(3);
 });
 
+test('SpawnCommandRunner ends a command at its timeout with a null status', () => {
+  // SIGTERM would not end it, and the ignored signal survives exec.
+  const script = "trap '' TERM; exec sleep 20";
+  const start = Date.now();
+  const result = new SpawnCommandRunner().run('sh', ['-c', script], {
+    timeoutMs: 1000,
+  });
+  expect(result.status).toBeNull();
+  expect(Date.now() - start).toBeLessThan(15_000);
+}, 30_000);
+
+test('SpawnCommandRunner returns the result of a command inside its timeout', () => {
+  const result = new SpawnCommandRunner().run('printf', ['hello'], {
+    timeoutMs: 20_000,
+  });
+  expect(result).toEqual({ status: 0, stdout: 'hello', stderr: '' });
+}, 30_000);
+
 test('defaultCommandRunner is the real spawn runner', () => {
   expect(defaultCommandRunner).toBeInstanceOf(SpawnCommandRunner);
 });

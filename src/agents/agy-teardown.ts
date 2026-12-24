@@ -170,6 +170,9 @@ export interface StopRunTmuxServerOptions {
 const POLL_MS = 50;
 const EXIT_WAIT_MS = 3000;
 const KILL_WAIT_MS = 1000;
+// For every tmux and ps call: a server that hangs must not block the signal
+// handler. A call that runs into it has a null status, so it counts as failed.
+const COMMAND_OPTIONS = { timeoutMs: 5000 };
 
 /**
  * Whether the process group *pgid* has a member. Probing the group and not its
@@ -230,7 +233,7 @@ function queryPanes(
   // -u: in a non-UTF-8 locale tmux prints `_` for each non-ASCII character,
   // and a start path altered that way matches nothing.
   const args = ['-L', name, '-u', 'list-panes', '-a', '-F', format];
-  const r = runner.run('tmux', args);
+  const r = runner.run('tmux', args, COMMAND_OPTIONS);
   if (r.status !== 0) {
     return { ok: false, stderr: r.stderr };
   }
@@ -270,7 +273,11 @@ interface ProcessRow {
 type Snapshot = { ok: true; rows: ProcessRow[] } | { ok: false; error: string };
 
 function snapshotProcesses(runner: CommandRunner): Snapshot {
-  const r = runner.run('ps', ['-axo', 'pid=,ppid=,pgid=,tty=']);
+  const r = runner.run(
+    'ps',
+    ['-axo', 'pid=,ppid=,pgid=,tty='],
+    COMMAND_OPTIONS,
+  );
   if (r.status !== 0) {
     return { ok: false, error: `ps failed: ${r.stderr.trim()}` };
   }
@@ -334,20 +341,46 @@ function paneGroups(panes: Pane[], rows: ProcessRow[]): Groups {
   return groupsOf(pids, new Set(panes.map((pane) => pane.tty)), rows);
 }
 
-// The groups to kill once the servers are gone and the groups *left* are not.
-// It starts from the members of those groups and not from pids of the first
-// snapshot: a pid can be reused in between, the id of a group that never emptied
-// cannot. A pane's tty counts only while a member still holds it, because macOS
-// gives the tty of a dead pane to the next terminal the user opens.
+type Survivors =
+  | { ok: true; watched: number[]; proven: number[] }
+  | { ok: false; error: string };
+
+// What to wait on and what to kill once the servers are gone and the groups
+// *left* are not. Both start from the members of those groups and not from pids
+// of the first snapshot, which can be reused in between.
+//
+// A group id can be reused too, when the group empties between two probes. So
+// `proven`, the groups to kill, starts only from groups with a process that the
+// *first* snapshot already listed in them. The others are only waited on.
 function survivorGroups(
   left: number[],
   paneTtys: ReadonlySet<string>,
+  first: ProcessRow[],
   rows: ProcessRow[],
-): Groups {
+): Survivors {
+  const identity = (row: ProcessRow): string => `${row.pid} ${row.pgid}`;
+  const listed = new Set(first.map(identity));
+  const kept = new Set(
+    rows.filter((row) => listed.has(identity(row))).map((row) => row.pgid),
+  );
   const members = rows.filter((row) => left.includes(Number(row.pgid)));
-  const held = members.map((row) => row.tty).filter((tty) => paneTtys.has(tty));
-  const pids = members.map((row) => row.pid);
-  return groupsOf(pids, new Set(held), rows);
+  // A pane's tty counts only while a member still holds it, because macOS gives
+  // the tty of a dead pane to the next terminal the user opens.
+  const reach = (from: ProcessRow[]): Groups =>
+    groupsOf(
+      from.map((row) => row.pid),
+      new Set(from.map((row) => row.tty).filter((tty) => paneTtys.has(tty))),
+      rows,
+    );
+  const watched = reach(members);
+  const proven = reach(members.filter((row) => kept.has(row.pgid)));
+  if (!watched.ok) {
+    return watched;
+  }
+  if (!proven.ok) {
+    return proven;
+  }
+  return { ok: true, watched: watched.groups, proven: proven.groups };
 }
 
 /**
@@ -355,14 +388,19 @@ function survivorGroups(
  * directory, and report whether the processes of its panes exited: the process
  * groups of each pane's process tree and of everything on its tty, as one `ps`
  * snapshot shows them before the first `kill-server`. When some outlive the
- * first wait, a second snapshot adds what they started since, and all of it gets
- * SIGKILL. `alive` lists the groups that survived that.
+ * first wait, a second snapshot adds what they started since. SIGKILL then goes
+ * to the groups it proves to be the run's: those with a process that the first
+ * snapshot listed under the same pid and group, and what the members of those
+ * groups started. The other groups are only waited on. `alive` lists the groups
+ * that are left after that. Not told apart: a group whose id was reused by a
+ * process that also got the listed pid, as the leader of a new group does.
  *
  * The match reads tmux's recorded start path and needs nothing on disk, because
  * the Coding-Agent can rename or remove what is in the run directory.
  *
  * `found: false` is proof that no such server exists. Anything that could not
- * be inspected is `found: 'unknown'`, unless a watched group is still alive.
+ * be inspected is `found: 'unknown'`, unless a watched group is still alive. A
+ * failed second snapshot always is, and nothing gets SIGKILL then.
  * A server whose socket was unlinked or renamed cannot be found this way and
  * reads as `found: false`.
  *
@@ -425,8 +463,10 @@ export function stopRunTmuxServer(
   const servers: string[] = [];
   const paneTtys = new Set<string>();
   const groups = new Set<number>();
+  let first: ProcessRow[] = [];
   if (matched.length > 0) {
     const snapshot = snapshotProcesses(runner);
+    first = snapshot.ok ? snapshot.rows : [];
     for (const { name, panes } of matched) {
       const watched = snapshot.ok ? paneGroups(panes, snapshot.rows) : snapshot;
       if (!watched.ok) {
@@ -445,7 +485,7 @@ export function stopRunTmuxServer(
 
   // The status is not read: the liveness wait and SIGKILL decide.
   for (const name of servers) {
-    runner.run('tmux', ['-L', name, 'kill-server']);
+    runner.run('tmux', ['-L', name, 'kill-server'], COMMAND_OPTIONS);
   }
 
   const waitForExit = (watched: number[], limit: number): number[] => {
@@ -462,21 +502,20 @@ export function stopRunTmuxServer(
   if (left.length > 0) {
     const snapshot = snapshotProcesses(runner);
     const found = snapshot.ok
-      ? survivorGroups(left, paneTtys, snapshot.rows)
+      ? survivorGroups(left, paneTtys, first, snapshot.rows)
       : snapshot;
-    if (found.ok) {
-      left = [...new Set([...left, ...found.groups])];
-    } else {
+    if (!found.ok) {
       failures.push(`second process snapshot: ${found.error}`);
+      return { found: 'unknown', reason: failures.join('; ') };
     }
-    for (const group of left) {
+    for (const group of new Set(found.proven)) {
       try {
         signalGroup(group, 'SIGKILL');
       } catch {
         // The second wait reports a group that stayed alive.
       }
     }
-    left = waitForExit(left, KILL_WAIT_MS);
+    left = waitForExit([...new Set([...left, ...found.watched])], KILL_WAIT_MS);
   }
 
   if (left.length > 0) {

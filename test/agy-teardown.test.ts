@@ -22,6 +22,7 @@ import {
   stopRunTmuxServer,
 } from '../src/agents/agy-teardown.ts';
 import type {
+  CommandOptions,
   CommandResult,
   CommandRunner,
 } from '../src/agents/command-runner.ts';
@@ -206,11 +207,17 @@ function makeStopWorld(
   let clock = 0;
   let taken = 0;
   const calls: string[][] = [];
+  const options: (CommandOptions | undefined)[] = [];
   const probed: number[] = [];
   const signals: { pid: number; signal: string; at: number }[] = [];
   const runner: CommandRunner = {
-    run(command: string, args: readonly string[]): CommandResult {
+    run(
+      command: string,
+      args: readonly string[],
+      opts?: CommandOptions,
+    ): CommandResult {
       calls.push([command, ...args]);
+      options.push(opts);
       const server = servers[args[1] ?? ''] ?? {};
       let canned = server.kill;
       if (command === 'ps') {
@@ -227,6 +234,7 @@ function makeStopWorld(
   };
   return {
     calls,
+    options,
     probed,
     signals,
     now: () => clock,
@@ -320,7 +328,7 @@ describe('stopRunTmuxServer', () => {
       ['  301   250   301 ??', '  250   101   101 ttys101'],
     ],
     // Its parent exited, so launchd adopted it: only the tty ties it here.
-    ['a process known only by its tty', ['  300     1   301 ttys101']],
+    ['a process known only by its tty', ['  301     1   301 ttys101']],
   ] as const) {
     test(`${label} is waited on and gets SIGKILL`, () => {
       const snapshots = [
@@ -383,10 +391,10 @@ describe('stopRunTmuxServer', () => {
       'a deeper descendant of a survivor',
       `${ORPHANED_JOB}  401   350   401 ??\n  350   301   301 ??\n`,
     ],
-    // 302 joined the group after the first snapshot and outlived 301.
+    // 302 joined the group after the first snapshot.
     [
       'a child of a new member of a surviving group',
-      '  302     1   301 ??\n  401   302   401 ??\n',
+      `${ORPHANED_JOB}  302     1   301 ??\n  401   302   401 ??\n`,
     ],
     // The server did not die, so the survivor still holds the pane's tty.
     [
@@ -452,40 +460,64 @@ describe('stopRunTmuxServer', () => {
     });
   }
 
-  test('a failed second snapshot still kills the known groups', () => {
+  // Group 301 emptied between two probes and its id was reused, or its listed
+  // processes left it to a newer one: the snapshot cannot tell which.
+  // Pid 102 was listed, but in another group.
+  test('a group without a process the first snapshot listed is never signalled', () => {
+    const snapshots = [
+      { stdout: `${PANES_ONLY}${JOB}  302   101   302 ttys101\n` },
+      {
+        stdout: `${NO_PANES}  777     1   301 ttys500\n  102   777   301 ttys500\n  778   777   778 ttys500\n  302     1   302 ??\n`,
+      },
+    ];
+    const stays = makeStopWorld(
+      { [SERVER]: matching(101) },
+      { 101: { diesAt: 0 }, 302: { needsKill: true }, 778: { diesAt: 0 } },
+      ...snapshots,
+    );
+    expect(stopRunTmuxServer(RUN_DIR, stays.opts)).toEqual({
+      found: true,
+      stopped: false,
+      alive: [301],
+    });
+    expect(stays.signals.map((s) => s.pid)).toEqual([302]);
+
+    // What such a group started is waited on too, since it may be the run's.
+    const leaves = makeStopWorld(
+      { [SERVER]: matching(101) },
+      { 101: { diesAt: 0 }, 301: { diesAt: 3500 }, 302: { needsKill: true } },
+      ...snapshots,
+    );
+    expect(stopRunTmuxServer(RUN_DIR, leaves.opts)).toEqual({
+      found: true,
+      stopped: false,
+      alive: [778],
+    });
+    expect(leaves.signals.map((s) => s.pid)).toEqual([302]);
+  });
+
+  test('a failed second snapshot is unknown and signals nothing', () => {
     for (const second of [
       { status: 1, stdout: `${NO_PANES}${ORPHANED_JOB}` },
+      // A `ps` that timed out.
+      { status: null, stdout: `${NO_PANES}${ORPHANED_JOB}` },
       { stdout: '' },
       { stdout: `${NO_PANES}${ORPHANED_JOB}ps: something else\n` },
       // A group that must never be signalled.
       { stdout: `${NO_PANES}${ORPHANED_JOB}  401   301     1 ??\n` },
       { stdout: `${NO_PANES}${ORPHANED_JOB}  401   301     0 ??\n` },
     ]) {
-      const first = { stdout: `${PANES_ONLY}${JOB}` };
-      const killable = makeStopWorld(
+      const world = makeStopWorld(
         { [SERVER]: matching(101) },
-        { 101: { diesAt: 0 }, 301: { needsKill: true } },
-        first,
+        { 101: { diesAt: 0 } },
+        { stdout: `${PANES_ONLY}${JOB}` },
         second,
       );
-      expect(stopRunTmuxServer(RUN_DIR, killable.opts)).toEqual({
+      expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
         found: 'unknown',
         reason: expect.stringContaining('second process snapshot'),
       });
-      expect(killable.signals.map((s) => s.pid)).toEqual([301]);
-
-      const immortal = makeStopWorld(
-        { [SERVER]: matching(101) },
-        { 101: { diesAt: 0 } },
-        first,
-        second,
-      );
-      expect(stopRunTmuxServer(RUN_DIR, immortal.opts)).toEqual({
-        found: true,
-        stopped: false,
-        alive: [301],
-      });
-      expect(immortal.signals.map((s) => s.pid)).toEqual([301]);
+      expect(world.signals).toEqual([]);
     }
   });
 
@@ -863,7 +895,7 @@ describe('stopRunTmuxServer', () => {
   test('a list-panes failing with another message is unknown', () => {
     for (const start of [
       { status: 1, stderr: 'permission denied\n' },
-      // A missing tmux or a signalled one: no status at all.
+      // A missing tmux, or one killed at the timeout: no status at all.
       { status: null, stderr: '' },
     ]) {
       const world = makeStopWorld({ [SERVER]: { start } });
@@ -877,6 +909,7 @@ describe('stopRunTmuxServer', () => {
   test('a failed or unusable pane query on the matched server is unknown', () => {
     for (const panes of [
       { status: 1, stdout: '101 /dev/ttys101\n' },
+      { status: null, stdout: '101 /dev/ttys101\n' },
       { stdout: '' },
       // No tty, or ps's placeholder for none, which most daemons share.
       { stdout: '101 \n' },
@@ -960,15 +993,34 @@ describe('stopRunTmuxServer', () => {
     }
   });
 
-  test('a failed kill-server is decided by the wait and SIGKILL', () => {
-    const world = makeStopWorld(
-      { [SERVER]: { ...matching(101), kill: { status: 1 } } },
-      { 101: { needsKill: true } },
-    );
-    expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
-      found: true,
-      stopped: true,
-    });
+  test('a failed or timed-out kill-server is decided by the wait and SIGKILL', () => {
+    for (const status of [1, null]) {
+      const killable = makeStopWorld(
+        { [SERVER]: { ...matching(101), kill: { status } } },
+        { 101: { needsKill: true } },
+      );
+      expect(stopRunTmuxServer(RUN_DIR, killable.opts)).toEqual({
+        found: true,
+        stopped: true,
+      });
+      const immortal = makeStopWorld({
+        [SERVER]: { ...matching(101), kill: { status } },
+      });
+      expect(stopRunTmuxServer(RUN_DIR, immortal.opts)).toEqual({
+        found: true,
+        stopped: false,
+        alive: [101],
+      });
+    }
+  });
+
+  test('every tmux and ps call carries the timeout', () => {
+    const world = makeStopWorld({ [SERVER]: matching(101) });
+    stopRunTmuxServer(RUN_DIR, world.opts);
+    expect(
+      world.calls.map((c) => c.find((a) => /^(ps|list|kill)/.test(a))),
+    ).toEqual(['list-panes', 'list-panes', 'ps', 'kill-server', 'ps']);
+    expect(world.options).toEqual(world.calls.map(() => ({ timeoutMs: 5000 })));
   });
 
   test('a SIGKILL that throws leaves the group to the second wait', () => {
