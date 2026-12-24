@@ -336,6 +336,19 @@ chromeTest(
 );
 
 chromeTest(
+  'a clip-path turned by offset-path keeps the border box',
+  () => {
+    const r = runCli('dropdown-offset-path-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'hidden menu fails',
   () => {
     const r = runCli('dropdown-hidden.html', 'index.html', [

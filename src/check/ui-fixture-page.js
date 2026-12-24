@@ -100,7 +100,7 @@
     for (let a = el; a; a = flatParent(a)) {
       const cs = getComputedStyle(a);
       if (boxless(cs)) continue;
-      if (cs.rotate !== 'none') return false;
+      if (cs.rotate !== 'none' || cs.offsetPath !== 'none') return false;
       if (cs.scale.split(' ').some((v) => parseFloat(v) < 0)) return false;
       if (cs.transform === 'none') continue;
       // Anything but a matrix() here is a matrix3d().
