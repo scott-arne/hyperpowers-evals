@@ -1116,9 +1116,12 @@ function resolveLaunchCwd(workdir: string): string {
 // so neither caller can name a different directory. A run with no home/.codex
 // (every agent but Codex) returns before the check: there is nothing to move,
 // and an output root whose workspaces/ is a symlink would otherwise fail its
-// teardown. The check and the rename are separate calls: an agent still
-// running can in principle swap home/ between them, which only stopping the
-// agent before teardown would close.
+// teardown. The check and the rename are separate calls, so an agent still
+// running can in principle swap home/ between them. The SIGINT path stops the
+// agent's tmux server first and keeps the login when it cannot confirm that the
+// agent stopped; stopRunTmuxServer (agents/agy-teardown.ts) says what that does
+// not see. The swap stays possible for those processes and from runInner's
+// finally.
 export function removeRunCodexSecrets(outRoot: string, runDir: string): void {
   const runHomeDir = join(outRoot, 'workspaces', basename(runDir), 'home');
   const codexDir = join(runHomeDir, '.codex');

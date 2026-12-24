@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runPhase } from '../src/checks/index.ts';
@@ -19,21 +19,26 @@ const SEEDS = ['1.json', '2.json', '3.json'];
 async function seedRecord(present: readonly string[]) {
   const home = mkdtempSync(join(tmpdir(), 'seed-home-'));
   const workdir = mkdtempSync(join(tmpdir(), 'seed-wd-'));
-  const seedDir = join(home, '.claude', 'tasks', 'sdd-todo-seed');
-  mkdirSync(seedDir, { recursive: true });
-  for (const name of present) writeFileSync(join(seedDir, name), '{}');
-  const { records } = await runPhase({
-    checksSh: CHECKS_SH,
-    phase: 'pre',
-    workdir,
-    repoRoot: REPO,
-    agentHome: home,
-  });
-  const record = records.find((r) =>
-    r.args[0]?.includes('sdd-todo-seed/1.json'),
-  );
-  expect(record).toBeDefined();
-  return record;
+  try {
+    const seedDir = join(home, '.claude', 'tasks', 'sdd-todo-seed');
+    mkdirSync(seedDir, { recursive: true });
+    for (const name of present) writeFileSync(join(seedDir, name), '{}');
+    const { records } = await runPhase({
+      checksSh: CHECKS_SH,
+      phase: 'pre',
+      workdir,
+      repoRoot: REPO,
+      agentHome: home,
+    });
+    const record = records.find((r) =>
+      r.args[0]?.includes('sdd-todo-seed/1.json'),
+    );
+    expect(record).toBeDefined();
+    return record;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(workdir, { recursive: true, force: true });
+  }
 }
 
 test('the seed pre-check passes with all three seeds', async () => {

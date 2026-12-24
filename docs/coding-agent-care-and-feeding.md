@@ -176,7 +176,9 @@ public CI.
 When a run ends, the runner moves `<workspace>/home/.codex` into the run record
 directory as `results/<run>/.codex-quarantine-*` and deletes `auth.json` and
 `config.toml` there. Look for a finished run's Codex session logs in that
-directory's `sessions/`, not under `home/`.
+directory's `sessions/`, not under `home/`. A run stopped by SIGINT or SIGTERM
+whose agent could not be confirmed stopped keeps the login: it exits 1, and its
+`verdict.json` names the `home/.codex` to delete once the agent is gone.
 
 ### Gemini
 

@@ -408,12 +408,14 @@ test('readInsideRoot reads an inside file and an inside symlink', () => {
   const root = linkedRoot('root/styles/real-tokens.css', {
     'root/styles/real-tokens.css': TOKENS_NEW,
   });
-  expect(readInsideRoot(root, join(root, 'styles/real-tokens.css'))).toBe(
-    TOKENS_NEW,
-  );
-  expect(readInsideRoot(root, join(root, 'styles/tokens.css'))).toBe(
-    TOKENS_NEW,
-  );
+  expect(readInsideRoot(root, join(root, 'styles/real-tokens.css'))).toEqual({
+    kind: 'text',
+    text: TOKENS_NEW,
+  });
+  expect(readInsideRoot(root, join(root, 'styles/tokens.css'))).toEqual({
+    kind: 'text',
+    text: TOKENS_NEW,
+  });
 });
 
 test('readInsideRoot never returns outside content when the target is swapped', () => {
@@ -422,11 +424,11 @@ test('readInsideRoot never returns outside content when the target is swapped', 
     'outside/evil.css': 'outside',
   });
   const outside = join(root, '../outside/evil.css');
-  const text = readInsideRoot(root, join(root, 'styles/tokens.css'), (r) => {
+  const read = readInsideRoot(root, join(root, 'styles/tokens.css'), (r) => {
     rmSync(r);
     symlinkSync(outside, r);
   });
-  expect(text).toBeNull();
+  expect(read).toEqual({ kind: 'outside' });
 });
 
 test('readInsideRoot never returns outside content when a parent is swapped', () => {
@@ -434,11 +436,11 @@ test('readInsideRoot never returns outside content when a parent is swapped', ()
     'root/styles/real-tokens.css': TOKENS_NEW,
     'outside/real-tokens.css': 'outside',
   });
-  const text = readInsideRoot(root, join(root, 'styles/tokens.css'), () => {
+  const read = readInsideRoot(root, join(root, 'styles/tokens.css'), () => {
     renameSync(join(root, 'styles'), join(root, 'styles-moved'));
     symlinkSync(join(root, '../outside'), join(root, 'styles'));
   });
-  expect(text).toBeNull();
+  expect(read).toEqual({ kind: 'outside' });
 });
 
 // The reviewer's interleaving: the parent directory is a real directory when
@@ -456,16 +458,59 @@ test.if(process.platform === 'darwin')(
       'root/styles/real-tokens.css': TOKENS_NEW,
       'outside/real-tokens.css': 'OUTSIDE',
     });
-    const text = readInsideRoot(root, join(root, 'styles/tokens.css'), () => {
+    const read = readInsideRoot(root, join(root, 'styles/tokens.css'), () => {
       renameSync(join(root, 'styles'), join(root, 'styles-moved'));
       symlinkSync(join(root, '../outside'), join(root, 'styles'));
     });
-    expect(text).toBeNull();
+    expect(read).toEqual({ kind: 'outside' });
     expect(readFileSync(join(root, 'styles/real-tokens.css'), 'utf8')).toBe(
       'OUTSIDE',
     );
   },
 );
+
+test('readInsideRoot reports a link whose target is gone as missing', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+  });
+  rmSync(join(root, 'styles/real-tokens.css'));
+  expect(readInsideRoot(root, join(root, 'styles/tokens.css'))).toEqual({
+    kind: 'missing',
+  });
+});
+
+test('readInsideRoot reports a file removed before the open as missing', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+  });
+  const read = readInsideRoot(root, join(root, 'styles/real-tokens.css'), (p) =>
+    rmSync(p),
+  );
+  expect(read).toEqual({ kind: 'missing' });
+});
+
+test('readInsideRoot throws when the root is removed before the open', () => {
+  const root = linkedRoot('root/styles/real-tokens.css', {
+    'root/styles/real-tokens.css': TOKENS_NEW,
+  });
+  expect(() =>
+    readInsideRoot(root, join(root, 'styles/real-tokens.css'), () =>
+      rmSync(root, { recursive: true }),
+    ),
+  ).toThrow('ENOENT');
+});
+
+test('readInsideRoot still throws for a link that points at itself', () => {
+  const root = linkedRoot('root/styles/tokens.css', {});
+  expect(() => readInsideRoot(root, join(root, 'styles/tokens.css'))).toThrow(
+    'ELOOP',
+  );
+});
+
+test('readInsideRoot still throws for a missing root', () => {
+  const root = join(tmpdir(), 'no-such-root-xyz');
+  expect(() => readInsideRoot(root, join(root, 'styles/tokens.css'))).toThrow();
+});
 
 test('a directory at tokens.css is broken, not outside the root', () => {
   const root = makeRoot({ 'app.css': 'body {}\n' });

@@ -128,6 +128,7 @@ describe('seedCodexPluginCcLive', () => {
           supports_websockets: false,
         },
       },
+      features: { daemon_auto_start: false },
     });
     expect(cfg).not.toContain('mcp_servers');
     expect(cfg).not.toContain('profiles');
@@ -151,6 +152,7 @@ describe('seedCodexPluginCcLive', () => {
     expect(Bun.TOML.parse(cfg)).toEqual({
       model: 'gpt-test',
       model_reasoning_effort: 'low',
+      features: { daemon_auto_start: false },
     });
   });
 
@@ -158,7 +160,21 @@ describe('seedCodexPluginCcLive', () => {
     const r = makeRun({ config: null });
     seedCodexPluginCcLive(r.ctx, r.operator);
     const cfg = readFileSync(join(r.home, '.codex', 'config.toml'), 'utf8');
-    expect(cfg).toBe('model_reasoning_effort = "medium"\n');
+    expect(Bun.TOML.parse(cfg)).toEqual({
+      model_reasoning_effort: 'medium',
+      features: { daemon_auto_start: false },
+    });
+  });
+
+  test("replaces the operator's features with the daemon turned off", () => {
+    const r = makeRun({
+      config: '[features]\ndaemon_auto_start = true\nhooks = true\n',
+    });
+    seedCodexPluginCcLive(r.ctx, r.operator);
+    const cfg = readFileSync(join(r.home, '.codex', 'config.toml'), 'utf8');
+    expect(Bun.TOML.parse(cfg)).toEqual({
+      features: { daemon_auto_start: false },
+    });
   });
 
   test('an unparsable operator config.toml fails without echoing it', () => {

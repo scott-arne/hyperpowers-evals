@@ -1,14 +1,16 @@
 import { expect, test } from 'bun:test';
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { FinalVerdictSchema } from '../src/contracts/verdict.ts';
 import { parseRunDirName } from '../src/dashboard/scan.ts';
@@ -94,17 +96,21 @@ function pidGone(pid: number): boolean {
   }
 }
 
-// Shared by the SIGINT and SIGTERM tests: the launcher forwards SIGTERM when
-// it is stopped, so quorum must write the same stopped verdict for both.
-// `count` sends the signal that many times back to back: a stop sent to the
-// launcher's process group reaches quorum two or three times (directly, via
-// `bun run`, and via the launcher's trap), and a repeat must not kill quorum
-// before the stopped verdict is written.
-async function runStopsOnSignal(
-  signal: 'SIGINT' | 'SIGTERM',
-  count = 1,
-): Promise<void> {
-  const outRoot = mkdtempSync(join(tmpdir(), `out-${signal.toLowerCase()}-`));
+// The real CLI on `scenario()`. TMUX_TMPDIR is private: the stop asks every
+// `gauntlet-*` server in the socket directory, and one of another run on this
+// host that does not answer would change the exit status. `env` can replace any
+// of these. The CLI leads a process group, so a test can signal the group as a
+// terminal's Ctrl-C does, and `reap` can end the mock gauntlet with the CLI.
+function startRun(
+  outRoot: string,
+  {
+    args = [],
+    env = {},
+  }: {
+    args?: string[];
+    env?: Record<string, string>;
+  } = {},
+) {
   const child = spawn(
     'bun',
     [
@@ -117,6 +123,7 @@ async function runStopsOnSignal(
       REAL_CODING_AGENTS,
       '--out-root',
       outRoot,
+      ...args,
     ],
     {
       env: {
@@ -124,16 +131,58 @@ async function runStopsOnSignal(
         PATH: `${MOCK}:${process.env['PATH'] ?? ''}`,
         ANTHROPIC_API_KEY: 'sk-test',
         SUPERPOWERS_ROOT: mkdtempSync(join(tmpdir(), 'sproot-')),
+        TMUX_TMPDIR: mkdtempSync(join(tmpdir(), 'tmux-')),
         MOCK_GAUNTLET_FIXTURE: 'hang',
+        ...env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
     },
   );
-
-  // The child must outlive this test body even if an assertion throws; reap it.
   const exited = new Promise<number | null>((resolveExit) => {
     child.on('exit', (code) => resolveExit(code));
   });
+  return { child, exited };
+}
+
+// The CLI and its mock gauntlet outlive a test body that throws before its first
+// signal; kill their group. Not once the CLI has exited: its pid, and so the
+// group id, may belong to another process by then.
+async function reap(
+  child: ChildProcess,
+  exited: Promise<number | null>,
+): Promise<void> {
+  if (
+    child.pid !== undefined &&
+    child.exitCode === null &&
+    child.signalCode === null
+  ) {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch (error) {
+      // The CLI has just died and its exit event is still pending. Throwing
+      // here would hide the failure that brought the test here.
+      const { code } = error as NodeJS.ErrnoException;
+      if (code !== 'EPERM' && code !== 'ESRCH') {
+        throw error;
+      }
+    }
+  }
+  await exited;
+}
+
+// Shared by the SIGINT and SIGTERM tests: the launcher forwards SIGTERM when
+// it is stopped, so quorum must write the same stopped verdict for both.
+// `count` sends the signal that many times back to back: a stop sent to the
+// launcher's process group reaches quorum two or three times (directly, via
+// `bun run`, and via the launcher's trap), and a repeat must not kill quorum
+// before the stopped verdict is written.
+async function runStopsOnSignal(
+  signal: 'SIGINT' | 'SIGTERM',
+  count = 1,
+): Promise<void> {
+  const outRoot = mkdtempSync(join(tmpdir(), `out-${signal.toLowerCase()}-`));
+  const { child, exited } = startRun(outRoot);
 
   try {
     // Wait until the runner is parked mid-invokeGauntlet (phase `agent`, a live
@@ -221,12 +270,7 @@ async function runStopsOnSignal(
       readFileSync(join(runDir, 'mock-gauntlet-hang.signal'), 'utf8').trim(),
     ).toBe(signal);
   } finally {
-    // Belt and suspenders: if anything above threw before the CLI exited, make
-    // sure neither the CLI nor a leaked mock survives the test.
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGKILL');
-    }
-    await exited;
+    await reap(child, exited);
   }
 }
 
@@ -245,40 +289,17 @@ test('SIGTERM repeated back to back (a group stop) still leaves the stopped verd
 test('SIGINT mid-sequence stops the run and stamps the interrupted trial', async () => {
   const outRoot = mkdtempSync(join(tmpdir(), 'out-sigint-seq-'));
   const counter = join(mkdtempSync(join(tmpdir(), 'ctr-')), 'n');
-  const child = spawn(
-    'bun',
-    [
-      CLI,
-      'run',
-      scenario(),
-      '--coding-agent',
-      AGENT,
-      '--coding-agents-dir',
-      REAL_CODING_AGENTS,
-      '--out-root',
-      outRoot,
-      '--repeat',
-      '3',
-    ],
-    {
-      env: {
-        ...process.env,
-        PATH: `${MOCK}:${process.env['PATH'] ?? ''}`,
-        ANTHROPIC_API_KEY: 'sk-test',
-        SUPERPOWERS_ROOT: mkdtempSync(join(tmpdir(), 'sproot-')),
-        MOCK_GAUNTLET_FIXTURE: 'fail-no-usage',
-        MOCK_GAUNTLET_COUNTER: counter,
-        MOCK_GAUNTLET_HANG_AFTER: '1',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
+  const { child, exited } = startRun(outRoot, {
+    args: ['--repeat', '3'],
+    env: {
+      MOCK_GAUNTLET_FIXTURE: 'fail-no-usage',
+      MOCK_GAUNTLET_COUNTER: counter,
+      MOCK_GAUNTLET_HANG_AFTER: '1',
     },
-  );
+  });
   let stdout = '';
   child.stdout.on('data', (d: Buffer) => {
     stdout += d.toString();
-  });
-  const exited = new Promise<number | null>((resolveExit) => {
-    child.on('exit', (code) => resolveExit(code));
   });
 
   try {
@@ -325,9 +346,107 @@ test('SIGINT mid-sequence stops the run and stamps the interrupted trial', async
     ).toHaveLength(1);
     expect(stdout).not.toContain('trials:');
   } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGKILL');
-    }
-    await exited;
+    await reap(child, exited);
   }
 }, 120_000);
+
+function readError(runDir: string) {
+  const path = join(runDir, 'verdict.json');
+  return FinalVerdictSchema.parse(JSON.parse(readFileSync(path, 'utf8'))).error;
+}
+
+async function waitForHang(outRoot: string): Promise<string> {
+  const runDir = await pollFor(() => hangRunDir(outRoot), 30_000);
+  if (runDir === undefined) {
+    throw new Error('mock gauntlet never reached hang mode');
+  }
+  return runDir;
+}
+
+// A terminal's Ctrl-C reaches quorum's whole process group, and the stop's own
+// tmux and ps calls must not be in it: one killed by a repeated Ctrl-C has no
+// answer, so the Codex login would stay. The `tmux` stub says when it has
+// started and answers only after the second signal.
+test('a second Ctrl-C during the stop leaves its tmux call alone (exit 2)', async () => {
+  const outRoot = mkdtempSync(join(tmpdir(), 'out-sigint-twice-'));
+  const sockets = mkdtempSync(join(tmpdir(), 'tmux-'));
+  const socketDir = join(sockets, `tmux-${userInfo().uid}`);
+  mkdirSync(socketDir);
+  writeFileSync(join(socketDir, 'gauntlet-1-stub'), '');
+  const stub = mkdtempSync(join(tmpdir(), 'stub-'));
+  const started = join(stub, 'started');
+  const release = join(stub, 'release');
+  writeFileSync(
+    join(stub, 'tmux'),
+    [
+      '#!/bin/bash',
+      `: > '${started}'`,
+      // Bounded, so that a stub outside the group cannot outlive a failed test.
+      `for _ in {1..200}; do [ -e '${release}' ] && break; sleep 0.05; done`,
+      'echo "no server running on stub" >&2',
+      'exit 1',
+      '',
+    ].join('\n'),
+  );
+  chmodSync(join(stub, 'tmux'), 0o755);
+  // Start the stub once here: the first start of a new script can take seconds on
+  // a loaded host, and the stop gives each tmux call 5 s.
+  writeFileSync(release, '');
+  spawnSync(join(stub, 'tmux'));
+  expect(existsSync(started)).toBe(true);
+  rmSync(started);
+  rmSync(release);
+  const { child, exited } = startRun(outRoot, {
+    env: {
+      PATH: `${stub}:${MOCK}:${process.env['PATH'] ?? ''}`,
+      TMUX_TMPDIR: sockets,
+    },
+  });
+  try {
+    const runDir = await waitForHang(outRoot);
+    const { pid } = child;
+    if (pid === undefined) {
+      throw new Error('the CLI has no pid');
+    }
+    expect(existsSync(started)).toBe(false);
+    process.kill(-pid, 'SIGINT');
+    const asked = await pollFor(
+      () => (existsSync(started) ? true : undefined),
+      10_000,
+    );
+    expect(asked).toBe(true);
+    process.kill(-pid, 'SIGINT');
+    writeFileSync(release, '');
+
+    expect(await exited).toBe(2);
+    expect(readError(runDir)).toEqual({
+      stage: 'stopped',
+      message: 'run interrupted by SIGINT',
+    });
+  } finally {
+    writeFileSync(release, '');
+    await reap(child, exited);
+  }
+}, 60_000);
+
+// The CLI passes no `stopAgent`, so this is the test that its default inspects
+// tmux: with a socket directory it cannot look into, the stop is not confirmed.
+test('SIGINT reports a stop that tmux could not confirm (exit 1)', async () => {
+  const outRoot = mkdtempSync(join(tmpdir(), 'out-sigint-unknown-'));
+  const missing = join(mkdtempSync(join(tmpdir(), 'tmux-')), 'missing');
+  const { child, exited } = startRun(outRoot, {
+    env: { TMUX_TMPDIR: missing },
+  });
+  try {
+    const runDir = await waitForHang(outRoot);
+    child.kill('SIGINT');
+    expect(await exited).toBe(1);
+    const error = readError(runDir);
+    expect(error?.stage).toBe('teardown');
+    expect(error?.message).toContain(
+      'could not confirm the Coding-Agent stopped',
+    );
+  } finally {
+    await reap(child, exited);
+  }
+}, 60_000);

@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  CommandTooComplexError,
   isConversationRecord,
   type SddStateCall,
   sddStateCalls,
@@ -499,8 +500,10 @@ const TARGET_WORD = new RegExp(`(?:${TARGET_PART.source})+`, 'g');
 // dups, not files.
 // A ``(`` right after the target is an extended (Bash ``@(...)``) or zsh glob
 // group, which may name the ledger.
+// ``<>`` opens the file for reading and writing, so it writes too, and is
+// never an append.
 const FILE_WRITE = new RegExp(
-  String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*>\|?)\s*(?=(${TARGET_WORD.source})(\()?)`,
+  String.raw`(?<![\d&<>])(&>>?|\d*>>|\d*>&|\d*<>|\d*>\|?)\s*(?=(${TARGET_WORD.source})(\()?)`,
   'g',
 );
 // A word, or a character that ends a simple command.
@@ -636,8 +639,33 @@ const PREFIX_IFS =
   /^=(?:"[^"]*"|'[^']*'|\\.|[^\s;&|()<>"'\\])*[ \t]+[^\s;&|()<>#]/;
 // A ``git rev-parse`` substitution, whose output is an object id or a path
 // (``$(git -C "$WT" rev-parse --short HEAD)``, ``$(git rev-parse
-// --show-toplevel)``).
-const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|[^\s()$\`'"\\;&|<>]+))?[ \t]+rev-parse(?:[ \t]+[^\s()$\`'"\\;&|<>]+)*\)`;
+// --show-toplevel)``). Only flags that print one of those are read, since
+// another may print text the arguments spell (``--flags -ne``). No glob or
+// brace list in the ``-C`` directory or the rev word may turn them into such
+// words. Group 1 is an unquoted ``-C`` variable (see ``revParseNeeds``).
+const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?|[^\s()$\`'"\\;&|<>,*?[\]{}]+))?[ \t]+rev-parse(?:[ \t]+(?:--short(?:=\d+)?|--verify|--show-toplevel|--abbrev-ref|--git-dir|--show-prefix))*(?:[ \t]+(?!-)[^\s()$\`'"\\;&|<>,*?[\]]+)?\)`;
+// Stands among the variables a substitution hangs on for the ref names
+// ``--abbrev-ref`` prints; no variable has this name.
+const REF_NAMES = '--abbrev-ref';
+// A full branch or tag name that starts with ``-``, which only plumbing
+// (``git symbolic-ref``, ``git update-ref``) can create.
+const DASH_REF = /refs\/(?:heads|tags)\/-/;
+
+/**
+ * The variables whose values decide whether a ``GIT_REV_PARSE`` substitution
+ * prints a plain value: an unquoted ``-C`` variable, which the shell splits,
+ * ``GIT_DIR``, which ``--git-dir`` prints as the environment spells it
+ * (``-n``), and ``REF_NAMES`` for ``--abbrev-ref``.
+ */
+function revParseNeeds(substitution: string): string[] {
+  const needs: string[] = [];
+  const dir = new RegExp(GIT_REV_PARSE).exec(substitution)?.[1];
+  if (dir !== undefined) needs.push(dir);
+  if (/[ \t]--git-dir(?![\w-])/.test(substitution)) needs.push('GIT_DIR');
+  if (/[ \t]--abbrev-ref(?![\w-])/.test(substitution)) needs.push(REF_NAMES);
+  return needs;
+}
+
 // A value an assignment gives a variable that holds no blank and no ``\``
 // and does not start with ``-``: literal text, quoted or not, and other
 // variables, the working directory and ``GIT_REV_PARSE`` (``S=/a/scripts``,
@@ -647,6 +675,20 @@ const PLAIN_VALUE = new RegExp(
   String.raw`^=(?!['"]?-)(?:"[^"$\`\\\s]*"|'[^'\s\\]*'|\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)|\$\(pwd\)|${GIT_REV_PARSE}|[^\s"'$\`\\;&|()<>])*(?=[\s;&|)]|$)`,
 );
 
+// Variables the shell itself sets, from input or a match the command's text
+// does not show.
+const SHELL_SET = new Set([
+  '_',
+  'BASH_REMATCH',
+  'COPROC',
+  'MAPFILE',
+  'MATCH',
+  'OPTARG',
+  'REPLY',
+  'match',
+  'reply',
+]);
+
 /**
  * Which variables a command holds plain values in: those it never names
  * other than in an expansion or in an assignment of a value with no blank
@@ -654,8 +696,11 @@ const PLAIN_VALUE = new RegExp(
  * environment (the Bash tool keeps no variables between calls), which holds
  * paths and ids, so it counts as plain too. A name the command uses any other
  * way (``read S``, ``for S in``, ``S=$(...)``, ``S="a b"``) is not plain.
- * No name is plain once the command sources a file or runs ``eval``
- * (``runsOtherCode``), since that code may set any variable.
+ * A value from ``GIT_REV_PARSE`` also needs what ``revParseNeeds`` names, and
+ * ``REF_NAMES`` is plain unless the command spells a ``DASH_REF``.
+ * A ``SHELL_SET`` name is never plain. No name is plain once the command
+ * sources a file, runs ``eval`` or ``alias``, or declares a nameref
+ * (``runsOtherCode``), since any variable may then change.
  */
 function plainVariables(command: string): PlainVariable {
   // Fields split at other characters change any unquoted expansion, unless
@@ -664,30 +709,48 @@ function plainVariables(command: string): PlainVariable {
     if (!PREFIX_IFS.test(command.slice(m.index + 3))) return () => false;
   if (runsOtherCode(command)) return () => false;
   const plain = (name: string, seen: Set<string>): boolean => {
-    if (seen.has(name)) return false;
+    if (seen.has(name) || SHELL_SET.has(name)) return false;
+    if (name === REF_NAMES) return !DASH_REF.test(decodeShell(command));
     const use = new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w)`, 'g');
     for (const m of command.matchAll(use)) {
       const value = PLAIN_VALUE.exec(command.slice(m.index + name.length));
       if (value === null) return false;
-      for (const ref of value[0].matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g))
-        if (!plain(ref[1] as string, new Set([...seen, name]))) return false;
+      const refs = [
+        ...Array.from(
+          value[0].matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g),
+          (ref) => ref[1] as string,
+        ),
+        ...Array.from(
+          value[0].matchAll(new RegExp(GIT_REV_PARSE, 'g')),
+          ([substitution]) => revParseNeeds(substitution),
+        ).flat(),
+      ];
+      for (const ref of refs)
+        if (!plain(ref, new Set([...seen, name]))) return false;
     }
     return true;
   };
   return (name) => plain(name, new Set());
 }
 
+// Commands that declare a variable, and with an ``-n`` flag a nameref.
+const DECLARERS = new Set(['declare', 'local', 'nameref', 'typeset']);
+
 /**
- * Whether a command sources a file (``.``, ``source``) or runs ``eval``,
- * where a command name may stand (``A=1 . ./env``, ``builtin source f``).
- * The bodies ``withoutHeredocBodies`` drops are data, not commands
- * (``(see \`notes.py\`). More``).
+ * Whether a command sources a file (``.``, ``source``), runs ``eval`` or
+ * ``alias`` (which may rename either), or declares a nameref, through which a
+ * name reads another's value, where a command name may stand (``A=1 . ./env``,
+ * ``builtin source f``). The bodies ``withoutHeredocBodies`` drops are data,
+ * not commands (``(see \`notes.py\`). More``).
  */
 function runsOtherCode(command: string): boolean {
   return splitOutsideQuotes(withoutHeredocBodies(command)).some((segment) =>
     simpleCommands(segment).some((c) => {
-      for (const word of c.words.map(decodedWord)) {
-        if (word === '.' || word === 'source' || word === 'eval') return true;
+      const words = c.words.map(decodedWord);
+      for (const [i, word] of words.entries()) {
+        if (['.', 'source', 'eval', 'alias'].includes(word)) return true;
+        if (DECLARERS.has(word))
+          return words.slice(i + 1).some((w) => /^-.*n/.test(w));
         if (
           !WRAPPERS.has(word) &&
           !RESERVED.has(word) &&
@@ -705,15 +768,26 @@ function runsOtherCode(command: string): boolean {
  * does: a line's only heredoc, outside any quote earlier lines left open,
  * whose delimiter ``heredocWord`` reads and a later line closes. Any other
  * body stays and is read as commands, which can only find more code run.
+ * An unquoted delimiter's body lines join at a trailing ``\`` before they are
+ * compared, as the shell joins them.
  */
 function withoutHeredocBodies(command: string): string {
   const kept: string[] = [];
   let body: string[] = [];
   let word: ReturnType<typeof heredocWord>;
+  // The body lines a trailing ``\`` has run on so far.
+  let joined = '';
   for (const line of command.split('\n')) {
     if (word !== undefined) {
       body.push(line);
-      if ((word.strip ? line.replace(/^\t+/, '') : line) === word.delimiter) {
+      const whole = joined + line;
+      // An odd number of backslashes: the last one escapes the newline.
+      if (!word.quoted && /(?<!\\)(?:\\\\)*\\$/.test(whole)) {
+        joined = whole.slice(0, -1);
+        continue;
+      }
+      joined = '';
+      if ((word.strip ? whole.replace(/^\t+/, '') : whole) === word.delimiter) {
         word = undefined;
         body = [];
       }
@@ -739,17 +813,25 @@ const SIMPLE_EXPANSION =
   /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*)|[?#$!])/g;
 // A substitution whose output is a date, a path or an object id, which holds
 // no ``\c`` and starts with no ``-``, as an environment value does:
-// ``$(date -u +%FT%TZ)``, ``$(pwd)``, ``GIT_REV_PARSE``.
+// ``$(date -u +%FT%TZ)``, ``$(pwd)``, ``GIT_REV_PARSE``. A ``date`` takes only
+// ``-u`` and a format that leaves no ``-n`` to print first or, unquoted, to
+// split into: it starts with a conversion that always prints something (not
+// ``+-n``, ``+%p-n``, ``+%r-n`` in a locale with no am/pm, and ``%z`` may
+// start with ``-``), and no conversion may print a blank (``%n``, ``%t``, or
+// through a padding flag, width or ``E``/``O`` modifier: BSD ``%En`` is a
+// newline). It holds no glob or brace.
+const DATE_LETTER = '[A-DF-NP-Za-mo-su-z]';
+const DATE_FORMAT = String.raw`\+(?=%(?:%|-?(?![pPrzZ])${DATE_LETTER}))(?:%%|%-?${DATE_LETTER}|[^\s()$\`'"\\;&|<>%,*?[\]{}])+`;
 const PLAIN_SUBSTITUTION = new RegExp(
-  String.raw`\$\((?:date(?:[ \t]+[^\s()$\`'"\\;&|<>]+)*|pwd)\)|${GIT_REV_PARSE}`,
+  String.raw`\$\((?:date(?:[ \t]+-u)?(?:[ \t]+${DATE_FORMAT})?|pwd)\)|${GIT_REV_PARSE}`,
   'g',
 );
 
 /**
  * Whether every expansion in the words is a variable that holds a plain value
  * (``plainVariables``), a special parameter that holds only digits or a
- * ``PLAIN_SUBSTITUTION``, and no unquoted glob or brace expansion stands in
- * them. Any other value may hold a ``\c`` or start with ``-n``, which an
+ * ``PLAIN_SUBSTITUTION`` (with what ``revParseNeeds`` names plain too), and no
+ * unquoted glob or brace expansion stands in them. Any other value may hold a ``\c`` or start with ``-n``, which an
  * ``echo`` or ``printf`` reads as leaving its line open: a captured value
  * (``M=$(cat f)``), a sourced one, another substitution, a default
  * (``${M:-...}``), a positional parameter or a file name.
@@ -758,7 +840,14 @@ function expandsOnlyPlain(
   words: string[],
   plain: PlainVariable | undefined,
 ): boolean {
-  const stripped = words.map((w) => w.replace(PLAIN_SUBSTITUTION, '_'));
+  // A substitution left in place fails on its ``$``.
+  const stripped = words.map((w) =>
+    w.replace(PLAIN_SUBSTITUTION, (match) =>
+      revParseNeeds(match).every((name) => plain?.(name) === true)
+        ? '_'
+        : match,
+    ),
+  );
   for (const piece of stripped.flatMap(shellPieces)) {
     if (piece.literal) continue;
     let known = true;
@@ -796,6 +885,12 @@ function quotedBodies(text: string): string[] {
  * ``-a``) to a target that ``mayNameLedger``, in the text or in a script a
  * quoted string of it holds. Unlike ``appendsToLedger`` it does not ask
  * whether stdout stays on the ledger, so it serves only to fail closed.
+ *
+ * Accepted limits, outside a checker that reads one call's text without
+ * running it: writers that use no redirection (``sed -i``, ``perl -i``,
+ * ``dd``, ``cp`` or ``mv`` over a variable path), and report text built across
+ * calls, a file written in one call and read back by glob in a later one among
+ * them.
  *
  * :param depth: How many quoted scripts deep the text sits.
  * :param plain: The command's ``plainVariables``, for ``teeMayWriteLedger``.
@@ -837,6 +932,8 @@ interface SimpleCommand {
   piped: boolean;
   /** How many heredocs (``<<``, ``<<-``) feed it. */
   heredocs: number;
+  /** The operator that ended it, or ``''`` where the segment ended. */
+  end: string;
 }
 
 /**
@@ -851,6 +948,7 @@ function simpleCommands(segment: string): SimpleCommand[] {
     targets: [],
     piped,
     heredocs: 0,
+    end: '',
   });
   const commands = [fresh(false)];
   const unit = new RegExp(COMMAND_UNIT.source, 'y');
@@ -875,6 +973,7 @@ function simpleCommands(segment: string): SimpleCommand[] {
     if (/^(?:\|&?|&&?|\|\||[()\n])$/.test(text)) {
       endWord(command);
       target = false;
+      command.end = text;
       commands.push(fresh(text === '|' || text === '|&'));
       wordStart = true;
       continue;
@@ -1114,13 +1213,18 @@ const CALL_STOPPER = /(?:^|[\s;&|(])trap(?=\s)|\(\s*\)|(?:^|[\s;&|])function\s/;
 // function, or change how the shell runs later commands: builtins that only
 // print, test or change directory, the keywords that open a ``for`` or
 // ``case`` (whose bodies are read as commands of their own), and programs,
-// which run in a child process (a child that signals its parent, as
-// ``kill $PPID`` does, is an accepted limit). Every other command may (``exit``, ``exec``
+// which run in a child process. Every other command may (``exit``, ``exec``
 // with a command, ``set -u``, ``shopt -so``, ``source``, ``eval``, zsh's
 // ``bye`` and ``noglob``, ``false``, which stops its and-or list), so the
 // list is an allowlist: a stopper missing from a list of stoppers would let
 // a guessed head pass. Its programs are those real controller calls run
 // before a report (``git``, ``python3``, ``npm``, piped to ``tail``).
+//
+// Accepted limits, since the checker reads shell text without running it:
+// - a child that signals its parent (``kill $PPID``,
+//   ``node -e 'process.kill(process.ppid)'``, ``/bin/kill $BASHPID``);
+// - a git alias, which may run any command;
+// - awk's ``system()``.
 const SAFE_COMMANDS = new Set([
   ':',
   '[',
@@ -1164,9 +1268,16 @@ const COMPOUND =
   /(?:^|[\s;&|(])(?:case|for|foreach|function|if|repeat|select|until|while)(?=\s|$)|(?:^|[\s;&|])[{(]/;
 // An assignment word, its name in group 1.
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
+// The same, or an array element's (``H1[0]=x``). Only for what a word sets:
+// zsh ends the shell on some subscripts (``H1[0]=x``), so ``commandMayStop``
+// reads no element assignment as safe.
+const ASSIGNMENT_OR_ELEMENT = /^([A-Za-z_][A-Za-z0-9_]*)(?:\[.*?\])?\+?=/s;
 // Variables whose assignment fails, which ends the shell: those Bash and zsh
 // hold read-only (``readonly -p`` in each), and the user and group IDs, which
-// zsh tries to change.
+// zsh tries to change. ``builtins``, ``reswords`` and ``options`` are zsh's
+// special read-only arrays (``zsh/parameter``), and ``POSIXLY_CORRECT`` puts
+// Bash in posix mode, where a redirection error on a special builtin
+// (``: > /nonexist/x``) exits the shell.
 const FAILING_ASSIGNMENTS = new Set([
   'ARGC',
   'BASHOPTS',
@@ -1176,12 +1287,16 @@ const FAILING_ASSIGNMENTS = new Set([
   'GID',
   'HISTCMD',
   'LINENO',
+  'POSIXLY_CORRECT',
   'PPID',
   'SHELLOPTS',
   'TTYIDLE',
   'UID',
   'ZSH_EVAL_CONTEXT',
   'ZSH_SUBSHELL',
+  'builtins',
+  'options',
+  'reswords',
   'status',
   'zsh_eval_context',
 ]);
@@ -1203,9 +1318,15 @@ const COMPUTING_TESTS = new Set([
 // pattern zsh cannot read (``${X%(}``), Bash's ``${ cmd; }``.
 const SAFE_BRACE =
   /^\$\{(?:#?(?:[A-Za-z_][A-Za-z0-9_]*|\d+)|[A-Za-z_][A-Za-z0-9_]*(?::?[-+][^${}()`\\~*?[\]|<>]*|(?:%%?|##?)[\w./*-]*))\}/;
-// Arithmetic known not to fail: constants only. A name may hold a value the
-// shell cannot compute, and a division may divide by zero.
-const SAFE_ARITHMETIC = /^\$(?:\(\([\d\s+*-]*\)\)|\[[\d\s+*-]*\])/;
+// Arithmetic known not to fail: decimal constants (``0`` or no leading zero,
+// which reads as octal and may hold an 8 or 9) joined by single ``+``, ``-``
+// or ``*``, after an optional ``-``. A name may hold a value the shell cannot
+// compute, a division may divide by zero, and an empty or dangling operand
+// is a syntax error.
+const ARITHMETIC_BODY = String.raw`\s*-?\s*(?:0|[1-9]\d*)(?:\s*[-+*]\s*(?:0|[1-9]\d*))*\s*`;
+const SAFE_ARITHMETIC = new RegExp(
+  String.raw`^\$(?:\(\(${ARITHMETIC_BODY}\)\)|\[${ARITHMETIC_BODY}\])`,
+);
 
 /**
  * Whether an expansion in text the shell expands may fail, which ends the
@@ -1215,6 +1336,8 @@ const SAFE_ARITHMETIC = /^\$(?:\(\([\d\s+*-]*\)\)|\[[\d\s+*-]*\])/;
  * :param live: The text, with what the shell takes literally blanked out.
  */
 function expansionMayFail(live: string): boolean {
+  // ``$NAME[`` is a zsh subscript, whose index is evaluated as arithmetic.
+  if (/\$[A-Za-z_][A-Za-z0-9_]*\[/.test(live)) return true;
   for (const m of live.matchAll(/\$(?:\{|\(\(|\[|~)/g)) {
     const rest = live.slice(m.index);
     if (m[0] === '$~') return true;
@@ -1224,23 +1347,75 @@ function expansionMayFail(live: string): boolean {
 }
 
 /**
+ * The text the shell globs, with every quoted piece (double quotes too)
+ * blanked out.
+ */
+function unquotedText(text: string): string {
+  return shellPieces(text)
+    .map((piece) => (piece.quoted ? '_'.repeat(piece.text.length) : piece.text))
+    .join('');
+}
+
+/**
  * Whether zsh may fail on a word, which ends the shell: an unquoted glob that
  * may match nothing, ``~name`` that may name no user or directory, or
  * ``=cmd`` that may name no command (``==`` too). In an assignment only a
  * ``~name`` after the ``=`` or a ``:`` expands.
  */
 function wordMayFail(word: string, assignment: boolean): boolean {
-  let unquoted = '';
-  for (const piece of shellPieces(word))
-    unquoted += piece.quoted ? '_'.repeat(piece.text.length) : piece.text;
-  unquoted = unquoted.replace(/\$\{[^}]*\}|\$\(\([^)]*\)\)|\$[?#*@$!-]/g, (e) =>
-    '_'.repeat(e.length),
+  const unquoted = unquotedText(word).replace(
+    /\$\{[^}]*\}|\$\(\([^)]*\)\)|\$[?#*@$!-]/g,
+    (e) => '_'.repeat(e.length),
   );
   if (assignment) return /(?:^|[=:])~(?![/:]|$)/.test(unquoted);
   if (/^(?:\[\[?|\]\]?)$/.test(unquoted)) return false;
   return (
     GLOB.test(unquoted) || /^~(?!\/|$)/.test(unquoted) || /^=./.test(unquoted)
   );
+}
+
+/**
+ * The names ``printf -v`` may set, as the shell decodes them, each with
+ * whether a literal ``-v`` precedes it. Only the leading words are options:
+ * the format or ``--`` ends them. ``-v`` may repeat, and takes its name from
+ * the next word or, in Bash, from the rest of its own. A word the shell
+ * computes may be ``-v`` too.
+ *
+ * :param args: The words after ``printf``.
+ */
+function printfTargets(args: string[]): { name: string; flag: boolean }[] {
+  const words = args.map(decodedWord);
+  const targets: { name: string; flag: boolean }[] = [];
+  for (let k = 0; k < words.length; k++) {
+    const word = words[k] as string;
+    const flag = word.startsWith('-v');
+    if (!flag && !/[$`]/.test(liveText(args[k] as string))) break;
+    const name = flag && word !== '-v' ? word.slice(2) : words[++k];
+    if (name === undefined) break;
+    targets.push({ name, flag });
+    if (!flag) break;
+  }
+  return targets;
+}
+
+/**
+ * Whether ``printf -v`` may end the shell: it names a variable in
+ * ``FAILING_ASSIGNMENTS``, or something other than a plain name with an
+ * optional constant subscript. zsh ends the shell on a name that is no
+ * identifier (``--``, ``1x``, ``a-b``, the empty word), and a computed name
+ * may be any of these. A computed word that may be ``-v`` (``printfTargets``)
+ * may stop the call when the next word names one of ``FAILING_ASSIGNMENTS``.
+ * Where both words are computed (``printf $F $N``) a flag cannot be told from
+ * a format, and the call is trusted.
+ *
+ * :param args: The words after ``printf``.
+ */
+function printfMayFailToAssign(args: string[]): boolean {
+  return printfTargets(args).some(({ name, flag }) => {
+    const base = /^([A-Za-z_]\w*)(?:\[\d+\])?$/.exec(name)?.[1];
+    // Only a literal ``-v`` shows that the next word has to be a name.
+    return base === undefined ? flag : FAILING_ASSIGNMENTS.has(base);
+  });
 }
 
 /**
@@ -1279,6 +1454,7 @@ function commandMayStop(command: SimpleCommand, resumed = false): boolean {
     if (text === 'exec') return rest.length > 0;
     if (text === '[[')
       return rest.some((w) => COMPUTING_TESTS.has(decodedWord(w)));
+    if (text === 'printf' && printfMayFailToAssign(rest)) return true;
     if (SAFE_COMMANDS.has(text)) return false;
     return !text.includes('/') || /[$`]/.test(word);
   }
@@ -1298,6 +1474,20 @@ function liveText(segment: string): string {
 }
 
 /**
+ * Where a simple command's name stands among its decoded words, read past
+ * assignments, reserved words and wrappers, or -1.
+ */
+function commandNameAt(words: string[]): number {
+  return words.findIndex(
+    (w) =>
+      !ASSIGNMENT.test(w) &&
+      !RESERVED.has(w) &&
+      !WRAPPERS.has(w) &&
+      !PREFIX_WORD.test(w),
+  );
+}
+
+/**
  * Whether the text holds a ``trap`` or a function definition
  * (``CALL_STOPPER``): outside quotes, or as a command name the shell decodes
  * (``"trap"``, ``t\rap``). Quoted prose (``"split() done"``, ``"trap
@@ -1313,15 +1503,8 @@ function definesStopper(text: string): boolean {
     return true;
   return splitOutsideQuotes(text).some((seg) =>
     simpleCommands(seg).some((command) => {
-      const name = command.words
-        .map(decodedWord)
-        .find(
-          (w) =>
-            !ASSIGNMENT.test(w) &&
-            !RESERVED.has(w) &&
-            !WRAPPERS.has(w) &&
-            !PREFIX_WORD.test(w),
-        );
+      const words = command.words.map(decodedWord);
+      const name = words[commandNameAt(words)];
       return name === 'trap' || name === 'function';
     }),
   );
@@ -1340,7 +1523,10 @@ function mayStopCall(segment: string, resumed = false): boolean {
   if (definesStopper(segment)) return true;
   // A ``\`` that continues the line is no word.
   const text = segment.replace(/\\\s*$/, '');
-  if (expansionMayFail(liveText(text))) return true;
+  const live = liveText(text);
+  if (expansionMayFail(live)) return true;
+  // ``<1-9>`` is a zsh numeric range glob, which fails when nothing matches.
+  if (/<\d*-\d*>/.test(unquotedText(text))) return true;
   return simpleCommands(text).some((command, k) =>
     commandMayStop(command, resumed && k === 0),
   );
@@ -1425,6 +1611,371 @@ function spellsLiteralName(text: string, depth = 0): boolean {
 // A name as a bare word, not one an expansion reads (``$NAME``, ``${NAME}``).
 const BARE_NAME = /(?<![\w$])(?<!\$\{)[A-Za-z_][A-Za-z0-9_]*/g;
 
+/** The body of a heredoc the parser read, its continued lines joined. */
+interface HeredocBody {
+  text: string;
+  /** Whether the shell expands it (an unquoted delimiter). */
+  expands: boolean;
+}
+
+/**
+ * Whether a heredoc body spells a ``$`` the shell takes literally: any in a
+ * literal body, and ``\$H0`` or a lone ``$`` in one the shell expands, whose
+ * quote marks are plain text, as an apostrophe inside double quotes is.
+ */
+function bodySpellsLiteralName(body: HeredocBody): boolean {
+  if (DOLLAR_ESCAPE.test(body.text)) return true;
+  return body.expands
+    ? writesLiteralDollar(`"${body.text.replace(/"/g, ' ')}"`)
+    : body.text.includes('$');
+}
+
+// The commands that run the command their arguments name, by basename, each
+// with the letters of its options that take the next word as their value
+// (``sudo -u x``, ``xargs -I {}``).
+const RUNNER_VALUE_OPTIONS: ReadonlyMap<string, string> = new Map([
+  ['builtin', ''],
+  ['caffeinate', 'tw'],
+  ['command', ''],
+  ['coproc', ''],
+  ['doas', 'aCu'],
+  ['env', 'aCLPUu'],
+  ['eval', ''],
+  ['exec', 'a'],
+  ['ionice', 'cnpPu'],
+  ['nice', 'n'],
+  ['nocorrect', ''],
+  ['noglob', ''],
+  ['nohup', ''],
+  ['setsid', ''],
+  ['stdbuf', 'eio'],
+  ['sudo', 'aCcDghpRrTtUu'],
+  ['time', 'fo'],
+  ['timeout', 'ks'],
+  ['xargs', 'adEIJLnPRSs'],
+]);
+// The long options of those commands that take the next word as their value.
+const LONG_VALUE_OPTION =
+  /^--(?:adjustment|arg-file|argv0|chdir|chroot|class|classdata|close-from|command-timeout|delimiter|error|format|group|host|input|kill-after|max-args|max-chars|max-lines|max-procs|other-user|output|prompt|role|signal|type|unset|user)$/;
+
+/**
+ * Where a simple command's decoded words name a ``tee`` it runs: as its
+ * command name, or as the first program after a command that runs its
+ * arguments (``sudo -u x tee``, ``find . -exec tee``). A ``tee`` among another
+ * command's arguments is data (``echo tee``, ``grep tee f``).
+ *
+ * :returns: The index of the ``tee``, or -1.
+ */
+function runsTeeAt(words: string[]): number {
+  let runner: string | undefined;
+  // Whether ``timeout``'s duration is still to come.
+  let duration = false;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i] as string;
+    if (ASSIGNMENT_OR_ELEMENT.test(word) || RESERVED.has(word)) continue;
+    if (runner !== undefined && word.startsWith('-')) {
+      // ``command -v tee`` only looks the name up.
+      if (runner === 'command' && /^-p*[vV]/.test(word)) return -1;
+      const letters = RUNNER_VALUE_OPTIONS.get(runner);
+      if (
+        LONG_VALUE_OPTION.test(word) ||
+        (letters && new RegExp(`^-[^-${letters}]*[${letters}]$`).test(word))
+      )
+        i++;
+      continue;
+    }
+    if (duration) {
+      duration = false;
+      continue;
+    }
+    // A variable alone may hold nothing, options or a runner (``$SUDO tee``).
+    if (/^\$(?:\w+|\{[^}]*\})$/.test(word)) {
+      runner ??= word;
+      continue;
+    }
+    const base = word
+      .slice(word.lastIndexOf('/') + 1)
+      .replace(/^=/, '')
+      .toLowerCase();
+    if (base === 'tee') return i;
+    if (base === 'find') {
+      const exec = words.findIndex(
+        (w, k) => k > i && /^-(?:exec|ok)(?:dir)?$/.test(w),
+      );
+      if (exec < 0) return -1;
+      i = exec;
+    } else if (!RUNNER_VALUE_OPTIONS.has(base)) return -1;
+    runner = base;
+    duration = base === 'timeout';
+  }
+  return -1;
+}
+
+// One unit of text inside double quotes, and outside them, where a comment
+// (as ``QUOTED_OR_COMMENT`` reads it) is one unit too.
+const UNIT_IN_DOUBLE = /\\[\s\S]|\$\(|[\s\S]/y;
+const UNIT_OUTSIDE =
+  /\\[\s\S]|\$'(?:[^'\\]|\\[\s\S])*'?|'[^']*'?|\$\(|(?<![^\s;&|()])(?<!(?<!\\)(?:\\\\)*\\[\s;&|()])#[^\n]*|[\s\S]/y;
+// A ``case`` whose ``esac`` is still to come: a ``)`` ends its pattern.
+const OPEN_CASE = /(?:^|[\s;&|(])case\s[^;]*?\sin\s(?:(?!\besac\b)[\s\S])*$/;
+
+/**
+ * The text with each command substitution replaced by ``_``, and the bodies
+ * of those substitutions. Quotes inside a substitution pair on their own, as
+ * the shell pairs them (``"$(echo "x" | tee "a1")"``).
+ */
+function splitSubstitutions(text: string): { own: string; bodies: string[] } {
+  const bodies: string[] = [];
+  let own = '';
+  // What closes each open quote, substitution or parenthesis, innermost last.
+  const open: string[] = [];
+  // Where the outermost open substitution's body starts, and its depth.
+  let start = -1;
+  let depth = 0;
+  const endBody = (end: number): void => {
+    const body = text.slice(start, end);
+    bodies.push(
+      open[depth] === '`' ? body.replace(/\\([$`"\\])/g, '$1') : body,
+    );
+    own += '_';
+    start = -1;
+  };
+  for (let i = 0; i < text.length; ) {
+    const top = open[open.length - 1];
+    const unit = top === '"' ? UNIT_IN_DOUBLE : UNIT_OUTSIDE;
+    unit.lastIndex = i;
+    const token = (unit.exec(text) as RegExpExecArray)[0];
+    const at = i;
+    i += token.length;
+    if (
+      token === top &&
+      !(token === ')' && OPEN_CASE.test(text.slice(start, at)))
+    ) {
+      const ends = start >= 0 && open.length === depth + 1;
+      if (ends) endBody(at);
+      open.pop();
+      if (ends) continue;
+    } else if (token === '"') open.push(token);
+    else if (
+      token === '$(' ||
+      token === '`' ||
+      (token === '(' && top === ')')
+    ) {
+      if (start < 0) {
+        start = i;
+        depth = open.length;
+      }
+      open.push(token === '`' ? token : ')');
+    }
+    if (start < 0) own += token;
+  }
+  if (start >= 0) endBody(text.length);
+  return { own, bodies };
+}
+
+/**
+ * Whether the text runs a ``tee`` with a file argument (``runsTeeAt``), itself
+ * or in a substitution or quoted script inside it. ``/dev/null`` holds nothing
+ * to read back.
+ *
+ * :param depth: How many quoted strings deep the text sits.
+ */
+function teesFile(text: string, depth = 0): boolean {
+  const { own, bodies } = splitSubstitutions(text);
+  if (bodies.some((b) => teesFile(b, depth))) return true;
+  const commands = splitOutsideQuotes(own)
+    .flatMap(simpleCommands)
+    .map((c) => c.words);
+  for (const raw of commands) {
+    const words = raw.map(decodedWord);
+    const tee = runsTeeAt(words);
+    const files = tee < 0 ? [] : words.slice(tee + 1);
+    if (files.some((w) => !w.startsWith('-') && w !== '/dev/null')) return true;
+    // A quoted script may be one word of several quoted pieces
+    // (``'tee '"$F"``).
+    if (
+      depth < 3 &&
+      words.some((w, k) => w !== raw[k] && teesFile(w, depth + 1))
+    )
+      return true;
+  }
+  // Or it follows an option in its word (``-S"tee a1"``).
+  return depth < 3 && quotedBodies(own).some((b) => teesFile(b, depth + 1));
+}
+
+/**
+ * Whether the text redirects to a file, itself or in a quoted script inside
+ * it: a ``FILE_WRITE`` other than a dup or to ``/dev/null``.
+ *
+ * :param depth: How many quoted strings deep the text sits.
+ */
+function redirectsToFile(text: string, depth = 0): boolean {
+  for (const m of text.matchAll(FILE_WRITE)) {
+    const target = m[2] as string;
+    if (m[1]?.endsWith('>&') && /^(?:\d+|-)$/.test(target)) continue;
+    if (decodedWord(target) !== '/dev/null') return true;
+  }
+  return (
+    depth < 3 && quotedBodies(text).some((b) => redirectsToFile(b, depth + 1))
+  );
+}
+
+/** The names the text expands (``$NAME``, ``${NAME...``). */
+function expandedNames(text: string): string[] {
+  return [...text.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map(
+    (m) => m[1] as string,
+  );
+}
+
+/**
+ * Whether a simple command only appends text the call shows to the ledger: an
+ * ``echo`` or ``printf`` no pipe feeds, or a ``cat`` fed only by its heredoc,
+ * where neither the command nor the body spells a literal name or expands a
+ * name in ``spelled`` or one the shell sets. Its append leaves no such name to
+ * read back.
+ */
+function appendsShownText(
+  command: SimpleCommand,
+  body: HeredocBody | undefined,
+  spelled: Set<string>,
+): boolean {
+  if (command.piped || !appendsToLedger(command.text)) return false;
+  const words = command.words.map(decodedWord);
+  const at = commandNameAt(words);
+  const name = words[at];
+  const cats =
+    name === 'cat' &&
+    at === words.length - 1 &&
+    command.heredocs === 1 &&
+    // Its heredoc is its only input redirection.
+    /^[^<]*<<-?[^<]*$/.test(unquotedText(command.text));
+  if (!cats && name !== 'echo' && name !== 'printf') return false;
+  if (spellsLiteralName(command.text)) return false;
+  if (body !== undefined && bodySpellsLiteralName(body)) return false;
+  // Its words leave out the redirection target, which is not appended.
+  return !expandedNames(`${command.words.join(' ')}\n${body?.text ?? ''}`).some(
+    (n) => spelled.has(n) || SHELL_SET.has(n),
+  );
+}
+
+// A ``<`` or ``<>`` redirection, not a heredoc, here-string, dup or process
+// substitution.
+const INPUT_REDIRECT = /(?<!<)<(?![<&(])/;
+
+/** Names a simple command sets, and what the shell expands to set them. */
+interface VariableSetting {
+  names: string[];
+  /**
+   * The value's live text, each ``PLAIN_SUBSTITUTION`` (with what
+   * ``revParseNeeds`` names plain too) blanked out; undefined where the value
+   * is input.
+   */
+  value?: string;
+}
+
+/**
+ * What a simple command sets: the name of each assignment word (its array's
+ * for an element), of ``printf -v`` and of ``for`` or ``select``, with their
+ * values; and from input, every bare word of a command with an input
+ * redirection and the names ``read``, ``mapfile`` or ``readarray`` sets,
+ * ``REPLY`` or ``MAPFILE`` among them.
+ */
+function variableSettings(
+  command: SimpleCommand,
+  plain: PlainVariable,
+): VariableSetting[] {
+  const live = (words: string[]): string =>
+    liveText(
+      words
+        .join(' ')
+        .replace(PLAIN_SUBSTITUTION, (match) =>
+          revParseNeeds(match).every(plain) ? '_' : match,
+        ),
+    );
+  const settings: VariableSetting[] = [];
+  for (const word of command.words) {
+    const name = ASSIGNMENT_OR_ELEMENT.exec(decodedWord(word))?.[1];
+    if (name !== undefined)
+      settings.push({ names: [name], value: live([word]) });
+  }
+  if (INPUT_REDIRECT.test(unquotedText(command.text)))
+    settings.push({
+      names: [...command.text.matchAll(BARE_NAME)].map(([n]) => n),
+    });
+  const words = command.words.map(decodedWord);
+  const at = commandNameAt(words);
+  const name = words[at];
+  if (name === 'printf') {
+    const args = command.words.slice(at + 1);
+    settings.push({
+      // Without a subscript (``H1[0]``).
+      names: printfTargets(args).map((t) => t.name.replace(/\[.*/s, '')),
+      value: live(args),
+    });
+  } else if (name === 'for' || name === 'select') {
+    const list = words.indexOf('in', at + 1);
+    if (list >= 0)
+      settings.push({
+        names: words.slice(at + 1, list),
+        value: live(command.words.slice(list + 1)),
+      });
+  } else if (name === 'read' || name === 'mapfile' || name === 'readarray') {
+    const names = [name === 'read' ? 'REPLY' : 'MAPFILE'];
+    for (const word of words.slice(at + 1)) {
+      // ``read -ra NAME`` may join the name to the option (``-raNAME``).
+      const joined = /^-[A-Za-z]*?[aA](\w+)$/.exec(word)?.[1];
+      if (joined !== undefined) names.push(joined);
+      names.push(...(word.match(/[A-Za-z_]\w*/g) ?? []));
+    }
+    settings.push({ names });
+  }
+  return settings;
+}
+
+/**
+ * The commands, with the elements of each array assignment (``H1=(x y)``)
+ * joined to its word: the parser reads them as commands of a subshell, up to
+ * the next ``)``, on later lines too.
+ */
+function withArrayElements<T extends SimpleCommand>(commands: T[]): T[] {
+  return commands.map((command, k) => {
+    if (command.end !== '(' || !command.text.endsWith('=')) return command;
+    const rest = commands.slice(k + 1);
+    const close = rest.findIndex((c) => c.end === ')');
+    const elements = (close < 0 ? rest : rest.slice(0, close + 1))
+      .flatMap((c) => c.words)
+      .join(' ');
+    const words = [...command.words];
+    words.push(`${words.pop() ?? ''}${elements}`);
+    return { ...command, text: `${command.text}${elements}`, words };
+  });
+}
+
+/**
+ * The names the commands set from input the checker cannot see: from input
+ * itself, from a substitution other than a plain one, or from a value that
+ * expands another such name. Two commands that only share a bare word pass
+ * nothing on.
+ */
+function unseenNames(
+  commands: SimpleCommand[],
+  plain: PlainVariable,
+): Set<string> {
+  const settings = commands.flatMap((c) => variableSettings(c, plain));
+  const unseen = new Set<string>();
+  for (let size = -1; size !== unseen.size; ) {
+    size = unseen.size;
+    for (const { names, value } of settings)
+      if (
+        value === undefined ||
+        /\$\(|`/.test(value) ||
+        expandedNames(value).some((n) => unseen.has(n))
+      )
+        for (const n of names) unseen.add(n);
+  }
+  return unseen;
+}
+
 /**
  * Whether a literal ``$`` may reach a variable a report names its head by
  * (``head=$H1``): ``spellsLiteralName`` holds for a simple command that may
@@ -1432,27 +1983,44 @@ const BARE_NAME = /(?<![\w$])(?<!\$\{)[A-Za-z_][A-Za-z0-9_]*/g;
  * simple command may set every name it holds as a bare word (``H1=...``,
  * ``read H1``, ``printf -v H1``, ``declare -n H1=X``), and passes on the
  * values of the names it reads or holds. A literal ``$`` elsewhere
- * (``awk '{print $1}'``) cannot reach the head.
+ * (``awk '{print $1}'``) cannot reach the head. It can through a file: where
+ * the call spells one and also writes a file, in the same simple command or
+ * another (``echo '$H0' | tee a1``), a later read of the file may go by
+ * another path (``./?1``), so a head the call sets from input the checker
+ * cannot see (``unseenNames``) may hold it too. An append of shown text to
+ * the ledger (``appendsShownText``) is no such write: every call that carries
+ * a report makes one, and counting it would fail the captured head of any
+ * such call that spells a ``$``.
  *
  * :param lines: The command lines the parser read as commands.
+ * :param bodies: The heredoc bodies, by the index of the line that opens each.
  * :param command: The whole command, heredoc bodies included, where the
  *   report lines name their head variables.
  */
-function spellsHeadName(lines: string[], command: string): boolean {
+function spellsHeadName(
+  lines: string[],
+  bodies: Map<number, HeredocBody>,
+  command: string,
+): boolean {
   const heads = [...command.matchAll(HEAD_VARIABLE)].map((m) =>
     m[0].replace(/^head=\$\{?|\}$/g, ''),
   );
   if (heads.length === 0) return false;
-  const commands = lines
-    .flatMap(splitOutsideQuotes)
-    .flatMap(simpleCommands)
-    .map((c) => ({
-      text: c.text,
-      sets: [...c.text.matchAll(BARE_NAME)].map(([n]) => n),
-      reads: [...c.text.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map(
-        (m) => m[1] as string,
-      ),
-    }));
+  const simple = withArrayElements(
+    lines.flatMap((line, k) =>
+      splitOutsideQuotes(line)
+        .flatMap(simpleCommands)
+        .map((c) => ({
+          ...c,
+          body: c.heredocs > 0 ? bodies.get(k) : undefined,
+        })),
+    ),
+  );
+  const commands = simple.map((c) => ({
+    text: c.text,
+    sets: [...c.text.matchAll(BARE_NAME)].map(([n]) => n),
+    reads: expandedNames(c.text),
+  }));
   const spelled = new Set<string>();
   for (let changed = true; changed; ) {
     changed = false;
@@ -1469,7 +2037,29 @@ function spellsHeadName(lines: string[], command: string): boolean {
         }
     }
   }
-  return heads.some((n) => spelled.has(n));
+  if (heads.some((n) => spelled.has(n))) return true;
+  // ``needsReportHeads`` judges a ``$NAME`` in a literal body itself.
+  const expanding = [...bodies.values()].filter((b) => b.expands);
+  const spells =
+    simple.some((c) => spellsLiteralName(c.text)) ||
+    expanding.some(bodySpellsLiteralName);
+  if (!spells) return false;
+  const writes =
+    // Read by the line: a pipe in quotes that nest in a substitution splits
+    // ``simple`` inside them (``"$(echo "a | tee b")"``).
+    lines.some((line) => teesFile(line)) ||
+    simple.some(
+      (c) => redirectsToFile(c.text) && !appendsShownText(c, c.body, spelled),
+    ) ||
+    // A substitution in an expanding body runs too.
+    expanding.some((b) =>
+      b.text
+        .match(/\$\([^)]*\)?|`[^`]*`?/g)
+        ?.some((s) => redirectsToFile(s) || teesFile(s)),
+    );
+  if (!writes) return false;
+  const unseen = unseenNames(simple, plainVariables(command));
+  return heads.some((n) => unseen.has(n));
 }
 
 // An echo/printf, which may open a subshell: ``(echo ... >> progress.md)``.
@@ -2186,6 +2776,7 @@ function needsReportHeads(command: string): ReportEntry[] {
   // read it back.
   let commandText = '';
   const commandLines: string[] = [];
+  const bodies = new Map<number, HeredocBody>();
   let literalBody = false;
   let literalData = false;
   // The and-or list being read: whether ``||`` joins it, whether a part may
@@ -2656,6 +3247,7 @@ function needsReportHeads(command: string): ReportEntry[] {
     // write the ledger.
     let bodyLines = false;
     let bodySubstitutionWrites = false;
+    const bodyText: string[] = [];
     for (i++; i < lines.length; i++) {
       let body = lines[i] as string;
       // The shell joins a body line ending in an unescaped ``\`` to the next
@@ -2674,6 +3266,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         break;
       }
       bodyLines = true;
+      bodyText.push(body);
       if (data) dataSeen += occurrences(body);
       if (commandsAsBody && writes(body)) bodyWrites = true;
       if (expands && substitutionMayWrite(body, plain))
@@ -2693,6 +3286,10 @@ function needsReportHeads(command: string): ReportEntry[] {
       if (head !== undefined) heads.push(head);
     }
     if (reached) aside += dataSeen;
+    bodies.set(commandLines.length - 1, {
+      text: bodyText.join('\n'),
+      expands,
+    });
     // A part behind ``&&`` or ``||`` matters only where it writes reports:
     // report text in its body, or in itself.
     if ((behind && seen > seenBeforeBody) || behindReports > 0)
@@ -2743,7 +3340,7 @@ function needsReportHeads(command: string): ReportEntry[] {
   if (
     literalBody ||
     (literalData && !(allInert && !shared)) ||
-    spellsHeadName(commandLines, command)
+    spellsHeadName(commandLines, bodies, command)
   )
     for (const [k, head] of heads.entries())
       if (head === VARIABLE) heads[k] = UNKNOWN;
@@ -3029,6 +3626,24 @@ export function laneBar(
   records: TranscriptRecord[],
   bar: LaneBar,
   options: LaneBarOptions = {},
+): LaneBarResult {
+  try {
+    return judgeLaneBar(records, bar, options);
+  } catch (e) {
+    // An unparseable command makes its sdd-state calls untrustworthy, so the
+    // bar fails with the reason instead of reading a guessed tally.
+    if (e instanceof CommandTooComplexError)
+      return fail(
+        'a Bash command was too complex to parse, so its sdd-state calls cannot be trusted',
+      );
+    throw e;
+  }
+}
+
+function judgeLaneBar(
+  records: TranscriptRecord[],
+  bar: LaneBar,
+  options: LaneBarOptions,
 ): LaneBarResult {
   const { calls, messages: msgs } = readSession(records);
   switch (bar) {

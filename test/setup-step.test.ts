@@ -34,6 +34,15 @@ test('non-zero setup.sh throws SetupError with output', () => {
   expect(() => runSetup(scn, wd)).toThrow(SetupError);
 });
 
+test('a setup.sh killed by a signal throws SetupError naming it', () => {
+  const scn = mkdtempSync(join(tmpdir(), 'scn-'));
+  const wd = mkdtempSync(join(tmpdir(), 'wd-'));
+  writeFileSync(join(scn, 'setup.sh'), '#!/usr/bin/env bash\nkill -KILL $$\n');
+  chmodSync(join(scn, 'setup.sh'), 0o755);
+  expect(() => runSetup(scn, wd)).toThrow(SetupError);
+  expect(() => runSetup(scn, wd)).toThrow('SIGKILL');
+});
+
 test('SetupError carries stdout and stderr', () => {
   const scn = mkdtempSync(join(tmpdir(), 'scn-'));
   const wd = mkdtempSync(join(tmpdir(), 'wd-'));

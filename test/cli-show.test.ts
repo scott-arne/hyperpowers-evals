@@ -227,6 +227,38 @@ test('a passing check with warnings shows the warning line', () => {
   expect(proc.stdout).not.toContain('more');
 });
 
+function showWarning(warnings: string): string {
+  const { dir } = runDirWithVerdict('pass', {
+    checks: [
+      {
+        check: 'command-succeeds',
+        args: ['true'],
+        negated: false,
+        passed: true,
+        detail: null,
+        phase: 'post',
+        warnings,
+      },
+    ],
+  });
+  const proc = spawnSync('bun', [CLI, 'show', dir, '--no-color'], {
+    encoding: 'utf8',
+  });
+  expect(proc.status).toBe(0);
+  return proc.stdout;
+}
+
+test('a warning that starts with a newline shows its first non-blank line', () => {
+  const out = showWarning('\nfirst\nsecond');
+  expect(out).toContain('↳ warning: first');
+  expect(out).not.toContain('second');
+  expect(out).not.toContain('↳ warning: \n');
+});
+
+test('blank warnings show no warning line', () => {
+  expect(showWarning('\n  \n')).not.toContain('↳ warning:');
+});
+
 test('show full mode prints the provenance line only when the verdict carries one', () => {
   const withField = runDirWithVerdict('pass', {
     provenance: {

@@ -396,10 +396,12 @@ function formatChecksPane(verdict: FinalVerdict, color: boolean): string {
         lines.push(style(`       ↳ ${c.detail}`, { fg: 'red' }, color));
       }
       if (c.passed && c.warnings) {
-        const first = c.warnings.split('\n')[0];
-        lines.push(
-          style(`       ↳ warning: ${first}`, { fg: 'bright_black' }, color),
-        );
+        const first = c.warnings.split('\n').find((l) => l.trim() !== '');
+        if (first !== undefined) {
+          lines.push(
+            style(`       ↳ warning: ${first}`, { fg: 'bright_black' }, color),
+          );
+        }
       }
     }
   }

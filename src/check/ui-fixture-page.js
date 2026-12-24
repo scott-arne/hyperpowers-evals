@@ -94,6 +94,133 @@
     );
   }
 
+  // Whether the transforms on el and its flat-tree ancestors keep x along x
+  // and y along y, unmirrored. A turn by whole circles, and a 3D transform
+  // that leaves both axes in place, such as translateZ(), count as aligned.
+  function axisAligned(el) {
+    for (let a = el; a; a = flatParent(a)) {
+      const cs = getComputedStyle(a);
+      if (boxless(cs)) continue;
+      // The angle is the last token of a computed rotate, after any axis.
+      const turn =
+        cs.rotate === 'none' ? 0 : parseFloat(cs.rotate.split(' ').at(-1));
+      if (turn % 360 !== 0 || cs.offsetPath !== 'none') return false;
+      if (cs.scale.split(' ').some((v) => parseFloat(v) < 0)) return false;
+      const m = new DOMMatrix(cs.transform);
+      const offAxis = [
+        m.m12,
+        m.m13,
+        m.m14,
+        m.m21,
+        m.m23,
+        m.m24,
+        m.m31,
+        m.m32,
+        m.m34,
+      ];
+      if (offAxis.some((v) => v !== 0) || m.m11 < 0 || m.m22 < 0) return false;
+    }
+    return true;
+  }
+
+  // An element's length along one axis before transforms, and the factor that
+  // takes it to the viewport. offsetWidth and offsetHeight are rounded, so a
+  // difference under 1px is no scale. SVG elements have neither, and keep
+  // scale 1.
+  function ownLength(shown, offset) {
+    return offset > 0 && Math.abs(shown - offset) >= 1
+      ? [offset, shown / offset]
+      : [shown, 1];
+  }
+
+  // The rectangle, in viewport coordinates, that an element's clip-path keeps.
+  // Computed margins, borders, padding and inset() lengths ignore transforms,
+  // so the shape is worked out as offsets from the untransformed border box
+  // and then scaled. Where a transform does not map each axis to itself, the
+  // offsets have no such mapping and the bounding rect stands in, unless the
+  // shape is empty, which no transform changes.
+  function clipPathBox(el, cs) {
+    const bounds = el.getBoundingClientRect();
+    const [width, sx] = ownLength(bounds.width, el.offsetWidth);
+    const [height, sy] = ownLength(bounds.height, el.offsetHeight);
+    const box = shapeBox(cs, { left: 0, top: 0, right: width, bottom: height });
+    const empty = box.right <= box.left || box.bottom <= box.top;
+    if (!empty && !axisAligned(el)) return rect(bounds);
+    return {
+      left: bounds.left + box.left * sx,
+      top: bounds.top + box.top * sy,
+      right: bounds.left + box.right * sx,
+      bottom: bounds.top + box.bottom * sy,
+    };
+  }
+
+  // The shape of a computed clip-path, applied to the border box it is given:
+  // Chrome prints one shape, one reference box, or a shape then a box, and
+  // drops border-box after a shape. rect() and xywh() arrive as inset() with
+  // calc() sides.
+  function shapeBox(cs, borderBox) {
+    const value = cs.clipPath;
+    const shape = /[a-z]+\(.*\)/.exec(value)?.[0] ?? '';
+    const box = referenceBox(cs, borderBox, value.replace(shape, '').trim());
+    const open = shape.indexOf('(');
+    const name = shape.slice(0, open);
+    const args = shape.slice(open + 1, -1);
+    if (name === 'inset') return insetBox(box, args);
+    if (name === 'circle' || name === 'ellipse') {
+      // The radii come before "at"; "circle(at 0px 0px)" has none, so the
+      // position must not be read as one.
+      const radii = args.split(/(?:^| )at /)[0].split(' ');
+      if (radii.some((r) => /^0(px|%)?$/.test(r))) {
+        return { ...box, right: box.left, bottom: box.top };
+      }
+    }
+    // Other shapes are not modelled; the reference box is a conservative
+    // approximation.
+    return box;
+  }
+
+  // The border box, moved out by the margins or in by the borders and
+  // padding. Every other keyword is treated as the border box.
+  function referenceBox(cs, borderBox, keyword) {
+    const box = { ...borderBox };
+    const grow = (prefix, suffix, sign) => {
+      const width = (side) =>
+        sign * parseFloat(cs.getPropertyValue(`${prefix}-${side}${suffix}`));
+      box.top -= width('top');
+      box.right += width('right');
+      box.bottom += width('bottom');
+      box.left -= width('left');
+    };
+    if (keyword === 'margin-box') grow('margin', '', 1);
+    if (keyword === 'padding-box' || keyword === 'content-box') {
+      grow('border', '-width', -1);
+    }
+    if (keyword === 'content-box') grow('padding', '', -1);
+    return box;
+  }
+
+  // inset() in CSS shorthand order, with any "round" corners ignored. One
+  // side that is not a px or % length, such as calc(), keeps the whole
+  // reference box. Sides that meet or cross leave an empty box.
+  function insetBox(box, args) {
+    const sides = args.split(' round ')[0].split(' ');
+    const length = /^-?(\d*\.)?\d+(e[+-]?\d+)?(px|%)$/;
+    if (sides.length > 4 || !sides.every((side) => length.test(side))) {
+      return box;
+    }
+    const [top, right = top, bottom = top, left = right] = sides;
+    const px = (side, size) =>
+      side.endsWith('%') ? (parseFloat(side) / 100) * size : parseFloat(side);
+    const width = box.right - box.left;
+    const height = box.bottom - box.top;
+    return {
+      left: box.left + px(left, width),
+      top: box.top + px(top, height),
+      right: box.right - px(right, width),
+      bottom: box.bottom - px(bottom, height),
+    };
+  }
+
   // Every box that clips el, with its clip rectangle (the padding box, along
   // each axis whose overflow is not visible). With `within`, the walk stops
   // at the first box outside it.
@@ -142,17 +269,15 @@
     }
     // A clip-path cuts every descendant, whatever its containing block, so
     // this walks every parent rather than the containing-block chain above.
-    // The exact shape is not modelled; the border box is a conservative
-    // approximation.
+    // clipPathBox says which shapes are modelled.
     for (let a = flatParent(el); a; a = flatParent(a)) {
       if (within && !insideFlat(within, a)) break;
       const cs = getComputedStyle(a);
       if (!boxless(cs) && cs.clipPath !== 'none') {
-        const r = a.getBoundingClientRect();
         out.push({
           desc: describe(a),
           overflow: `clip-path ${cs.clipPath}`,
-          clip: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+          clip: clipPathBox(a, cs),
         });
       }
     }

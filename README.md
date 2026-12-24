@@ -321,7 +321,7 @@ src/
     index.ts              setup → pre-checks → gauntlet drive → capture → post-checks → compose
     context.ts            populate the Gauntlet-Agent context dir (HOWTO + launch-agent shim)
     phase.ts              phase.json (setup/agent/checks) for the dashboard
-    stopped.ts            SIGINT → stopped (indeterminate) verdict; errors.ts staged run-error stages
+    stopped.ts            SIGINT → stop the agent, stopped (indeterminate) verdict; errors.ts staged run-error stages
   agents/               per-Coding-Agent provisioning (resolveAgent dispatch)
     index.ts              agent registry + dispatch (incl. the inline Claude/Default adapters)
     command-runner.ts     injectable subprocess seam (live CLIs faked in tests)

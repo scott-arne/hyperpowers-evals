@@ -219,6 +219,13 @@ test('command-succeeds: non-zero fails with truncated, newline-stripped detail',
   expect(r.detail).toBe('exit non-zero: boom');
 });
 
+test('command-succeeds: a command killed by a signal fails', () => {
+  const wd = workdir();
+  const r = verbCommandSucceeds(['kill -KILL $$'], ctxFor(wd));
+  expect(r.passed).toBe(false);
+  expect(r.detail).toBe('killed by SIGKILL');
+});
+
 test('command-succeeds: a pass keeps stderr as warnings', () => {
   const wd = workdir();
   const r = runShim('command-succeeds', ['echo warn-text >&2; true'], wd);

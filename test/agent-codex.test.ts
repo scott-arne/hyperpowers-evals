@@ -222,10 +222,15 @@ test('provision copies subscription auth and stages the trusted plugin hook', ()
         join(home.configDir, 'config.toml'),
         'utf8',
       );
-      expect(configToml).toContain('[features]');
-      expect(configToml).toContain('plugins = true');
-      expect(configToml).toContain('hooks = true');
-      expect(configToml).toContain('plugin_hooks = true');
+      // Parsed, because a second [features] table would be a TOML error.
+      expect(Bun.TOML.parse(configToml)).toMatchObject({
+        features: {
+          plugins: true,
+          hooks: true,
+          plugin_hooks: true,
+          daemon_auto_start: false,
+        },
+      });
       expect(configToml).toContain('[plugins."superpowers@debug"]');
       expect(configToml).toContain('enabled = true');
       expect(configToml).toContain(

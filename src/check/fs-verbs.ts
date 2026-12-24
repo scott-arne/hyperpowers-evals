@@ -372,8 +372,12 @@ export function verbCommandSucceeds(
   if (proc.error) {
     throw proc.error;
   }
-  if ((proc.status ?? 0) === 0) {
+  if (proc.status === 0) {
     return pass('', cutBytes(proc.stderr ?? '', 500));
+  }
+  // A null status means a signal ended the command, which is not a success.
+  if (proc.status === null) {
+    return fail(`killed by ${proc.signal}`);
   }
   const combined = `${proc.stderr ?? ''}${proc.stdout ?? ''}`;
   return fail(`exit non-zero: ${cutBytes(combined, 500)}`);

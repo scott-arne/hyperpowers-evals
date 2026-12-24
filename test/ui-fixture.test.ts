@@ -238,6 +238,145 @@ chromeTest(
 );
 
 chromeTest(
+  'a banner clipped by inset(100%) fails card-intact',
+  () => {
+    const r = runCli('banner-clip-path-inset.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      HEIGHTS,
+    ]);
+    expect(r.output).toContain('banner fully clipped');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a banner clipped by circle(0) fails card-intact',
+  () => {
+    const r = runCli('banner-clip-path-circle.html', 'index.html', [
+      '--check',
+      'card-intact',
+      '--heights',
+      HEIGHTS,
+    ]);
+    expect(r.output).toContain('banner fully clipped');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a dropdown inside a margin-box clip-path passes',
+  () => {
+    const r = runCli('dropdown-clip-path-margin-box.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'an unparsed clip-path inset keeps the border box',
+  () => {
+    const r = runCli('dropdown-clip-path-unparsed.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('#status-menu');
+    expect(r.output).toContain('clip (20,40)-(370,154)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a scaled inset() clip-path cuts in proportion to the scale',
+  () => {
+    const r = runCli('dropdown-scaled-clip-path-inset.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('#status-menu');
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a scaled margin-box clip-path grows in proportion to the scale',
+  () => {
+    const r = runCli(
+      'dropdown-scaled-clip-path-margin-box.html',
+      'index.html',
+      ['--check', 'dropdown-visible'],
+    );
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a rotated inset(100%) clip-path still clips everything',
+  () => {
+    const r = runCli('dropdown-rotated-clip-path-empty.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a clip-path turned by offset-path keeps the border box',
+  () => {
+    const r = runCli('dropdown-offset-path-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'an inset() beside rotate: 0deg still cuts the dropdown',
+  () => {
+    const r = runCli('dropdown-zero-rotate-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.output).toContain('clip (20,40)-(370,174)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'an inset() beside translateZ still cuts the dropdown',
+  () => {
+    const r = runCli('dropdown-translatez-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('is cut by div.card');
+    expect(r.output).toContain('clip (20,40)-(370,174)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
   'hidden menu fails',
   () => {
     const r = runCli('dropdown-hidden.html', 'index.html', [

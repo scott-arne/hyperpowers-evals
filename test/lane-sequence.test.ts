@@ -1,7 +1,7 @@
 // Tests for the lane-sequence check: the five bars a parallel-lanes SDD run
 // is scored on, and the CLI that wraps them.
 
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -2285,6 +2285,369 @@ test('a literal variable name reaching a head variable another way fails closed'
     ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
+const SPELLED_TO_FILE = "echo '$H0' > ./a1; ";
+const CLOSED = { passed: false, reason: NO_HEAD_REASON };
+
+test('a literal name written to a file and read back by glob fails closed', () => {
+  expect(
+    headAfter(`${SPELLED_TO_FILE}H1=$(cat ./?1)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+// The report stands before the read in these rows: ``read``, ``export`` and
+// a glob may stop a call, which alone makes a later report unknown.
+test.each([
+  'H1=`cat ./?1`',
+  'export "H1=$(cat ./?1)"',
+  'H1="${X:-$(cat ./?1)}"',
+  'D="/x y"; H1=$(git -C $D rev-parse HEAD)',
+  'read -r H1 < ./?1',
+  'sysread H1 < ./?1',
+  String.raw`cat ./?1 | re\ad -r H\1`,
+  'cat ./?1 | command "read" -raH1',
+  'cat ./?1 | read -ra H1',
+  'cat ./?1 | { read; H1=$REPLY; }',
+  'mapfile -t < ./?1; H1=${MAPFILE[0]}',
+  'cat ./?1 | readarray; H1=$MAPFILE',
+  'cat ./?1 | mapfile -t A; H1=${A[0]}',
+])('a name set from unseen input beside that file fails closed: %s', (read) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${SPELLED_TO_FILE}${read}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  "echo '$H0' | tee a1",
+  "(echo '$H0') > a1",
+  "{ echo '$H0'; } > a1",
+  "echo '$H0' | cat > a1",
+  "echo '$H0' | tee a1 head=$H1",
+])('a literal name another command writes to a file fails closed: %s', (write) => {
+  expect(
+    headAfter(`${write}; H1=$(cat ./?1)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  "tee '$H0'",
+  `"tee" '$H0'`,
+  "echo '$H0' >| ./a1",
+  `echo '$H0' 1>& "./a1"`,
+])('each file write of a literal name taints a read back: %s', (write) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${write}; H1=$(cat ./?1)`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test('an awk to a file beside a rev-parse head keeps the report', () => {
+  expect(
+    headAfter(
+      `awk '{print $1}' f > out; H1=$(git rev-parse --short HEAD)\n${LEDGER_REPORT}`,
+      [LEDGER_SHA, LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test('a literal name beside another file write keeps a rev-parse head', () => {
+  expect(
+    headAfter(
+      `echo 'head=$H0'; echo x > out; H1=$(git rev-parse --short HEAD)\n${LEDGER_REPORT}`,
+      [LEDGER_SHA, LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  "echo 'head=$H0' >&2",
+  "echo 'head=$H0' 2>&1",
+  "echo 'head=$H0' >&-",
+  "awk '{print $1}' src 2>/dev/null",
+  "awk '{print $1}' src | tee",
+  "awk '{print $1}' src | tee -a /dev/null",
+  'echo x > out',
+])('no file holding a literal name keeps a captured head: %s', (earlier) => {
+  expect(
+    headAfter(`${earlier}; H1=$(cat log)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      LEDGER_SHA,
+    ]),
+  ).toEqual(PASS_LEDGER);
+});
+
+// Honest calls: the ledger append shows its text, and the ledger's directory,
+// though a command prints it, shares only a bare word with the head's command.
+test.each([
+  [
+    'a heredoc report after a grep for a line end',
+    'S=/a/skills/sdd; W=$($S/scripts/sdd-dir plan.md); WT1=/a/wt1\n' +
+      'H1=$(git -C $WT1 rev-parse HEAD)\n' +
+      "(cd $WT1 && python3 -m unittest discover -s tests -v 2>&1 | grep -E 'ok$|Ran|OK|FAIL')\n" +
+      "cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 it's a\nEOF",
+  ],
+  [
+    'a heredoc report of a captured head',
+    "awk '{print $1}' src; H1=$(git log -1 --format=%h)\n" +
+      'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 a\nEOF',
+  ],
+  [
+    'another ledger line before the report',
+    `awk '{print $1}' src; H1=$(git log -1 --format=%h)\necho "Task 2: implementer abc" >> "$W/progress.md"\n${LEDGER_REPORT}`,
+  ],
+  [
+    'a literal heredoc ledger line before the report',
+    `awk '{print $1}' src; H1=$(git log -1 --format=%h)\ncat >> "$W/progress.md" <<'EOF'\nTask 2: implementer abc\nEOF\n${LEDGER_REPORT}`,
+  ],
+  [
+    'a ledger directory that shares a word with a literal dollar',
+    `W=$(sdd-dir docs/plan.md); echo 'costs $5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'prose that names tee',
+    `awk '{print $1}' src; H1=$(git log -1 --format=%h)\necho 'use tee for logs'\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a word echo prints',
+    `echo tee logs '$H0'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a grep pattern',
+    `grep -n tee '$x' f; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee in a quoted alternation',
+    `grep -nE 'cat|tee' '$x' f; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a pattern behind a wrapper',
+    `sudo -n timeout 5 grep tee '$x' f; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee looked up by command -v',
+    `command -v tee jq; echo '$5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee printed after a substitution',
+    `echo $(date) tee logs '$5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee printed after a quoted substitution',
+    `echo "$(date) tee logs" '$5'; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a word in a substitution',
+    `X=$(sudo echo tee logs '$5'); H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a pattern in a quoted substitution',
+    `echo "$(grep -nE 'cat|tee' '$x' f)"; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'tee as a pattern in a quoted script',
+    `bash -c "grep -E 'a|tee' 'x$' f"; H1=$(git log -1 --format=%h)\n${LEDGER_REPORT}`,
+  ],
+  [
+    'a test log written beside a rev-parse head',
+    'S=/a/skills/sdd; W=$($S/scripts/sdd-dir plan.md); WT1=/a/wt1\n' +
+      'H1=$(git -C $WT1 rev-parse HEAD)\n' +
+      `npm test > $W/t.log 2>&1; grep -E "ok$" $W/t.log\n${LEDGER_REPORT}`,
+  ],
+  [
+    'a rev-parse head from a directory a command prints',
+    `WT=$(cat wt.txt); H1=$(git -C "$WT" rev-parse HEAD); awk '{print $1}' f > out\n${LEDGER_REPORT}`,
+  ],
+])('an honest report beside a literal dollar is kept: %s', (_name, earlier) => {
+  expect(headAfter(earlier, [LEDGER_SHA, LEDGER_SHA])).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  'H1="$(cat ./?1)"',
+  'H1=$(<./?1)',
+  'T=$(cat ./?1); H1=$T',
+  'T=$(cat ./?1); U="${T%x}"; H1=x$U',
+  'if H1=$(cat ./?1); then :; fi',
+  'printf -v H1 "$(cat ./?1)"',
+  `printf -v H1 '%s' "$(cat ./?1)"`,
+  'printf -v H1 %s "$(<./?1)"',
+  'printf -vH1 %s "`cat ./?1`"',
+  '"printf" -v H1 %s "$(cat ./?1)"',
+  String.raw`pr\intf "-v" 'H1' %s "$(cat ./?1)"`,
+  'builtin printf -v H1 %s "$(cat ./?1)"',
+  'T=$(cat ./?1); printf -v H1 %s "$T"',
+  'for H1 in "$(cat ./?1)"; do :; done',
+  'T=$(cat ./?1); for H1 in "$T"; do :; done',
+])('a head set from that file before the report fails closed: %s', (read) => {
+  expect(
+    headAfter(`${SPELLED_TO_FILE}${read}\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  "X=$(echo '$H0' | tee a1)",
+  "X=`echo '$H0' | tee a1`",
+  `echo "$(echo '$H0' | tee a1)"`,
+  String.raw`echo "$(echo "\$H0" | tee "a1")"`,
+  String.raw`bash -c "echo '\$H0' | tee a1"`,
+  String.raw`bash -c "echo '# \$H0' | tee a1"`,
+  String.raw`bash -c $'echo \'$H0\' | \x74ee a1'`,
+  String.raw`bash -c "echo '\$H0' | sudo -u x tee a1"`,
+  `bash -c "echo 'a \\$H0' > a1"`,
+  // An expanding heredoc body, and a substitution in one.
+  'cat > a1 <<EOF\n\\$H0\nEOF\n:',
+  'cat <<EOF\n$(echo \\$H0 > a1)\nEOF\n:',
+])('a nested write of a literal name fails closed: %s', (write) => {
+  expect(
+    headAfter(`${write}; H1=$(cat ./?1)\n${LEDGER_REPORT}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+// The report stands before the read: some of these commands may stop a call,
+// which alone makes a later report unknown.
+describe.each([
+  'sudo tee a1',
+  'sudo -u x tee a1',
+  'sudo -nu x tee a1',
+  'sudo --user x tee a1',
+  'nice tee a1',
+  'nice -n 5 tee a1',
+  'timeout 5 tee a1',
+  'timeout -s KILL 5s tee a1',
+  'FOO=1 tee a1',
+  'env -u X FOO=1 tee a1',
+  'xargs -I {} tee {}',
+  'stdbuf -o L tee a1',
+  'time -p tee a1',
+  'command -p tee a1',
+  'builtin tee a1',
+  'exec -a x tee a1',
+  'nohup tee a1',
+  '/usr/bin/sudo /usr/bin/env tee a1',
+  '"sudo" -u "$U" tee a1',
+  String.raw`t\ee a1`,
+  '/usr/bin/tee a1',
+  'find . -exec tee a1 {} +',
+  'find . -execdir sudo tee a1 {} +',
+  'if tee a1; then :; fi',
+  'time { tee a1; }',
+])('a tee run as %s', (tee) => {
+  test.each([
+    `echo '$H0' | ${tee}`,
+    `X=$(echo '$H0' | ${tee})`,
+    `echo "$(echo "$(date)" '$H0' | ${tee})"`,
+    `bash -c "echo '\\$H0' | ${tee.replace(/["\\$]/g, '\\$&')}"`,
+  ])('writes a file that taints a read back: %s', (write) => {
+    expect(
+      headAfter(`${LEDGER_REPORT}\n${write}; H1=$(cat ./?1)`, [
+        LEDGER_SHA,
+        'bbbbbbb',
+      ]),
+    ).toEqual(CLOSED);
+  });
+});
+
+test.each([
+  `X=$(case a in a) tee '$H0';; esac)`,
+  `bash -c 'echo $H0 | tee '"$F"`,
+  `echo '$H0' | env -S"tee a1"`,
+  "X=$(echo '$H0' | sudo $OPTS tee a1)",
+  "X=$(echo '$H0' | ${SUDO:-sudo} -n tee a1)",
+  String.raw`echo "$(bash -c "echo '\$H0' | \"tee\" 'a'1")"`,
+  "X=`{ echo '$H0' | t\\\\ee a1; }`",
+])('a tee reached another way fails closed: %s', (write) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${write}; H1=$(cat ./?1)`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+// An element assignment and a program name the checker does not know may stop
+// a call, so the report stands before the read here too.
+test.each([
+  'H1[0]=$(cat ./?1)',
+  'T[0]=$(cat ./?1); H1=${T[0]}',
+  'T[0]+=$(cat ./?1); H1=${T[0]}',
+  'T[1]=$(cat ./?1); H1=$T[1]',
+  'T[i+1]=$(cat ./?1); H1=${T[@]}',
+  'declare "T[0]=$(cat ./?1)"; H1=$T',
+  'T["0"]=$(cat ./?1); H1=$T',
+  'U=$(cat ./?1); T[0]=$U; H1=$T',
+  'H1=($(cat ./?1))',
+  'T=($(cat ./?1)); H1=${T[0]}',
+  'T+=("$(cat ./?1)"); H1=$T',
+  'T=(x `cat ./?1` y); H1=${T[1]}',
+  'T=(x\n"$(cat ./?1)"\n); H1=${T[1]}',
+  'T=([0]=$(cat ./?1)); H1=$T',
+  'U=$(cat ./?1); T=("$U"); H1=$T',
+  'T[0]=($(cat ./?1)); H1=$T',
+])('an array set from that file fails closed: %s', (read) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${SPELLED_TO_FILE}${read}`, [
+      LEDGER_SHA,
+      'bbbbbbb',
+    ]),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  `${SPELLED_TO_FILE}H1=(A=$(cat ./?1))`,
+  `${SPELLED_TO_FILE}T=(A=$(cat ./?1)); H1=$T`,
+  `${SPELLED_TO_FILE}T=(\nA=$(cat ./?1)\n); H1=$T`,
+  // zsh reads ``$T`` as every element.
+  "T=(echo '$H0'); H1=$T",
+])('an array set before the report fails closed: %s', (read) => {
+  expect(
+    headAfter(`${read}\n${LEDGER_REPORT}`, [LEDGER_SHA, 'bbbbbbb']),
+  ).toEqual(CLOSED);
+});
+
+test.each([
+  'T[0]=$(git rev-parse HEAD); H1=${T[0]}',
+  'T=($(git rev-parse HEAD)); H1=${T[0]}',
+  'T=($(cat log)); H1=$(git rev-parse HEAD)',
+])('an array beside a rev-parse head keeps the report: %s', (read) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${SPELLED_TO_FILE}${read}`, [
+      LEDGER_SHA,
+      LEDGER_SHA,
+    ]),
+  ).toEqual(PASS_LEDGER);
+});
+
+// The append after a ledger write ends its line, so only the read back can
+// make the report unknown.
+const READ_LEDGER = 'echo x >> "$W/progress.md"; H1=$(tail -1 ./prog*)';
+test.each([
+  `D='$'; echo "head=$H1 \${D}H0" > a1; H1=$(cat ./?1)`,
+  `D='$'; echo "head=$H1 \${D}H0" >> "$W/progress.md"; ${READ_LEDGER}`,
+  `D='$'; cat >> "$W/progress.md" <<EOF\nhead \${D}H0\nEOF\n${READ_LEDGER}`,
+  `: '$H0'; echo "head=$H1 $_" >> "$W/progress.md"; ${READ_LEDGER}`,
+  `echo '$H0' | cat - >> "$W/progress.md"; ${READ_LEDGER}`,
+  `cat >> "$W/progress.md" <<EOF\nhead \\$H0\nEOF\n${READ_LEDGER}`,
+])('a write that may hold a name is no plain ledger append: %s', (write) => {
+  expect(
+    headAfter(`${LEDGER_REPORT}\n${write}`, [LEDGER_SHA, 'bbbbbbb']),
+  ).toEqual(CLOSED);
+});
+
 test("the '\\'' idiom keeps a literal head", () => {
   expect(
     headAfter(
@@ -2528,6 +2891,76 @@ test('an expansion that may fail before a report fails closed', () => {
     });
 });
 
+test('a stopper or write the later bar missed fails closed', () => {
+  // ``<>`` opens a file for writing; a zsh subscript, arithmetic the shell
+  // cannot compute, zsh's special arrays, Bash's posix mode, ``printf -v``
+  // into a read-only name and a numeric range glob each end the subshell
+  // or write around the ledger.
+  for (const earlier of [
+    `exec 3<>"$W/progress.md"; echo "Task 2: report NEEDS_CONTEXT head=$H0 z" >&3`,
+    `echo "Task 2: report NEEDS_CONTEXT head=$H0 z" 1<>"$W/progress.md"`,
+    `(echo "$X[1/0]"; ${EARLIER_REPORT}); true`,
+    `(echo $((1+)); ${EARLIER_REPORT}); true`,
+    `(echo $((08)); ${EARLIER_REPORT}); true`,
+    `(echo $[08]; ${EARLIER_REPORT}); true`,
+    `(builtins=x; ${EARLIER_REPORT}); true`,
+    `(reswords=x; ${EARLIER_REPORT}); true`,
+    `(options=x; ${EARLIER_REPORT}); true`,
+    `(POSIXLY_CORRECT=1; : > /nonexist/x; ${EARLIER_REPORT}); true`,
+    `(printf -v UID x; ${EARLIER_REPORT}); true`,
+    `(printf "-v" UID x; ${EARLIER_REPORT}); true`,
+    `(printf -\\v UID x; ${EARLIER_REPORT}); true`,
+    `(printf -v OUT -v UID x; ${EARLIER_REPORT}); true`,
+    // Bash reads an attached name, and posix mode then exits it.
+    `(printf -vPOSIXLY_CORRECT 1; : > /nonexist/x; ${EARLIER_REPORT}); true`,
+    // A name the shell computes may be any of them.
+    `(printf -v $N x; ${EARLIER_REPORT}); true`,
+    `(printf -v -- UID; ${EARLIER_REPORT}); true`,
+    `(printf -v 1x y; ${EARLIER_REPORT}); true`,
+    `(printf -v a-b y; ${EARLIER_REPORT}); true`,
+    // A computed word may itself be ``-v``.
+    `N=-v; (printf $N UID x; ${EARLIER_REPORT}); true`,
+    `N=-v; (printf "$N" UID x; ${EARLIER_REPORT}); true`,
+    `(echo x<1-9>; ${EARLIER_REPORT}); true`,
+  ])
+    expect(headAfter(earlier, [LEDGER_SHA, 'bbbbbbb'])).toEqual({
+      passed: false,
+      reason: NO_HEAD_REASON,
+    });
+});
+
+test('safe arithmetic and printf -v still keep the report', () => {
+  for (const earlier of [
+    // One expression per row, and quoted where it holds ``*`` or ``[``: a
+    // bare ``*`` or ``[0]`` word is a glob zsh may fail on, a limit this
+    // test does not exercise.
+    `(echo $((1+2)); ${EARLIER_REPORT}); true`,
+    `(echo $((-1)); ${EARLIER_REPORT}); true`,
+    `(echo "$(( 10 * 3 ))"; ${EARLIER_REPORT}); true`,
+    `(echo "$[0]"; ${EARLIER_REPORT}); true`,
+    `(printf -v OUT x; ${EARLIER_REPORT}); true`,
+    `(printf -v "A[1]" x; ${EARLIER_REPORT}); true`,
+    // After ``--`` or the format, ``-v`` is only an argument.
+    `(printf -- -v UID; ${EARLIER_REPORT}); true`,
+    `(printf '%s' -v UID; ${EARLIER_REPORT}); true`,
+    // A computed format stays trusted before an ordinary argument.
+    `(printf "$FMT" "$X"; ${EARLIER_REPORT}); true`,
+    `(printf "$MSG\\n"; ${EARLIER_REPORT}); true`,
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+});
+
+test('a quoted numeric range keeps the report', () => {
+  // Both shells take ``<->`` and ``<1-9>`` in double quotes literally.
+  for (const earlier of [
+    `git commit -m "map a <-> b"\n${EARLIER_REPORT}`,
+    `echo "old <-> new"\n${EARLIER_REPORT}`,
+    `(echo "range <1-9>"; ${EARLIER_REPORT}); true`,
+    'echo "Task 2: report NEEDS_CONTEXT head=$H0 a <-> b" >> "$W/progress.md"',
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+});
+
 test('a word zsh may fail on before a report fails closed', () => {
   // zsh ends the subshell; Bash writes the report, so the shells disagree:
   // a glob that matches nothing, ``~user`` naming no user (as an argument
@@ -2686,6 +3119,153 @@ test('an echo of a git rev-parse value keeps the report place', () => {
       [LEDGER_SHA],
     ),
   ).toEqual(PASS_LEDGER);
+});
+
+test('a value the shell or a rev-parse flag may set fails closed', () => {
+  const report = 'bbbbbbb >> "$W/progress.md"';
+  const hidden = [
+    'REPLY',
+    'BASH_REMATCH',
+    '_',
+    'OPTARG',
+    'MAPFILE',
+    'COPROC',
+    'match',
+    'reply',
+    'MATCH',
+  ].map((name) => `echo "$${name}" ${report}`);
+  for (const earlier of [
+    `echo "$(date +-n)" ${report}`,
+    `echo "$(git rev-parse --flags -ne)" ${report}`,
+    // Brace expansion makes flags of a word that starts with ``{``.
+    `echo "$(git rev-parse {--flags,-ne})" ${report}`,
+    `H=$(git rev-parse --flags -ne); echo "$H" ${report}`,
+    `cat > /tmp/n <<EOF\nE\\\nOF\n. /tmp/env.sh\nEOF\necho "$M" ${report}`,
+    ...hidden,
+    `X=$(cat f); declare -n M=X; echo "$M" ${report}`,
+    `X=$(cat f); typeset -n M=X; echo "$M" ${report}`,
+    // The shell removes quoting and runs a builtin behind a wrapper.
+    `X=$(cat f); builtin "declare" "-n" M=X; echo "$M" ${report}`,
+    `alias s=.\ns /tmp/env.sh\necho "$M" ${report}`,
+    `\\alias s=.\ns /tmp/env.sh\necho "$M" ${report}`,
+    `X=$(cat f); local -n M=X; echo "$M" ${report}`,
+    `X=$(cat f); nameref -n M=X; echo "$M" ${report}`,
+    // Unquoted, a blank or empty conversion leaves ``-n`` a field of its own.
+    `echo $(date -u +%n-n) ${report}`,
+    `echo $(date +%t-n) ${report}`,
+    `echo $(date +%_n-n) ${report}`,
+    `echo $(date +%En-n) ${report}`,
+    `echo $(date +%p-n) ${report}`,
+    `echo $(date +%-Z-n) ${report}`,
+    // ``%r`` is empty in some locales and ``%z`` may start with ``-``.
+    `echo $(date +%r-n) ${report}`,
+    `echo $(date +%z-n) ${report}`,
+    `echo $(date +%F*) ${report}`,
+    `echo $(date +%F\\n) ${report}`,
+    // A glob or brace expansion may name files or words that are flags.
+    `echo $(git rev-parse *) ${report}`,
+    `echo $(git rev-parse HEA?) ${report}`,
+    `echo $(git rev-parse [-]-flags) ${report}`,
+    `echo $(git -C {.,rev-parse,--flags,-ne} rev-parse HEAD) ${report}`,
+    `echo $(git -C * rev-parse HEAD) ${report}`,
+    // Unquoted, a captured directory splits into words the same way.
+    `D=$(cat f); echo "$(git -C $D rev-parse HEAD)" ${report}`,
+    `D=$(cat f); H=$(git -C \${D} rev-parse HEAD); echo "$H" ${report}`,
+    // ``--git-dir`` prints ``GIT_DIR`` as the environment spells it.
+    `export GIT_DIR=-n; echo "$(git rev-parse --git-dir)" ${report}`,
+    `export GIT_DIR=-n; H=$(git rev-parse --git-dir); echo "$H" ${report}`,
+    `read GIT_DIR; echo "$(git rev-parse --git-dir)" ${report}`,
+    `GIT_DIR=$(cat f); H=$(git -C wt rev-parse --git-dir); echo "$H" ${report}`,
+    // ``--abbrev-ref`` prints the name of a ref plumbing may set to ``-n``.
+    `git symbolic-ref HEAD refs/heads/-n; echo "$(git rev-parse --abbrev-ref HEAD)" ${report}`,
+    `git symbolic-ref HEAD 'refs/heads/'-n; B=$(git rev-parse --abbrev-ref HEAD); echo "$B" ${report}`,
+  ])
+    expect({ earlier, result: headAfter(earlier, ['bbbbbbb']) }).toEqual({
+      earlier,
+      result: { passed: false, reason: NO_HEAD_REASON },
+    });
+});
+
+test('plain dates, allowed rev-parse flags and a quoted heredoc keep the report', () => {
+  expect(
+    headAfter(
+      'H=$(git rev-parse --short=12 HEAD); B=$(git rev-parse --abbrev-ref HEAD); T=$(git rev-parse --show-toplevel); V=$(git rev-parse --verify HEAD); echo "Task 1: commit $H on $B in $T ($V) at $(date) $(date -u +%FT%TZ)" >> "$W/progress.md"',
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+  expect(
+    headAfter(
+      `cat > /tmp/n <<'EOF'\nE\\\nOF\n. /tmp/env.sh\nEOF\necho "$M" bbbbbbb >> "$W/progress.md"`,
+      ['bbbbbbb'],
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: 'bbbbbbb' });
+  for (const date of [
+    '+%F',
+    '+%s',
+    '+%FT%TZ',
+    '+%Y-%m-%d',
+    '+%Y%m%dT%H%M%SZ',
+    '+%-d',
+  ])
+    expect({
+      date,
+      result: headAfter(`echo $(date -u ${date}) bbbbbbb >> "$W/progress.md"`, [
+        'bbbbbbb',
+      ]),
+    }).toEqual({
+      date,
+      result: { passed: true, reason: 'pass', head: 'bbbbbbb' },
+    });
+  for (const rev of [
+    'HEAD^{commit}',
+    '@{u}',
+    'HEAD~1',
+    'HEAD^',
+    'origin/main',
+    '--short=8 a..b',
+  ])
+    expect({
+      rev,
+      result: headAfter(
+        `echo "$(git -C $WT rev-parse ${rev})" bbbbbbb >> "$W/progress.md"`,
+        ['bbbbbbb'],
+      ),
+    }).toEqual({
+      rev,
+      result: { passed: true, reason: 'pass', head: 'bbbbbbb' },
+    });
+  // ``--git-dir`` with no ``GIT_DIR`` in the command, or a plain one.
+  for (const earlier of [
+    'echo "$(git rev-parse --git-dir)"',
+    'H=$(git rev-parse --git-dir); echo "$H"',
+    'export GIT_DIR=/a/.git; echo "$(git rev-parse --git-dir)"',
+    'GIT_DIR=/a/.git; H=$(git rev-parse --git-dir); echo "$H"',
+  ])
+    expect({
+      earlier,
+      result: headAfter(`${earlier} bbbbbbb >> "$W/progress.md"`, ['bbbbbbb']),
+    }).toEqual({
+      earlier,
+      result: { passed: true, reason: 'pass', head: 'bbbbbbb' },
+    });
+  // An even number of backslashes leaves the newline, so the next line closes
+  // the unquoted heredoc and the ``.`` line stays body text.
+  expect(
+    headAfter(
+      `cat > /tmp/n <<EOF\n. /tmp/env.sh\nE\\\\\nEOF\necho "$M" bbbbbbb >> "$W/progress.md"`,
+      ['bbbbbbb'],
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: 'bbbbbbb' });
+  // Prose that only mentions a nameref or an alias declares none.
+  for (const earlier of [
+    'echo "declare -n is a nameref"',
+    'git commit -m "add alias support"',
+  ])
+    expect(
+      headAfter(`${earlier}; echo "$M" bbbbbbb >> "$W/progress.md"`, [
+        'bbbbbbb',
+      ]),
+    ).toEqual({ passed: true, reason: 'pass', head: 'bbbbbbb' });
 });
 
 test('an argument continuation after a command substitution keeps the report', () => {
@@ -3081,4 +3661,14 @@ test('the CLI exits 127 on a repeated flag', () => {
   expect(runCli(['--home', 'a', '--home', 'b', '--bar', 'paired']).code).toBe(
     127,
   );
+});
+
+test('a bar fails with a reason when a Bash command is too complex to parse', () => {
+  const tooComplex = `${'cat <<x\nx\n(( a '.repeat(3000)}\nsdd-state start docs/plan.md 3`;
+  const b = new Builder()
+    .message(bash(tooComplex, 'status=started task=3 base=abc'))
+    .message(MERGE2);
+  const r = laneBar(b.records, 'refill');
+  expect(r.passed).toBe(false);
+  expect(r.reason).toContain('too complex to parse');
 });

@@ -193,7 +193,9 @@ function tomlBasicString(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
 }
 
-// Enable plugins/hooks and the superpowers@debug plugin in the codex config.
+// Enable plugins/hooks and the superpowers@debug plugin in the codex config, and
+// turn off the Codex daemon: it outlives the agent's tmux pane, so a teardown
+// cannot find it (see stopRunTmuxServer in agents/agy-teardown.ts).
 function writeCodexPluginHooksConfig(configPath: string): void {
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(
@@ -202,6 +204,7 @@ function writeCodexPluginHooksConfig(configPath: string): void {
 plugins = true
 hooks = true
 plugin_hooks = true
+daemon_auto_start = false
 
 [plugins."superpowers@debug"]
 enabled = true

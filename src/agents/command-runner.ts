@@ -13,10 +13,17 @@ export interface CommandOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   // Data written to the child's stdin (e.g. an API key piped to `codex login`).
   readonly input?: string;
+  // Milliseconds after which the child gets SIGKILL; the status is then null.
+  // Without it the call waits for as long as the child runs.
+  readonly timeoutMs?: number;
+  // Starts the child in its own session and process group, so a Ctrl-C at the
+  // terminal, which signals quorum's whole group, does not reach it.
+  readonly detached?: boolean;
 }
 
 export interface CommandResult {
-  // Exit status, or null when the process could not be spawned / was signalled.
+  // Exit status, or null when the process could not be spawned, was signalled or
+  // ran into the timeout.
   readonly status: number | null;
   readonly stdout: string;
   readonly stderr: string;
@@ -43,6 +50,14 @@ export class SpawnCommandRunner implements CommandRunner {
       env: options?.env === undefined ? undefined : { ...options.env },
       input: options?.input,
       encoding: 'utf8',
+      ...(options?.timeoutMs === undefined
+        ? {}
+        : { timeout: options.timeoutMs, killSignal: 'SIGKILL' as const }),
+      // Bun honours `detached` here, but @types/node lists it only for the
+      // asynchronous spawn; a spread is not checked for unlisted properties.
+      ...(options?.detached === undefined
+        ? {}
+        : { detached: options.detached }),
     });
     return {
       status: proc.status,

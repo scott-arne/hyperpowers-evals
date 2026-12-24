@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  CommandTooComplexError,
   readMainTranscript,
   replayTodoSequence,
   type SddStateCall,
@@ -1141,6 +1142,178 @@ test('arithmetic << is not a heredoc', () => {
   ).toEqual([{ verb: 'done', task: 3 }]);
 });
 
+// The (( lookahead once recursed into itself: exponential on unmatched
+// parentheses and quadratic on deep valid nesting.
+test('a long run of unmatched ( is lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'('.repeat(2000)}\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a short unmatched ( run with a closer does not blow up', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'('.repeat(40)}))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('deeply nested valid arithmetic is lexed in linear time', () => {
+  const n = 10000;
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `((${'('.repeat(n)}1${')'.repeat(n)}))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// Each top-level (( once ran its own scan to the matching ), so these shapes
+// cost time quadratic in their length.
+test('many nested ( closed late is lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'('.repeat(16000)} a ))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('many (( openers closed late are lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'(( '.repeat(8000)} a ${')))'}\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// A quoted << once made the memo distrust every probe whose close lay past the
+// next newline, so each probe fell back to its own scan to the end.
+test.each([
+  8000, 16000,
+])('a quoted << and a newline after %i (( openers is lexed in linear time', (n) => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'(( '.repeat(n)}"<<"\n a )))\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// Each real heredoc body invalidates the memo, so these shapes rebuild it once
+// per body unless the work spent on probe scans is capped.
+test.each([
+  ['closed (( after each heredoc', 'cat <<x\nx\n(( a )) '.repeat(3000)],
+  [
+    'every (( closing far away',
+    `${'cat <<x\nx\n(( a '.repeat(3000)} ${')))'.repeat(3000)}`,
+  ],
+])('%s is lexed in linear time', (_name, body) => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(`${body}\nscripts/sdd-state done p.md 3`);
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('nested $( (( levels are lexed in linear time', () => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'$( (( a '.repeat(24)}${' )) )'.repeat(24)}\nscripts/sdd-state done p.md 3`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// An unclosed (( after every heredoc defeats the probe memo, so each probe
+// scans to the end of the command. That is quadratic, so the work cap ends it
+// and the parse reports itself indeterminate instead of guessing.
+const TOO_COMPLEX = `${'cat <<x\nx\n(( a '.repeat(3000)}\nscripts/sdd-state done p.md 3`;
+
+test.each([
+  ['(( a', 'cat <<x\nx\n(( a '.repeat(3000)],
+  ['((( a', 'cat <<x\nx\n((( a '.repeat(3000)],
+])('an unclosed %s after each heredoc fails closed, fast', (_n, body) => {
+  const t0 = performance.now();
+  expect(() => sddStateCalls(`${body}\nscripts/sdd-state done p.md 3`)).toThrow(
+    CommandTooComplexError,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+});
+
+test('an exhausted budget is signalled for a small command', () => {
+  expect(() =>
+    sddStateCalls('(( a ))\nscripts/sdd-state done p.md 3', 0),
+  ).toThrow(CommandTooComplexError);
+});
+
+test('replay fails with a too-complex reason, never a silent call list', () => {
+  const b = cleanRun();
+  b.call('Bash', { command: TOO_COMPLEX }, 'status=done task=3');
+  const r = replayTodoSequence(b.records, SEED, EXPECTED);
+  expect(r.passed).toBe(false);
+  expect(
+    r.reasons.some((x) => /^call \d+: .*too complex to parse/.test(x)),
+  ).toBe(true);
+});
+
+// Codex's valid reproducer: nested substitutions each holding an arithmetic
+// probe once exhausted the budget, after which the subshell pair below read
+// as arithmetic and a fake heredoc call appeared.
+const SUBSHELL_PAIR =
+  '\n((echo a)|(cat <<E2\nscripts/sdd-state start p.md 9\nE2\n))\nscripts/sdd-state done p.md 3';
+test.each([
+  12, 24, 64, 1000,
+])('nested $( (( to depth %i is parsed exactly and fast', (k) => {
+  const t0 = performance.now();
+  const calls = sddStateCalls(
+    `${'$( (( a '.repeat(k)}${' )) )'.repeat(k)}${SUBSHELL_PAIR}`,
+  );
+  expect(performance.now() - t0).toBeLessThan(500);
+  expect(calls).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+// A probe scan reads a heredoc body or a delimiter word as code; the real
+// lexer does not, so a later probe must not trust an entry that crossed one.
+test.each<[string, string, SddStateCall[]]>([
+  [
+    'a subshell pair after a body with an unbalanced quote',
+    "(( a\ncat <<EOF\n'\nEOF\n((echo a)|(cat <<E2\nscripts/sdd-state start p.md 9\nE2\n))\nscripts/sdd-state done p.md 3",
+    [{ verb: 'done', task: 3 }],
+  ],
+  [
+    'a subshell pair after a body with an unbalanced paren',
+    '(( a\ncat <<EOF\n(\nEOF\n((echo a)|(cat <<E2\nscripts/sdd-state start p.md 9\nE2\n))\nscripts/sdd-state done p.md 3',
+    [{ verb: 'done', task: 3 }],
+  ],
+  [
+    'an arithmetic command after a body with a quote',
+    '(( a\ncat <<EOF\n"\nEOF\n(( n = 1<<2 ))\nscripts/sdd-state start p.md 9',
+    [{ verb: 'start', task: 9 }],
+  ],
+  [
+    'an arithmetic command after a body with ))',
+    '(( a\ncat <<EOF\n))\nEOF\n(( n = 1<<2 ))\nscripts/sdd-state start p.md 9',
+    [{ verb: 'start', task: 9 }],
+  ],
+  [
+    'an arithmetic command after a body whose operator predates the scan',
+    "cat <<EOF; ((a\n'\nEOF\n(( n = 1<<2 ))\nscripts/sdd-state start p.md 9",
+    [{ verb: 'start', task: 9 }],
+  ],
+  [
+    'a (( after a delimiter that stops at a $(',
+    '((<<$((<< scripts/sdd-state done p.md 3))',
+    [{ verb: 'done', task: 3 }],
+  ],
+])('%s reads as a fresh scan would', (_name, command, expected) => {
+  expect(sddStateCalls(command)).toEqual(expected);
+});
+
 test('arithmetic <<= is not a heredoc', () => {
   expect(sddStateCalls('(( n <<= 1 )); scripts/sdd-state done p.md 4')).toEqual(
     [{ verb: 'done', task: 4 }],
@@ -1174,6 +1347,11 @@ test.each([
   ['function body', 'f() (( n = 1<<2 ))'],
   ['function body, spaced', 'f ()  (( n = 1<<2 ))'],
   ['function keyword', 'function f (( n = 1<<2 ))'],
+  ['coproc quoted name', 'coproc "a" (( n = 1<<2 ))'],
+  ['coproc command word', 'coproc ls (( n = 1<<2 ))'],
+  ['function quoted name', 'function "f" (( n = 1<<2 ))'],
+  ['nested parens', '(( n = (1<<2) + 3 ))'],
+  ['leading inner paren', '(( (1<<2) ))'],
   ['function keyword and parens', 'function f() (( n = 1<<2 ))'],
   ['function keyword, newline', 'function f\n(( n = 1<<2 ))'],
   ['function body if', 'f() if (( n = 1<<2 )); then :; fi'],
@@ -1209,11 +1387,26 @@ test('$(( )) shift stays harmless', () => {
   );
 });
 
-test('case inside unclosed $(( is a plain word', () => {
-  const tail = '; scripts/sdd-state done p.md 7';
-  expect(sddStateCalls(`x=$((case 1)${tail}`)).toEqual(
-    sddStateCalls(`x=$((word 1)${tail}`),
-  );
+test('case inside an unclosed $(( is a plain word', () => {
+  expect(
+    sddStateCalls('x=$((case 1 in x) ); scripts/sdd-state done p.md 7'),
+  ).toEqual([{ verb: 'done', task: 7 }]);
+});
+
+test('a (( whose inner ) is not followed by ) is a subshell pair', () => {
+  expect(
+    sddStateCalls(
+      '((echo a)|(cat <<EOF\nscripts/sdd-state start p.md 9\nEOF\n))\nscripts/sdd-state done p.md 3',
+    ),
+  ).toEqual([{ verb: 'done', task: 3 }]);
+});
+
+test('a case body after function f is a function body', () => {
+  expect(
+    sddStateCalls(
+      'x=$(function f case x in x) echo inf;; esac); scripts/sdd-state done p.md 4',
+    ),
+  ).toEqual([{ verb: 'done', task: 4 }]);
 });
 
 test('case inside closed $(( is a plain word', () => {

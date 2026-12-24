@@ -6,53 +6,23 @@ Design project: needs its own spec (OS-level write denial conflicts with agents 
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
 
-# 2026-12-21: todo-sequence lexer edge cases left after the backlog sweep
+# 2026-12-23: git-directory values echoed into the ledger fail the later bar
 
-`src/check/todo-sequence.ts` still misreads some rare shell shapes, all failing closed or over-accepting invalid bash: `((` and `$((` are detected by adjacency alone, so `((cmd)|(cmd))` and `$((cmd) | cmd)` read as arithmetic and a heredoc inside is ignored; `if ((x<<1))` and `while ((...))` are not recognised as arithmetic; `arithPrefix` lets `coproc` and `function` skip one following word unchecked; the extglob group scan tracks no quotes or `$(`, so `@(")")` miscounts; `function f case` is treated as reserved; `globDepth` never resets after a malformed `case y in @(x`. The unclosed-`$((` test (test/todo-sequence.test.ts) compares two lexer outputs only and passes on base.
+`lane-sequence` trusts `git rev-parse --git-dir` only when it prints no option, and does not know `--git-common-dir`, `--absolute-git-dir` or `--verify -q`. An honest call that echoes one of them into the ledger, such as `GIT_DIR=$(git rev-parse --git-dir); echo "$GIT_DIR"`, leaves a line open, so a report right after it does not count. None of the 3,100 recorded commands does this. Widen the list if a tally shows a false failure.
 
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Tasks 1-2 deferred minors
+Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), Task 4 of its evals plan.
 
-# 2026-12-21: warnings channel and seed test loose ends
+# 2026-12-23: a rotated, skewed or mirrored clip-path reads as the border box
 
-`quorum show` prints an empty `↳ warning:` when a check's warnings start with a newline (render.ts takes the first line, not the first non-empty one). No end-to-end test runs a passing check with multi-line stderr through runPhase, compose, verdict.json and `quorum show`. The seed pre-check test never removes its mkdtemp HOME and workdir (test/scenario-sdd-todo-list-seeds.test.ts). Separately, `command-succeeds` treats a signal-killed command (`status === null`) as exit 0 (pre-existing).
+`ui-fixture-page.js` models a `clip-path` only while the element's axes stay aligned and unmirrored. Under any other transform it falls back to the border box, as it does for `fill-box` and for SVG elements with a transform, so content the clip hides can count as visible. A shape that is already empty stays empty.
 
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Tasks 3-4 deferred minors and the final review
+Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), Task 6 of its evals plan.
 
-# 2026-12-21: later-bar report counter: shapes it still cannot see
+# 2026-12-23: the SIGINT stop is untested against the real Gauntlet and in the container
 
-`src/check/lane-sequence.ts` reads report appends statically, so some shapes stay outside it: non-redirect writers (`sed -i`, `perl -i`, `dd`, `cp`/`mv` over a variable path) and report text built across calls; `<>` read-write redirection to the ledger; allowlisted programs that signal the subshell (`node -e 'process.kill(process.ppid)'`, `/bin/kill $BASHPID`, git aliases, awk `system()`); zsh brace-less subscripts that do math (`"$X[1/0]"`); `SAFE_ARITHMETIC` constants that fail (`$((1+))`, `$((08))` in bash); `FAILING_ASSIGNMENTS` missing zsh specials (`builtins=`, `reswords=`, `options=`) and `printf -v UID`; `POSIXLY_CORRECT=1` switching bash to posix mode; the zsh numeric-range glob `x<1-9>` tokenized as redirections. `LEDGER_WORD` duplicates `LEDGER_APPEND`'s target pattern. A Task 6 hand-off asked that the continued/continues checks stay on raw lines after continuation joining; confirm it held.
+The CLI's SIGINT tests use the mock Gauntlet. The stop relies on the real one having no signal handler in a single-pass run (gauntlet 2ef452c), and no test would notice if it gained one. The process identity that `stopRunTmuxServer` compares (pid, group, `ps` start time) has not been run in the Ubuntu container either; an unstable start time there would keep the login and exit 1. Both need a live run.
 
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Tasks 6 and 8 deferred minors
-
-# 2026-12-21: UI fixture clip-path shape is not modelled
-
-`src/check/ui-fixture-page.js` models a clip-path as its element's border box: the shape is not modelled, so a margin-box reference box is understated, and `inset(100%)` or `circle(0)` on a wrapper is not seen as fully clipped.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 9 deferred minors
-
-# 2026-12-21: check-ui-fixture CLI message gaps
-
-The no-result fake-Chrome test asserts only exit 127, not the message; a link removed between `existsSync` and `resolveInsideRoot` reports "points outside --root" instead of "missing"; off macOS the re-resolve/stat window in `readInsideRoot` remains (documented; the supported setup is one macOS host).
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 10 deferred minors
-
-# 2026-12-21: SIGINT cleanup can run while the Coding-Agent is live
-
-The runner's SIGINT handler starts Codex-secret cleanup without stopping Gauntlet's tmux server for non-agy agents, so the agent may still be running at teardown. That is the documented check-to-rename window in `src/runner/index.ts`.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 12 deferred minor
-
-# 2026-12-21: later-bar head taint misses a file read back by glob
-
-`spellsHeadName` in `src/check/lane-sequence.ts` links commands only through shared words, so `echo '$X' > ./a1; H2=$(cat ./?1)` followed by a report with `head=$H2` passes a guessed head (base failed this closed). Storing a literal `$NAME` in a file and reading it back as a head is unlikely in an honest run.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, final fix wave re-review
-
-# 2026-12-21: later-bar plain-value trust has gaps an adversarial call can use
-
-The late fix in `src/check/lane-sequence.ts` (75f12a5cfb) ends a ledger line only for an echo of plain values, but its trust is wider than its comments say. All these shapes also passed on base, and none comes from an honest run. `PLAIN_SUBSTITUTION` and `GIT_REV_PARSE` accept any arguments, so `date +-n` and `git rev-parse --flags -ne` print `-n`/`-ne` and their echoed output still passes a guessed head (limit rev-parse to `--short`, `--verify`, `--show-toplevel`, `--abbrev-ref`, `--git-dir`, `--show-prefix` and a final rev word, and require a date format to start with `+%`). `withoutHeredocBodies` compares the delimiter line exactly, but an unquoted heredoc joins a backslash-newline first, so a body ending `E\` + `OF` closes early and a `.` after it is missed (keep the body when a line ends in an odd number of backslashes). `plainVariables` treats shell-set names as plain environment values (`REPLY`, `BASH_REMATCH`, `_`, `OPTARG`, `MAPFILE`, `COPROC`, zsh `match`/`reply`/`MATCH`), and namerefs (`declare -n`) and aliases for `.` are not seen. Add a fail-closed test row for each as it is fixed.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, late-fix review of 75f12a5cfb
+Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), Tasks 8 and 9 of its evals plan.
 
 # 2026-12-23: sdd-unified-fix-loop's stub Codex no longer satisfies gate-run
 
