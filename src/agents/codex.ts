@@ -217,8 +217,9 @@ export class CodexAgent implements CodingAgent {
 // trusted-hash block is appended later by appendTrustedHook.
 //
 // daemon_auto_start is off because Codex otherwise runs its turns in a daemon
-// that outlives the tmux pane and is no descendant of it, so stopRunTmuxServer
-// (agy-teardown.ts) would report the agent stopped while it still works.
+// that outlives the tmux pane and, once the TUI exits, is no descendant of it,
+// so stopRunTmuxServer (agy-teardown.ts) would report the agent stopped while
+// it still works.
 function writePluginHooksConfig(configPath: string): void {
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(
