@@ -235,7 +235,7 @@ type PaneQuery = { ok: true; lines: string[] } | ({ ok: false } & CallFailure);
 // A call without a status usually leaves no output to quote.
 function failureCause({ status, stderr }: CallFailure): string {
   return status === null
-    ? `no answer within ${COMMAND_OPTIONS.timeoutMs} ms, or killed by a signal`
+    ? `no answer within ${COMMAND_OPTIONS.timeoutMs} ms, killed by a signal or not started`
     : stderr.trim();
 }
 
@@ -431,7 +431,8 @@ function survivorGroups(
  * such a daemon by default, so every Codex config an eval run gets turns it off
  * (`daemon_auto_start = false`); one that is turned back on is not seen. Not seen
  * either: a process that outlives a server killed just before the sockets were
- * listed, as when Gauntlet is interrupted while it closes the server itself.
+ * listed or while it is asked for its start paths, as when Gauntlet is
+ * interrupted while it closes the server itself.
  */
 export function stopRunTmuxServer(
   runDir: string,

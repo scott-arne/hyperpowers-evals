@@ -1015,7 +1015,7 @@ describe('stopRunTmuxServer', () => {
       expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
         found: 'unknown',
         reason: expect.stringContaining(
-          'no answer within 5000 ms, or killed by a signal',
+          'no answer within 5000 ms, killed by a signal or not started',
         ),
       });
     }
