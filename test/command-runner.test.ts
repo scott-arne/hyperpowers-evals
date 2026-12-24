@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
+  type CommandOptions,
   defaultCommandRunner,
   SpawnCommandRunner,
 } from '../src/agents/command-runner.ts';
@@ -39,6 +40,22 @@ test('SpawnCommandRunner returns the result of a command inside its timeout', ()
   });
   expect(result).toEqual({ status: 0, stdout: 'hello', stderr: '' });
 }, 30_000);
+
+test('SpawnCommandRunner puts a detached command in its own process group', () => {
+  const runner = new SpawnCommandRunner();
+  const groupOf = (pid: string, options?: CommandOptions): string[] =>
+    runner
+      .run('sh', ['-c', `echo $$; ps -o pgid= -p ${pid}`], options)
+      .stdout.split('\n')
+      .map((line) => line.trim());
+  const [, parentGroup] = groupOf(String(process.pid));
+  const [detachedPid, detachedGroup] = groupOf('$$', { detached: true });
+  const [, plainGroup] = groupOf('$$');
+  expect(parentGroup).toMatch(/^\d+$/);
+  expect(detachedGroup).toBe(detachedPid);
+  expect(detachedGroup).not.toBe(parentGroup);
+  expect(plainGroup).toBe(parentGroup);
+});
 
 test('defaultCommandRunner is the real spawn runner', () => {
   expect(defaultCommandRunner).toBeInstanceOf(SpawnCommandRunner);

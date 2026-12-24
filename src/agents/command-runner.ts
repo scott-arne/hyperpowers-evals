@@ -16,6 +16,9 @@ export interface CommandOptions {
   // Milliseconds after which the child gets SIGKILL; the status is then null.
   // Without it the call waits for as long as the child runs.
   readonly timeoutMs?: number;
+  // Starts the child in its own session and process group, so a Ctrl-C at the
+  // terminal, which signals quorum's whole group, does not reach it.
+  readonly detached?: boolean;
 }
 
 export interface CommandResult {
@@ -50,6 +53,11 @@ export class SpawnCommandRunner implements CommandRunner {
       ...(options?.timeoutMs === undefined
         ? {}
         : { timeout: options.timeoutMs, killSignal: 'SIGKILL' as const }),
+      // Bun honours `detached` here, but @types/node lists it only for the
+      // asynchronous spawn; a spread is not checked for unlisted properties.
+      ...(options?.detached === undefined
+        ? {}
+        : { detached: options.detached }),
     });
     return {
       status: proc.status,

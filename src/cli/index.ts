@@ -159,7 +159,8 @@ program
     // is stamped here (shared with the happy path). On either signal: forward
     // it to the gauntlet child, write a stopped (indeterminate) verdict naming
     // it so the cell resolves instead of vanishing under the dead-pid rule,
-    // then exit 2 (1 when the copied Codex login could not be removed).
+    // then exit 2 (1 when the Coding-Agent could not be confirmed stopped or
+    // the copied Codex login could not be removed).
     const scenarioId = scenarioName(scn);
     let runDirForStop: string | null = null;
     let startedAt = new Date().toISOString();

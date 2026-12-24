@@ -172,7 +172,9 @@ const EXIT_WAIT_MS = 3000;
 const KILL_WAIT_MS = 1000;
 // For every tmux and ps call: a server that hangs must not block the signal
 // handler. A call that runs into it has a null status, so it counts as failed.
-const COMMAND_OPTIONS = { timeoutMs: 5000 };
+// So does one that a signal kills, and a repeated Ctrl-C signals quorum's whole
+// process group; `detached` keeps these calls out of it.
+const COMMAND_OPTIONS = { timeoutMs: 5000, detached: true };
 
 /**
  * Whether the process group *pgid* has a member. Probing the group and not its
@@ -415,7 +417,9 @@ function survivorGroups(
  * (a daemon), and one started after the first snapshot in a group of its own,
  * unless the second snapshot finds it below a survivor. Codex runs its turns in
  * such a daemon by default, so every Codex config an eval run gets turns it off
- * (`daemon_auto_start = false`); one that is turned back on is not seen.
+ * (`daemon_auto_start = false`); one that is turned back on is not seen. Not seen
+ * either: a process that outlives a server killed just before the sockets were
+ * listed, as when Gauntlet is interrupted while it closes the server itself.
  */
 export function stopRunTmuxServer(
   runDir: string,

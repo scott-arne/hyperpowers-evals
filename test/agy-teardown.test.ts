@@ -1056,13 +1056,15 @@ describe('stopRunTmuxServer', () => {
     }
   });
 
-  test('every tmux and ps call carries the timeout', () => {
+  test('every tmux and ps call carries the timeout and gets its own process group', () => {
     const world = makeStopWorld({ [SERVER]: matching(101) });
     stopRunTmuxServer(RUN_DIR, world.opts);
     expect(
       world.calls.map((c) => c.find((a) => /^(ps|list|kill)/.test(a))),
     ).toEqual(['list-panes', 'list-panes', 'ps', 'kill-server', 'ps']);
-    expect(world.options).toEqual(world.calls.map(() => ({ timeoutMs: 5000 })));
+    expect(world.options).toEqual(
+      world.calls.map(() => ({ timeoutMs: 5000, detached: true })),
+    );
   });
 
   test('a SIGKILL that throws leaves the group to the second wait', () => {

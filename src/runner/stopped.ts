@@ -28,7 +28,8 @@ export interface StoppedIdentity {
 // SIGTERM (a campaign launcher being stopped forwards it).
 // indeterminate + error.stage "stopped" (a valid RUN_ERROR_STAGES member). The
 // cell resolves to indeterminate instead of vanishing under the dead-pid rule.
-// A kept or unremovable Codex login replaces the error with a teardown error.
+// An agent not confirmed stopped, or a Codex login that could not be removed,
+// replaces the error with a teardown error.
 export function buildStoppedVerdict(
   id: StoppedIdentity,
   error?: RunError,
