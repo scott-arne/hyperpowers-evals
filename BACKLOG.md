@@ -5,9 +5,3 @@ The runner writes `<runDir>/fixture-head` from memory after the Gauntlet drive e
 Design project: needs its own spec (OS-level write denial conflicts with agents that start their own sandbox).
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
-
-# 2026-12-21: SIGINT cleanup can run while the Coding-Agent is live
-
-The runner's SIGINT handler starts Codex-secret cleanup without stopping Gauntlet's tmux server for non-agy agents, so the agent may still be running at teardown. That is the documented check-to-rename window in `src/runner/index.ts`.
-
-Source: hyperpowers `docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md`, plan `docs/hyperpowers/plans/2026-12-20-backlog-sweep-evals.md`, Task 12 deferred minor

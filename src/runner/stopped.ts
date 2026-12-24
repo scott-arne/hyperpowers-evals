@@ -1,5 +1,6 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { type AgentStop, stopRunTmuxServer } from '../agents/agy-teardown.ts';
 import type {
   FinalVerdict,
   Provenance,
@@ -27,7 +28,7 @@ export interface StoppedIdentity {
 // SIGTERM (a campaign launcher being stopped forwards it).
 // indeterminate + error.stage "stopped" (a valid RUN_ERROR_STAGES member). The
 // cell resolves to indeterminate instead of vanishing under the dead-pid rule.
-// A failed credential removal replaces the error with its teardown error.
+// A kept or unremovable Codex login replaces the error with a teardown error.
 export function buildStoppedVerdict(
   id: StoppedIdentity,
   error?: RunError,
@@ -68,18 +69,69 @@ export function writeStoppedVerdict(
   );
 }
 
+// `stopRunTmuxServer`, with a failure to inspect reported as an answer instead
+// of thrown out of the signal handler.
+export function defaultStopAgent(
+  runDir: string,
+  stop: (runDir: string) => AgentStop = stopRunTmuxServer,
+): AgentStop {
+  try {
+    return stop(runDir);
+  } catch (e: unknown) {
+    const reason = e instanceof Error ? e.message : String(e);
+    return { found: 'unknown', reason };
+  }
+}
+
+// Why the login stays, or undefined when the agent is not running. A running
+// agent could swap directories under the removal or write the login again.
+function keptLoginError(
+  outRoot: string,
+  runDir: string,
+  stop: AgentStop,
+): RunError | undefined {
+  let message: string;
+  if (stop.found === 'unknown') {
+    message = `could not confirm the Coding-Agent stopped (${stop.reason})`;
+  } else if (stop.found && !stop.stopped) {
+    message = `Coding-Agent still running after SIGKILL (process groups ${stop.alive.join(',')})`;
+  } else {
+    return undefined;
+  }
+  const codexDir = join(
+    outRoot,
+    'workspaces',
+    basename(runDir),
+    'home',
+    '.codex',
+  );
+  if (existsSync(codexDir)) {
+    message += `; Codex login left at ${codexDir}`;
+  }
+  return { stage: 'teardown', message };
+}
+
 // What the CLI's SIGINT/SIGTERM handler does before process.exit: that exit skips
-// runInner's finally, so the copied Codex login and config are removed here
-// (unconditionally, by the same quarantine-and-remove step, which restores a
-// non-writable .codex itself and refuses a substituted run home), then the
-// verdict is written. Returns the exit status: 2 for a clean stop, 1 when the
-// secrets could not be removed, so the leak is never reported as a plain stop.
+// runInner's finally, so the agent is stopped and the copied Codex login and
+// config are removed here, then the verdict is written. The agent's tmux server
+// is stopped first; the secrets are removed only when it is confirmed stopped or
+// there is no such server (by the same quarantine-and-remove step as in the
+// finally, which restores a non-writable .codex itself and refuses a
+// substituted run home). Returns the exit status: 2 for a clean stop, 1 when
+// the agent could not be confirmed stopped, which leaves any login in place, or
+// the secrets could not be removed, so neither is reported as a plain stop.
 export function stopRunOnSigint(
   outRoot: string,
   runDir: string,
   id: StoppedIdentity,
   signal: 'SIGINT' | 'SIGTERM' = 'SIGINT',
+  stopAgent: (runDir: string) => AgentStop = defaultStopAgent,
 ): number {
+  const kept = keptLoginError(outRoot, runDir, stopAgent(runDir));
+  if (kept !== undefined) {
+    writeStoppedVerdict(runDir, id, kept);
+    return 1;
+  }
   try {
     removeRunCodexSecrets(outRoot, runDir);
   } catch (e: unknown) {
