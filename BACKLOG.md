@@ -14,7 +14,7 @@ Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/
 
 # 2026-12-23: a rotated, skewed or mirrored clip-path reads as the border box
 
-`ui-fixture-page.js` models a `clip-path` only while the element's axes stay aligned and unmirrored. Under any other transform it falls back to the border box, as it does for `fill-box` and for SVG elements with a transform, so content the clip hides can count as visible. No fixture agent has produced one.
+`ui-fixture-page.js` models a `clip-path` only while the element's axes stay aligned and unmirrored. Under any other transform it falls back to the border box, as it does for `fill-box` and for SVG elements with a transform, so content the clip hides can count as visible. A shape that is already empty stays empty.
 
 Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), Task 6 of its evals plan.
 
