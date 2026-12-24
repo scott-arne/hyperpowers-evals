@@ -399,7 +399,7 @@ functions it invokes.
 |---|---|---|
 | `file-exists` | `<glob>` | Pass iff ≥1 workdir-relative path matches. Supports a single `**` recursive segment plus single-segment `*`/`?`/`[…]`. A literal path matches iff it exists. With a no-slash suffix, `**` matches the **basename** at any depth **including the repo root** — so `file-exists '**/*.test.js'` also matches a top-level `foo.test.js`. Handy for "the agent left a test artifact *somewhere*." |
 | `file-contains` | `<path> <ere>` | `grep -qE` semantics: file exists and ≥1 line matches the extended regex. |
-| `command-succeeds` | `<command>` | `bash -c <command>` in the workdir; pass iff exit 0. On failure, the first 500 bytes of combined stdout+stderr become the detail. **Quoting:** the command travels through the prelude into `bash -c`; single-quote the outer command and escape inner double quotes (e.g. a `node -e "…"` probe), then smoke-test the exact string with `bash -c '<command>'` before committing. A quoting slip lands silently in the assertion/127 band. |
+| `command-succeeds` | `<command>` | `bash -c <command>` in the workdir; pass iff exit 0. On failure, the first 500 bytes of combined stdout+stderr become the detail; for a command that a signal killed, the detail is only `killed by <signal>`. **Quoting:** the command travels through the prelude into `bash -c`; single-quote the outer command and escape inner double quotes (e.g. a `node -e "…"` probe), then smoke-test the exact string with `bash -c '<command>'` before committing. A quoting slip lands silently in the assertion/127 band. |
 | `git-repo` | — | cwd is a git work tree. |
 | `git-branch` | `<name>` \| `detached` | Current branch equals `<name>`, or HEAD is detached. |
 | `git-clean` | — | `git status --porcelain` is empty. |
