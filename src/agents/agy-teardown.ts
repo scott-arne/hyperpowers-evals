@@ -200,6 +200,12 @@ function parsePid(line: string): number | undefined {
   return pid > 1 && pid <= 0x7fffffff ? pid : undefined;
 }
 
+// tmux's answers that prove no server is behind a socket. A connect error counts
+// only for a missing socket or a refused connection: a live server whose socket
+// was made unreadable answers `(Permission denied)`.
+const NO_SERVER =
+  /no server running|error connecting to .* \((No such file or directory|Connection refused)\)$/;
+
 type PaneQuery = { ok: true; lines: string[] } | { ok: false; stderr: string };
 
 function queryPanes(
@@ -226,6 +232,8 @@ function queryPanes(
  *
  * `found: false` is proof that no such server exists. Anything that could not
  * be inspected is `found: 'unknown'`, unless a matched pane is still alive.
+ * A server whose socket was unlinked or renamed cannot be found this way and
+ * reads as `found: false`.
  */
 export function stopRunTmuxServer(
   runDir: string,
@@ -258,7 +266,7 @@ export function stopRunTmuxServer(
     const started = queryPanes(name, '#{pane_start_path}', runner);
     if (!started.ok) {
       // A stale socket left by a finished server.
-      if (!/no server running|error connecting to/.test(started.stderr)) {
+      if (!NO_SERVER.test(started.stderr.trim())) {
         failures.push(
           `${name}: list-panes for start paths failed: ${started.stderr.trim()}`,
         );

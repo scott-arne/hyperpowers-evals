@@ -446,11 +446,30 @@ describe('stopRunTmuxServer', () => {
     for (const stderr of [
       'no server running on /tmp/tmux-501/gauntlet-1-a\n',
       'error connecting to /tmp/tmux-501/gauntlet-1-a (No such file or directory)\n',
+      'error connecting to /tmp/tmux-501/gauntlet-1-a (Connection refused)\n',
     ]) {
       const world = makeStopWorld({
         [SERVER]: { start: { status: 1, stderr } },
       });
       expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({ found: false });
+    }
+  });
+
+  test('a connect error that does not prove absence is unknown', () => {
+    // A live server whose socket was made unreadable answers the first.
+    for (const reason of ['Permission denied', 'Operation not permitted']) {
+      const world = makeStopWorld({
+        [SERVER]: {
+          start: {
+            status: 1,
+            stderr: `error connecting to /tmp/tmux-501/${SERVER} (${reason})\n`,
+          },
+        },
+      });
+      expect(stopRunTmuxServer(RUN_DIR, world.opts)).toEqual({
+        found: 'unknown',
+        reason: expect.stringContaining(reason),
+      });
     }
   });
 
