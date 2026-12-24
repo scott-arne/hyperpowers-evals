@@ -157,7 +157,16 @@ async function reap(
     child.exitCode === null &&
     child.signalCode === null
   ) {
-    process.kill(-child.pid, 'SIGKILL');
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch (error) {
+      // The CLI has just died and its exit event is still pending. Throwing
+      // here would hide the failure that brought the test here.
+      const { code } = error as NodeJS.ErrnoException;
+      if (code !== 'EPERM' && code !== 'ESRCH') {
+        throw error;
+      }
+    }
   }
   await exited;
 }
