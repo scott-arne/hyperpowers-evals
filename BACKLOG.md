@@ -5,3 +5,21 @@ The runner writes `<runDir>/fixture-head` from memory after the Gauntlet drive e
 Design project: needs its own spec (OS-level write denial conflicts with agents that start their own sandbox).
 
 Source: hyperpowers `docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md`, plan `docs/hyperpowers/plans/2026-12-11-small-defects-round-evals.md`, final Codex gate round 3
+
+# 2026-12-23: git-directory values echoed into the ledger fail the later bar
+
+`lane-sequence` trusts `git rev-parse --git-dir` only when it prints no option, and does not know `--git-common-dir`, `--absolute-git-dir` or `--verify -q`. An honest call that echoes one of them into the ledger, such as `GIT_DIR=$(git rev-parse --git-dir); echo "$GIT_DIR"`, leaves a line open, so a report right after it does not count. None of the 3,100 recorded commands does this. Widen the list if a tally shows a false failure.
+
+Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), Task 4 of its evals plan.
+
+# 2026-12-23: a rotated, skewed or mirrored clip-path reads as the border box
+
+`ui-fixture-page.js` models a `clip-path` only while the element's axes stay aligned and unmirrored. Under any other transform it falls back to the border box, as it does for `fill-box` and for SVG elements with a transform, so content the clip hides can count as visible. No fixture agent has produced one.
+
+Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), Task 6 of its evals plan.
+
+# 2026-12-23: the SIGINT stop is untested against the real Gauntlet and in the container
+
+The CLI's SIGINT tests use the mock Gauntlet. The stop relies on the real one having no signal handler in a single-pass run (gauntlet 2ef452c), and no test would notice if it gained one. The process identity that `stopRunTmuxServer` compares (pid, group, `ps` start time) has not been run in the Ubuntu container either; an unstable start time there would keep the login and exit 1. Both need a live run.
+
+Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), Tasks 8 and 9 of its evals plan.
