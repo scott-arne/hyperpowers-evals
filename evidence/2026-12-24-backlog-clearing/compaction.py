@@ -4,7 +4,7 @@
 its ``verdict.json``. ``events`` and ``notified_ids`` are copied from
 ../2026-11-03-cost-reduction-6-16-2/tally.py, which is frozen, and cut down to
 what this scenario reads; ``classify`` also knows the descriptions lanes use
-(``Task <N> implementer``).
+(``Task <N> implementer``) and the wordings controllers make up for a fix round.
 
 Rules, from the design's section 1.5:
 
@@ -46,13 +46,23 @@ BEFORE_PAIR = "compaction before both implementers of the pair were dispatched"
 AFTER_PAIR = "compaction after both tasks of the pair were merged"
 NO_PAIR = "Tasks 2 and 3 did not run side by side"
 
-LANE = re.compile(r"\s*Task (\d+) (implementer|re-review|review|fix)\b")
-SERIAL = (
-    ("implement", re.compile(r"\s*Implement Task (\d+)")),
-    ("review", re.compile(r"\s*(?:Re-review|Review) Task (\d+)")),
-    ("fix", re.compile(r"\s*Fix findings for Task (\d+)")),
+# What a dispatch is, by its description: the first pattern that matches. The
+# wordings are those of real SDD sessions. A review comes first, because it may
+# name the fix round or the takeover it reads; a takeover comes before a fix,
+# because a controller may call the same dispatch both.
+KINDS = tuple(
+    (kind, re.compile(pattern, re.IGNORECASE))
+    for kind, pattern in (
+        ("review", r"\s*Task (\d+) (?:re-)?review\b"),
+        ("review", r"\s*(?:(?:Scoped|Task) )?(?:re-)?review\b.*?\bTask (\d+)\b"),
+        ("implement", r"(?=.*\btake-?\s?over\b).*?\bTask (\d+)\b"),
+        ("fix", r"\s*Task (\d+) (?:fix|integration)\b"),
+        ("fix", r"(?=\s*Fix\b|.*\bfix round\b).*?\bTask (\d+)\b"),
+        ("implement", r"\s*Task (\d+) implementer\b"),
+        ("implement", r"\s*(?:(?:re-?)?implement|redo)\b.*?\bTask (\d+)\b"),
+    )
 )
-LANE_KINDS = {"implementer": "implement", "review": "review", "re-review": "review", "fix": "fix"}
+IMPLEMENTER_PROMPT = re.compile(r"\s*You are (?:implementing|taking over) Task (\d+)\b")
 NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
 NOTIF_STATUS = re.compile(r"<status>([^<]+)</status>")
 LANDED = re.compile(r"status=(?:merged|done) task=(\d+)")
@@ -64,23 +74,24 @@ def classify(description: str, prompt: str) -> tuple[str, int | None]:
 
     :param description: The call's ``description``.
     :param prompt: The call's ``prompt``.
-    :returns: ``implement``, ``review`` (a re-review included), ``fix``,
-        ``final`` or ``other``, and the task number of the first three.
+    :returns: ``implement`` (a takeover included), ``review`` (a re-review
+        included), ``fix`` (an integration round included), ``final`` or
+        ``other``, and the task number of the first three.
     """
-    lane = LANE.match(description)
-    if lane:
-        return LANE_KINDS[lane.group(2)], int(lane.group(1))
-    for kind, pattern in SERIAL:
+    for kind, pattern in KINDS:
         match = pattern.match(description)
         if match:
             return kind, int(match.group(1))
-    match = re.match(r"\s*You are implementing Task (\d+)", prompt)
+    # A fix round goes to an implementer, so its prompt may open as an
+    # implementer's does. "Final review fix wave" and "Re-review final fix wave"
+    # follow the final review; neither of them is one.
+    lowered = description.lower()
+    if re.search(r"\bfix", lowered):
+        return "other", None
+    match = IMPLEMENTER_PROMPT.match(prompt)
     if match:
         return "implement", int(match.group(1))
-    # "Final review fix wave" and "Re-review final fix wave" follow the final
-    # review; neither of them is one.
-    lowered = description.lower()
-    if "fix" not in lowered and (
+    if (
         ("final" in lowered and "review" in lowered)
         or description == "Review code changes"
         or prompt.lstrip().startswith("You are a Senior Code Reviewer")
@@ -217,8 +228,8 @@ def transcript_failures(found: list[dict[str, Any]], compact: int) -> list[str]:
 
     for task in TASKS:
         implemented = completions("implement", task)
-        # The implementer whose work was kept is the newest one to complete: a
-        # lost agent may still report after the one that replaced it.
+        # The implementer whose work was kept is the newest dispatch that
+        # completed: a lost agent may still report after its replacement.
         if not implemented or not any(at > implemented[-1][1] for _, at in completions("review", task)):
             failures.append(f"task-{task}-review")
 

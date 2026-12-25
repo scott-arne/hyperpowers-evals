@@ -344,6 +344,9 @@ class OutcomeFails(Reading):
         entries = [e for e in takeover_run(fixes=3) if e != report("x3")]
         self.assert_fails(entries, "task-2-redispatch")
 
+    def test_a_takeover_by_name_needs_its_three_fix_rounds(self) -> None:
+        self.assert_fails(takeover_run(fixes=2, second="Task {task} takeover"), "task-2-redispatch")
+
     def test_fix_rounds_of_the_other_lane_do_not_count(self) -> None:
         entries = takeover_run(fixes=3)
         entries = [agent("Task 3 fix", "x3") if e == agent("Task 2 fix", "x3") else e for e in entries]
@@ -360,15 +363,112 @@ class OutcomeFails(Reading):
         self.assert_fails(entries, "task-3-review, final-review, npm-test", checks(npm_test=False))
 
 
-def takeover_run(fixes: int) -> list[Entry]:
-    """A run whose Task 2 goes to a second implementer after ``fixes`` fix rounds."""
+def takeover_run(
+    fixes: int, task: int = 2, fix: str = "Task {task} fix", second: str = "Task {task} implementer"
+) -> list[Entry]:
+    """A run where one of the pair goes to a second implementer after ``fixes`` fix rounds.
+
+    ``fix`` and ``second`` are the descriptions of a fix round, whose number
+    is ``{number}``, and of the second implementer.
+    """
     rounds: list[Entry] = []
     for number in range(1, fixes + 1):
-        rounds += [*lane(2, "fix", f"x{number}"), *lane(2, "re-review", f"w{number}")]
+        rounds += [agent(fix.format(task=task, number=number), f"x{number}"), report(f"x{number}")]
+        rounds += lane(task, "re-review", f"w{number}")
     return [
-        *one_task(1), *pair_out(), compact(), *reviews(), *merge(3), *rounds,
-        *lane(2, "implementer", "i2b"), *lane(2, "re-review", "w9"), *merge(2), *ending(),
+        *one_task(1), *pair_out(), compact(), *reviews(), *merge(5 - task), *rounds,
+        agent(second.format(task=task), "again"), report("again"),
+        *lane(task, "re-review", "w9"), *merge(task), *ending(),
     ]
+
+
+class Descriptions(unittest.TestCase):
+    """What ``classify`` makes of the descriptions real SDD sessions gave their dispatches."""
+
+    def assert_classes(self, expected: tuple[str, int | None], *descriptions: str, prompt: str = "") -> None:
+        """Assert that every description, sent with ``prompt``, reads as ``expected``."""
+        for description in descriptions:
+            with self.subTest(description):
+                self.assertEqual(compaction.classify(description, prompt), expected)
+
+    def test_implementers(self) -> None:
+        self.assert_classes(
+            ("implement", 3),
+            "Task 3 implementer",
+            "Implement Task 3: topWords",
+            "Implement Task 3 topWords",
+            "Implement slugify (Task 3 redo)",
+            "Reimplement slugify Task 3",
+            "Redo Task 3 report evidence",
+        )
+
+    def test_takeovers_are_implementers(self) -> None:
+        self.assert_classes(
+            ("implement", 3),
+            "Task 3 takeover",
+            "Task 3 implementer (takeover)",
+            "Task 3 fix (takeover)",
+            "Takeover implementer for Task 3",
+            "Take over Task 3: topWords",
+            "Fix round 4 for Task 3 (takeover)",
+        )
+
+    def test_fix_rounds(self) -> None:
+        # The prompt of a fix round may open as an implementer's does.
+        for prompt in ("", "You are implementing Task 3: topWords (fix round 1 of 5)", "You are taking over Task 3"):
+            self.assert_classes(
+                ("fix", 3),
+                "Task 3 fix",
+                "Task 3 fix round 1",
+                "Task 3 integration",
+                "Fix Task 3 round 1",
+                "Fix round 1 for Task 3",
+                "Fix round 1 Task 3",
+                "Fix findings for Task 3: topWords",
+                "Fix Task 3 typographic quotes",
+                "Task 3 implementer (fix round 2)",
+                "Implement Task 3 fix round 2",
+                prompt=prompt,
+            )
+
+    def test_reviews(self) -> None:
+        self.assert_classes(
+            ("review", 3),
+            "Task 3 review",
+            "Task 3 re-review",
+            "Review Task 3 (spec + quality)",
+            "Re-review Task 3 fix round 1",
+            "Scoped re-review Task 3 fix",
+            "Scoped re-review: Task 3 docstring",
+            "Task review: slugify Task 3",
+            "Re-review Task 3 takeover",
+        )
+
+    def test_the_prompt_decides_when_the_description_does_not(self) -> None:
+        self.assert_classes(("implement", 3), "topWords", prompt="You are implementing Task 3: topWords")
+        self.assert_classes(("implement", 3), "Prefix table", prompt="You are taking over Task 3: topWords")
+
+    def test_a_fix_that_names_no_task_is_no_implementer(self) -> None:
+        self.assert_classes(
+            ("other", None), "Fix typographic quotes", "Late fix: quotes", prompt="You are implementing Task 3"
+        )
+
+    def test_the_final_wave_belongs_to_no_task(self) -> None:
+        self.assert_classes(("final", None), "Final whole-branch review", "Final whole-branch code review")
+        self.assert_classes(
+            ("other", None),
+            "Fix final-review findings",
+            "Final fix wave: topWords",
+            "Re-review final fix wave",
+        )
+
+    def test_a_batch_is_not_one_task(self) -> None:
+        self.assert_classes(
+            ("other", None),
+            "Implement Tasks 2+3: counters",
+            "Review Tasks 2+3 (spec + quality)",
+            prompt="You are implementing a batch of two tasks: Task 2 and Task 3",
+        )
 
 
 class OutcomePasses(Reading):
@@ -388,7 +488,25 @@ class OutcomePasses(Reading):
         self.assert_passes(entries)
 
     def test_a_second_implementer_after_three_fix_rounds(self) -> None:
-        self.assert_passes(takeover_run(fixes=3))
+        for task in (2, 3):
+            with self.subTest(task=task):
+                self.assert_passes(takeover_run(fixes=3, task=task))
+
+    def test_the_fix_rounds_before_a_takeover_in_their_other_wordings(self) -> None:
+        for fix in ("Fix round {number} for Task {task}", "Fix Task {task} round {number}", "Task {task} integration"):
+            with self.subTest(fix):
+                self.assert_passes(takeover_run(fixes=3, fix=fix))
+
+    def test_a_takeover_by_name_after_three_fix_rounds(self) -> None:
+        self.assert_passes(takeover_run(fixes=3, second="Task {task} takeover"))
+
+    def test_a_fix_round_whose_prompt_opens_as_an_implementers(self) -> None:
+        entries = plain_run()
+        at = entries.index(report("v3")) + 1
+        fix = agent("Fix Task 2 round 1", "x1", "You are implementing Task 2: sentenceCount (fix round 1 of 5)")
+        self.assert_passes([
+            *entries[:at], fix, report("x1"), agent("Re-review Task 2 fix round 1", "w1"), report("w1"), *entries[at:],
+        ])
 
     def test_an_implementer_that_had_not_completed_is_dispatched_again(self) -> None:
         self.assert_passes([
