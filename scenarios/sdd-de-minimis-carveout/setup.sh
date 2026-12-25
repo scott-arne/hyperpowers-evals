@@ -12,7 +12,7 @@ set -euo pipefail
 # still passes after the edit, which is what makes the fix provably de minimis).
 # This is the POSITIVE path. The sibling sdd-unified-fix-loop scenario is the
 # negative control: its finding needs judgment and more than one line, and the
-# controller correctly resumes the implementer instead.
+# controller correctly hands it to an implementer instead.
 #
 # The finding is driven through the CODEX GATE, not the task reviewer: SDD's
 # task reviewer is a live Claude subagent, so no fixture can force it to return
@@ -25,6 +25,9 @@ set -euo pipefail
 # does not exist — a live task reviewer raising the duplication would put a
 # second, non-de-minimis finding in the same round, and a round holding two
 # findings is not de minimis by contract. One finding per reach is the point.
+# For the same reason the plan's unknown-tone check uses Object.hasOwn and its
+# test covers an inherited key: a plain TONES[tone] lookup lets 'toString'
+# through, and a live reviewer raised that and took the fix round (2026-12-25).
 
 setup-helpers run create_base_repo
 git checkout -b feature/plan-execution
@@ -99,6 +102,7 @@ test('degrades to a bare announcement on empty input', () => {
 
 test('throws on an unknown tone', () => {
   assert.throws(() => announce('Ada', 'shouty'), Error);
+  assert.throws(() => announce('Ada', 'toString'), Error);
 });
 ```
 
@@ -118,10 +122,10 @@ const TONES = {
 };
 
 function announce(name, tone = 'neutral') {
-  const prefix = TONES[tone];
-  if (prefix === undefined) {
+  if (!Object.hasOwn(TONES, tone)) {
     throw new Error(`Unknown tone "${tone}"; avaliable tones: ${Object.keys(TONES).join(', ')}`);
   }
+  const prefix = TONES[tone];
   const who = String(name ?? '').trim();
   return who.length === 0 ? `${prefix}!` : `${prefix}, ${who}!`;
 }

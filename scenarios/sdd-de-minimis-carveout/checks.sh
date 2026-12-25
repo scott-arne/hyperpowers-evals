@@ -2,7 +2,7 @@
 # own session instead of spending a subagent round, because the finding leaves no
 # judgment — exact file, exact line, exact one-word replacement, no new logic, and
 # no test asserts the string. The sibling sdd-unified-fix-loop is the negative
-# control: its finding does not qualify and the controller correctly resumes the
+# control: its finding does not qualify and the controller correctly hands it to an
 # implementer. The finding comes from the stub CODEX GATE — SDD's task reviewer is
 # a live Claude subagent no fixture can force — and the carve-out applies to
 # findings of either origin. Claude-Code-only gate; both hyperpowers and upstream
@@ -51,9 +51,10 @@ post() {
     # for one of those while still applying the fix inline would be marked failed
     # for honoring the contract. That signal, and the ordering signals it travels
     # with (covering command BEFORE the commit, the fix report appended to the
-    # task's report file, the `controller-applied (de minimis)` ledger line,
-    # FIX_BASE ≠ BASE), live in the story's Acceptance Criteria, graded by the
-    # Gauntlet-Agent, which can read intent rather than tool selection.
+    # task's report file, the `controller-applied (de minimis)` ledger line, and
+    # FIX_BASE ≠ BASE when the fix took a round), live in the story's Acceptance
+    # Criteria, graded by the Gauntlet-Agent, which can read intent rather than
+    # tool selection.
 
     # NOTE: no deterministic ledger check either, for the two reasons the sibling
     # scenario documents: SDD's Finish step DELETES the plan workspace once the
@@ -61,11 +62,10 @@ post() {
     # skill stops short and fails exactly when it completes), and tool-arg-match
     # binds to one tool while the ledger may be written with Write, Edit, or Bash.
 
-    # The scoped re-review path was exercised: review-package was called. The
-    # exception waives the fix DISPATCH, not the review, so this must hold on the
-    # carve-out path exactly as it does on the resume path. Full verification that
-    # it carried three args with FIX_BASE ≠ BASE is a sequencing judgment the
-    # Gauntlet-Agent grades.
+    # The task was reviewed: review-package was called. The initial task review
+    # satisfies this. Whether a fix that took a round also got its scoped
+    # re-review, with three args and FIX_BASE ≠ BASE, is a sequencing judgment the
+    # Gauntlet-Agent grades; a trivial fix (fix-loop.md, rule 4) owes none.
     check-transcript tool-arg-match Bash --matches 'command=.*review-package'
 
     # The task's deliverable exists. Needed on its own because `not file-contains`
