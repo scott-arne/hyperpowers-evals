@@ -99,3 +99,7 @@ explicit Drill decommissioning work.
 - **Don't skip the fixture step.** Codex App's default environment (detached HEAD under `$CODEX_HOME/worktrees/`) is load-bearing for worktree scenarios. The same prompt gives different results in a normal checkout.
 - **Don't render prompts literally.** Scenario intents are written for test authors; they often contain "Do NOT mention X" style instructions. Translate before handing to the tester.
 - **Don't grade on missing evidence.** If the transcript doesn't show the agent doing something the criterion asks about, that's a fail, not a pass-by-default.
+
+## Ctrl-C under the real Gauntlet
+
+The automated Ctrl-C tests use a mock Gauntlet. After an update of Gauntlet, or a change to how `quorum run` stops, run the one that uses the real Gauntlet and a real Claude Code: `QUORUM_LIVE_SIGINT=1 SUPERPOWERS_ROOT=<plugin checkout> bun test test/live-sigint.test.ts`. It starts the hello-world smoke scenario with `claude-auto`, which calls model APIs, and interrupts it once the agent is up, so it needs `gauntlet`, `claude` and `tmux` on `PATH` and takes under five minutes. Without the variable the test is skipped. It uses a private tmux socket directory and stops only what it started. A failed run stays in `/tmp/quorum-live-sigint-*` for inspection; delete it afterwards, because its run home can hold the agent's API key.
