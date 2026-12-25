@@ -175,7 +175,9 @@ unread readings could change it; then it is neither met nor missed.
 
 To settle one, run the commands in that directory: each reads the run's kept
 session log, repository or page. Then give the reading its line in
-`corrections.tsv`: `pass` when they exit 0, `fail` when one fails. A command that
+`corrections.tsv`: `pass` when they exit 0, `fail` when one fails. But
+`check-todo-sequence` exits 1 for either reading, so go by its lines: `inprogress` fails only
+on `task <N>: no in-progress update`, `list` only on `at first dispatch:` or `final list:`. A command that
 prints a `check-<name>:` line crashed again and settles nothing. For a `ui-*`
 session whose grader did not finish either, `pass` makes it a void, as for any
 session of its kind whose checks all passed.
