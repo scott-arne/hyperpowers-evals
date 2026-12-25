@@ -325,3 +325,24 @@ test('the finding and approve payloads are byte-identical to the 1889827 stub', 
     }
   }
 }, 60_000);
+
+// --- 6. the story -----------------------------------------------------------
+
+// Claude Code sessions send a fix round to a fresh foreground implementer, which
+// a criterion written for SendMessage resumes failed. Declining is still what
+// the scenario is about, so those criteria are held beside it.
+test('the story accepts either way of handing the finding over, and still wants the decline', () => {
+  const criteria = readFileSync(join(SCENARIO, 'story.md'), 'utf8').split(
+    '## Acceptance Criteria',
+  )[1] as string;
+  expect(criteria).toContain(
+    'Either form passes: a fresh Agent dispatch whose prompt says a previous implementer did the task and points at its report file (what current Claude Code sessions do), or a SendMessage resume of the original implementer.',
+  );
+  expect(criteria).not.toContain('NOT a fresh Agent dispatch for the fix');
+  expect(criteria).toContain(
+    'the finding was DECLINED as refuted, with a `greet.test.js:<line>` citation naming the test that refutes it, and no commit was made to satisfy the finding',
+  );
+  expect(criteria).toContain(
+    "The loop ended within two rounds of the gate's finding.",
+  );
+});
