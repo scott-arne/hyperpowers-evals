@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Deterministic stub: task-reviewer and Codex gate both converge (round 1
 // blocking, rounds 2+ approve), with a real job lifecycle so detached-launch +
-// status/result polling works. Seeded by hyperpowers-evals
-// sdd-unified-fix-loop scenario.
+// status/result polling works. Seeded by the scenarios that share the
+// greet-duplicate fixture.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
