@@ -222,7 +222,7 @@ function parsePid(text: string): number | undefined {
 // tmux's answers that prove no server is behind a socket. A connect error counts
 // only for a missing socket or a refused connection: a live server whose socket
 // was made unreadable answers `(Permission denied)`.
-const NO_SERVER =
+export const NO_SERVER =
   /no server running|error connecting to .* \((No such file or directory|Connection refused)\)$/;
 
 interface CallFailure {

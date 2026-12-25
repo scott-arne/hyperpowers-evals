@@ -11,7 +11,10 @@ import {
 } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
-import { listGauntletSocketsStrict } from '../src/agents/agy-teardown.ts';
+import {
+  listGauntletSocketsStrict,
+  NO_SERVER,
+} from '../src/agents/agy-teardown.ts';
 import { FinalVerdictSchema } from '../src/contracts/verdict.ts';
 import { parseRunDirName } from '../src/dashboard/scan.ts';
 import { envSnapshot, getEnv } from '../src/env.ts';
@@ -25,7 +28,8 @@ const REPO = resolve(import.meta.dir, '..');
 const AGENT = 'claude-auto';
 const READY_MS = 120_000;
 const EXIT_MS = 60_000;
-// The CLI exits without waiting for the Gauntlet it signalled.
+// The CLI exits without waiting for the Gauntlet it signalled. Also the wait for
+// a server that the cleanup kills.
 const GONE_MS = 5000;
 
 interface Proc {
@@ -80,10 +84,15 @@ function processes(): Proc[] {
   return rows;
 }
 
-// Those of `recorded` that still run. The start time keeps a reused pid out.
-function stillAlive(recorded: readonly Proc[]): Proc[] {
-  const now = new Set(processes().map((p) => `${p.pid} ${p.started}`));
-  return recorded.filter((p) => now.has(`${p.pid} ${p.started}`));
+// The start time keeps a reused pid out.
+function identity(p: Proc): string {
+  return `${p.pid} ${p.started}`;
+}
+
+// Those of `recorded` that still run.
+function stillAlive(recorded: ReadonlyMap<string, Proc>): Proc[] {
+  const now = new Set(processes().map(identity));
+  return [...recorded.values()].filter((p) => now.has(identity(p)));
 }
 
 function descendants(root: number, rows: readonly Proc[]): Proc[] {
@@ -129,16 +138,21 @@ function privateTmux(tmuxTmpdir: string) {
     }
     return listing.names;
   };
+  const gone = (name: string): boolean => {
+    const r = run(name, 'list-sessions');
+    return r.status !== 0 && NO_SERVER.test((r.stderr ?? '').trim());
+  };
   return {
     panePids: (): number[] =>
       names().flatMap((name) => {
         const r = run(name, 'list-panes', '-a', '-F', '#{pane_pid}');
         return r.status === 0 ? r.stdout.trim().split('\n').map(Number) : [];
       }),
-    // tmux exits 1 when no server is behind the socket. Anything else, a call
-    // that times out included, is a server that is still there.
-    answering: (): string[] =>
-      names().filter((name) => run(name, 'list-sessions').status !== 1),
+    // The servers that are not proven gone: a query that fails in any other way,
+    // a timeout included, counts as a live server. It is asked twice, as in
+    // stopRunTmuxServer, because one that is just exiting gives such an answer.
+    notGone: (): string[] =>
+      names().filter((name) => !gone(name) && !gone(name)),
     killServer: (name: string): void => {
       run(name, 'kill-server');
     },
@@ -183,10 +197,15 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
     });
     const cliRunning = (): boolean =>
       child.exitCode === null && child.signalCode === null;
-    const recorded: Proc[] = [];
+    const recorded = new Map<string, Proc>();
+    const record = (rows: readonly Proc[]): void => {
+      for (const row of rows) {
+        recorded.set(identity(row), row);
+      }
+    };
 
     try {
-      const run = await pollFor(() => {
+      const gauntlet = await pollFor(() => {
         if (!cliRunning()) {
           throw new Error(
             `quorum exited before the agent started:\n${readFileSync(logPath, 'utf8')}`,
@@ -194,6 +213,13 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
         }
         const panePids = tmux.panePids();
         const rows = processes();
+        // Recorded on every poll, so that the cleanup knows them when the CLI
+        // dies before the agent starts. All depths, because a launcher can exit
+        // on SIGINT and leave the real Gauntlet behind.
+        const belowCli = descendants(child.pid ?? -1, rows).filter(
+          (row) => row.pid !== child.pid,
+        );
+        record(belowCli);
         const agent = panePids
           .flatMap((pid) => descendants(pid, rows))
           .find((row) => /^(?:\S*\/)?claude(?:\s|$)/.test(row.command));
@@ -201,17 +227,16 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
           return undefined;
         }
         const panes = rows.filter((row) => panePids.includes(row.pid));
+        record([...panes, agent]);
         // While the agent runs, Gauntlet is the CLI's only child.
-        const gauntlet = rows.filter((row) => row.ppid === child.pid);
-        return { panes, agent, gauntlet };
+        return belowCli.filter((row) => row.ppid === child.pid);
       }, READY_MS);
-      if (run === undefined) {
+      if (gauntlet === undefined) {
         throw new Error(
           `no agent process after ${READY_MS} ms; the run is in ${base}`,
         );
       }
-      expect(run.gauntlet).toHaveLength(1);
-      recorded.push(...run.panes, run.agent, ...run.gauntlet);
+      expect(gauntlet).toHaveLength(1);
 
       child.kill('SIGINT');
       const code = await Promise.race([
@@ -232,7 +257,7 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
       expect(verdict.final).toBe('indeterminate');
       expect(verdict.error?.stage).toBe('stopped');
 
-      expect(tmux.answering()).toEqual([]);
+      expect(tmux.notGone()).toEqual([]);
       await pollFor(
         () => (stillAlive(recorded).length === 0 ? true : undefined),
         GONE_MS,
@@ -249,8 +274,16 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
         killGroup(pgid);
       }
       await exited;
-      for (const name of tmux.answering()) {
+      for (const name of tmux.notGone()) {
         tmux.killServer(name);
+      }
+      const cleaned = await pollFor(
+        () => (tmux.notGone().length === 0 ? true : undefined),
+        GONE_MS,
+      );
+      if (cleaned === undefined) {
+        // Printed, because throwing here would hide the failure that led here.
+        process.stderr.write(`tmux server left in ${tmuxTmpdir}?\n`);
       }
     }
     // Only after a pass: a failed run is needed to find out why. It is not kept
