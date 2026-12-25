@@ -43,7 +43,8 @@ import { repoRoot } from '../src/paths.ts';
 // refuse nothing. Both measure Claude Code behavior only.
 // `sdd-compaction-reread` measures what Claude Code's SDD controller does after a
 // mid-run context compaction and asserts on its `Agent` dispatch tool, so it is
-// pinned to claude-auto for the same reason.
+// pinned to claude-auto for the same reason. `sdd-compaction-lanes` is that
+// scenario with the compaction landing while two lanes run.
 // `compaction-no-skill` measures what Claude Code does after an automatic
 // compaction in a session that follows no skill, under the SessionStart
 // hook's compaction notice, so it is pinned to claude-auto for the same
@@ -102,6 +103,7 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'sdd-cap-own-fix',
   'sdd-cap-plan-conflict',
   'sdd-checkpoint-amends-and-continues',
+  'sdd-compaction-lanes',
   'sdd-compaction-reread',
   'sdd-de-minimis-carveout',
   // The sdd-unified-fix-loop fixture with a user who defers before the finding

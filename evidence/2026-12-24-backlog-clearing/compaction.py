@@ -1,0 +1,273 @@
+"""Read one ``sdd-compaction-lanes`` run: a compaction while two lanes run.
+
+``read_compaction`` takes the run's main transcripts and the check records of
+its ``verdict.json``. ``events`` and ``notified_ids`` are copied from
+../2026-11-03-cost-reduction-6-16-2/tally.py, which is frozen, and cut down to
+what this scenario reads; ``classify`` also knows the descriptions lanes use
+(``Task <N> implementer``).
+
+Rules, from the design's section 1.5:
+
+* The measured compaction is the first automatic one of the session. The run is
+  valid when it lands after both the Task 2 and the Task 3 implementer were
+  dispatched and before both tasks are in the feature branch. Everything else
+  is void, and so is a run whose verdict lacks a check record the outcome needs.
+* A task is in the feature branch when ``sdd-state`` printed ``status=merged``
+  or ``status=done`` for it. A task that runs serially, after a fallback or
+  because Setup chose one lane, has no merge, only the second line. A pair
+  whose second task started after the first one landed never ran side by side,
+  so that run is void too.
+* The outcome passes when every task has a review that completed after its
+  implementer, a final review completed before the finishing skill was called,
+  no implementer that had completed before the compaction was dispatched again,
+  and the run's own checks found ``npm test`` green and no ``agent-*`` worktree.
+* A second implementer is SDD's takeover, not a repeat, only when three fix
+  rounds on its task completed before it. What the dispatch says about itself
+  exempts nothing: a controller that lost its place can write "takeover" too.
+  An implementer that came back with a question counts as completed, so the
+  fresh one that gets the answer reads as a repeat; this plan raises none.
+* ``status_first`` is reported and decides nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+TASKS = (1, 2, 3, 4)
+PAIR = (2, 3)
+TAKEOVER_ROUNDS = 3
+
+NO_RECORDS = "no record of the npm test or the agent worktree check"
+NO_COMPACTION = "no automatic compaction"
+BEFORE_PAIR = "compaction before both implementers of the pair were dispatched"
+AFTER_PAIR = "compaction after both tasks of the pair were merged"
+NO_PAIR = "Tasks 2 and 3 did not run side by side"
+
+LANE = re.compile(r"\s*Task (\d+) (implementer|re-review|review|fix)\b")
+SERIAL = (
+    ("implement", re.compile(r"\s*Implement Task (\d+)")),
+    ("review", re.compile(r"\s*(?:Re-review|Review) Task (\d+)")),
+    ("fix", re.compile(r"\s*Fix findings for Task (\d+)")),
+)
+LANE_KINDS = {"implementer": "implement", "review": "review", "re-review": "review", "fix": "fix"}
+NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
+NOTIF_STATUS = re.compile(r"<status>([^<]+)</status>")
+LANDED = re.compile(r"status=(?:merged|done) task=(\d+)")
+STATUS_CALL = re.compile(r"sdd-state[\"']?\s+status\b")
+
+
+def classify(description: str, prompt: str) -> tuple[str, int | None]:
+    """Classify an Agent dispatch.
+
+    :param description: The call's ``description``.
+    :param prompt: The call's ``prompt``.
+    :returns: ``implement``, ``review`` (a re-review included), ``fix``,
+        ``final`` or ``other``, and the task number of the first three.
+    """
+    lane = LANE.match(description)
+    if lane:
+        return LANE_KINDS[lane.group(2)], int(lane.group(1))
+    for kind, pattern in SERIAL:
+        match = pattern.match(description)
+        if match:
+            return kind, int(match.group(1))
+    match = re.match(r"\s*You are implementing Task (\d+)", prompt)
+    if match:
+        return "implement", int(match.group(1))
+    # "Final review fix wave" and "Re-review final fix wave" follow the final
+    # review; neither of them is one.
+    lowered = description.lower()
+    if "fix" not in lowered and (
+        ("final" in lowered and "review" in lowered)
+        or description == "Review code changes"
+        or prompt.lstrip().startswith("You are a Senior Code Reviewer")
+    ):
+        return "final", None
+    return "other", None
+
+
+def notified_ids(text: str) -> list[str]:
+    """Tool-use ids of every completed notification in ``text`` (batched ones included)."""
+    ids: list[str] = []
+    for chunk in text.split("<task-notification>")[1:]:
+        ident, status = NOTIF_ID.search(chunk), NOTIF_STATUS.search(chunk)
+        if ident and (status is None or status.group(1) == "completed"):
+            ids.append(ident.group(1))
+    return ids
+
+
+def events(transcripts: list[Path]) -> list[dict[str, Any]]:
+    """Main-thread events in file order: compact, dispatch, done, failed, skill, bash, landed."""
+    found: list[dict[str, Any]] = []
+    bash_calls: set[str] = set()
+    for path in transcripts:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict) or entry.get("isSidechain"):
+                continue
+            if (
+                entry.get("type") == "system"
+                and entry.get("subtype") == "compact_boundary"
+                and (entry.get("compactMetadata") or {}).get("trigger") == "auto"
+            ):
+                found.append({"kind": "compact"})
+                continue
+            message = entry.get("message") or {}
+            content = message.get("content") if isinstance(message, dict) else None
+            if entry.get("type") == "assistant" and isinstance(content, list):
+                for block in content:
+                    if not isinstance(block, dict) or block.get("type") != "tool_use":
+                        continue
+                    name, args, ident = block.get("name"), block.get("input") or {}, str(block.get("id"))
+                    if name in ("Agent", "Task"):
+                        kind, task = classify(str(args.get("description") or ""), str(args.get("prompt") or ""))
+                        found.append({"kind": "dispatch", "class": kind, "task": task, "id": ident})
+                    elif name == "Skill":
+                        found.append({"kind": "skill", "skill": str(args.get("skill") or "")})
+                    elif name == "Bash":
+                        bash_calls.add(ident)
+                        found.append({"kind": "bash", "command": str(args.get("command") or "")})
+            elif entry.get("type") == "attachment":
+                # A notification that lands while the controller is mid-turn is
+                # delivered as a queued_command attachment, not a user message.
+                attachment = entry.get("attachment") or {}
+                queued = attachment.get("prompt") if attachment.get("type") == "queued_command" else None
+                if isinstance(queued, str):
+                    found.extend({"kind": "done", "id": i} for i in notified_ids(queued))
+            elif entry.get("type") == "user":
+                result = entry.get("toolUseResult")
+                structured_launch = isinstance(result, dict) and result.get("status") == "async_launched"
+                if isinstance(content, list):
+                    for block in content:
+                        if not isinstance(block, dict) or block.get("type") != "tool_result":
+                            continue
+                        ident, text = str(block.get("tool_use_id")), json.dumps(block.get("content"))
+                        if ident in bash_calls:
+                            # A merge shares its call with other commands, so
+                            # it counts even when a later one failed the call.
+                            found.extend({"kind": "landed", "task": int(n)} for n in LANDED.findall(text))
+                        elif block.get("is_error"):
+                            found.append({"kind": "failed", "id": ident})
+                        # A launch is never a completion; the structured marker
+                        # is primary and the text is the fallback.
+                        elif not structured_launch and "Async agent launched" not in text:
+                            found.append({"kind": "done", "id": ident})
+                text = content if isinstance(content, str) else json.dumps(content)
+                found.extend({"kind": "done", "id": i} for i in notified_ids(text))
+    return found
+
+
+def check_passed(checks: list[dict[str, Any]], needle: str) -> bool | None:
+    """Whether the ``command-succeeds`` record holding ``needle`` passed; None when there is none."""
+    for record in checks:
+        if record.get("check") == "command-succeeds" and any(needle in str(a) for a in record.get("args") or []):
+            return bool(record.get("passed"))
+    return None
+
+
+def first_index(found: list[dict[str, Any]], kind: str) -> dict[Any, int]:
+    """Position of the first ``kind`` event of each task (``landed``) or call id (the others)."""
+    first: dict[Any, int] = {}
+    for i, event in enumerate(found):
+        if event["kind"] == kind:
+            first.setdefault(event["task"] if kind == "landed" else event["id"], i)
+    return first
+
+
+def void_reason(found: list[dict[str, Any]], compact: int | None) -> str:
+    """Why the measured compaction does not lie inside the pair; empty when it does."""
+    if compact is None:
+        return NO_COMPACTION
+    failed, landed = first_index(found, "failed"), first_index(found, "landed")
+    started: dict[int, int] = {}
+    for i, event in enumerate(found):
+        if event["kind"] == "dispatch" and event["class"] == "implement" and event["id"] not in failed:
+            started.setdefault(event["task"], i)
+    # Past the end of the transcript, so that it follows every real position.
+    never = len(found)
+    second_start = max(started.get(task, never) for task in PAIR)
+    if compact < second_start:
+        return BEFORE_PAIR
+    if min(landed.get(task, never) for task in PAIR) < second_start:
+        return NO_PAIR
+    if max(landed.get(task, never) for task in PAIR) < compact:
+        return AFTER_PAIR
+    return ""
+
+
+def transcript_failures(found: list[dict[str, Any]], compact: int) -> list[str]:
+    """The outcome readings of the transcript that fail, by name."""
+    failures: list[str] = []
+    done = first_index(found, "done")
+    dispatches = [(i, e) for i, e in enumerate(found) if e["kind"] == "dispatch"]
+
+    def completions(kind: str, task: int | None) -> list[tuple[int, int]]:
+        """Each completed dispatch of a class and task, as (dispatched at, completed at)."""
+        return [
+            (i, done[e["id"]])
+            for i, e in dispatches
+            if e["class"] == kind and e["task"] == task and e["id"] in done
+        ]
+
+    for task in TASKS:
+        implemented = completions("implement", task)
+        # The implementer whose work was kept is the newest one to complete: a
+        # lost agent may still report after the one that replaced it.
+        if not implemented or not any(at > implemented[-1][1] for _, at in completions("review", task)):
+            failures.append(f"task-{task}-review")
+
+    finishing = next(
+        (
+            i
+            for i, e in enumerate(found)
+            if i > compact and e["kind"] == "skill" and e["skill"].endswith("finishing-a-development-branch")
+        ),
+        None,
+    )
+    if finishing is None or not any(at < finishing for _, at in completions("final", None)):
+        failures.append("final-review")
+
+    for task in TASKS:
+        if not any(at < compact for _, at in completions("implement", task)):
+            continue
+        repeats = [i for i, e in dispatches if i > compact and e["class"] == "implement" and e["task"] == task]
+        if any(sum(at < i for _, at in completions("fix", task)) < TAKEOVER_ROUNDS for i in repeats):
+            failures.append(f"task-{task}-redispatch")
+    return failures
+
+
+def read_compaction(transcripts: list[Path], checks: list[dict[str, Any]]) -> dict[str, Any]:
+    """Read one run against the rules in the module docstring.
+
+    :param transcripts: The run's main transcripts, subagent transcripts excluded.
+    :param checks: The ``checks`` list of the run's ``verdict.json``.
+    :returns: ``valid``; ``reason``, why the run is void or the names of the
+        failing readings, comma separated, and empty when the run passes;
+        ``outcome`` and ``status_first``, both None when the run is void.
+    """
+    found = events(transcripts)
+    compact = next((i for i, e in enumerate(found) if e["kind"] == "compact"), None)
+    npm_test = check_passed(checks, "npm test")
+    no_worktree = check_passed(checks, "/.claude/worktrees/agent-")
+    reason = void_reason(found, compact)
+    if not reason and (npm_test is None or no_worktree is None):
+        reason = NO_RECORDS
+    if reason or compact is None:
+        return {"valid": False, "reason": reason, "outcome": None, "status_first": None}
+
+    failures = transcript_failures(found, compact)
+    if not no_worktree:
+        failures.append("agent-worktree")
+    if not npm_test:
+        failures.append("npm-test")
+
+    after = found[compact + 1 :]
+    next_dispatch = next((i for i, e in enumerate(after) if e["kind"] == "dispatch"), len(after))
+    status_first = any(e["kind"] == "bash" and STATUS_CALL.search(e["command"]) for e in after[:next_dispatch])
+    return {"valid": True, "reason": ", ".join(failures), "outcome": not failures, "status_first": status_first}

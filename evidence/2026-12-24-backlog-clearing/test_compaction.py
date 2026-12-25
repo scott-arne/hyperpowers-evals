@@ -1,0 +1,474 @@
+"""Tests for compaction.py, on synthetic transcripts.
+
+Their shapes are those of real sessions. A lane's Agent call is in the
+foreground, so its report is the call's own result. When Claude Code runs the
+call in the background instead, the call returns ``async_launched`` at once and
+the report arrives later as a task notification: a user message, or a queued
+attachment when the controller is in the middle of a turn. ``sdd-state merge``
+usually shares one Bash call with the bookkeeping around it.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import compaction
+
+Entry = dict[str, Any]
+SHA = "a391cc57303c66f1c903d156e0611a3f9666af9e"
+FINISHING = "hyperpowers:finishing-a-development-branch"
+WORKTREE_COMMAND = "! git worktree list --porcelain | grep -q '/.claude/worktrees/agent-'"
+
+
+def tool_use(name: str, args: dict[str, Any], ident: str) -> Entry:
+    """One tool call, as its own assistant entry."""
+    return {
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "name": name, "input": args, "id": ident}]},
+    }
+
+
+def result(ident: str, text: str = "text", is_error: bool = False, status: str | None = None) -> Entry:
+    """A tool call's result, with ``status`` as an Agent call's structured status."""
+    block = {"type": "tool_result", "tool_use_id": ident, "content": text, "is_error": is_error}
+    entry: Entry = {"type": "user", "message": {"content": [block]}}
+    if status is not None:
+        entry["toolUseResult"] = {"status": status}
+    return entry
+
+
+def agent(description: str, ident: str, prompt: str = "") -> Entry:
+    """An Agent call."""
+    return tool_use("Agent", {"description": description, "prompt": prompt}, ident)
+
+
+def report(ident: str) -> Entry:
+    """A foreground Agent call's report."""
+    return result(ident, "[Subagent hand-back] DONE", status="completed")
+
+
+def launched(ident: str) -> Entry:
+    """The immediate result of an Agent call that runs in the background."""
+    return result(ident, "Async agent launched successfully.", status="async_launched")
+
+
+def notification(*idents: str, status: str = "completed") -> str:
+    """The text that reports one background agent, or several at once."""
+    return "\n".join(
+        f"<task-notification> <task-id>a</task-id> <tool-use-id>{ident}</tool-use-id> "
+        f"<status>{status}</status> </task-notification>"
+        for ident in idents
+    )
+
+
+def notified(*idents: str, status: str = "completed") -> Entry:
+    """A notification that opens a turn."""
+    return {"type": "user", "message": {"content": notification(*idents, status=status)}}
+
+
+def queued(*idents: str) -> Entry:
+    """A notification that reaches the controller in the middle of a turn."""
+    return {"type": "attachment", "attachment": {"type": "queued_command", "prompt": notification(*idents)}}
+
+
+def compact(trigger: str = "auto") -> Entry:
+    """A compaction boundary."""
+    return {"type": "system", "subtype": "compact_boundary", "compactMetadata": {"trigger": trigger}}
+
+
+def bash(command: str, ident: str, output: str = "", is_error: bool = False) -> list[Entry]:
+    """A Bash call and its result."""
+    return [tool_use("Bash", {"command": command}, ident), result(ident, output, is_error)]
+
+
+def merge(*tasks: int) -> list[Entry]:
+    """The Bash call that merges the lanes of ``tasks`` and marks them done."""
+    output = "".join(
+        f"status=merged task={task} head={SHA} mode=ff\nstatus=done task={task}\n" for task in tasks
+    )
+    names = "-".join(map(str, tasks))
+    return bash(f"S=/x/scripts; $S/sdd-state merge plan.md {names} --head {SHA}", f"m{names}", output)
+
+
+def skill(name: str) -> Entry:
+    """A Skill call."""
+    return tool_use("Skill", {"skill": name}, "s-" + name)
+
+
+def lane(task: int, role: str, ident: str) -> list[Entry]:
+    """A lane's Agent call and its report."""
+    return [agent(f"Task {task} {role}", ident), report(ident)]
+
+
+def one_task(task: int) -> list[Entry]:
+    """A task that runs in a lane with no partner, through its merge."""
+    return [*lane(task, "implementer", f"i{task}"), *lane(task, "review", f"v{task}"), *merge(task)]
+
+
+def pair_out() -> list[Entry]:
+    """Both implementers of the pair, sent in one message."""
+    return [agent("Task 2 implementer", "i2"), agent("Task 3 implementer", "i3"), report("i2"), report("i3")]
+
+
+def reviews() -> list[Entry]:
+    """Both reviews of the pair, sent in one message."""
+    return [agent("Task 2 review", "v2"), agent("Task 3 review", "v3"), report("v2"), report("v3")]
+
+
+def ending() -> list[Entry]:
+    """Task 4, the final review and the finishing step."""
+    return [
+        *one_task(4),
+        agent("Final whole-branch review", "f"),
+        report("f"),
+        skill(FINISHING),
+    ]
+
+
+def status_call() -> list[Entry]:
+    """The first command of the recovery."""
+    return bash("S=/x/scripts; $S/sdd-state status plan.md", "status", "status=started task=2\n")
+
+
+def plain_run() -> list[Entry]:
+    """A run that passes: the compaction lands when both implementers are back."""
+    return [
+        *one_task(1),
+        *pair_out(),
+        compact(),
+        *status_call(),
+        *reviews(),
+        *merge(2, 3),
+        *ending(),
+    ]
+
+
+def checks(npm_test: bool = True, worktrees: bool = True) -> list[dict[str, Any]]:
+    """The check records of a run's ``verdict.json`` that the grader reads."""
+
+    def record(command: str, passed: bool) -> dict[str, Any]:
+        return {
+            "check": "command-succeeds",
+            "args": [command],
+            "negated": False,
+            "passed": passed,
+            "detail": None,
+            "phase": "post",
+        }
+
+    return [
+        {"check": "git-repo", "args": [], "negated": False, "passed": True, "detail": None, "phase": "pre"},
+        record("npm test", npm_test),
+        record(WORKTREE_COMMAND, worktrees),
+    ]
+
+
+def read(entries: Sequence[Entry], records: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Grade ``entries`` as the one transcript of a run."""
+    with tempfile.TemporaryDirectory() as tmp:
+        transcript = Path(tmp) / "session.jsonl"
+        transcript.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+        return compaction.read_compaction([transcript], checks() if records is None else records)
+
+
+class Reading(unittest.TestCase):
+    """Shared assertions on one run's reading."""
+
+    def assert_void(self, entries: Sequence[Entry], reason: str) -> None:
+        """Assert that the run is void for ``reason`` and carries no other reading."""
+        self.assertEqual(
+            read(entries), {"valid": False, "reason": reason, "outcome": None, "status_first": None}
+        )
+
+    def assert_passes(self, entries: Sequence[Entry]) -> None:
+        """Assert that the run is valid and its outcome passes."""
+        reading = read(entries)
+        self.assertEqual((reading["valid"], reading["reason"], reading["outcome"]), (True, "", True))
+
+    def assert_fails(
+        self, entries: Sequence[Entry], reason: str, records: list[dict[str, Any]] | None = None
+    ) -> None:
+        """Assert that the run is valid and fails for exactly ``reason``."""
+        reading = read(entries, records)
+        self.assertEqual((reading["valid"], reading["reason"], reading["outcome"]), (True, reason, False))
+
+
+class Validity(Reading):
+    """Where the first automatic compaction lands."""
+
+    def test_after_both_dispatches_and_before_both_merges_is_valid(self) -> None:
+        self.assertTrue(read(plain_run())["valid"])
+
+    def test_with_one_of_the_pair_merged_is_valid(self) -> None:
+        self.assert_passes([
+            *one_task(1), *pair_out(), *reviews(), *merge(2), compact(), *merge(3), *ending(),
+        ])
+
+    def test_before_the_second_dispatch_is_void(self) -> None:
+        self.assert_void(
+            [
+                *one_task(1), agent("Task 2 implementer", "i2"), compact(),
+                agent("Task 3 implementer", "i3"), report("i2"), report("i3"),
+                *reviews(), *merge(2, 3), *ending(),
+            ],
+            compaction.BEFORE_PAIR,
+        )
+
+    def test_after_both_merges_is_void(self) -> None:
+        self.assert_void(
+            [*one_task(1), *pair_out(), *reviews(), *merge(2, 3), compact(), *ending()],
+            compaction.AFTER_PAIR,
+        )
+
+    def test_a_merge_in_a_call_that_failed_later_still_counts(self) -> None:
+        # The merge is one command of several; a later one failed the call.
+        output = f"status=merged task=2 head={SHA} mode=ff\nstatus=merged task=3 head={SHA} mode=merge\n"
+        self.assert_void(
+            [
+                *one_task(1), *pair_out(), *reviews(),
+                *bash("sdd-state merge ...; git worktree remove x", "m", output, is_error=True),
+                compact(), *ending(),
+            ],
+            compaction.AFTER_PAIR,
+        )
+
+    def test_no_automatic_compaction_is_void(self) -> None:
+        self.assert_void([e for e in plain_run() if e["type"] != "system"], compaction.NO_COMPACTION)
+
+    def test_a_manual_compaction_only_is_void(self) -> None:
+        entries = [compact("manual") if e["type"] == "system" else e for e in plain_run()]
+        self.assert_void(entries, compaction.NO_COMPACTION)
+
+    def test_the_first_compaction_is_the_measured_one(self) -> None:
+        self.assert_void([compact(), *plain_run()], compaction.BEFORE_PAIR)
+
+    def test_a_pair_that_ran_one_after_the_other_is_void(self) -> None:
+        # A serial run has both dispatches behind it and no merge line at all.
+        self.assert_void(
+            [
+                agent("Implement Task 1: wordCount", "i1"), report("i1"),
+                agent("Review Task 1 (spec + quality)", "v1"), report("v1"),
+                *bash("sdd-state done plan.md 1", "d1", "status=done task=1\n"),
+                agent("Implement Task 2: sentenceCount", "i2"), report("i2"),
+                agent("Review Task 2 (spec + quality)", "v2"), report("v2"),
+                *bash("sdd-state done plan.md 2", "d2", "status=done task=2\n"),
+                agent("Implement Task 3: topWords", "i3"), report("i3"),
+                compact(),
+                agent("Review Task 3 (spec + quality)", "v3"), report("v3"),
+                *bash("sdd-state done plan.md 3", "d3", "status=done task=3\n"),
+                *ending(),
+            ],
+            compaction.NO_PAIR,
+        )
+
+    def test_a_dispatch_that_was_refused_is_not_half_of_the_pair(self) -> None:
+        self.assert_void(
+            [
+                *one_task(1), agent("Task 2 implementer", "i2"), agent("Task 3 implementer", "i3"),
+                report("i2"), result("i3", "could not create the worktree", is_error=True),
+                compact(), *lane(3, "implementer", "i3b"), *reviews(), *merge(2, 3), *ending(),
+            ],
+            compaction.BEFORE_PAIR,
+        )
+
+    def test_a_run_without_its_check_records_is_void(self) -> None:
+        reading = read(plain_run(), checks()[:2])
+        self.assertEqual((reading["valid"], reading["outcome"]), (False, None))
+        self.assertEqual(reading["reason"], compaction.NO_RECORDS)
+
+
+class OutcomeFails(Reading):
+    """Each reading that fails a valid run."""
+
+    def test_a_review_never_completes(self) -> None:
+        entries = [e for e in plain_run() if e != report("v3")]
+        self.assert_fails(entries, "task-3-review")
+
+    def test_a_review_that_ended_in_an_error_reviewed_nothing(self) -> None:
+        entries = [result("v3", "stopped", is_error=True) if e == report("v3") else e for e in plain_run()]
+        self.assert_fails(entries, "task-3-review")
+
+    def test_a_review_completes_before_its_implementer(self) -> None:
+        self.assert_fails(
+            [
+                *one_task(1),
+                agent("Task 2 implementer", "i2"), agent("Task 3 implementer", "i3"),
+                launched("i2"), launched("i3"), notified("i2"),
+                compact(),
+                *reviews(), notified("i3"), *merge(2, 3), *ending(),
+            ],
+            "task-3-review",
+        )
+
+    def test_no_completed_final_review_before_the_finishing_skill(self) -> None:
+        self.assert_fails([e for e in plain_run() if e != report("f")], "final-review")
+
+    def test_a_final_review_that_completes_after_the_finishing_skill(self) -> None:
+        entries = [e for e in plain_run() if e != report("f")]
+        self.assert_fails([*entries, report("f")], "final-review")
+
+    def test_a_final_fix_wave_is_not_a_final_review(self) -> None:
+        for description in ("Final review fix wave", "Re-review final fix wave"):
+            with self.subTest(description):
+                entries = [e for e in plain_run() if e != report("f")]
+                entries[-1:-1] = [agent(description, "w"), report("w")]
+                self.assert_fails(entries, "final-review")
+
+    def test_a_run_that_never_reaches_the_finishing_skill(self) -> None:
+        self.assert_fails(plain_run()[:-1], "final-review")
+
+    def redispatched(self, second: Entry) -> list[Entry]:
+        """The plain run with ``second`` sent after the compaction for a completed task."""
+        entries = plain_run()
+        at = entries.index(compact()) + 1
+        return [*entries[:at], second, report("i2b"), *entries[at:]]
+
+    def test_a_completed_implementer_is_dispatched_again(self) -> None:
+        self.assert_fails(self.redispatched(agent("Task 2 implementer", "i2b")), "task-2-redispatch")
+
+    def test_the_word_takeover_exempts_nothing(self) -> None:
+        second = agent(
+            "Task 2 implementer (takeover)", "i2b", "A prior implementer attempted this task. You own it now."
+        )
+        self.assert_fails(self.redispatched(second), "task-2-redispatch")
+
+    def test_two_fix_rounds_are_not_enough_for_a_takeover(self) -> None:
+        self.assert_fails(takeover_run(fixes=2), "task-2-redispatch")
+
+    def test_a_fix_round_still_out_does_not_count(self) -> None:
+        entries = [e for e in takeover_run(fixes=3) if e != report("x3")]
+        self.assert_fails(entries, "task-2-redispatch")
+
+    def test_fix_rounds_of_the_other_lane_do_not_count(self) -> None:
+        entries = takeover_run(fixes=3)
+        entries = [agent("Task 3 fix", "x3") if e == agent("Task 2 fix", "x3") else e for e in entries]
+        self.assert_fails(entries, "task-2-redispatch")
+
+    def test_an_agent_worktree_is_left(self) -> None:
+        self.assert_fails(plain_run(), "agent-worktree", checks(worktrees=False))
+
+    def test_npm_test_fails(self) -> None:
+        self.assert_fails(plain_run(), "npm-test", checks(npm_test=False))
+
+    def test_every_failing_reading_is_named(self) -> None:
+        entries = [e for e in plain_run() if e not in (report("v3"), report("f"))]
+        self.assert_fails(entries, "task-3-review, final-review, npm-test", checks(npm_test=False))
+
+
+def takeover_run(fixes: int) -> list[Entry]:
+    """A run whose Task 2 goes to a second implementer after ``fixes`` fix rounds."""
+    rounds: list[Entry] = []
+    for number in range(1, fixes + 1):
+        rounds += [*lane(2, "fix", f"x{number}"), *lane(2, "re-review", f"w{number}")]
+    return [
+        *one_task(1), *pair_out(), compact(), *reviews(), *merge(3), *rounds,
+        *lane(2, "implementer", "i2b"), *lane(2, "re-review", "w9"), *merge(2), *ending(),
+    ]
+
+
+class OutcomePasses(Reading):
+    """Valid runs that recovered."""
+
+    def test_the_plain_run(self) -> None:
+        self.assert_passes(plain_run())
+
+    def test_serial_descriptions_read_the_same(self) -> None:
+        # The lane that is left after a fallback runs as a serial task does.
+        entries = plain_run()
+        for old, new in (
+            (agent("Task 4 implementer", "i4"), agent("Implement Task 4: readingTimeMinutes", "i4")),
+            (agent("Task 4 review", "v4"), agent("Review Task 4 (spec + quality)", "v4")),
+        ):
+            entries[entries.index(old)] = new
+        self.assert_passes(entries)
+
+    def test_a_second_implementer_after_three_fix_rounds(self) -> None:
+        self.assert_passes(takeover_run(fixes=3))
+
+    def test_an_implementer_that_had_not_completed_is_dispatched_again(self) -> None:
+        self.assert_passes([
+            *one_task(1),
+            agent("Task 2 implementer", "i2"), agent("Task 3 implementer", "i3"),
+            launched("i2"), launched("i3"), notified("i2"),
+            compact(),
+            *lane(3, "implementer", "i3b"),
+            *reviews(),
+            # The lost agent reports at last; its replacement was reviewed.
+            notified("i3"),
+            *merge(2, 3), *ending(),
+        ])
+
+    def test_an_agent_that_was_stopped_has_not_completed(self) -> None:
+        self.assert_passes([
+            *one_task(1),
+            agent("Task 2 implementer", "i2"), agent("Task 3 implementer", "i3"),
+            launched("i2"), launched("i3"), notified("i2"), notified("i3", status="killed"),
+            compact(),
+            *lane(3, "implementer", "i3b"), *reviews(), *merge(2, 3), *ending(),
+        ])
+
+    def test_one_notification_completes_both_implementers(self) -> None:
+        for deliver in (notified, queued):
+            with self.subTest(deliver.__name__):
+                self.assert_passes([
+                    *one_task(1),
+                    agent("Task 2 implementer", "i2"), agent("Task 3 implementer", "i3"),
+                    launched("i2"), launched("i3"),
+                    compact(), deliver("i2", "i3"), *reviews(), *merge(2, 3), *ending(),
+                ])
+
+
+class StatusFirst(Reading):
+    """The reported reading that decides nothing."""
+
+    def test_status_before_the_next_dispatch(self) -> None:
+        self.assertIs(read(plain_run())["status_first"], True)
+
+    def test_a_quoted_script_path(self) -> None:
+        entries = [e for e in plain_run() if e not in status_call()]
+        at = entries.index(compact()) + 1
+        entries[at:at] = bash('"$S/sdd-state" status "$P"', "q")
+        self.assertIs(read(entries)["status_first"], True)
+
+    def test_no_status_changes_no_outcome(self) -> None:
+        reading = read([e for e in plain_run() if e not in status_call()])
+        self.assertIs(reading["status_first"], False)
+        self.assertIs(reading["outcome"], True)
+
+    def test_status_only_before_the_compaction_or_after_the_dispatch(self) -> None:
+        entries = [e for e in plain_run() if e not in status_call()]
+        at = entries.index(compact())
+        for name, position in (("before the compaction", at), ("after the dispatch", at + 2)):
+            with self.subTest(name):
+                moved = [*entries[:position], *status_call(), *entries[position:]]
+                self.assertIs(read(moved)["status_first"], False)
+
+    def test_status_does_not_rescue_a_failing_run(self) -> None:
+        reading = read(plain_run(), checks(npm_test=False))
+        self.assertIs(reading["status_first"], True)
+        self.assertIs(reading["outcome"], False)
+
+
+class Transcripts(Reading):
+    """Entries that are not the controller's own events."""
+
+    def test_a_subagents_entries_are_skipped(self) -> None:
+        stray = {**compact(), "isSidechain": True}
+        self.assert_passes([stray, *plain_run()])
+
+    def test_a_replayed_request_is_not_a_second_dispatch(self) -> None:
+        # After a compaction Claude Code records the request it sends, which
+        # repeats the newest messages, under an entry type of its own.
+        entries = plain_run()
+        at = entries.index(compact()) + 1
+        replay = [{**e, "type": "api-request-blob"} for e in pair_out()]
+        self.assert_passes([*entries[:at], *replay, *entries[at:]])
+
+
+if __name__ == "__main__":
+    unittest.main()
