@@ -453,12 +453,66 @@ chromeTest(
 );
 
 chromeTest(
-  'a turned clip-path under zoom keeps the border box',
+  'a turned inset() grows with its zoomed box',
+  () => {
+    const r = runCli('dropdown-turned-zoom-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('clip (165,130.5)-(369,384)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a zoomed, turned inset() that spares the menu passes',
   () => {
     const r = runCli('dropdown-turned-zoom-clip-path-open.html', 'index.html', [
       '--check',
       'dropdown-visible',
     ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a turned inset() grows with a box raised under perspective',
+  () => {
+    const r = runCli('dropdown-turned-raised-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('clip (154.3,100.3)-(333,323)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a raised, turned inset() that spares the menu passes',
+  () => {
+    const r = runCli(
+      'dropdown-turned-raised-clip-path-open.html',
+      'index.html',
+      ['--check', 'dropdown-visible'],
+    );
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a turned clip-path in an unevenly stretched SVG keeps the border box',
+  () => {
+    const r = runCli(
+      'dropdown-turned-svg-stretch-clip-path-open.html',
+      'index.html',
+      ['--check', 'dropdown-visible'],
+    );
     expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
     expect(r.code).toBe(0);
   },

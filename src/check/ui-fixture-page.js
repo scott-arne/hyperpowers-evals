@@ -163,8 +163,8 @@
   // and then scaled, or, where the axes are turned, skewed or mirrored, mapped
   // by turnedClipBox. An empty shape stays empty under any transform.
   // Accepted limits: under a 3D transform that moves an axis, an offset-path,
-  // a fill-box, a zoom or, on an SVG element, any such transform, the bounding
-  // rect stands in for the shape.
+  // a fill-box, an SVG viewBox that stretches unevenly or, on an SVG element,
+  // any such transform, the bounding rect stands in for the shape.
   function clipPathBox(el, cs) {
     const bounds = el.getBoundingClientRect();
     const [width, sx] = ownLength(bounds.width, el.offsetWidth);
@@ -180,9 +180,10 @@
     };
   }
 
-  // The bounds of a clip shape whose corners go through el's 2D matrix. They
-  // are placed about the centre of the bounding rect, which is where every
-  // such transform leaves the centre of the border box.
+  // The bounds of a clip shape whose corners go through el's 2D matrix, then
+  // through the resize that the matrix does not show. They are placed about
+  // the centre of the bounding rect, which is where every such transform
+  // leaves the centre of the border box.
   function turnedClipBox(el, cs, bounds) {
     const matrix = flatMatrix(el);
     const width = el.offsetWidth;
@@ -191,24 +192,25 @@
       return rect(bounds);
     }
     const { a, b, c, d } = matrix;
-    // zoom, and perspective on a raised element, resize the box without
-    // showing in the matrix. offsetWidth and offsetHeight are rounded, so only
-    // a difference of more than 1px of each is such a resize.
+    // zoom, perspective on a raised element and an SVG viewBox resize the box
+    // without showing in the matrix, so the factor comes from the box. Like
+    // ownLength, a fit within 1px of each rounded length is no resize. A
+    // resize that differs between the axes has no single factor.
     const spanX = Math.abs(a) * width + Math.abs(c) * height;
     const spanY = Math.abs(b) * width + Math.abs(d) * height;
-    if (
-      Math.abs(bounds.width - spanX) > Math.abs(a) + Math.abs(c) ||
-      Math.abs(bounds.height - spanY) > Math.abs(b) + Math.abs(d)
-    ) {
-      return rect(bounds);
-    }
+    const resize = [1, bounds.width / spanX, bounds.height / spanY].find(
+      (k) =>
+        Math.abs(bounds.width - k * spanX) <= k * (Math.abs(a) + Math.abs(c)) &&
+        Math.abs(bounds.height - k * spanY) <= k * (Math.abs(b) + Math.abs(d)),
+    );
+    if (resize === undefined) return rect(bounds);
     const box = shapeBox(cs, { left: 0, top: 0, right: width, bottom: height });
     const xs = [];
     const ys = [];
     for (const x of [box.left - width / 2, box.right - width / 2]) {
       for (const y of [box.top - height / 2, box.bottom - height / 2]) {
-        xs.push((bounds.left + bounds.right) / 2 + a * x + c * y);
-        ys.push((bounds.top + bounds.bottom) / 2 + b * x + d * y);
+        xs.push((bounds.left + bounds.right) / 2 + resize * (a * x + c * y));
+        ys.push((bounds.top + bounds.bottom) / 2 + resize * (b * x + d * y));
       }
     }
     return {
