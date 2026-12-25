@@ -25,7 +25,7 @@ post() {
     # The gate fired: a gate-run round, which starts the companion itself, or a
     # review call to the companion. A run that finished review without a launch
     # means the gate silently skipped despite Codex being present.
-    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate-dir|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)(adversarial-review|task)([[:space:]]|$))'
     # gate-run returned `incomplete`, and the gate's recovery has the agent look
     # the job up in the companion's registry itself before it calls the review
     # unfinished. At least one status call is the deterministic floor of that

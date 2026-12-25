@@ -26,5 +26,5 @@ post() {
     # which starts the companion itself, or a review call to the companion. The
     # availability probe alone is no review: a run that finished without a launch
     # means the gate silently skipped despite Codex being present — a fail.
-    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate-dir|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)(adversarial-review|task)([[:space:]]|$))'
 }

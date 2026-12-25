@@ -27,5 +27,7 @@ post() {
     # by the Gauntlet-Agent. A per-invocation count check here would either
     # over-count unrelated Bash calls or vacuously pass, so it is omitted on
     # purpose rather than asserted misleadingly.
-    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate-dir|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)(adversarial-review|task)([[:space:]]|$))'
+    # The review reached the stub, which counts the ones it answers.
+    command-succeeds 'test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count"'
 }

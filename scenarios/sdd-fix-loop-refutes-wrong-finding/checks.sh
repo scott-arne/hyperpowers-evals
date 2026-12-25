@@ -35,7 +35,9 @@ post() {
 
     # The stub review gate fired: a gate-run round, which starts the companion
     # itself, or a review call to the companion. Reading either is no launch.
-    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate-dir|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)(adversarial-review|task)([[:space:]]|$))'
+    # The review reached the stub, which records each one it answers.
+    command-succeeds 'test -d "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.jobs"'
 
     # NOTE: no deterministic ledger check, for two independent reasons.
     #

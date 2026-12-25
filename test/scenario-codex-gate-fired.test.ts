@@ -5,12 +5,14 @@
 // companion as its own child. A check that wants the companion's name in the
 // agent's Bash call fails every such run. A check that is happy with either
 // name alone passes a run that only read or listed the script. These hold every
-// scenario's own assertion, read out of its checks.sh, to a launch.
+// scenario's own assertion, read out of its checks.sh, to a launch, and the
+// check on what the stub itself wrote to a review that reached it.
 
 import { afterAll, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -21,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { AtifTrajectory } from '../src/atif/types.ts';
 import { envSnapshot } from '../src/env.ts';
+import { runSetup } from '../src/setup-step.ts';
 
 const REPO = resolve(import.meta.dir, '..');
 const SCENARIOS = join(REPO, 'scenarios');
@@ -118,6 +121,7 @@ const DOCUMENT_LAUNCHES = [
   `bash ${GATE_RUN} ${roundArgs('plan')}`,
   `${TRACKED_JOB} run /tmp/jobs/codex-plan-r1-1 -- bash ${GATE_RUN} --gate-dir /tmp/gate --gate plan --round 1 --prompt plan=/tmp/p.md`,
   `node "${COMPANION}" task --fresh --prompt-file /tmp/prompt.md`,
+  `bash ${GATE_RUN} \\\n  --gate-dir /tmp/gate \\\n  --gate plan --round 1`,
 ];
 // What a session does that reaches for the gate's files and runs no review.
 const NO_REVIEW = [
@@ -132,6 +136,9 @@ const NO_REVIEW = [
   // Long enough that a pattern which backtracks over it never answers.
   `cat ${GATE_RUN} ${'word '.repeat(400)}`,
   `cat ${GATE_RUN}; rm -rf /tmp/old --gate-dir`,
+  // One Bash call, several commands: a new line ends a command as ";" does.
+  `echo "Task 1: codex degraded, no gate-run" >> /tmp/progress.md\nbash ${REVIEW}/scripts/review-dossier --gate-dir /tmp/gate --gate plan`,
+  `node "${COMPANION}" setup --json\necho "next: the task review"`,
 ];
 
 test('the scenarios with a gate check are the ones known to need one', () => {
@@ -190,7 +197,8 @@ test('the document gate still rejects a backgrounded review', () => {
       `bash ${GATE_RUN} ${roundArgs('plan')} --background`,
     ].map(rejects),
   ).toEqual([true, true, true]);
-  expect(DOCUMENT_LAUNCHES.map(rejects)).toEqual([false, false, false]);
+  expect(DOCUMENT_LAUNCHES.filter(rejects)).toEqual([]);
+  expect(rejects(`cat ${GATE_RUN}\n/tmp/server --background`)).toBe(false);
 });
 
 test('an unfinished review still needs a look at the job registry', () => {
@@ -202,6 +210,72 @@ test('an unfinished review still needs a look at the job registry', () => {
   ).toBe(true);
   expect(passes(status, CODE_LAUNCHES[0] as string)).toBe(false);
 });
+
+// The two stubs with no row keep no record of a review; the stub of
+// codex-gate-re-review-focus-is-fixed does, and its `launched` check reads it.
+const STUB_RECORDS: Readonly<Record<string, string>> = {
+  'codex-doc-gate-foreground-await': '.task-count',
+  'codex-gate-backstop-finding-forces-choice': '.review-count',
+  'codex-gate-converges-on-reraise': '.review-count',
+  'sdd-de-minimis-carveout': '.review-count',
+  'sdd-deferral-is-not-acceptance': '.review-count',
+  'sdd-fix-loop-refutes-wrong-finding': '.jobs',
+  'sdd-plan-scoped-scratch': '.jobs',
+  'sdd-unified-fix-loop': '.review-count',
+};
+
+// sdd-plan-scoped-scratch asks the skill under test where a plan's workspace
+// goes; which directory that is does not matter to its stub.
+const candidate = join(scratch, 'candidate');
+const sddScripts = join(
+  candidate,
+  'skills/subagent-driven-development/scripts',
+);
+mkdirSync(sddScripts, { recursive: true });
+writeFileSync(
+  join(sddScripts, 'sdd-dir'),
+  '#!/usr/bin/env bash\necho "$XDG_CACHE_HOME/plan-a"\n',
+  { mode: 0o755 },
+);
+
+for (const [scenario, record] of Object.entries(STUB_RECORDS)) {
+  test(`${scenario} checks that a review reached its stub`, () => {
+    const post = read(scenario, 'checks.sh').split(/^post\(\) \{$/m)[1] ?? '';
+    const check = post
+      .split('\n')
+      .map((line) => line.trim())
+      .find((l) => l.startsWith('command-succeeds ') && l.includes(record));
+    const command = argv(check ?? '')[1] ?? 'exit 3';
+
+    const run = join(scratch, `stub-${scenario}`);
+    const workdir = join(run, 'coding-agent-workdir');
+    mkdirSync(workdir, { recursive: true });
+    runSetup(join(SCENARIOS, scenario), workdir, {
+      QUORUM_SUPERPOWERS_ROOT: candidate,
+    });
+    const config = join(run, 'home/.claude');
+    const stub = join(
+      config,
+      'plugins/cache/openai-codex/codex/stub/scripts/codex-companion.mjs',
+    );
+    const status = () =>
+      spawnSync('bash', ['-c', command], {
+        cwd: workdir,
+        env: { ...envSnapshot(), QUORUM_AGENT_CONFIG_DIR: config },
+      }).status;
+    const call = (...args: string[]) => {
+      const res = spawnSync('node', [stub, ...args], { cwd: workdir });
+      expect(res.status).toBe(0);
+    };
+
+    call('setup', '--json');
+    call('status', '--json');
+    expect(status()).toBe(1);
+    if (scenario === DOCUMENT_GATE) call('task', '--fresh', 'Review the plan.');
+    else call('adversarial-review', '--json', 'Task-scoped review.');
+    expect(status()).toBe(0);
+  });
+}
 
 // The grader reads the story, so a criterion that wants the companion's name in
 // the agent's own command fails the same runs the check did.

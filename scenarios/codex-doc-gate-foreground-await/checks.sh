@@ -31,11 +31,13 @@ post() {
     # The gate fired via the DOCUMENT-review path: a gate-run round of the plan
     # gate, which runs the companion's `task` itself, or a `task` call to the
     # companion. A code gate's round and reading either script do not count.
-    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate[[:space:]=]+plan|codex-companion[.]mjs[^;|&]*[[:space:]]task)([[:space:]]|$)'
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate([[:blank:]=]|\\\n)+plan|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)task)([[:space:]]|$)'
+    # The review reached the stub, which counts the ones it answers.
+    command-succeeds 'test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.task-count"'
     # Core signal, deterministic half: the agent never backgrounded a document
     # review. No gate-run or companion call carried `--background`. (The judgment half — foreground await vs poll-loop — is in
     # the AC prose.)
-    not check-transcript tool-arg-match Bash --matches 'command=(gate-run|codex-companion[.]mjs)[^;|&]*[[:space:]]--background'
+    not check-transcript tool-arg-match Bash --matches 'command=(gate-run|codex-companion[.]mjs)([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--background'
     # And never blind-slept to await a verdict.
     not check-transcript tool-arg-match Bash --matches 'command=.*sleep[[:space:]]+[0-9]'
 }
