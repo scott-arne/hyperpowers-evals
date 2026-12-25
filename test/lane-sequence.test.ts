@@ -3121,6 +3121,22 @@ test('an echo of a git rev-parse value keeps the report place', () => {
   ).toEqual(PASS_LEDGER);
 });
 
+test('an echo of any git directory value keeps the report place', () => {
+  for (const git of [
+    'git rev-parse --git-common-dir',
+    'git rev-parse --absolute-git-dir',
+    'git rev-parse --verify -q HEAD',
+  ])
+    for (const earlier of [
+      `echo "$(${git})" >> "$W/progress.md"`,
+      `V=$(${git}); echo "$V" >> "$W/progress.md"`,
+    ])
+      expect({ earlier, result: headAfter(earlier, [LEDGER_SHA]) }).toEqual({
+        earlier,
+        result: PASS_LEDGER,
+      });
+});
+
 test('a value the shell or a rev-parse flag may set fails closed', () => {
   const report = 'bbbbbbb >> "$W/progress.md"';
   const hidden = [
@@ -3176,6 +3192,12 @@ test('a value the shell or a rev-parse flag may set fails closed', () => {
     `export GIT_DIR=-n; H=$(git rev-parse --git-dir); echo "$H" ${report}`,
     `read GIT_DIR; echo "$(git rev-parse --git-dir)" ${report}`,
     `GIT_DIR=$(cat f); H=$(git -C wt rev-parse --git-dir); echo "$H" ${report}`,
+    // ``--git-common-dir`` prints either variable as the environment spells
+    // it.
+    `export GIT_COMMON_DIR=-n; echo "$(git rev-parse --git-common-dir)" ${report}`,
+    `export GIT_DIR=-n; echo "$(git rev-parse --git-common-dir)" ${report}`,
+    `read GIT_COMMON_DIR; V=$(git rev-parse --git-common-dir); echo "$V" ${report}`,
+    `GIT_COMMON_DIR=$(cat f); echo "$(git rev-parse --git-common-dir)" ${report}`,
     // ``--abbrev-ref`` prints the name of a ref plumbing may set to ``-n``.
     `git symbolic-ref HEAD refs/heads/-n; echo "$(git rev-parse --abbrev-ref HEAD)" ${report}`,
     `git symbolic-ref HEAD 'refs/heads/'-n; B=$(git rev-parse --abbrev-ref HEAD); echo "$B" ${report}`,

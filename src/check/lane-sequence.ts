@@ -642,8 +642,10 @@ const PREFIX_IFS =
 // --show-toplevel)``). Only flags that print one of those are read, since
 // another may print text the arguments spell (``--flags -ne``). No glob or
 // brace list in the ``-C`` directory or the rev word may turn them into such
-// words. Group 1 is an unquoted ``-C`` variable (see ``revParseNeeds``).
-const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?|[^\s()$\`'"\\;&|<>,*?[\]{}]+))?[ \t]+rev-parse(?:[ \t]+(?:--short(?:=\d+)?|--verify|--show-toplevel|--abbrev-ref|--git-dir|--show-prefix))*(?:[ \t]+(?!-)[^\s()$\`'"\\;&|<>,*?[\]]+)?\)`;
+// words. ``--git-common-dir`` can print ``GIT_DIR`` or ``GIT_COMMON_DIR`` as
+// the environment spells it, so it is plain only where both are. Group 1 is
+// an unquoted ``-C`` variable (see ``revParseNeeds``).
+const GIT_REV_PARSE = String.raw`\$\(git(?:[ \t]+-C[ \t]+(?:"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"|\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?|[^\s()$\`'"\\;&|<>,*?[\]{}]+))?[ \t]+rev-parse(?:[ \t]+(?:--short(?:=\d+)?|--verify|--show-toplevel|--abbrev-ref|--git-dir|--git-common-dir|--absolute-git-dir|--show-prefix|-q))*(?:[ \t]+(?!-)[^\s()$\`'"\\;&|<>,*?[\]]+)?\)`;
 // Stands among the variables a substitution hangs on for the ref names
 // ``--abbrev-ref`` prints; no variable has this name.
 const REF_NAMES = '--abbrev-ref';
@@ -655,13 +657,18 @@ const DASH_REF = /refs\/(?:heads|tags)\/-/;
  * The variables whose values decide whether a ``GIT_REV_PARSE`` substitution
  * prints a plain value: an unquoted ``-C`` variable, which the shell splits,
  * ``GIT_DIR``, which ``--git-dir`` prints as the environment spells it
- * (``-n``), and ``REF_NAMES`` for ``--abbrev-ref``.
+ * (``-n``), and ``REF_NAMES`` for ``--abbrev-ref``. ``--git-common-dir``
+ * hangs on both ``GIT_DIR`` and ``GIT_COMMON_DIR``: it prints the second
+ * when set and otherwise the first, either as the environment spells it.
+ * ``--absolute-git-dir`` prints an absolute path, so it needs neither.
  */
 function revParseNeeds(substitution: string): string[] {
   const needs: string[] = [];
   const dir = new RegExp(GIT_REV_PARSE).exec(substitution)?.[1];
   if (dir !== undefined) needs.push(dir);
   if (/[ \t]--git-dir(?![\w-])/.test(substitution)) needs.push('GIT_DIR');
+  if (/[ \t]--git-common-dir(?![\w-])/.test(substitution))
+    needs.push('GIT_DIR', 'GIT_COMMON_DIR');
   if (/[ \t]--abbrev-ref(?![\w-])/.test(substitution)) needs.push(REF_NAMES);
   return needs;
 }
