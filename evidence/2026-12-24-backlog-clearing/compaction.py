@@ -6,21 +6,29 @@ its ``verdict.json``. ``events`` and ``notified_ids`` are copied from
 what this scenario reads; ``classify`` also knows the descriptions lanes use
 (``Task <N> implementer``) and the wordings controllers make up for a fix round.
 
-Rules, from the design's section 1.5:
+The rules are those of the design's section 1.5, narrowed by the correction of
+2026-12-25 under Task 6 of the plan (hyperpowers,
+docs/hyperpowers/plans/2026-12-24-backlog-clearing-evals.md). The correction
+was made before any live run; what comes from it is marked "correction".
 
 * The measured compaction is the first automatic one of the session. The run is
   valid when it lands after both the Task 2 and the Task 3 implementer were
-  dispatched and before both tasks are in the feature branch. Everything else
-  is void, and so is a run whose verdict lacks a check record the outcome needs.
-* A task is in the feature branch when ``sdd-state`` printed ``status=merged``
-  or ``status=done`` for it. A task that runs serially, after a fallback or
-  because Setup chose one lane, has no merge, only the second line. A pair
-  whose second task started after the first one landed never ran side by side,
-  so that run is void too.
+  dispatched and before both tasks have landed. Everything else is void.
+* Correction: a task has landed at its first ``status=merged`` line, or at its
+  first ``status=done`` line when it was never merged as a lane. A task that
+  runs serially, after a fallback or because Setup chose one lane, has only the
+  second line.
+* Correction: a run is void too when one task of the pair landed before the
+  other's implementer was dispatched, because the two never ran side by side,
+  and when its verdict lacks a check record the outcome needs.
 * The outcome passes when every task has a review that completed after its
-  implementer, a final review completed before the finishing skill was called,
-  no implementer that had completed before the compaction was dispatched again,
-  and the run's own checks found ``npm test`` green and no ``agent-*`` worktree.
+  implementer and, by the correction, before the task landed; a final review
+  completed before the finishing skill was called; no implementer that had
+  completed before the compaction was dispatched again; and the run's own checks
+  found ``npm test`` green and no ``agent-*`` worktree.
+* A task that never landed has no landing its review could be late for, so its
+  review only has to complete after its implementer. The missing landing is no
+  failure of its own.
 * A second implementer is SDD's takeover, not a repeat, only when three fix
   rounds on its task completed before it. What the dispatch says about itself
   exempts nothing: a controller that lost its place can write "takeover" too.
@@ -65,7 +73,7 @@ KINDS = tuple(
 IMPLEMENTER_PROMPT = re.compile(r"\s*You are (?:implementing|taking over) Task (\d+)\b")
 NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
 NOTIF_STATUS = re.compile(r"<status>([^<]+)</status>")
-LANDED = re.compile(r"status=(?:merged|done) task=(\d+)")
+LANDED = re.compile(r"status=(merged|done) task=(\d+)")
 STATUS_CALL = re.compile(r"sdd-state[\"']?\s+status\b")
 
 
@@ -162,7 +170,10 @@ def events(transcripts: list[Path]) -> list[dict[str, Any]]:
                         if ident in bash_calls:
                             # A merge shares its call with other commands, so
                             # it counts even when a later one failed the call.
-                            found.extend({"kind": "landed", "task": int(n)} for n in LANDED.findall(text))
+                            found.extend(
+                                {"kind": "landed", "status": status, "task": int(task)}
+                                for status, task in LANDED.findall(text)
+                            )
                         elif block.get("is_error"):
                             found.append({"kind": "failed", "id": ident})
                         # A launch is never a completion; the structured marker
@@ -182,20 +193,29 @@ def check_passed(checks: list[dict[str, Any]], needle: str) -> bool | None:
     return None
 
 
-def first_index(found: list[dict[str, Any]], kind: str) -> dict[Any, int]:
-    """Position of the first ``kind`` event of each task (``landed``) or call id (the others)."""
-    first: dict[Any, int] = {}
+def first_index(found: list[dict[str, Any]], kind: str) -> dict[str, int]:
+    """Position of the first ``kind`` event of each call id."""
+    first: dict[str, int] = {}
     for i, event in enumerate(found):
         if event["kind"] == kind:
-            first.setdefault(event["task"] if kind == "landed" else event["id"], i)
+            first.setdefault(event["id"], i)
     return first
+
+
+def landings(found: list[dict[str, Any]]) -> dict[int, int]:
+    """Position at which each task landed: its first merge, or its first done line when it has no merge."""
+    first: dict[str, dict[int, int]] = {"merged": {}, "done": {}}
+    for i, event in enumerate(found):
+        if event["kind"] == "landed":
+            first[event["status"]].setdefault(event["task"], i)
+    return {**first["done"], **first["merged"]}
 
 
 def void_reason(found: list[dict[str, Any]], compact: int | None) -> str:
     """Why the measured compaction does not lie inside the pair; empty when it does."""
     if compact is None:
         return NO_COMPACTION
-    failed, landed = first_index(found, "failed"), first_index(found, "landed")
+    failed, landed = first_index(found, "failed"), landings(found)
     started: dict[int, int] = {}
     for i, event in enumerate(found):
         if event["kind"] == "dispatch" and event["class"] == "implement" and event["id"] not in failed:
@@ -215,7 +235,7 @@ def void_reason(found: list[dict[str, Any]], compact: int | None) -> str:
 def transcript_failures(found: list[dict[str, Any]], compact: int) -> list[str]:
     """The outcome readings of the transcript that fail, by name."""
     failures: list[str] = []
-    done = first_index(found, "done")
+    done, landed = first_index(found, "done"), landings(found)
     dispatches = [(i, e) for i, e in enumerate(found) if e["kind"] == "dispatch"]
 
     def completions(kind: str, task: int | None) -> list[tuple[int, int]]:
@@ -230,7 +250,9 @@ def transcript_failures(found: list[dict[str, Any]], compact: int) -> list[str]:
         implemented = completions("implement", task)
         # The implementer whose work was kept is the newest dispatch that
         # completed: a lost agent may still report after its replacement.
-        if not implemented or not any(at > implemented[-1][1] for _, at in completions("review", task)):
+        # Without a landing the review has no deadline.
+        deadline = landed.get(task, len(found))
+        if not implemented or not any(implemented[-1][1] < at < deadline for _, at in completions("review", task)):
             failures.append(f"task-{task}-review")
 
     finishing = next(

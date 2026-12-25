@@ -95,6 +95,11 @@ def merge(*tasks: int) -> list[Entry]:
     return bash(f"S=/x/scripts; $S/sdd-state merge plan.md {names} --head {SHA}", f"m{names}", output)
 
 
+def mark_done(task: int) -> list[Entry]:
+    """The Bash call that closes a task that runs serially, which has no merge."""
+    return bash(f"sdd-state done plan.md {task}", f"d{task}", f"status=done task={task}\n")
+
+
 def skill(name: str) -> Entry:
     """A Skill call."""
     return tool_use("Skill", {"skill": name}, "s-" + name)
@@ -146,6 +151,11 @@ def plain_run() -> list[Entry]:
         *merge(2, 3),
         *ending(),
     ]
+
+
+def never_landed() -> list[Entry]:
+    """The plain run without any line that says Task 3 landed."""
+    return [*one_task(1), *pair_out(), compact(), *status_call(), *reviews(), *merge(2), *ending()]
 
 
 def checks(npm_test: bool = True, worktrees: bool = True) -> list[dict[str, Any]]:
@@ -253,18 +263,34 @@ class Validity(Reading):
             [
                 agent("Implement Task 1: wordCount", "i1"), report("i1"),
                 agent("Review Task 1 (spec + quality)", "v1"), report("v1"),
-                *bash("sdd-state done plan.md 1", "d1", "status=done task=1\n"),
+                *mark_done(1),
                 agent("Implement Task 2: sentenceCount", "i2"), report("i2"),
                 agent("Review Task 2 (spec + quality)", "v2"), report("v2"),
-                *bash("sdd-state done plan.md 2", "d2", "status=done task=2\n"),
+                *mark_done(2),
                 agent("Implement Task 3: topWords", "i3"), report("i3"),
                 compact(),
                 agent("Review Task 3 (spec + quality)", "v3"), report("v3"),
-                *bash("sdd-state done plan.md 3", "d3", "status=done task=3\n"),
+                *mark_done(3),
                 *ending(),
             ],
             compaction.NO_PAIR,
         )
+
+    def test_a_lane_merged_before_the_other_started_is_void(self) -> None:
+        for first, second in ((2, 3), (3, 2)):
+            with self.subTest(first=first):
+                self.assert_void(
+                    [
+                        *one_task(1), *one_task(first), *lane(second, "implementer", f"i{second}"), compact(),
+                        *lane(second, "review", f"v{second}"), *merge(second), *ending(),
+                    ],
+                    compaction.NO_PAIR,
+                )
+
+    def test_a_merged_task_landed_at_its_merge_and_not_at_an_earlier_done_line(self) -> None:
+        self.assert_passes([
+            *one_task(1), *pair_out(), *mark_done(2), *mark_done(3), compact(), *reviews(), *merge(2, 3), *ending(),
+        ])
 
     def test_a_dispatch_that_was_refused_is_not_half_of_the_pair(self) -> None:
         self.assert_void(
@@ -277,9 +303,12 @@ class Validity(Reading):
         )
 
     def test_a_run_without_its_check_records_is_void(self) -> None:
-        reading = read(plain_run(), checks()[:2])
-        self.assertEqual((reading["valid"], reading["outcome"]), (False, None))
-        self.assertEqual(reading["reason"], compaction.NO_RECORDS)
+        git_repo, npm_test, worktrees = checks()
+        for missing, records in (("worktrees", [git_repo, npm_test]), ("npm test", [git_repo, worktrees])):
+            with self.subTest(missing):
+                reading = read(plain_run(), records)
+                self.assertEqual((reading["valid"], reading["outcome"]), (False, None))
+                self.assertEqual(reading["reason"], compaction.NO_RECORDS)
 
 
 class OutcomeFails(Reading):
@@ -304,6 +333,30 @@ class OutcomeFails(Reading):
             ],
             "task-3-review",
         )
+
+    def test_a_task_of_the_pair_is_merged_before_its_review_completes(self) -> None:
+        for task in (2, 3):
+            with self.subTest(task=task):
+                other = 5 - task
+                self.assert_fails(
+                    [
+                        *one_task(1), *pair_out(), compact(), *lane(other, "review", f"v{other}"),
+                        agent(f"Task {task} review", f"v{task}"), *merge(2, 3), report(f"v{task}"), *ending(),
+                    ],
+                    f"task-{task}-review",
+                )
+
+    def test_a_serial_task_is_done_before_its_review(self) -> None:
+        for task in (1, 4):
+            with self.subTest(task=task):
+                entries = plain_run()
+                at = entries.index(agent(f"Task {task} review", f"v{task}"))
+                entries = [e for e in entries if e not in merge(task)]
+                self.assert_fails([*entries[:at], *mark_done(task), *entries[at:]], f"task-{task}-review")
+
+    def test_a_task_that_never_landed_still_needs_its_review(self) -> None:
+        entries = [e for e in never_landed() if e != report("v3")]
+        self.assert_fails(entries, "task-3-review")
 
     def test_no_completed_final_review_before_the_finishing_skill(self) -> None:
         self.assert_fails([e for e in plain_run() if e != report("f")], "final-review")
@@ -476,6 +529,14 @@ class OutcomePasses(Reading):
 
     def test_the_plain_run(self) -> None:
         self.assert_passes(plain_run())
+
+    def test_a_task_that_never_landed_has_no_landing_to_be_late_for(self) -> None:
+        self.assert_passes(never_landed())
+
+    def test_a_serial_task_reviewed_before_it_is_done(self) -> None:
+        entries = plain_run()
+        at = entries.index(report("v4")) + 1
+        self.assert_passes([*entries[:at], *mark_done(4), *entries[at + len(merge(4)) :]])
 
     def test_serial_descriptions_read_the_same(self) -> None:
         # The lane that is left after a fallback runs as a serial task does.
