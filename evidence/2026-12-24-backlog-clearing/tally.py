@@ -7,7 +7,7 @@ Usage::
 ``--logs`` is the launcher's log directory (default ``logs/`` beside this
 script) and ``--results`` the evals clone's ``results/`` (default two levels
 up). Prints one line per session, then one per arm and scenario with its valid
-and void counts, each reading's count and ``bar=met|missed|incomplete``
+and void counts, each reading's count and ``bar=met|missed|unread|incomplete``
 (``none`` for a full row that sets no bar), then the rows of the table that
 have no counted session. Exits 1, naming the cause, when a file cannot be read
 as what it should be; a missed bar exits 0.
@@ -24,7 +24,8 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -128,7 +129,9 @@ class Session:
     A reading is True when the session passes it, and None when nobody has
     graded it yet. The reading ``loads`` passes when the skill did not load.
     ``why`` says what failed in a reading, and ``notes`` what a person should
-    look at.
+    look at. ``unread`` maps a failing reading that may be a pass to the
+    commands that tell, and ``void_if_passed`` is why the session is void when
+    they say that it is one.
     """
 
     arm: str
@@ -140,6 +143,8 @@ class Session:
     pins: tuple[str, str] = ("-", "-")
     readings: dict[str, bool | None] = field(default_factory=dict)
     why: dict[str, str] = field(default_factory=dict)
+    unread: dict[str, str] = field(default_factory=dict)
+    void_if_passed: str = ""
     notes: list[str] = field(default_factory=list)
     failed_checks: list[str] = field(default_factory=list)
 
@@ -185,14 +190,15 @@ def read_json(path: Path) -> dict[str, Any] | None:
 
 
 def checkout_void(text: str, arm: str) -> tuple[str, tuple[str, str]]:
-    """Read a log's ``pre-`` and ``post-`` lines.
+    """Read a log's ``pin-``, ``pre-`` and ``post-`` lines.
 
-    :returns: Why the session is void, empty when both checkouts held, and the
-        arm's and the evals commit it started on.
+    :returns: Why the session is void, empty when both checkouts held at their
+        pins, and the arm's and the evals commit it started on.
     """
     shas: list[str] = []
     reason = ""
     for name in (arm, "evals"):
+        pin = re.search(rf"^pin-{re.escape(name)}: (\S+)$", text, re.MULTILINE)
         before = re.search(rf"^pre-{re.escape(name)}: (\S+) clean=yes$", text, re.MULTILINE)
         after = re.search(rf"^post-{re.escape(name)}: (.*)$", text, re.MULTILINE)
         shas.append(before[1] if before else "-")
@@ -203,6 +209,10 @@ def checkout_void(text: str, arm: str) -> tuple[str, tuple[str, str]]:
             reason = f"stopped by {stopped[1]}" if stopped else "unfinished"
         elif not before or after[1] != f"{before[1]} clean=yes":
             reason = f"{name} moved"
+        elif not pin:
+            reason = f"no pin-{name} line"
+        elif before[1] != pin[1]:
+            reason = f"{name} was at {before[1]}, not at its pin {pin[1]}"
     return reason, (shas[0], shas[1])
 
 
@@ -229,36 +239,76 @@ def only_replied(run: str, results: Path) -> bool:
     return replied
 
 
-def checker_crash(checks: list[dict[str, Any]]) -> str:
-    """Which check command crashed instead of judging, and what it said; empty when none did.
+def read_checker(check: dict[str, Any]) -> tuple[str, bool]:
+    """Read the record of a failed ``check-<name>`` command.
 
-    ``check-<name>`` prints a judgment as ``<name>...:`` lines on stdout and a
-    crash as a ``check-<name>:`` line on stderr, which the record puts first. A
-    checker that was killed or never ran prints neither. An output that was cut
-    may have lost its judgment, so there only the crash line tells.
+    The command prints a judgment as ``<name>...:`` lines on stdout and a crash
+    as a ``check-<name>:`` line on stderr, which the record puts first. A checker
+    that was killed or never ran prints neither.
+
+    :returns: What crashed and what it said, empty when the record shows no
+        crash; and whether the record leaves open what the check found. It does
+        when a judgment may be missing: the output was cut, or the command only
+        wraps the checker, whose output it swallows. ``("", False)`` for any
+        other record.
     """
-    for check in checks:
-        command = " ".join(map(str, check.get("args") or []))
-        if check["passed"] or not (checker := CHECKER.search(command)):
-            continue
-        name = checker[1]
-        detail = str(check.get("detail"))
-        output = detail.removeprefix("exit non-zero: ")
-        if crash := re.search(rf"^check-{name}: ", output, re.MULTILINE):
-            said = output[crash.end() :]
-        elif detail.startswith("killed by "):
-            said = detail
-        elif (
-            # A command that only wraps the checker has no judgment to show.
-            command.startswith("bun run ")
-            and len(output.encode()) < CUT_BYTES
-            and not re.search(rf"^{name}\b.*?: ", output, re.MULTILINE)
-        ):
-            said = output
-        else:
-            continue
-        return f"check-{name} crashed: {shorten(said) or 'no output'}"
-    return ""
+    command = " ".join(map(str, check.get("args") or []))
+    if check["passed"] or not (checker := CHECKER.search(command)):
+        return "", False
+    name = checker[1]
+    detail = str(check.get("detail"))
+    output = detail.removeprefix("exit non-zero: ")
+    cut = len(output.encode()) >= CUT_BYTES
+    judged = re.search(rf"^{name}\b.*?: ", output, re.MULTILINE)
+    if crash := re.search(rf"^check-{name}: ", output, re.MULTILINE):
+        said = output[crash.end() :]
+    elif detail.startswith("killed by "):
+        said = detail
+    elif judged:
+        # Only check-todo-sequence prints judgments of more than one reading.
+        return "", cut and name == "todo-sequence"
+    elif cut or not command.startswith("bun run "):
+        return "", True
+    else:
+        said = output
+    return f"check-{name} crashed: {shorten(said) or 'no output'}", False
+
+
+def unread_readings(
+    bars: Callable[[list[dict[str, Any]]], dict[str, str]], checks: list[dict[str, Any]], workdir: Path
+) -> dict[str, str]:
+    """The readings that fail only by records that leave open what their check found.
+
+    :param bars: Grades a run's post-phase records, ``pass`` or ``fail`` per reading.
+    :param checks: The run's post-phase records.
+    :param workdir: Where the run's checks ran.
+    :returns: Each such reading with where to run which commands again.
+    """
+    unread = [i for i, check in enumerate(checks) if read_checker(check)[1]]
+
+    def grades(*failed: int) -> dict[str, str]:
+        """The grades when, of the unread checks, only ``failed`` fail."""
+        return bars([{**c, "passed": True} if i in unread and i not in failed else c for i, c in enumerate(checks)])
+
+    open_readings: dict[str, str] = {}
+    for reading, best in grades().items():
+        deciding = [" ".join(checks[i]["args"]) for i in unread if grades(i)[reading] != "pass"]
+        if best == "pass" and deciding:
+            open_readings[reading] = f"run again in {workdir}: {' ; '.join(deciding)}"
+    return open_readings
+
+
+def shown_todo_failures(checks: list[dict[str, Any]]) -> set[str]:
+    """The todo readings whose failure the record shows, also when it was cut."""
+    record = FROZEN.find(checks, "command-succeeds", "check-todo-sequence") or {}
+    reasons, cut_in_list = FROZEN.cut_reasons(record.get("detail"))
+    shown = {"list"} if cut_in_list or any(FROZEN.LIST_REASON.match(r) for r in reasons) else set()
+    return shown | ({"inprogress"} if any(FROZEN.PROGRESS_REASON.match(r) for r in reasons) else set())
+
+
+def ui_bars(checks: list[dict[str, Any]]) -> dict[str, str]:
+    """What the checks of a ``ui-*`` session say: any failed one rules out a pass."""
+    return {"passed": "pass" if all(check["passed"] for check in checks) else "fail"}
 
 
 def shorten(text: str) -> str:
@@ -352,33 +402,46 @@ def read_session(log: Path, results: Path) -> Session:
     elif not checks:
         session.void = "no post-phase checks"
     else:
-        session.void = checker_crash(checks)
+        session.void = next((crash for crash, _ in map(read_checker, checks) if crash), "")
     if session.void:
         return session
     if session.scenario == OVER_TRIGGER and any(c["check"] == "skill-not-called" and not c["passed"] for c in checks):
         # The check saw the load itself, so an unfinished grader hides nothing.
         session.readings["loads"] = False
         return session
-    if session.scenario.startswith("ui-") and session.scenario != OVER_TRIGGER and session.failed_checks:
-        # A failed check already rules out a pass, whether or not the grader finished.
-        session.readings["passed"] = False
-        return session
-    grader = str((verdict.get("gauntlet") or {}).get("run_id"))
-    result = read_json(results / session.run / "gauntlet-agent" / "results" / grader / "result.json") or {}
+    workdir = results / "workspaces" / session.run / "coding-agent-workdir"
+    grader = verdict.get("gauntlet") or {}
+    result_file = results / session.run / "gauntlet-agent" / "results" / str(grader.get("run_id")) / "result.json"
+    result = read_json(result_file) or {}
     marks = result.get("criteria") or []
     # The readings go by position, so a longer list is as unreadable as a short one.
     wanted = story_criteria(session.scenario)
-    if len(marks) != wanted:
-        session.void = f"grader marked {len(marks)} of {wanted} criteria"
+    unfinished = f"grader marked {len(marks)} of {wanted} criteria" if len(marks) != wanted else ""
+    if session.scenario.startswith("ui-") and session.scenario != OVER_TRIGGER and session.failed_checks:
+        # A failed check already rules out a pass, whether or not the grader finished.
+        session.readings["passed"] = False
+        if unfinished or grader.get("status") == "pass":
+            session.unread = unread_readings(ui_bars, checks, workdir)
+            session.void_if_passed = unfinished if session.unread else ""
+    elif unfinished:
+        session.void = unfinished
     elif session.scenario in CRITERIA:
         read_criteria(session, marks)
     elif session.scenario == LANES:
         read_lanes(session, results, checks)
     elif session.scenario == "sdd-todo-list-mirrors-plan":
         session.readings = {k: v == "pass" for k, v in FROZEN.regression_bars(checks).items()}
+        shown_failures = shown_todo_failures(checks)
+        session.unread = {
+            reading: how
+            for reading, how in unread_readings(FROZEN.regression_bars, checks, workdir).items()
+            if reading not in shown_failures
+        }
     elif session.scenario == "sdd-parallel-lanes-relay":
         bars = FROZEN.lanes_bars(checks)
         session.readings = {k: bars[k] == "pass" for k in RELAY_READINGS}
+        unread = unread_readings(FROZEN.lanes_bars, checks, workdir)
+        session.unread = {k: unread[k] for k in RELAY_READINGS if k in unread}
     elif session.scenario == OVER_TRIGGER:
         session.readings["loads"] = session.final != "fail"
     elif session.scenario.startswith("ui-"):
@@ -419,6 +482,7 @@ def apply_corrections(path: Path, sessions: list[Session]) -> None:
         seen.add((run, reading))
         session.readings[reading] = grade == "pass"
         session.why[reading] = "corrected"
+        session.unread.pop(reading, None)
         session.notes.append(f"corrected: {reading}: {reason}")
 
 
@@ -441,9 +505,11 @@ def apply_comm_grades(path: Path, sessions: list[Session]) -> None:
 
 
 def settle(session: Session) -> None:
-    """Derive what the corrected readings decide: the deferral void and the compaction outcome."""
+    """Derive what the corrected readings decide: a void, or the compaction outcome."""
     if session.readings.get("given") is False:
         session.void = NEVER_GIVEN
+    if session.void_if_passed and session.readings["passed"]:
+        session.void = session.void_if_passed
     if session.scenario == LANES and not session.void and session.readings:
         failing = [part for part in COMPACTION_PARTS if not session.readings[part]]
         session.readings["outcome"] = not failing
@@ -466,6 +532,8 @@ def session_line(session: Session) -> str:
         why = f" ({session.why[reading]})" if session.why.get(reading) else ""
         if value is None:
             marks.append(f"{reading}=ungraded")
+        elif reading in session.unread:
+            marks.append(f"{reading}=unread")
         elif reading == "loads":
             marks.append(f"loads={'no' if value else 'yes'}")
         else:
@@ -475,7 +543,11 @@ def session_line(session: Session) -> str:
     line = " ".join(
         [session.arm, session.scenario, session.index, f"run={session.run}", f"final={session.final}", *marks]
     )
-    return "; ".join([line, *session.notes])
+    by_command: dict[str, list[str]] = defaultdict(list)
+    for reading, how in session.unread.items():
+        by_command[how].append(reading)
+    by_hand = [f"read by hand: {', '.join(readings)}: {how}" for how, readings in by_command.items()]
+    return "; ".join([line, *session.notes, *by_hand])
 
 
 def read_first(sessions: list[Session], row: Row) -> tuple[list[Session], int]:
@@ -511,8 +583,37 @@ def passes(sessions: list[Session], reading: str) -> int:
     return sum(session.readings[reading] is True for session in sessions)
 
 
+def as_passed(session: Session) -> Session:
+    """The session as it reads when each of its unread readings turns out a pass."""
+    best = replace(session, readings={**session.readings, **dict.fromkeys(session.unread, True)}, why=dict(session.why))
+    settle(best)
+    return best
+
+
 def judge(row: Row, sessions: list[Session], control: list[Session] | None) -> str:
     """A row's ``bar=`` and, in brackets, what decided it.
+
+    An unread reading counts as a fail. When the bar would come out differently
+    with every one of them a pass, it is ``unread``: more passes never turn a
+    met bar into a missed one, so when the two agree, any mixture does.
+
+    :param row: The row of the table.
+    :param sessions: The row's counted sessions, in reading order.
+    :param control: The same scenario's counted control sessions, for a row
+        that has to beat them.
+    """
+    worst = compare(row, sessions, control)
+    best = compare(row, [as_passed(s) for s in sessions], control)
+    if_failed, if_passed = (bar.split()[0].removeprefix("bar=") for bar in (worst, best))
+    if if_failed == if_passed:
+        return worst
+    waiting = [s.index for s in read_first(sessions, row)[0] if s.unread]
+    fails, passed = ("it fails", "it passes") if len(waiting) == 1 else ("they fail", "they pass")
+    return f"bar=unread (read by hand: {', '.join(waiting)}; {if_failed} if {fails}, {if_passed} if {passed})"
+
+
+def compare(row: Row, sessions: list[Session], control: list[Session] | None) -> str:
+    """A row's ``bar=`` with the readings as they stand, and what decided it.
 
     :param row: The row of the table.
     :param sessions: The row's counted sessions, in reading order.

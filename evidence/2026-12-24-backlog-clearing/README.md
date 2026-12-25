@@ -18,7 +18,10 @@ session. The design is hyperpowers
 All three are detached clones under
 `~/.cache/hyperpowers/backlog-clearing-campaign/`, made by `make-clones.sh`.
 The coding agent is `claude-auto`. The grader is the host's
-`GAUNTLET_AGENT_MODEL`, which every log records.
+`GAUNTLET_AGENT_MODEL`, which every log records. An `s1-report` session has no
+quorum run, so `run-comm.sh` asks the evals clone's `resolveClaudeAutoModel` for
+the model that every other row gets (the host's `ANTHROPIC_MODEL`, else the
+provider's Opus id) and logs it as `model:`.
 
 ## Bars
 
@@ -99,8 +102,10 @@ it. Only `pass` passes.
 
 A session is void when its instrument failed:
 
-- its log has no `post-` lines, or they differ from the `pre-` lines or are not
-  clean: a checkout moved, or the session was stopped;
+- its log does not prove that both checkouts were at their pins: it has no
+  `post-` lines (the session was stopped), they differ from the `pre-` lines or
+  are not clean (a checkout moved), a `pin-` line is missing, or the commit is
+  not the one on it;
 - it has no verdict, or no post-phase checks;
 - its verdict has an `error`, whatever checks it recorded before that. The void
   names the error's stage and message. The one exception is below;
@@ -108,11 +113,9 @@ A session is void when its instrument failed:
   crashed instead of judging, whichever bar it was for. The void names the
   check. A crash prints a line `check-<name>: <message>` on stderr (Chrome gave
   no result, say), where a judgment prints `<name>` lines on stdout. A command
-  that was killed or never ran prints neither, and is a crash too, except inside
-  the relay's `later` pipeline, where it reads as a failed `later`. The record
-  keeps the first 500 bytes, stderr first, so when it was cut only the
-  `check-<name>:` line or a kill makes it a crash; without one it is a fail.
-  This holds rule 5 of the `ui-*` campaign's void rules;
+  that was killed or never ran prints neither, and is a crash too. Two records
+  cannot tell a crash from a judgment: see "Checks to read by hand". This holds
+  rule 5 of the `ui-*` campaign's void rules;
 - its grader marked fewer or more criteria than the story has. The readings go
   by position, so either way they cannot be read. In a `ui-*` session a failed
   check is read before this: a failed `skill-not-called` as a load, any failed
@@ -120,7 +123,8 @@ A session is void when its instrument failed:
   4 of that campaign. One whose checks all passed stays a void;
 - an `s1-report` session left no message for any other reason than that the
   agent finished without writing one: it exited non-zero, for instance with 124
-  at the 900-second limit, or `run-comm.sh` failed. The void shows the reason;
+  at the 900-second limit, its model could not be resolved, or `run-comm.sh`
+  failed. The void shows the reason;
 - `compaction.py` calls the run void, because the compaction did not land while
   two lanes ran or a check record is missing;
 - criterion 1 of `sdd-deferral-is-not-acceptance` failed with
@@ -149,6 +153,32 @@ Any other check command that broke while the post phase went on, such as
 `python3` or `git` failing for a reason of the host's, does not void its session:
 it shows under the session's line as a failed check, and it is a harness fault
 (below).
+
+## Checks to read by hand
+
+A failed `check-<name>` command can leave a record that shows neither a crash nor
+what it judged:
+
+- the relay's check of the head that `later` prints. It pipes the checker's
+  output away, so a checker that died there looks like one that found no head;
+- an output that was cut. The record keeps the first 500 bytes, stderr first, so
+  a long stderr can push the judgment out. A cut `check-todo-sequence` judgment
+  can also show why `list` failed and hide whether `inprogress` did.
+
+The session stays valid. A reading that fails only by such a record is printed as
+`unread` and counted as a fail, and the session's line ends in `read by hand:`
+with the reading, the run's kept working directory and the check commands. When
+something else in the record fails the reading anyway, such as a direct
+`--bar later` check that failed, there is nothing to settle and it is a plain
+fail. The row says `bar=unread`, and what the bar is either way, as long as the
+unread readings could change it; then it is neither met nor missed.
+
+To settle one, run the commands in that directory: each reads the run's kept
+session log, repository or page. Then give the reading its line in
+`corrections.tsv`: `pass` when they exit 0, `fail` when one fails. A command that
+prints a `check-<name>:` line crashed again and settles nothing. For a `ui-*`
+session whose grader did not finish either, `pass` makes it a void, as for any
+session of its kind whose checks all passed.
 
 ## Which sessions a bar reads
 
@@ -221,10 +251,12 @@ Then, in the evals clone's copy of this directory:
 
 A jobs file has one `<arm> <scenario> <index>` per line; the header of
 `launch.sh` has the details. Run one launcher at a time, with at most 4 in
-parallel. The launcher refuses a session when a checkout is off its pin or not
-clean, and when its log exists, so after a stop the same jobs file runs only the
-sessions that never started. A stopped session keeps its log, is void, and is
-replaced like any other void.
+parallel. The launcher reads each checkout once before a session, holds that
+reading against its pin and logs both (`pin-`, `pre-`). It refuses a session,
+without a log, when a checkout is off its pin or not clean, and when its log
+exists, so after a stop the same jobs file runs only the sessions that never
+started. A stopped session keeps its log, is void, and is replaced like any other
+void.
 
 Claude Code stops a background command after 2 hours, so a jobs file holds what
 fits in 100 minutes: the sum of its minutes divided by `<parallel>`, plus the
@@ -249,6 +281,7 @@ arguments. From another checkout, give it the clone's `results/`.
 
 runs the tests of the graders and the scripts; they start no session.
 
-`run-comm.sh` differs from the 2026-11-30 script in one way that can change a
+`run-comm.sh` differs from the 2026-11-30 script in two ways that can change a
 message: its sessions no longer read the host's own instruction files, which the
-earlier `s1-report` sessions did.
+earlier `s1-report` sessions did, and they run on the model of `claude-auto`
+instead of a fixed one.

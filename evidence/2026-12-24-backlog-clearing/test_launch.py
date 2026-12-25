@@ -1,11 +1,13 @@
 """Tests for launch.sh, run-comm.sh and make-clones.sh.
 
 ``bun``, ``claude`` and the browser are stubs and every repository is a
-throwaway one, so no session starts and nothing is installed.
+throwaway one, so no session starts and nothing is installed. Only ``bun -e``,
+by which run-comm.sh asks this checkout's src/ for the model, is the real one.
 """
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -15,11 +17,16 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 
+import tally
+
 HERE = Path(__file__).resolve().parent
+EVALS = HERE.parents[1]
 NAME = HERE.name
 S1 = "evidence/2026-10-03-communication-skill/scenarios/s1-report.md"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 SEED_VERSION = "1.66.0"
+# Everything resolveClaudeAutoModel (src/agents/index.ts) reads.
+PROVIDER_ENV = ("ANTHROPIC_MODEL", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK")
 
 
 def wait_for(condition: str, check: Callable[[], object], seconds: float = 20) -> None:
@@ -53,7 +60,7 @@ class CampaignTest(unittest.TestCase):
             "CAMPAIGN_DIR": str(self.campaign),
             "GIT_CONFIG_GLOBAL": "/dev/null",
         }
-        for name in ("UI_EVAL_SEED", "CHROME_BIN", "ROUND"):
+        for name in ("UI_EVAL_SEED", "CHROME_BIN", "ROUND", *PROVIDER_ENV):
             self.env.pop(name, None)
 
     def stub(self, name: str, body: str) -> Path:
@@ -67,6 +74,7 @@ class CampaignTest(unittest.TestCase):
         """Make the stub ``bun`` a quorum that runs ``body``, and an installer that says so."""
         self.stub(
             "bun",
+            f'if [ "$1" = -e ]; then exec "{shutil.which("bun")}" "$@"; fi\n'
             f'if [ "$1" = install ]; then echo "install $2 $PWD" >> "{self.calls}"; exit "${{STUB_INSTALL:-0}}"; fi\n'
             f'echo "$* root=$SUPERPOWERS_ROOT" >> "{self.calls}"\n{body}\n'
             'echo "run-id: run-$$"',
@@ -169,6 +177,8 @@ class Sessions(LaunchTest):
         )
         lines = self.log("control.alpha.1")
         control, evals = self.pins["control"], self.pins["evals"]
+        self.assertIn(f"pin-control: {control}", lines)
+        self.assertIn(f"pin-evals: {evals}", lines)
         self.assertIn(f"pre-control: {control} clean=yes", lines)
         self.assertIn(f"pre-evals: {evals} clean=yes", lines)
         self.assertIn("claude: stub-claude 0.0", lines)
@@ -330,6 +340,38 @@ class Refusals(LaunchTest):
                 self.git(self.campaign / "control", "reset", "-q", "--hard", self.pins["control"])
                 (self.evals / "stray.txt").unlink(missing_ok=True)
 
+    def test_a_clone_that_moves_after_its_first_read_never_passes_for_its_pin(self) -> None:
+        # A git that commits in the clone right after the launcher first read its state.
+        for name in ("control", "evals"):
+            with self.subTest(name):
+                for arm in ("control", "evals"):
+                    self.git(self.campaign / arm, "reset", "-q", "--hard", self.pins[arm])
+                shutil.rmtree(self.logs, ignore_errors=True)
+                clone, moved = self.campaign / name, self.tmp / f"{name}-moved"
+                real = shutil.which("git")
+                self.stub(
+                    "git",
+                    f'"{real}" "$@"; rc=$?\n'
+                    f'case "$*" in *"-C {clone} "*{"diff" if name == "evals" else "status"}*) if [ ! -e "{moved}" ]; then touch "{moved}"\n'
+                    f'"{real}" -C "{clone}" -c user.name=t -c user.email=t@e commit -q --allow-empty -m m; fi ;; esac\nexit $rc',
+                )
+                result = self.launch("control alpha 1")
+                (self.bin / "git").unlink()
+                self.assertTrue(moved.exists())
+                self.assertNotEqual(self.git(clone, "rev-parse", "HEAD"), self.pins[name])
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"{name} moved during control alpha 1", result.stdout)
+                self.assertIn(f"pre-{name}: {self.pins[name]} clean=yes", self.log("control.alpha.1"))
+                self.assertIn(f"void: {name} moved", "\n".join(tally.report(self.logs, self.evals / "results")))
+
+    def test_a_refused_session_can_run_later(self) -> None:
+        sha, self.pins["evals"] = self.pins["evals"], "0" * 40
+        self.write_pins()
+        self.assert_refused(self.launch("control alpha 1"), "evals is at")
+        self.pins["evals"] = sha
+        self.write_pins()
+        self.assertEqual(self.launch("control alpha 1").returncode, 0)
+
 
 class Browser(LaunchTest):
     """What a ui-* session needs."""
@@ -421,6 +463,17 @@ class Scheduling(LaunchTest):
                     self.assertIn("got TERM", lines)
                     self.assertEqual(lines[-1], "stopped: TERM")
 
+    def test_a_signal_before_the_session_starts_leaves_no_log(self) -> None:
+        real = shutil.which("git")
+        self.stub("git", f'touch "{self.live}/$$"; sleep 0.5; exec "{real}" "$@"')
+        launcher = self.start("control alpha 1")
+        wait_for("the first read", lambda: list(self.live.iterdir()))
+        self.assertEqual(self.log("control.alpha.1"), [])
+        launcher.terminate()
+        launcher.communicate(timeout=20)
+        self.assertEqual(launcher.returncode, 143)
+        self.assertEqual((self.called(), list(self.logs.iterdir())), ([], []))
+
     def test_a_signal_leaves_another_launchers_session_alone(self) -> None:
         self.sleeper()
         first = self.start("control alpha 1", name="first")
@@ -443,6 +496,14 @@ class Comm(LaunchTest):
         'printf "%s\\n" "$@" > "$CLAUDE_CONFIG_DIR/args"; env > "$CLAUDE_CONFIG_DIR/env"\n'
         'out=$(printf "%s" "$2" | sed -n "s/^Write the report to \\(.*\\)\\.$/\\1/p"); echo "the report" > "$out"'
     )
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Tracked, so that the clone stays clean; bun resolves imports from the link's target.
+        (self.evals / "src").symlink_to(EVALS / "src")
+        self.pins["evals"] = self.commit(self.evals, {})
+        self.write_pins()
+        self.env["CLAUDE_CODE_USE_VERTEX"] = "1"
 
     def config(self) -> Path:
         """The one session's config directory."""
@@ -471,6 +532,41 @@ class Comm(LaunchTest):
         names = [line.partition("=")[0] for line in (self.config() / "env").read_text().splitlines()]
         self.assertNotIn("CLAUDE_CODE_ENABLE_TODO_TOOLS", names)
         self.assertNotIn("CLAUDE_EFFORT", names)
+
+    def test_a_session_runs_on_the_model_of_claude_auto_and_logs_it(self) -> None:
+        self.claude(self.WRITES)
+        for index, (env, model) in enumerate(
+            (
+                ({"CLAUDE_CODE_USE_VERTEX": "1"}, "claude-opus-5-5"),
+                ({"CLAUDE_CODE_USE_BEDROCK": "1"}, "us.anthropic.claude-opus-4-8"),
+                ({"ANTHROPIC_API_KEY": "k"}, "opus"),
+                ({"CLAUDE_CODE_USE_VERTEX": "1", "ANTHROPIC_MODEL": "claude-host-model"}, "claude-host-model"),
+            ),
+            start=1,
+        ):
+            with self.subTest(env):
+                shutil.rmtree(self.campaign / "comm-runs", ignore_errors=True)
+                del self.env["CLAUDE_CODE_USE_VERTEX"]
+                self.launch(f"treatment s1-report {index}", **env)
+                self.env["CLAUDE_CODE_USE_VERTEX"] = "1"
+                self.assertIn(f"model: {model}", self.log(f"treatment.s1-report.{index}"))
+                args = (self.config() / "args").read_text().splitlines()
+                self.assertEqual(args[args.index("--model") + 1], model)
+
+    def test_a_session_whose_model_cannot_be_resolved_is_a_void_that_says_why(self) -> None:
+        self.claude(self.WRITES)
+        for index, (switches, why) in enumerate(
+            (((), "claude-auto: no Claude provider detected"), (("VERTEX", "BEDROCK"), "Both CLAUDE_CODE_USE_VERTEX and")),
+            start=1,
+        ):
+            with self.subTest(switches):
+                shutil.rmtree(self.campaign / "comm-runs", ignore_errors=True)
+                del self.env["CLAUDE_CODE_USE_VERTEX"]
+                self.launch(f"treatment s1-report {index}", **{f"CLAUDE_CODE_USE_{name}": "1" for name in switches})
+                self.env["CLAUDE_CODE_USE_VERTEX"] = "1"
+                self.assertFalse((self.config() / "args").exists())
+                lines = "\n".join(tally.report(self.logs, self.evals / "results"))
+                self.assertRegex(lines, rf"s1-report {index} .* void: no message: no model: {re.escape(why)}")
 
     def test_a_session_reads_no_instruction_file_of_the_host(self) -> None:
         self.claude(self.WRITES)

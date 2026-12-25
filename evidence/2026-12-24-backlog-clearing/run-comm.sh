@@ -5,10 +5,11 @@
 # campaign's comm/run-comm.sh. launch.sh calls it, which checks the clones,
 # validates both arguments, drops the host's Claude variables and logs what
 # this prints. The session has an empty config directory and no plugin, so only
-# the inline text is in play. Publishes comm/<arm>.s1-report.<index>.md and
-# prints "message: <that path>"; a session that failed or wrote nothing prints
-# "no message: <why>" and exits 1. The session's own files stay under
-# CAMPAIGN_DIR/comm-runs/.
+# the inline text is in play. The model is the one quorum gives claude-auto on
+# this host, printed as "model: <id>". Publishes comm/<arm>.s1-report.<index>.md
+# and prints "message: <that path>"; a session that failed, wrote nothing or has
+# no known model prints "no message: <why>" and exits 1. The session's own files
+# stay under CAMPAIGN_DIR/comm-runs/.
 set -uo pipefail
 arm="$1" name="$1.s1-report.$2"
 E="$(cd "$(dirname "$0")" && pwd)"
@@ -20,6 +21,16 @@ mkdir -p "$CAMPAIGN_DIR/comm-runs" "$E/$(dirname "$out")" || none "cannot make t
 run="$(mktemp -d "$CAMPAIGN_DIR/comm-runs/$name.XXXXXX")" || none "cannot make the run directory"
 mkdir "$run/config" "$run/work" || none "cannot make the run directory"
 echo "run-dir: $run"
+# Asked of quorum's own code, so this row runs on the model of every other row.
+model="$(cd "$E/../.." && bun -e '
+  try {
+    const { resolveClaudeAutoModel } = await import("./src/agents/index.ts");
+    console.log(resolveClaudeAutoModel());
+  } catch (err) {
+    console.log(err.message);
+    process.exit(1);
+  }')" && [ -n "$model" ] || none "no model: ${model:-bun gave no answer}"
+echo "model: $model"
 {
   printf 'The following skill is loaded for this task. Follow it.\n\n'
   cat "$skill/SKILL.md"
@@ -40,7 +51,7 @@ stop() { local pid; for pid in $(jobs -pr); do kill -TERM "$pid"; done; wait; ex
 trap stop TERM
 CLAUDE_CONFIG_DIR="$run/config" DISABLE_AUTOUPDATER=1 \
   timeout 900 claude -p "$(cat "$run/prompt.txt")" --output-format stream-json --verbose \
-    --dangerously-skip-permissions --model claude-opus-5-5 < /dev/null > "$run/turn.jsonl" 2> "$run/turn.err" &
+    --dangerously-skip-permissions --model "$model" < /dev/null > "$run/turn.jsonl" 2> "$run/turn.err" &
 wait "$!"; rc=$?
 # A failed or timed-out session may leave half a message.
 [ "$rc" -eq 0 ] || none "claude exited $rc"

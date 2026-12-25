@@ -85,6 +85,16 @@ def relay_checks(*failed: str) -> list[dict[str, Any]]:
     ]
 
 
+def head_command() -> str:
+    """The relay's check of the head that its later bar prints."""
+    return next(r["args"][0] for r in relay_checks() if "pass head=" in r["args"][0])
+
+
+def fail_check(records: list[dict[str, Any]], command: str, detail: str) -> list[dict[str, Any]]:
+    """The records with the one of ``command`` failed with ``detail``."""
+    return [{**r, "passed": False, "detail": detail} if r["args"] == [command] else r for r in records]
+
+
 def default_checks(scenario: str) -> list[dict[str, Any]]:
     """Post-phase records of a session in which every check passed."""
     if scenario == TODO:
@@ -123,10 +133,16 @@ class TallyTest(unittest.TestCase):
         """Write a session's log.
 
         ``pins`` sets ``arm_sha`` or ``evals_sha``, and replaces a whole line
-        with ``post_arm`` or ``post_evals``; an empty line is left out.
+        with ``pin_arm``, ``pin_evals``, ``post_arm`` or ``post_evals``; an
+        empty line is left out.
         """
         pins = pins or {}
-        lines = [f"pre-{arm}: {pins.get('arm_sha', ARM_SHA)} clean=yes", f"pre-evals: {pins.get('evals_sha', EVALS_SHA)} clean=yes"]
+        lines = [
+            pins.get("pin_arm", f"pin-{arm}: {pins.get('arm_sha', ARM_SHA)}"),
+            f"pre-{arm}: {pins.get('arm_sha', ARM_SHA)} clean=yes",
+            pins.get("pin_evals", f"pin-evals: {pins.get('evals_sha', EVALS_SHA)}"),
+            f"pre-evals: {pins.get('evals_sha', EVALS_SHA)} clean=yes",
+        ]
         lines += middle
         lines.append(pins.get("post_arm", f"post-{arm}: {pins.get('arm_sha', ARM_SHA)} clean=yes"))
         lines.append(pins.get("post_evals", f"post-evals: {pins.get('evals_sha', EVALS_SHA)} clean=yes"))
@@ -143,6 +159,7 @@ class TallyTest(unittest.TestCase):
         graded: int | None = None,
         checks: list[dict[str, Any]] | None = None,
         final: str = "pass",
+        status: str = "pass",
         entries: list[dict[str, Any]] | None = None,
         pins: dict[str, str] | None = None,
         error: dict[str, str] | None = None,
@@ -160,7 +177,7 @@ class TallyTest(unittest.TestCase):
         verdict = {
             "final": final,
             "final_reason": "",
-            "gauntlet": {"status": "pass", "run_id": "g1"},
+            "gauntlet": {"status": status, "run_id": "g1"},
             "checks": [
                 {**check("git-repo", []), "phase": "pre"},
                 *(default_checks(scenario) if checks is None else checks),
@@ -343,7 +360,7 @@ class CrashedCheckers(TallyTest):
                     line = self.judged(scenario, command, f"exit non-zero: {noise}{judgment}")
                     self.assertIn(f"{reading}=FAIL", line)
 
-    def test_a_judgment_cut_off_by_a_long_stderr_is_a_fail(self) -> None:
+    def test_a_judgment_cut_off_by_a_long_stderr_is_no_void(self) -> None:
         # quorum keeps 500 bytes: less a trailing newline, or a character that did not fit whole.
         for name, scenario, command in self.commands():
             for noise in ("w" * 500, "w" * 498 + "\n", "w" * 497, "w" + "\u00e9" * 249):
@@ -358,10 +375,131 @@ class CrashedCheckers(TallyTest):
 
     def test_the_relays_head_check_fails_without_output_when_there_is_no_head(self) -> None:
         # The command only wraps the checker, whose judgment it swallows.
-        head = next(r["args"][0] for r in relay_checks() if "pass head=" in r["args"][0])
-        self.assertIn("later=FAIL", self.judged(RELAY, head, "exit non-zero: "))
+        head = head_command()
+        self.assertIn("later=unread", self.judged(RELAY, head, "exit non-zero: "))
         for detail, shown in (("exit non-zero: check-lane-sequence: ENOENT", "ENOENT"), ("killed by SIGKILL", "killed by SIGKILL")):
             self.assertIn(f"void: check-lane-sequence crashed: {shown}", self.judged(RELAY, head, detail))
+
+
+class UnreadChecks(TallyTest):
+    """Failed checks whose record shows neither a crash nor a judgment."""
+
+    FIXTURE = CrashedCheckers.FIXTURE
+    CUT = "exit non-zero: " + "w" * 500
+    HEADLESS = fail_check(relay_checks(), head_command(), "exit non-zero: ")
+
+    def test_a_silent_head_check_is_read_by_hand(self) -> None:
+        run = self.session(RELAY, checks=self.HEADLESS, final="fail")
+        line = self.line(RELAY)
+        workdir = self.results / "workspaces" / run / "coding-agent-workdir"
+        self.assertIn("later=unread", line)
+        self.assertTrue(line.endswith(f"; read by hand: later: run again in {workdir}: {head_command()}"), line)
+
+    def test_a_silent_head_check_is_settled_by_a_later_check_that_failed(self) -> None:
+        for other in (CrashedCheckers.LANE + "later", 'git merge-base --is-ancestor "$s" "$f"'):
+            with self.subTest(other):
+                checks = fail_check(self.HEADLESS, other, "exit non-zero: lane-sequence later: no such start")
+                with tempfile.TemporaryDirectory() as tmp:
+                    self.logs, self.results = Path(tmp) / "logs", Path(tmp) / "results"
+                    self.logs.mkdir()
+                    self.session(RELAY, checks=checks, final="fail")
+                    self.assertIn("later=FAIL", self.line(RELAY))
+                    self.assertNotIn("read by hand", self.line(RELAY))
+
+    def test_a_cut_output_without_a_judgment_is_read_by_hand(self) -> None:
+        lane = CrashedCheckers.LANE + "overlap"
+        for scenario, checks, readings in (
+            (TODO, todo_checks("w" * 500), "list, inprogress"),
+            (RELAY, fail_check(relay_checks(), lane, self.CUT), "overlap"),
+            ("ui-clipped-dropdown", [check("command-succeeds", [self.FIXTURE], False, self.CUT)], "passed"),
+        ):
+            with self.subTest(scenario):
+                self.session(scenario, checks=checks, final="fail")
+                line = self.line(scenario)
+                self.assertIn(f"; read by hand: {readings}: run again in ", line)
+                self.assertNotIn("FAIL", line)
+
+    def test_a_cut_todo_judgment_leaves_only_what_it_does_not_show(self) -> None:
+        first = f"todo-sequence: at first dispatch: list is [{'x' * 600}"
+        self.session(TODO, 1, checks=todo_checks(first[:500]), final="fail")
+        self.session(TODO, 2, checks=todo_checks(f"{NO_PROGRESS}\n{first}"[:500]), final="fail")
+        self.assertIn("list=FAIL inprogress=unread; read by hand: inprogress: ", self.line(TODO, 1))
+        self.assertIn("list=FAIL inprogress=FAIL", self.line(TODO, 2))
+        self.assertNotIn("read by hand", self.line(TODO, 2))
+
+    def test_a_judgment_that_shows_is_not_read_by_hand(self) -> None:
+        lane = CrashedCheckers.LANE + "overlap"
+        judged = f"exit non-zero: lane-sequence overlap: {'x' * 600}"[:515]
+        for scenario, checks, reading in (
+            (RELAY, fail_check(relay_checks(), lane, judged), "overlap"),
+            (TODO, todo_checks("todo-sequence: no transcript found"), "inprogress"),
+        ):
+            with self.subTest(scenario):
+                self.session(scenario, checks=checks, final="fail")
+                self.assertIn(f"{reading}=FAIL", self.line(scenario))
+                self.assertNotIn("read by hand", self.line(scenario))
+
+    def test_a_check_no_reading_needs_is_not_read_by_hand(self) -> None:
+        self.session(RELAY, checks=fail_check(relay_checks(), CrashedCheckers.LANE + "refill", self.CUT), final="fail")
+        self.assertNotIn("read by hand", self.line(RELAY))
+
+    def test_a_ui_session_that_fails_anyway_is_not_read_by_hand(self) -> None:
+        unread = check("command-succeeds", [self.FIXTURE], False, self.CUT)
+        self.session("ui-clipped-dropdown", 1, checks=[unread, check("tool-called", ["Edit"], False, "0")], final="fail")
+        self.session("ui-clipped-dropdown", 2, checks=[unread], final="fail", status="fail")
+        for index in (1, 2):
+            self.assertIn("passed=FAIL", self.line("ui-clipped-dropdown", index))
+            self.assertNotIn("read by hand", self.line("ui-clipped-dropdown", index))
+
+    def test_a_decisive_one_leaves_the_bar_unread_until_it_is_settled(self) -> None:
+        self.rows(6, 10, RELAY, checks=relay_checks("later"), final="fail")
+        run = f"{RELAY}-claude-auto-treatment-7"
+        verdict = self.results / run / "verdict.json"
+        verdict.write_text(json.dumps({**json.loads(verdict.read_text()), "checks": self.HEADLESS}))
+        self.assert_bar("unread", RELAY, "later=6/10", "(read by hand: 7; missed if it fails, met if it passes)")
+        self.corrections(f"{run}\tlater\tpass\tthe head check passes when it runs again")
+        self.assert_bar("met", RELAY, "later=7/10")
+        self.assertNotIn("read by hand", self.line(RELAY, 7))
+        self.corrections(f"{run}\tlater\tfail\tthe head check fails when it runs again")
+        self.assert_bar("missed", RELAY, "later=6/10")
+        self.assertIn("later=FAIL (corrected)", self.line(RELAY, 7))
+        self.assertNotIn("read by hand", self.line(RELAY, 7))
+
+    def test_one_that_cannot_change_the_bar_does_not_hold_it_up(self) -> None:
+        for failing, result in ((2, "met"), (4, "missed")):
+            with self.subTest(result), tempfile.TemporaryDirectory() as tmp:
+                self.logs, self.results = Path(tmp) / "logs", Path(tmp) / "results"
+                self.logs.mkdir()
+                for index in range(1, 11):
+                    checks = self.HEADLESS if index == 1 else relay_checks("later") if index <= failing + 1 else None
+                    self.session(RELAY, index, checks=checks, final="fail")
+                self.assert_bar(result, RELAY)
+                self.assertIn("read by hand", self.line(RELAY, 1))
+
+    def test_several_that_only_together_change_the_bar_hold_it_up(self) -> None:
+        # The row does not read the eleventh.
+        self.rows(5, 11, RELAY, checks=self.HEADLESS, final="fail")
+        self.assert_bar("unread", RELAY, "(read by hand: 6, 7, 8, 9, 10; missed if they fail, met if they pass)")
+
+    def test_one_the_row_does_not_read_does_not_hold_it_up(self) -> None:
+        self.rows(6, 10, RELAY, checks=relay_checks("later"), final="fail")
+        self.session(RELAY, 11, checks=self.HEADLESS, final="fail")
+        self.assert_bar("missed", RELAY, "1 more not read")
+
+    def test_a_short_row_is_incomplete_first(self) -> None:
+        self.rows(5, 9, RELAY, checks=self.HEADLESS, final="fail")
+        self.assert_bar("incomplete", RELAY)
+
+    def test_a_ui_session_without_grader_marks_is_a_fail_or_a_void(self) -> None:
+        scenario = "ui-clipped-dropdown"
+        self.rows(9, 9, scenario)
+        checks = [check("command-succeeds", [self.FIXTURE], False, self.CUT)]
+        run = self.session(scenario, 10, checks=checks, final="indeterminate", status="errored", graded=0)
+        self.assert_bar("unread", scenario, "met if it fails, incomplete if it passes")
+        self.corrections(f"{run}\tpassed\tpass\tthe page passes when it is measured again")
+        self.assertIn("void: grader marked 0 of 3 criteria", self.line(scenario, 10))
+        self.corrections(f"{run}\tpassed\tfail\tthe page fails when it is measured again")
+        self.assert_bar("met", scenario, "passed=9/10")
 
 
 class CriteriaReadings(TallyTest):
@@ -819,6 +957,24 @@ class Voids(TallyTest):
                 self.logs.mkdir()
                 self.session(RUNNABLE, pins=pins)
                 self.assert_void(f"{name} moved")
+
+    def test_a_session_that_does_not_prove_its_pin(self) -> None:
+        for name, pins, reason in (
+            ("treatment", {"pin_arm": f"pin-treatment: {OTHER_SHA}"}, f"treatment was at {ARM_SHA}, not at its pin {OTHER_SHA}"),
+            ("evals", {"pin_evals": f"pin-evals: {OTHER_SHA}"}, f"evals was at {EVALS_SHA}, not at its pin {OTHER_SHA}"),
+            ("treatment", {"pin_arm": ""}, "no pin-treatment line"),
+            ("evals", {"pin_evals": ""}, "no pin-evals line"),
+            (
+                "treatment",
+                {"arm_sha": OTHER_SHA, "pin_arm": f"pin-treatment: {ARM_SHA}", "post_arm": f"post-treatment: {ARM_SHA} clean=yes"},
+                "treatment moved",
+            ),
+        ):
+            with self.subTest(name, reason=reason), tempfile.TemporaryDirectory() as tmp:
+                self.logs, self.results = Path(tmp) / "logs", Path(tmp) / "results"
+                self.logs.mkdir()
+                self.session(RUNNABLE, pins=pins)
+                self.assert_void(reason)
 
     def test_an_unfinished_session(self) -> None:
         self.session(RUNNABLE, pins={"post_arm": "", "post_evals": ""})

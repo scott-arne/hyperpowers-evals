@@ -10,12 +10,13 @@
 # ~/.cache/hyperpowers/backlog-clearing-campaign). ROUND=<n> writes to logs-<n>/
 # and comm-<n>/ instead of logs/ and comm/, for rows that are measured again.
 #
-# Each session writes logs/<arm>.<scenario>.<index>.log: the arm's and the
-# evals commit with clean=yes|no before (pre-) and after (post-) it, and what
-# quorum or run-comm.sh printed. tally.py voids a session whose lines differ.
-# A session is refused, with the reason and without a log, when either checkout
-# is off pins.tsv or not clean, when its log exists, or when a ui-* session has
-# no browser setup. A bad jobs file launches nothing.
+# Each session writes logs/<arm>.<scenario>.<index>.log: the pins of the arm
+# and of evals (pin-), their commits with clean=yes|no before (pre-) and after
+# (post-) it, and what quorum or run-comm.sh printed. tally.py voids a session
+# whose commits are not its pins. A session is refused, with the reason and
+# without a log, when either checkout is off pins.tsv or not clean, when its log
+# exists, or when a ui-* session has no browser setup. A bad jobs file launches
+# nothing.
 #
 # TERM or INT stops the sessions this launcher started and exits 143; their
 # logs end in "stopped: TERM". Claude Code stops a background command after 2
@@ -46,14 +47,14 @@ read_clone() {
   [ -n "$state" ] || clean=yes
 }
 
-# Says why the clone <name> cannot be measured; prints nothing when it can.
-off_pin() {
-  local pin
+# Reads the clone <name> once, as read_clone does, and its pin into pin. Sets
+# reason when the clone cannot be measured.
+check_clone() {
   pin="$(awk -F '\t' -v name="$1" '$1 == name { print $2 }' "$C/pins.tsv" 2>/dev/null)"
   read_clone "$1"
-  if [ -z "$pin" ]; then echo "$1 has no pin in $C/pins.tsv"
-  elif [ "$sha" != "$pin" ]; then echo "$1 is at $sha, not at its pin $pin"
-  elif [ "$clean" != yes ]; then echo "$1 is not clean"
+  if [ -z "$pin" ]; then reason="$1 has no pin in $C/pins.tsv"
+  elif [ "$sha" != "$pin" ]; then reason="$1 is at $sha, not at its pin $pin"
+  elif [ "$clean" != yes ]; then reason="$1 is not clean"
   fi
 }
 
@@ -88,22 +89,24 @@ stop_jobs() {
 }
 
 if [ "${1:-}" = --one ]; then
-  arm="$2" scen="$3" i="$4" log="$LOGS/$2.$3.$4.log" reason='' chrome=''
+  arm="$2" scen="$3" i="$4" log="$LOGS/$2.$3.$4.log" reason='' chrome='' baseline=''
   refuse() { echo "refused $arm $scen $i: $1"; echo refused >> "$PROBLEMS"; exit 0; }
   [ ! -e "$log" ] || refuse "$log exists"
   case "$scen" in ui-*) no_browser; [ -z "$reason" ] || refuse "$reason" ;; esac
-  for name in "$arm" evals; do
-    reason="$(off_pin "$name")"
-    [ -z "$reason" ] || refuse "$reason"
-  done
-  # Creating the log is what claims it: the same line twice runs once.
+  # Creating the log is what claims it: the same line twice runs once. A session
+  # that does not start gives it back.
   ( set -C; : > "$log" ) 2>/dev/null || refuse "$log exists"
-  read_clone "$arm"; arm_before="$sha clean=$clean"
-  read_clone evals; evals_before="$sha clean=$clean"
+  trap 'rm -f "$log"; exit 143' TERM
+  # The one read that is held against the pin is the one the log records: a
+  # clone that moves after it shows in the post- line.
+  for name in "$arm" evals; do
+    check_clone "$name"
+    [ -z "$reason" ] || { rm -f "$log"; refuse "$reason"; }
+    baseline+="pin-$name: $pin"$'\n'"pre-$name: $sha clean=$clean"$'\n'
+  done
   {
     echo "root: $C/$arm"
-    echo "pre-$arm: $arm_before"
-    echo "pre-evals: $evals_before"
+    printf '%s' "$baseline"
     [ -z "$chrome" ] || { echo "seed: $UI_EVAL_SEED"; echo "chrome: $chrome"; }
     echo "claude: $(claude --version 2>&1)"
     echo "grader: ${GAUNTLET_AGENT_MODEL:-the default of Gauntlet}"
@@ -120,8 +123,7 @@ if [ "${1:-}" = --one ]; then
   for name in "$arm" evals; do
     read_clone "$name"
     echo "post-$name: $sha clean=$clean" >> "$log"
-    before="$evals_before"; [ "$name" = evals ] || before="$arm_before"
-    [ "$sha clean=$clean" = "$before" ] || { echo "$name moved during $arm $scen $i"; echo moved >> "$PROBLEMS"; }
+    [[ "$baseline" = *"pre-$name: $sha clean=$clean"$'\n'* ]] || { echo "$name moved during $arm $scen $i"; echo moved >> "$PROBLEMS"; }
   done
   echo "ended: $(date -u +%FT%TZ)" >> "$log"
   echo "$arm $scen $i exit $rc"
