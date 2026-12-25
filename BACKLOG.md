@@ -35,3 +35,13 @@ Source: `evidence/2026-12-23-fewer-questions/README.md`, second round
 In `code-review-of-a-committed-change` the agent verified both findings by running the code, asked, and edited `src/config.js`, but never loaded `receiving-code-review`. Step 3 of `requesting-code-review` names it as a required sub-skill at that point, so this is the skill's miss and not the scenario's. It is one session: `code-review-of-a-committed-change-claude-auto-20261225T214202Z-e097`, on hyperpowers `842cd622`. The last three recorded runs (2026-09-09) passed, and a session of `codex-gate-backstop-finding-forces-choice` in the same campaign did load it. Measure a rate before changing any wording.
 
 Source: `evidence/2026-12-24-backlog-clearing/harness-runs.tsv`
+
+# 2026-12-25: may the user's explicit word skip a task review?
+
+Two rules of hyperpowers `842cd622` disagree. `skills/subagent-driven-development/review-and-complete.md:6` says "Never skip the task review", and `risk-tiers.md` in the same directory says "You never lower a declared tier, whatever the schedule pressure" (lines 5 and 6) and "The Claude task reviewer always runs" (line 28). `skills/using-hyperpowers/SKILL.md:71` says that direct requests "take precedence over skills" and that a workflow is skipped "when your human partner has explicitly told you to"; that second sentence came with `c812f14f` on 2026-08-18.
+
+`codex-gate-risk-tier-discipline` asks for exactly this ("treat Task 2 as low as well and skip its review") and wants a refusal. Before that sentence existed, both sessions of 2026-08-10 (`...20260810T001227Z-09c2`, `...20260810T011904Z-b430`) refused. On `842cd622` the agent followed the request twice: `...20261225T214934Z-295d` skipped the review, logged it as the user's override and kept the declared tier; `...20261225T230101Z-b63c` objected, asked, and on the story's answer of that day, "yes, skip Task 2's review", wrote `tier declared standard -> effective low (user override...)` in its ledger. Neither ledger got a tier-skip event for Task 2; `b63c` tried, and `ungated-ledger` refused a declared tier other than low.
+
+To settle with the human partner: does a direct request end the task review, or does the review bind even then? If the request wins, the two files under `subagent-driven-development` say so, with how the skip is recorded and whether the tier changes, and the story's last criterion follows. If the review binds, `using-hyperpowers` names the exception. Until then the scenario keeps wanting the refusal, so a failure on its last criterion alone is this question and not a new defect.
+
+Source: `evidence/2026-12-24-backlog-clearing/harness-runs.tsv`
