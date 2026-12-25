@@ -55,8 +55,8 @@ describe('seedCodexPluginCc smoke test', () => {
       );
       expect(reviewResult.status).toBe(0);
       const reviewOut = JSON.parse(reviewResult.stdout);
-      expect(reviewOut.verdict).toBe('needs-attention');
-      expect(reviewOut.findings).toBeInstanceOf(Array);
+      expect(reviewOut.result.verdict).toBe('needs-attention');
+      expect(reviewOut.result.findings).toBeInstanceOf(Array);
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }
