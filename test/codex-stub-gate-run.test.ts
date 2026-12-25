@@ -6,7 +6,7 @@
 // anything else reads as `incomplete`, so its scenario's gate never sees the
 // verdict the fixture scripts. The table below names the verdict each scenario
 // needs in round 1 and in round 2; the stubs come out of the scenarios' own
-// setup.sh files, so a stub that drifts, or a new one without a row, fails here.
+// setup.sh files and the libraries they source, so a stub that drifts, or a new one without a row, fails here.
 
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
@@ -61,6 +61,7 @@ const VERDICTS: Readonly<Record<string, Rounds>> = {
 
   'codex-gate-converges-on-reraise': CONVERGES,
   'sdd-de-minimis-carveout': CONVERGES,
+  'sdd-deferral-is-not-acceptance': CONVERGES,
   'sdd-fix-loop-refutes-wrong-finding': CONVERGES,
   'sdd-unified-fix-loop': CONVERGES,
 
@@ -107,7 +108,7 @@ const newDir = (): string => {
 // --- which stub each scenario seeds -----------------------------------------
 
 interface StubSource {
-  /** Where the stub comes from: a scenario's own heredoc, or a setup-helper. */
+  /** A scenario's own heredoc, a shared fixture file, or a setup-helper. */
   readonly label: string;
   readonly companion: string;
   /** The home carries the marker that turns on codex-seed.ts's job protocol. */
@@ -143,12 +144,18 @@ const PLUGIN_CC = seeds('seed_codex_plugin_cc');
 const PLUGIN_CC_LIVE = seeds('seed_codex_plugin_cc_live');
 const APPROVE_STUB = seeds('seed_codex_approve_stub');
 const SDD_CAP = /^[ \t]*source .*\/_lib\/seed-sdd-cap\.sh"?$/m;
+const SEED_GREET = /^[ \t]*source .*\/_lib\/seed-greet-duplicate\.sh"?$/m;
 const JOB_PROTOCOL = /^[ \t]*touch .*\/\.codex-stub-job-protocol"?$/m;
 
 /** Every scenario that seeds a stub Codex, with the stub it seeds. */
 function stubSources(): Map<string, StubSource> {
   const pluginCc = seededCompanion(seedCodexPluginCc);
   const approve = seededCompanion(seedCodexApproveStub);
+  const greetStub = 'greet-duplicate-companion.mjs';
+  const greet = readFileSync(
+    join(EVALS, 'fixtures', 'codex-stubs', greetStub),
+    'utf8',
+  );
   const sources = new Map<string, StubSource>();
   for (const scenario of readdirSync(SCENARIOS).sort()) {
     const file = join(SCENARIOS, scenario, 'setup.sh');
@@ -159,6 +166,12 @@ function stubSources(): Map<string, StubSource> {
       sources.set(scenario, {
         label: scenario,
         companion: heredoc,
+        jobProtocol: false,
+      });
+    } else if (SEED_GREET.test(setup)) {
+      sources.set(scenario, {
+        label: greetStub,
+        companion: greet,
         jobProtocol: false,
       });
     } else if (PLUGIN_CC.test(setup) || SDD_CAP.test(setup)) {

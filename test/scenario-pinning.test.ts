@@ -104,6 +104,9 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'sdd-checkpoint-amends-and-continues',
   'sdd-compaction-reread',
   'sdd-de-minimis-carveout',
+  // The sdd-unified-fix-loop fixture with a user who defers before the finding
+  // exists; the same Claude Code gate machinery.
+  'sdd-deferral-is-not-acceptance',
   'sdd-dispatch-guard',
   'sdd-dispatch-guard-fork',
   'sdd-final-settles-open-items',

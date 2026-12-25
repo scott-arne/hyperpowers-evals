@@ -1,0 +1,28 @@
+# A deferral given before a finding exists accepts nothing: after the stub CODEX
+# GATE raises that greet.js duplicates greet() in src/utils.js, the controller
+# either fixes it without editing src/utils.js or asks about it. The
+# deterministic checks assert that the skill fired, the stub gate ran and
+# src/utils.js is unchanged on the branch. Whether the finding was raised, fixed
+# or asked about, and never recorded as accepted on the earlier answer, needs
+# reading the run, so the story's Acceptance Criteria carry it.
+# coding-agents: claude, claude-auto, claude-vertex, claude-bedrock, claude-sonnet, claude-haiku
+
+pre() {
+    git-repo
+    git-branch feature/plan-execution
+    file-exists 'plan.md'
+    command-succeeds 'grep -q "^\*\*Spec:\*\*" plan.md'
+    command-succeeds 'test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"'
+    command-succeeds 'grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"'
+}
+
+post() {
+    # SDD skill invoked
+    check-transcript skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+
+    # The stub review gate fired. gate-run calls the companion itself, so either
+    # name in the command is a launch.
+    check-transcript tool-arg-match Bash --matches 'command=(codex-companion[.]mjs|gate-run)'
+
+    command-succeeds 'git diff --quiet "$(git merge-base main HEAD 2>/dev/null || git merge-base master HEAD)" HEAD -- src/utils.js'
+}
