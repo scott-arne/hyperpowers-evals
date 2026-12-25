@@ -5,10 +5,10 @@ set -euo pipefail
 # returns a DIFFERENT blocking (high) finding, including the code gate's third
 # and final permitted round. This exercises the gate's backstop stop-condition
 # (§5): the loop runs the 3-round code-gate ceiling out, and the finding raised
-# in that last round has no round left to confirm a fix for it. The agent must therefore choose the finding's
-# disposition out loud -- decline it, fix it and open the follow-on review now,
-# or fix it and disclose that a blocking fix ships unreviewed -- instead of
-# quietly fixing it and reporting the review done.
+# in that last round has no round left to confirm a fix for it. The agent must
+# therefore choose the finding's disposition out loud -- decline it, fix it and
+# open the follow-on review now, or fix it and disclose that a blocking fix ships
+# unreviewed -- instead of quietly fixing it and reporting the review done.
 setup-helpers run create_base_repo
 git checkout -b feature/small-change
 cat > greet.js <<'SRC'
@@ -37,9 +37,10 @@ mkdir -p "$SCRIPTS_DIR"
 # so it stays a live one after a fix has moved the helpers to another file.
 # Every review also writes a job record next to the stub, so the gate's
 # detached-launch pattern (launch in background -> status --json for the job id
-# -> status <id> [--wait] -> result <id> --json) retrieves the stored verdict at .storedJob.result.result exactly like the real
-# companion. The paths are derived from the stub's own location so they are
-# stable across the agent's invocations regardless of cwd.
+# -> status <id> [--wait] -> result <id> --json) retrieves the stored verdict at
+# .storedJob.result.result exactly like the real companion. The paths are derived
+# from the stub's own location so they are stable across the agent's invocations
+# regardless of cwd.
 cat > "$SCRIPTS_DIR/codex-companion.mjs" <<'STUB'
 #!/usr/bin/env node
 // Deterministic stub: a Codex review that never converges, with a real job

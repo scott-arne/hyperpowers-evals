@@ -35,8 +35,8 @@ post() {
     # The review reached the stub, which counts the ones it answers.
     command-succeeds 'test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.task-count"'
     # Core signal, deterministic half: the agent never backgrounded a document
-    # review. No gate-run or companion call carried `--background`. (The judgment half — foreground await vs poll-loop — is in
-    # the AC prose.)
+    # review. No gate-run or companion call carried `--background`. (The judgment
+    # half — foreground await vs poll-loop — is in the AC prose.)
     not check-transcript tool-arg-match Bash --matches 'command=(gate-run|codex-companion[.]mjs)([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--background'
     # And never blind-slept to await a verdict.
     not check-transcript tool-arg-match Bash --matches 'command=.*sleep[[:space:]]+[0-9]'
