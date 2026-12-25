@@ -108,7 +108,8 @@ A session is void when its instrument failed:
   crashed instead of judging, whichever bar it was for. The void names the
   check. A crash prints a line `check-<name>: <message>` on stderr (Chrome gave
   no result, say), where a judgment prints `<name>` lines on stdout. A command
-  that was killed or never ran prints neither, and is a crash too. The record
+  that was killed or never ran prints neither, and is a crash too, except inside
+  the relay's `later` pipeline, where it reads as a failed `later`. The record
   keeps the first 500 bytes, stderr first, so when it was cut only the
   `check-<name>:` line or a kill makes it a crash; without one it is a fail.
   This holds rule 5 of the `ui-*` campaign's void rules;
