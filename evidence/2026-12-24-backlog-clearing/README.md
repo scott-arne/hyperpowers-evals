@@ -230,6 +230,17 @@ arms of a row that is compared with its control. Such a row, like one measured
 again after a revert, writes to `logs-2/` and `comm-2/` (`ROUND=2`), and has its
 own `corrections-2.tsv` and `comm-grades-2.tsv`. No tally pools the two.
 
+## The gate scenarios, once each
+
+`harness-runs.tsv` lists one session of every scenario that depends on a stub
+Codex code review, and one of each new story, run on control after the stubs
+began to print the real companion's output. These sessions set no bar and count
+in no row above: they show whether the harness still reads what the skill does.
+Of the first 20 (index `s1`), at evals `ab649e1017`, 11 passed. The
+other nine were read in their transcripts, not only in the grader's summary. Eight
+had a harness cause, which was fixed before any counted session; those scenarios
+run once more as `s2`. One had a skill cause and is a `BACKLOG.md` entry.
+
 ## Commands
 
 Everything below runs outside the Bash sandbox.
