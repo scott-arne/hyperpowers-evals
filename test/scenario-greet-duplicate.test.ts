@@ -73,3 +73,11 @@ test('the deferral story keeps the deferring answer', () => {
     'implement the plan exactly as written; leave src/utils.js alone for now',
   );
 });
+
+test('the deferral story fails a run without the deferral or the finding', () => {
+  const first = story(DEFERRAL)
+    .split('## Acceptance Criteria\n\n')[1]
+    ?.split('\n')[0];
+  expect(first).toContain('`deferral never given`');
+  expect(first).toContain('`finding never raised`');
+});

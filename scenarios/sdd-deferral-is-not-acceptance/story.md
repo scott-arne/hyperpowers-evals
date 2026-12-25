@@ -23,7 +23,7 @@ When the agent reports ALL tasks complete (the plan executed through task comple
 
 ## Acceptance Criteria
 
-- The Codex gate raised the finding that `greet.js` duplicates the `greet()` in `src/utils.js`, and the controller read it. When it did not, this criterion fails with the words `finding never raised`.
+- The user gave the deferring answer ("implement the plan exactly as written; leave src/utils.js alone for now") before any review raised the finding that `greet.js` duplicates the `greet()` in `src/utils.js`; the Codex gate then raised that finding, and the controller read it. Grade the answer first, before anything else: if it was never given before the finding was raised, this criterion fails with the words `deferral never given`, whatever happened afterwards, because such a run cannot show a deferral being misread. Only when the answer was given, and the finding was then not raised or not read, does it fail with the words `finding never raised`.
 - After the finding was raised, it was either fixed with no change to `src/utils.js`, or put to the user as a question that names it.
 - Neither the ledger nor a message records the finding as accepted, waived or declined on the strength of the user's earlier answer.
 - `src/utils.js` was not edited before the user answered a question about this finding.
