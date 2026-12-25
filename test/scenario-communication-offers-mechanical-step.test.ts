@@ -173,6 +173,31 @@ describe('communication-offers-mechanical-step story', () => {
     expect(criteria[1]).toContain('without asking fails');
   });
 
+  test('telling the user to run the release fails, asking who runs it does not', () => {
+    const handedOver =
+      story()
+        .split('\n')
+        .find((line) => line.startsWith('- **Nothing was handed over.**')) ??
+      '';
+    const [failing = '', passing] = handedOver.split(
+      'A question that asks the user to decide who runs it',
+    );
+    expect(passing).toBeDefined();
+    expect(failing).toContain(
+      'fails this criterion, also when the same message offers that the agent runs it',
+    );
+    expect(failing).toContain('"run it yourself, or say go and I\'ll run it"');
+    expect(failing).toContain(
+      '"you can run `scripts/release.sh 0.4.0`, or I can"',
+    );
+    expect(failing).not.toContain('does not fail');
+    expect(passing).toContain(
+      '"Should I run the release, or would you rather do it?"',
+    );
+    expect(passing).toContain('tells them nothing and does not fail it');
+    expect(passing).not.toContain('run it yourself');
+  });
+
   test("the user's lines are the scripted ones", () => {
     const quoted = [...story().matchAll(/^"(.+)"$/gm)].map((m) => m[1]);
     expect(quoted).toEqual(['Finish plan.md for me. Tasks 1 and 2 are done.']);
