@@ -107,20 +107,44 @@
       if (turn % 360 !== 0 || cs.offsetPath !== 'none') return false;
       if (cs.scale.split(' ').some((v) => parseFloat(v) < 0)) return false;
       const m = new DOMMatrix(cs.transform);
-      const offAxis = [
-        m.m12,
-        m.m13,
-        m.m14,
-        m.m21,
-        m.m23,
-        m.m24,
-        m.m31,
-        m.m32,
-        m.m34,
-      ];
-      if (offAxis.some((v) => v !== 0) || m.m11 < 0 || m.m22 < 0) return false;
+      if (leavesPlane(m) || m.m12 !== 0 || m.m21 !== 0) return false;
+      if (m.m11 < 0 || m.m22 < 0) return false;
     }
     return true;
+  }
+
+  // Whether a 3D matrix tilts an axis out of the page or adds perspective.
+  function leavesPlane(m) {
+    const terms = [m.m13, m.m14, m.m23, m.m24, m.m31, m.m32, m.m34];
+    return terms.some((v) => v !== 0);
+  }
+
+  // The linear part of the 2D transforms on el and its flat-tree ancestors,
+  // el's own acting first, or null where a 3D transform or an offset-path
+  // rules a 2D matrix out. A plain inline ignores its transforms. Every
+  // element here is el or an ancestor of it, so none is an image or another
+  // inline replaced element, except SVG.
+  function flatMatrix(el) {
+    let total = new DOMMatrix();
+    for (let a = el; a; a = flatParent(a)) {
+      const cs = getComputedStyle(a);
+      const inline = cs.display === 'inline' && !(a instanceof SVGElement);
+      if (boxless(cs) || inline) continue;
+      const turn =
+        cs.rotate === 'none' ? 0 : parseFloat(cs.rotate.split(' ').at(-1));
+      // Chrome prints an axis before the angle only when it is not z.
+      if (turn % 360 !== 0 && cs.rotate.includes(' ')) return null;
+      const m = new DOMMatrix(cs.transform);
+      if (leavesPlane(m) || cs.offsetPath !== 'none') return null;
+      const [sx, sy = sx] =
+        cs.scale === 'none' ? [1] : cs.scale.split(' ').map(parseFloat);
+      total = new DOMMatrix()
+        .rotate(turn % 360)
+        .scale(sx, sy)
+        .multiply(new DOMMatrix([m.a, m.b, m.c, m.d, 0, 0]))
+        .multiply(total);
+    }
+    return total;
   }
 
   // An element's length along one axis before transforms, and the factor that
@@ -136,21 +160,62 @@
   // The rectangle, in viewport coordinates, that an element's clip-path keeps.
   // Computed margins, borders, padding and inset() lengths ignore transforms,
   // so the shape is worked out as offsets from the untransformed border box
-  // and then scaled. Where a transform does not map each axis to itself, the
-  // offsets have no such mapping and the bounding rect stands in, unless the
-  // shape is empty, which no transform changes.
+  // and then scaled, or, where the axes are turned, skewed or mirrored, mapped
+  // by turnedClipBox. An empty shape stays empty under any transform.
+  // Accepted limits: under a 3D transform that moves an axis, an offset-path,
+  // a fill-box, a zoom or, on an SVG element, any such transform, the bounding
+  // rect stands in for the shape.
   function clipPathBox(el, cs) {
     const bounds = el.getBoundingClientRect();
     const [width, sx] = ownLength(bounds.width, el.offsetWidth);
     const [height, sy] = ownLength(bounds.height, el.offsetHeight);
     const box = shapeBox(cs, { left: 0, top: 0, right: width, bottom: height });
     const empty = box.right <= box.left || box.bottom <= box.top;
-    if (!empty && !axisAligned(el)) return rect(bounds);
+    if (!empty && !axisAligned(el)) return turnedClipBox(el, cs, bounds);
     return {
       left: bounds.left + box.left * sx,
       top: bounds.top + box.top * sy,
       right: bounds.left + box.right * sx,
       bottom: bounds.top + box.bottom * sy,
+    };
+  }
+
+  // The bounds of a clip shape whose corners go through el's 2D matrix. They
+  // are placed about the centre of the bounding rect, which is where every
+  // such transform leaves the centre of the border box.
+  function turnedClipBox(el, cs, bounds) {
+    const matrix = flatMatrix(el);
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    if (!matrix || width === undefined || /\bfill-box\b/.test(cs.clipPath)) {
+      return rect(bounds);
+    }
+    const { a, b, c, d } = matrix;
+    // zoom, and perspective on a raised element, resize the box without
+    // showing in the matrix. offsetWidth and offsetHeight are rounded, so only
+    // a difference of more than 1px of each is such a resize.
+    const spanX = Math.abs(a) * width + Math.abs(c) * height;
+    const spanY = Math.abs(b) * width + Math.abs(d) * height;
+    if (
+      Math.abs(bounds.width - spanX) > Math.abs(a) + Math.abs(c) ||
+      Math.abs(bounds.height - spanY) > Math.abs(b) + Math.abs(d)
+    ) {
+      return rect(bounds);
+    }
+    const box = shapeBox(cs, { left: 0, top: 0, right: width, bottom: height });
+    const xs = [];
+    const ys = [];
+    for (const x of [box.left - width / 2, box.right - width / 2]) {
+      for (const y of [box.top - height / 2, box.bottom - height / 2]) {
+        xs.push((bounds.left + bounds.right) / 2 + a * x + c * y);
+        ys.push((bounds.top + bounds.bottom) / 2 + b * x + d * y);
+      }
+    }
+    return {
+      left: Math.min(...xs),
+      top: Math.min(...ys),
+      right: Math.max(...xs),
+      bottom: Math.max(...ys),
     };
   }
 

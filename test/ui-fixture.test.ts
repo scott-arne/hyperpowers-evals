@@ -376,6 +376,95 @@ chromeTest(
   CHROME_TIMEOUT_MS,
 );
 
+for (const [name, transform] of [
+  ['rotate90', 'rotate(90deg)'],
+  ['rotate30', 'rotate(30deg)'],
+  ['skewx20', 'skewX(20deg)'],
+  ['mirror', 'scaleX(-1)'],
+]) {
+  chromeTest(
+    `an inset() under ${transform} cuts the dropdown`,
+    () => {
+      const r = runCli(`dropdown-turned-${name}-clip-path.html`, 'index.html', [
+        '--check',
+        'dropdown-visible',
+      ]);
+      expect(r.output).toContain('is cut by div.card');
+      expect(r.code).toBe(1);
+    },
+    CHROME_TIMEOUT_MS,
+  );
+
+  chromeTest(
+    `an inset() under ${transform} that spares the menu passes`,
+    () => {
+      const r = runCli(
+        `dropdown-turned-${name}-clip-path-open.html`,
+        'index.html',
+        ['--check', 'dropdown-visible'],
+      );
+      expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+      expect(r.code).toBe(0);
+    },
+    CHROME_TIMEOUT_MS,
+  );
+}
+
+// The expected rectangles below were read from Chrome, as the bounds of
+// zero-size children placed on the corners of each card's inset().
+chromeTest(
+  'rotate and scale on one element apply in CSS order',
+  () => {
+    const r = runCli('dropdown-rotate-scale-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('clip (120.1,62)-(344.5,222.7)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a turned card in a stretched parent maps parent last',
+  () => {
+    const r = runCli(
+      'dropdown-nested-scale-rotate-clip-path.html',
+      'index.html',
+      ['--check', 'dropdown-visible'],
+    );
+    expect(r.output).toContain('clip (126.6,85.5)-(378,189.2)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a transform on an element with no box turns nothing',
+  () => {
+    const r = runCli('dropdown-inert-transform-clip-path.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('clip (143.2,90.7)-(354.8,290.2)');
+    expect(r.code).toBe(1);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
+chromeTest(
+  'a turned clip-path under zoom keeps the border box',
+  () => {
+    const r = runCli('dropdown-turned-zoom-clip-path-open.html', 'index.html', [
+      '--check',
+      'dropdown-visible',
+    ]);
+    expect(r.output).toContain('ui-fixture: dropdown-visible: pass');
+    expect(r.code).toBe(0);
+  },
+  CHROME_TIMEOUT_MS,
+);
+
 chromeTest(
   'hidden menu fails',
   () => {
