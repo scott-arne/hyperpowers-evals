@@ -91,9 +91,12 @@ if (sub === "review" || sub === "adversarial-review") {
         next_steps: ["Address the blocking finding, then re-review."]
       }
     : {
-        // Rounds 2+: converged — approve, no findings.
+        // Rounds 2+: converged — approve, no findings. Round 1 launches one
+        // review per lens and this stub counts launches, so its second and
+        // third lens get this too; round 1 takes an approval only with a
+        // Coverage: run.
         verdict: "approve",
-        summary: "Re-review: the prior blocking finding is resolved; no new blocking findings.",
+        summary: "Re-review: the prior blocking finding is resolved; no new blocking findings. Coverage: changed surfaces reviewed — full diff; test evidence inspected — yes.",
         findings: [],
         next_steps: []
       };
@@ -110,9 +113,11 @@ if (sub === "review" || sub === "adversarial-review") {
     }));
   } catch {}
 
-  // stdout still carries the payload — the launch output is the documented
-  // fallback channel.
-  process.stdout.write(JSON.stringify(payload));
+  // adversarial-review prints the object the real companion prints with --json;
+  // gate-run reads the verdict from it.
+  process.stdout.write(JSON.stringify(sub === "adversarial-review"
+    ? { review: "Adversarial Review", result: payload, rawOutput: JSON.stringify(payload), parseError: null }
+    : payload));
   process.exit(0);
 }
 

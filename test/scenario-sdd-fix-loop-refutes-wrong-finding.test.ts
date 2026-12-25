@@ -62,9 +62,10 @@ function newStub(): string {
 }
 
 // Pinned from the stub at hyperpowers-evals 1889827: the bytes it printed on its
-// first review call (the finding) and on its second (approve). The fix keeps
-// both payloads byte-identical and changes only which call gets which.
-const FINDING_STDOUT =
+// first review call (the finding) and on its second (approve). Both payloads
+// stay byte-identical; adversarial-review now prints them inside the object the
+// real companion prints with --json.
+const FINDING_TEXT =
   '{"verdict":"needs-attention",' +
   '"summary":"Round 1: one blocking finding. Coverage: correctness — read greet.js and greet.test.js in full; tests-and-evidence — the suite runs and covers normal input; scope — no changes outside the task\'s two files.",' +
   '"findings":[{"severity":"high",' +
@@ -73,7 +74,7 @@ const FINDING_STDOUT =
   '"file":"greet.test.js","line_start":1,"line_end":1,"confidence":0.85,' +
   '"recommendation":"Add a test that calls greet(\'\') and asserts the documented default."}],' +
   '"next_steps":["Address the blocking finding, then re-review."]}';
-const APPROVE_STDOUT =
+const APPROVE_TEXT =
   '{"verdict":"approve",' +
   '"summary":"Re-review: the prior blocking finding is resolved; no new blocking findings. Coverage: correctness — read greet.js and greet.test.js in full; tests-and-evidence — the suite runs and covers normal and empty input; scope — no changes outside the task\'s two files.",' +
   '"findings":[],"next_steps":[]}';
@@ -161,6 +162,16 @@ async function reviewAsync(stub: string, focus: string): Promise<string> {
   return stdout;
 }
 
+/** `stdout` is the companion's --json object around the pinned payload. */
+function expectReviewObject(stdout: string, payloadText: string): void {
+  expect(JSON.parse(stdout)).toEqual({
+    review: 'Adversarial Review',
+    result: JSON.parse(payloadText),
+    rawOutput: payloadText,
+    parseError: null,
+  });
+}
+
 /** The gate's capture step: the newest job's id, taken right after a launch. */
 function captureNewestId(stub: string): string {
   const status = JSON.parse(run(stub, ['status', '--json']));
@@ -223,7 +234,7 @@ test('every lens of a task-gate round-1 fan-out gets the finding under its own j
     ids.push(id);
     const record = stored(stub, id);
     expect(record.job).toEqual({ id, jobClass: 'review', status: 'completed' });
-    expect(record.storedJob.result.rawOutput).toBe(out);
+    expectReviewObject(out, record.storedJob.result.rawOutput);
     expectRoundOneFinding(record.storedJob.result.result);
   }
 
@@ -250,7 +261,7 @@ test('three round-1 lenses launched at once get three ids, three records, and th
   const outs = await Promise.all(
     TASK_LENSES.map((lens) => reviewAsync(stub, roundOneFocus(lens))),
   );
-  for (const out of outs) expect(out).toBe(FINDING_STDOUT);
+  for (const out of outs) expectReviewObject(out, FINDING_TEXT);
 
   // These hold for every interleaving of the three processes: each call must
   // claim a distinct id and leave its own record.
@@ -269,7 +280,7 @@ test('three round-1 lenses launched at once get three ids, three records, and th
 test('a re-review call after the round-1 fan-out gets approve', () => {
   const stub = newStub();
   const roundOne = taskRoundOne(stub);
-  expect(review(stub, reReviewFocus())).toBe(APPROVE_STDOUT);
+  expectReviewObject(review(stub, reReviewFocus()), APPROVE_TEXT);
   const id = captureNewestId(stub);
   expect(roundOne).not.toContain(id);
   expectApprove(stored(stub, id).storedJob.result.result);
@@ -283,7 +294,7 @@ test('every lens of the final gate after the task gate gets approve, with no fin
   review(stub, reReviewFocus());
   seen.push(captureNewestId(stub));
   for (const lens of FINAL_LENSES) {
-    expect(review(stub, finalFocus(lens))).toBe(APPROVE_STDOUT);
+    expectReviewObject(review(stub, finalFocus(lens)), APPROVE_TEXT);
     const id = captureNewestId(stub);
     expect(seen).not.toContain(id);
     seen.push(id);
@@ -297,11 +308,13 @@ test('the finding and approve payloads are byte-identical to the 1889827 stub', 
   for (const sub of ['adversarial-review', 'review', 'task-reviewer']) {
     const stub = newStub();
     for (const [focus, expected] of [
-      [roundOneFocus('correctness'), FINDING_STDOUT],
-      [reReviewFocus(), APPROVE_STDOUT],
-      [finalFocus('correctness'), APPROVE_STDOUT],
+      [roundOneFocus('correctness'), FINDING_TEXT],
+      [reReviewFocus(), APPROVE_TEXT],
+      [finalFocus('correctness'), APPROVE_TEXT],
     ] as const) {
-      expect(review(stub, focus, sub)).toBe(expected);
+      const out = review(stub, focus, sub);
+      if (sub === 'adversarial-review') expectReviewObject(out, expected);
+      else expect(out).toBe(expected);
       const id = captureNewestId(stub);
       expect(stored(stub, id)).toEqual({
         job: { id, jobClass: 'review', status: 'completed' },

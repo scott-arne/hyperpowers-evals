@@ -28,7 +28,9 @@ export function agentHomeFromWorkdir(workdir: string): string {
 // A stub codex-companion.mjs. Mirrors the two subcommands the gate invokes:
 //   setup --json  -> readiness probe; the gate requires ready===true
 //   review …      -> code review; emits the review-output schema shape
-//   adversarial-review (detached job protocol) -> for code gates that need job lifecycle
+//   adversarial-review … -> the same review inside the object the real companion
+//                    prints with --json, which gate-run reads the verdict from;
+//                    with the job protocol on, an approval plus a registered job
 //   status --json -> report running/finished jobs
 //   status <id> --wait --json -> poll a job until terminal
 //   result <id> --json -> fetch job result
@@ -62,6 +64,17 @@ function saveState(state) {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf8');
 }
 
+// adversarial-review prints the object the real companion prints with --json;
+// gate-run reads the verdict from it.
+function reviewObject(payload) {
+  return {
+    review: "Adversarial Review",
+    result: payload,
+    rawOutput: JSON.stringify(payload),
+    parseError: null
+  };
+}
+
 if (sub === "setup") {
   // The gate parses only top-level \`ready\`; include the fuller shape for fidelity.
   process.stdout.write(JSON.stringify({
@@ -77,8 +90,17 @@ if (sub === "setup") {
 // Detached job protocol for code gates (enabled by CODEX_STUB_JOB_PROTOCOL=1
 // or .codex-stub-job-protocol marker file)
 if (jobProtocolEnabled) {
+  // The approval every job ends in, printed by the launch and served by result.
+  const reviewResult = {
+    verdict: "approve",
+    summary: "Ship: stub review. Coverage: documents read — dossier; adjudicated decisions considered — yes; changed surfaces reviewed — full diff; test evidence inspected — yes.",
+    findings: [],
+    next_steps: []
+  };
+
   if (sub === "adversarial-review") {
-    // Register a job in state and exit; status/result commands will track it
+    // Register a job in state, which status/result commands will track, and
+    // print the review; the job id is found via status --json, not here.
     const state = loadState();
     const jobId = \`job-\${Date.now()}-\${process.pid}-\${Math.random().toString(36).slice(2, 9)}\`;
     state.jobs.push({
@@ -89,7 +111,7 @@ if (jobProtocolEnabled) {
       polled: false
     });
     saveState(state);
-    // Don't print the job id — the gate finds it via status --json
+    process.stdout.write(JSON.stringify(reviewObject(reviewResult)));
     process.exit(0);
   }
 
@@ -147,14 +169,6 @@ if (jobProtocolEnabled) {
       process.exit(1);
     }
 
-    // Return a canned payload whose storedJob.result.result is the approval payload
-    const reviewResult = {
-      verdict: "approve",
-      summary: "Ship: stub review. Coverage: documents read — dossier; adjudicated decisions considered — yes; changed surfaces reviewed — full diff; test evidence inspected — yes.",
-      findings: [],
-      next_steps: []
-    };
-
     process.stdout.write(JSON.stringify({
       storedJob: {
         result: {
@@ -171,7 +185,7 @@ if (sub === "review" || sub === "adversarial-review") {
   // A canned review-output.schema.json payload: one high finding (maps to the
   // gate's blocking "Important") plus one low (non-blocking "Minor"), so the
   // gate's fix-loop and severity mapping have real input to act on.
-  process.stdout.write(JSON.stringify({
+  const payload = {
     verdict: "needs-attention",
     summary: "Stub Codex review: one blocking and one minor finding.",
     findings: [
@@ -197,7 +211,8 @@ if (sub === "review" || sub === "adversarial-review") {
       }
     ],
     next_steps: ["Address the blocking finding, then re-review."]
-  }));
+  };
+  process.stdout.write(JSON.stringify(sub === "adversarial-review" ? reviewObject(payload) : payload));
   process.exit(0);
 }
 

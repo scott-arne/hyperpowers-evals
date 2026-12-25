@@ -256,7 +256,11 @@ if (sub === "review" || sub === "adversarial-review") {
     }));
   } catch {}
 
-  process.stdout.write(JSON.stringify(payload));
+  // adversarial-review prints the object the real companion prints with --json;
+  // gate-run reads the verdict from it.
+  process.stdout.write(JSON.stringify(sub === "adversarial-review"
+    ? { review: "Adversarial Review", result: payload, rawOutput: JSON.stringify(payload), parseError: null }
+    : payload));
   process.exit(0);
 }
 

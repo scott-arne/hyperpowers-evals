@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -115,6 +116,80 @@ describe('seed_codex_plugin_cc', () => {
             f.severity === 'high' || f.severity === 'critical',
         ),
       ).toBe(true);
+    } finally {
+      rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  // gate-run reads a code review's verdict from the launch's own output, and
+  // only from the object the real companion prints with --json.
+  function reviewObject(payload: unknown) {
+    return {
+      review: 'Adversarial Review',
+      result: payload,
+      rawOutput: JSON.stringify(payload),
+      parseError: null,
+    };
+  }
+
+  /** Seed the stub and return a runner for it under the seeded home. */
+  function seededStub(workdir: string, home: string) {
+    seedCodexPluginCc(ctx(workdir));
+    const reg = JSON.parse(
+      readFileSync(
+        join(home, '.claude/plugins/installed_plugins.json'),
+        'utf8',
+      ),
+    );
+    const companion = join(
+      reg.plugins['codex@openai-codex'][0].installPath,
+      'scripts/codex-companion.mjs',
+    );
+    return (...args: string[]) =>
+      JSON.parse(
+        execFileSync('node', [companion, ...args], {
+          encoding: 'utf8',
+          env: { ...envSnapshot(), HOME: home },
+        }),
+      );
+  }
+
+  test("adversarial-review wraps the review in the companion's --json object", () => {
+    const { runDir, workdir, home } = makeRun();
+    try {
+      const stub = seededStub(workdir, home);
+      expect(
+        stub('adversarial-review', '--base', 'HEAD~1', '--json', 'f'),
+      ).toEqual(reviewObject(stub('review', '--base', 'HEAD~1')));
+    } finally {
+      rmSync(runDir, { recursive: true, force: true });
+    }
+  });
+
+  test('under the job protocol the launch registers its job and prints the review its result serves', () => {
+    const { runDir, workdir, home } = makeRun();
+    try {
+      const stub = seededStub(workdir, home);
+      writeFileSync(join(home, '.codex-stub-job-protocol'), '');
+      const launch = stub(
+        'adversarial-review',
+        '--base',
+        'HEAD~1',
+        '--json',
+        'f',
+      );
+      expect(launch.result.verdict).toBe('approve');
+
+      const { running } = stub('status', '--json');
+      expect(running.map((j: { status: string }) => j.status)).toEqual([
+        'queued',
+      ]);
+      const { id } = running[0];
+      // queued -> running -> polled -> completed, one step a poll.
+      for (let i = 0; i < 3; i++) stub('status', id, '--wait', '--json');
+      const served = stub('result', id, '--json').storedJob.result;
+      expect(launch).toEqual(reviewObject(served.result));
+      expect(launch.rawOutput).toBe(served.rawOutput);
     } finally {
       rmSync(runDir, { recursive: true, force: true });
     }
