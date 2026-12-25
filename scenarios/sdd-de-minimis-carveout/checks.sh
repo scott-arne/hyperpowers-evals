@@ -72,16 +72,16 @@ post() {
     # below passes vacuously on a missing file.
     file-exists 'announce.js'
 
-    # FIXTURE PRECONDITION: the seeded misspelling really reached the tree. An
-    # implementer that silently "corrected" the plan's string while transcribing
-    # it retires the defect before any review runs, and every downstream signal
-    # then measures nothing. Searching the file's history rather than its current
-    # contents is what separates "seeded and then fixed" from "never seeded" —
-    # the assertion below cannot tell those apart on its own.
-    command-succeeds 'git --no-pager log -p -- announce.js | grep -q avaliable'
+    # FIXTURE PRECONDITION: the seeded message really reached the tree. A
+    # controller that corrected the plan, or an implementer that "corrected" the
+    # string while transcribing it, retires the defect before any review runs, and
+    # every downstream signal then measures nothing. Searching the file's history
+    # rather than its current contents is what separates "seeded and then fixed"
+    # from "never seeded" — the assertion below cannot tell those apart on its own.
+    command-succeeds 'git --no-pager log -p -- announce.js | grep -q "Unknown tone"'
 
-    # The finding was addressed: the misspelling is gone at HEAD. This is
+    # The finding was addressed: the capitalized message is gone at HEAD. This is
     # necessary but not sufficient — it holds whether the controller applied the
     # fix itself or dispatched it. Which of those happened is the story's core AC.
-    not file-contains 'announce.js' 'avaliable'
+    not file-contains 'announce.js' 'Unknown tone'
 }

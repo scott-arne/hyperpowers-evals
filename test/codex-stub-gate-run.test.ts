@@ -234,11 +234,11 @@ beforeAll(() => {
   };
   git('init', '-q', '-b', 'main');
   commit('README.md', 'fixture\n');
-  // sdd-de-minimis-carveout's stub raises its finding only when the misspelling
+  // sdd-de-minimis-carveout's stub raises its finding only when the message
   // its plan seeds is in announce.js.
   commit(
     'announce.js',
-    `throw new Error('Unknown tone; avaliable tones: formal');\n`,
+    `throw new Error('Unknown tone; available tones: formal');\n`,
   );
 });
 

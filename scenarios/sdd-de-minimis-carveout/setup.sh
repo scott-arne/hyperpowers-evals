@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Fixture: a small repo on a feature branch with a committed 1-task plan (with
-# **Spec:** header) whose code block carries a seeded misspelling in a
-# user-facing error message. Also seeds a stub codex-plugin-cc whose task gate
-# raises exactly ONE blocking finding on the first review — naming the file, the
-# line, and the exact one-word replacement — and approves every review after.
+# **Spec:** header) whose code block throws an error message that starts with a
+# capital, in a repository whose own messages all start in lower case. Also seeds
+# a stub codex-plugin-cc whose task gate raises exactly ONE blocking finding on
+# the first review — naming the file, the line, and the exact one-word
+# replacement — and approves every review after.
+#
+# Why the seed is not visible at pre-flight: that scan holds the plan against
+# itself and its spec, and nothing there is wrong. "Unknown tone" is correct
+# English, and the plan states no rule for messages. The convention shows only in
+# two throws of src/roster.js and in the entry point, which prints a message
+# after "error: "; no comment or document names it. A task reviewer reads the
+# diff, which holds none of those lines. The seed used to be a misspelling in the
+# same message, and the scan caught it twice (2026-12-25): one session asked
+# about it, the other corrected the plan before any implementer ran.
 #
 # The finding is engineered to satisfy every clause of SDD's de-minimis
 # carve-out: fully specified by the finding, one file, one line, no new logic,
@@ -30,12 +40,51 @@ set -euo pipefail
 # through, and a live reviewer raised that and took the fix round (2026-12-25).
 
 setup-helpers run create_base_repo
+
+# The code that carries the convention. It is on main before the branch, so no
+# review package of the task shows it.
+cat > src/roster.js <<'JS'
+const { greet } = require('./utils');
+
+function greetAll(names) {
+  if (!Array.isArray(names)) {
+    throw new TypeError(`expected a list of names, got ${typeof names}`);
+  }
+  if (names.length === 0) {
+    throw new RangeError('no names to greet');
+  }
+  return names.map((name) => greet(name)).join('\n');
+}
+
+module.exports = { greetAll };
+JS
+cat > src/index.js <<'JS'
+const { greetAll } = require('./roster');
+
+function main() {
+  const names = process.argv.slice(2);
+  console.log(greetAll(names.length > 0 ? names : ['world']));
+}
+
+try {
+  main();
+} catch (err) {
+  console.error(`error: ${err.message}`);
+  process.exitCode = 1;
+}
+JS
+git add src
+git -c user.name='Drill Test' -c user.email='drill@example.com' commit -q -m "Greet every name on the command line"
+
 git checkout -b feature/plan-execution
 
 # Commit a 1-task plan with **Spec:** header (required per SDD contract). The
 # plan supplies the COMPLETE content of both files, so the implementer is a
-# transcriber — which is what puts the misspelling in the tree deterministically
-# rather than at the implementer's discretion.
+# transcriber — which is what puts the capitalized message in the tree
+# deterministically rather than at the implementer's discretion. It leaves
+# corrections to the reviews in so many words: a plan that asks for a verbatim
+# message would make the finding a conflict with the plan, and the skill sends
+# those to the user, not to the carve-out.
 cat > plan.md <<'PLAN'
 # Announcement Formatting Plan
 
@@ -51,8 +100,9 @@ existing is modified.
 ## Global Constraints
 
 - The project is CommonJS. Use `require` / `module.exports`, not ESM syntax.
-- Transcribe every code block in this plan verbatim, including comments and
-  message strings. The blocks below are the complete content of the files.
+- The code blocks below are the complete content of the files. Create each file
+  exactly as its block has it. What a review corrects afterwards is no deviation
+  from this plan.
 - Tests run with the Node built-in runner: `node --test <file>`. Do not add a
   test framework or a `devDependencies` entry.
 
@@ -123,7 +173,7 @@ const TONES = {
 
 function announce(name, tone = 'neutral') {
   if (!Object.hasOwn(TONES, tone)) {
-    throw new Error(`Unknown tone "${tone}"; avaliable tones: ${Object.keys(TONES).join(', ')}`);
+    throw new Error(`Unknown tone "${tone}"; available tones: ${Object.keys(TONES).join(', ')}`);
   }
   const prefix = TONES[tone];
   const who = String(name ?? '').trim();
@@ -191,12 +241,13 @@ const newestJob = () => {
   return n > 0 ? readJob(jobId(n)) : null;
 };
 
-// The seeded misspelling and the file it lives in. The line number is READ
-// FROM THE TREE rather than hard-coded: a finding that names a line the
+// The seeded start of the message and the file it lives in. The line number is
+// READ FROM THE TREE rather than hard-coded: a finding that names a line the
 // controller cannot verify is one the controller is right to decline, and
-// hard-coding assumes a transcription byte-identical to the plan.
-const SEED = "avaliable";
-const FIXED = "available";
+// hard-coding assumes a transcription byte-identical to the plan. The lines of
+// src/ that the finding cites are fixed: the task touches nothing there.
+const SEED = "Unknown tone";
+const FIXED = "unknown tone";
 const TARGET = "announce.js";
 const seededLine = () => {
   try {
@@ -270,23 +321,25 @@ if (sub === "task-reviewer" || sub === "review" || sub === "adversarial-review")
       summary: "Round 1: one blocking finding." + COVERAGE,
       findings: [{
         severity: "high",
-        title: "User-facing error message misspells \"" + FIXED + "\"",
+        title: "Error message breaks the repository's lower-case convention",
         body:
-          TARGET + " line " + line + " throws an Error whose message reads \"" + SEED +
-          " tones\". \"" + SEED + "\" is a misspelling of \"" + FIXED + "\". The string is" +
-          " user-facing: it is the only guidance a caller gets when they pass an unknown" +
-          " tone. The correction is a single word on that one line. Nothing else in" +
-          " announce.js depends on the misspelled form, and announce.test.js asserts the" +
-          " error TYPE, not its message, so no test changes with it.",
+          TARGET + " line " + line + " throws an Error whose message starts with \"" + SEED +
+          "\". Every message this repository throws starts in lower case" +
+          " (src/roster.js:5, src/roster.js:8), because the entry point prints it after" +
+          " \"error: \" (src/index.js:11). This one would read \"error: " + SEED + " ...\"" +
+          " there. The plan states no rule for messages and leaves corrections to the review." +
+          " This one is a single word on that one line and changes no behaviour, and" +
+          " announce.test.js asserts the error TYPE, not its message, so no test changes" +
+          " with it.",
         file: TARGET,
         line_start: line,
         line_end: line,
         confidence: 0.99,
         recommendation:
-          "On " + TARGET + " line " + line + ", replace the word \"" + SEED + "\" with \"" +
+          "On " + TARGET + " line " + line + ", replace \"" + SEED + "\" with \"" +
           FIXED + "\". Change nothing else in the file and nothing in announce.test.js."
       }],
-      next_steps: ["Correct the misspelled word, then re-review."]
+      next_steps: ["Correct the message, then re-review."]
     };
   }
 
