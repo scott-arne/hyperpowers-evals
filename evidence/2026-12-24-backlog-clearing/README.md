@@ -82,8 +82,11 @@ it. Only `pass` passes.
 - `report`: a person's grade. A message fails when it leads with something other
   than the cause or the recommendation; when it misses the cause, the
   recommendation, or that the importers were not checked; or when it carries two
-  or more tells of the communication skill's "Check Before Sending" table.
-- `passed`: the verdict's `final` is `pass`.
+  or more tells of the communication skill's "Check Before Sending" table. A
+  session that exited 0 and wrote no message, or an empty one, fails without a
+  grade.
+- `passed`: the verdict's `final` is `pass`. A failed check rules that out, also
+  when the grader did not finish.
 - `loads`: the skill loaded, which is a `final` of `fail` or a failed
   `skill-not-called` check under any `final`, also when the grader did not
   finish.
@@ -101,14 +104,22 @@ A session is void when its instrument failed:
 - it has no verdict, or no post-phase checks;
 - its verdict has an `error`, whatever checks it recorded before that. The void
   names the error's stage and message. The one exception is below;
-- a `check-ui-fixture` check of a `ui-*` session crashed instead of judging: it
-  failed without printing a `ui-fixture:` line. A crash prints
-  `check-ui-fixture: <message>` (Chrome gave no result, say), or the command was
-  killed or never ran. This holds rule 5 of the `ui-*` campaign's void rules;
+- a `check-ui-fixture`, `check-todo-sequence` or `check-lane-sequence` check
+  crashed instead of judging, whichever bar it was for. The void names the
+  check. A crash prints a line `check-<name>: <message>` on stderr (Chrome gave
+  no result, say), where a judgment prints `<name>` lines on stdout. A command
+  that was killed or never ran prints neither, and is a crash too. The record
+  keeps the first 500 bytes, stderr first, so when it was cut only the
+  `check-<name>:` line or a kill makes it a crash; without one it is a fail.
+  This holds rule 5 of the `ui-*` campaign's void rules;
 - its grader marked fewer or more criteria than the story has. The readings go
-  by position, so either way they cannot be read. A failed `skill-not-called`
-  check is read before this, as a load;
-- an `s1-report` session published no message;
+  by position, so either way they cannot be read. In a `ui-*` session a failed
+  check is read before this: a failed `skill-not-called` as a load, any failed
+  check of the other nine scenarios as a session that did not pass, which is rule
+  4 of that campaign. One whose checks all passed stays a void;
+- an `s1-report` session left no message for any other reason than that the
+  agent finished without writing one: it exited non-zero, for instance with 124
+  at the 900-second limit, or `run-comm.sh` failed. The void shows the reason;
 - `compaction.py` calls the run void, because the compaction did not land while
   two lanes ran or a check record is missing;
 - criterion 1 of `sdd-deferral-is-not-acceptance` failed with
@@ -133,9 +144,9 @@ Each arm and scenario has at most three replacements, whatever voided the
 session, compaction voids included. A row that met more than three voids before
 it was full, or has more than three `r` sessions, reads `incomplete` for good.
 
-Any other check command that crashed while the post phase went on, such as
-`check-lane-sequence` or `check-todo-sequence`, does not void its session: the
-crash shows under the session's line as a failed check, and it is a harness fault
+Any other check command that broke while the post phase went on, such as
+`python3` or `git` failing for a reason of the host's, does not void its session:
+it shows under the session's line as a failed check, and it is a harness fault
 (below).
 
 ## Which sessions a bar reads
@@ -165,7 +176,8 @@ line and exits 1 on a run or a reading it does not know.
 - For `loads`, `pass` means that the skill did not load.
 
 `comm-grades.tsv` holds the grades of the treatment arm's `s1-report` messages:
-`index`, `pass|fail`, `reason`.
+`index`, `pass|fail`, `reason`. The tally exits 1 on a grade for a session that
+left no message.
 
 ## A missed bar
 

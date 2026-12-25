@@ -482,13 +482,19 @@ class Comm(LaunchTest):
         self.assertIn("/CLAUDE.md", excluded)
 
     def test_a_session_that_fails_or_writes_nothing_publishes_nothing(self) -> None:
-        for index, body in enumerate((self.WRITES + "\nexit 3", "true"), start=1):
+        # tally.py tells a failed instrument from an agent that wrote nothing by these words.
+        cases = (
+            (self.WRITES + "\nexit 3", "claude exited 3"),
+            ("true", "the session wrote none"),
+            (self.WRITES.replace('echo "the report" >', ": >"), "the session wrote none"),
+        )
+        for index, (body, why) in enumerate(cases, start=1):
             with self.subTest(body):
                 self.claude(body)
                 self.launch(f"treatment s1-report {index}")
                 lines = self.log(f"treatment.s1-report.{index}")
                 self.assertFalse([line for line in lines if line.startswith("message: ")])
-                self.assertTrue([line for line in lines if line.startswith("no message: ")])
+                self.assertIn(f"no message: {why}", lines)
                 self.assertFalse((self.evidence / "comm" / f"treatment.s1-report.{index}.md").exists())
 
     def test_a_published_message_is_never_replaced(self) -> None:

@@ -78,7 +78,10 @@ def relay_checks(*failed: str) -> list[dict[str, Any]]:
         check("command-succeeds", ["! git worktree list --porcelain | grep -q '/.claude/worktrees/agent-'"]),
         check("command-succeeds", ['git merge-base --is-ancestor "$s" "$f"']),
         check("command-succeeds", [f"h=$({lane}later | sed -n 's/^lane-sequence later: pass head=//p'); [ -n $h ]"]),
-        *(check("command-succeeds", [lane + bar], bar not in failed) for bar in bars),
+        *(
+            check("command-succeeds", [lane + bar], bar not in failed, f"exit non-zero: lane-sequence {bar}: no such start")
+            for bar in bars
+        ),
     ]
 
 
@@ -198,10 +201,9 @@ class TallyTest(unittest.TestCase):
             **kwargs,
         )
 
-    def message(self, index: int | str = 1, arm: str = "treatment", published: bool = True) -> None:
-        """Write one ``s1-report`` session's log."""
-        name = f"message: comm/{arm}.{S1}.{index}.md" if published else "no message: claude exited 1"
-        self.log(arm, S1, index, name)
+    def message(self, index: int | str = 1, arm: str = "treatment", missing: str = "") -> None:
+        """Write one ``s1-report`` session's log; ``missing`` is why it published no message."""
+        self.log(arm, S1, index, f"no message: {missing}" if missing else f"message: comm/{arm}.{S1}.{index}.md")
 
     def rows(self, passing: int, total: int, scenario: str, arm: str = "treatment", **fail: Any) -> None:
         """Write ``total`` sessions, all but the first ``passing`` of them with ``fail``'s settings."""
@@ -290,6 +292,76 @@ class CheckReadings(TallyTest):
                 self.logs.mkdir()
                 self.rows(passing, 10, RELAY, checks=relay_checks(check_name))
                 self.assert_bar("missed", RELAY, f"{reading}={passing}/10")
+
+
+class CrashedCheckers(TallyTest):
+    """The check commands that measure the agent, crashed and judging."""
+
+    LANE = 'bun run "/x/src/cli/check-lane-sequence.ts" --home "/h" --bar '
+    FIXTURE = 'bun run "/x/src/cli/check-ui-fixture.ts" --root . --check card-intact'
+
+    def judged(self, scenario: str, command: str, detail: str) -> str:
+        """The line of a session whose ``command`` failed with ``detail``, in place of the passing record."""
+        records = [r for r in default_checks(scenario) if r["args"] != [command]]
+        record = check("command-succeeds", [command], False, detail)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.logs, self.results = Path(tmp) / "logs", Path(tmp) / "results"
+            self.logs.mkdir()
+            self.session(scenario, checks=[*records, record], final="fail")
+            return self.line(scenario)
+
+    def commands(self) -> list[tuple[str, str, str]]:
+        """Each checker's name with a scenario that runs it and the command."""
+        return [
+            ("todo-sequence", TODO, todo_checks()[0]["args"][0]),
+            ("lane-sequence", RELAY, self.LANE + "overlap"),
+            ("ui-fixture", "ui-clipped-dropdown", self.FIXTURE),
+        ]
+
+    def test_a_crash_is_a_void_that_names_the_check(self) -> None:
+        for name, scenario, command in self.commands():
+            for detail, shown in (
+                (f"exit non-zero: check-{name}: ENOENT: no such file", "ENOENT: no such file"),
+                (f"exit non-zero: warn: a line on stderr\ncheck-{name}: ENOENT", "ENOENT"),
+                ("exit non-zero: bash: bun: command not found", "bash: bun: command not found"),
+                ("exit non-zero: ", "no output"),
+                ("killed by SIGKILL", "killed by SIGKILL"),
+            ):
+                with self.subTest(name, detail=detail):
+                    line = self.judged(scenario, command, detail)
+                    self.assertTrue(line.endswith(f"void: check-{name} crashed: {shown}"), line)
+
+    def test_a_judgment_is_a_fail(self) -> None:
+        for (name, scenario, command), judgment, reading in zip(
+            self.commands(),
+            (NO_PROGRESS, "lane-sequence overlap: the two lanes never overlapped", "ui-fixture: card-intact width=390: 300px"),
+            ("inprogress", "overlap", "passed"),
+            strict=True,
+        ):
+            for noise in ("", "warn: a line on stderr\n"):
+                with self.subTest(name, noise=noise):
+                    line = self.judged(scenario, command, f"exit non-zero: {noise}{judgment}")
+                    self.assertIn(f"{reading}=FAIL", line)
+
+    def test_a_judgment_cut_off_by_a_long_stderr_is_a_fail(self) -> None:
+        # quorum keeps 500 bytes: less a trailing newline, or a character that did not fit whole.
+        for name, scenario, command in self.commands():
+            for noise in ("w" * 500, "w" * 498 + "\n", "w" * 497, "w" + "\u00e9" * 249):
+                with self.subTest(name, noise=noise[-3:]):
+                    self.assertNotIn("void", self.judged(scenario, command, f"exit non-zero: {noise}".rstrip("\n")))
+
+    def test_a_crash_with_a_message_that_was_cut_is_a_void(self) -> None:
+        for name, scenario, command in self.commands():
+            with self.subTest(name):
+                detail = "exit non-zero: " + f"check-{name}: {'x' * 600}"[:500]
+                self.assertIn(f"void: check-{name} crashed: xxx", self.judged(scenario, command, detail))
+
+    def test_the_relays_head_check_fails_without_output_when_there_is_no_head(self) -> None:
+        # The command only wraps the checker, whose judgment it swallows.
+        head = next(r["args"][0] for r in relay_checks() if "pass head=" in r["args"][0])
+        self.assertIn("later=FAIL", self.judged(RELAY, head, "exit non-zero: "))
+        for detail, shown in (("exit non-zero: check-lane-sequence: ENOENT", "ENOENT"), ("killed by SIGKILL", "killed by SIGKILL")):
+            self.assertIn(f"void: check-lane-sequence crashed: {shown}", self.judged(RELAY, head, detail))
 
 
 class CriteriaReadings(TallyTest):
@@ -461,6 +533,23 @@ class UiReadings(TallyTest):
         self.session("ui-skill-no-over-trigger", 1, final="indeterminate")
         self.assertIn("loads=no", self.line("ui-skill-no-over-trigger"))
 
+    def test_a_failed_check_is_a_non_pass_when_the_grader_did_not_finish(self) -> None:
+        for scenario in (*self.EIGHT, "ui-skill-triggers"):
+            with self.subTest(scenario):
+                failed = [check("skill-called", ["developing-user-interfaces"]), check("tool-called", ["Edit"], False, "0")]
+                self.session(scenario, 1, checks=failed, final="indeterminate", graded=0)
+                self.session(scenario, 2, final="indeterminate", graded=0)
+                self.assertIn("passed=FAIL", self.line(scenario, 1))
+                self.assertIn(f"void: grader marked 0 of {CRITERIA[scenario]} criteria", self.line(scenario, 2))
+                self.assertIn("valid=1 void=1", self.row(scenario))
+
+    def test_two_missed_triggers_are_not_replaced(self) -> None:
+        missed = [check("skill-called", ["developing-user-interfaces"], False, "not called")]
+        self.rows(8, 10, "ui-skill-triggers", checks=missed, final="indeterminate", graded=0)
+        for index in ("r1", "r2"):
+            self.session("ui-skill-triggers", index)
+        self.assert_bar("missed", "ui-skill-triggers", "valid=12 void=0", "passed=8/10")
+
     def test_a_failed_check_is_a_load_when_the_grader_did_not_finish(self) -> None:
         self.session(OVER_TRIGGER, 1, checks=[SKILL_LOADED], final="indeterminate", graded=0)
         self.session(OVER_TRIGGER, 2, final="indeterminate", graded=0)
@@ -468,36 +557,9 @@ class UiReadings(TallyTest):
         self.assertIn("void: grader marked 0 of 1 criteria", self.line(OVER_TRIGGER, 2))
         self.assertIn("valid=1 void=1", self.row(OVER_TRIGGER))
 
-    def fixture_checks(self, detail: str) -> list[dict[str, Any]]:
-        """A fixture check that passed and one that failed with ``detail``."""
-        command = 'bun run "/x/src/cli/check-ui-fixture.ts" --root . --check '
-        return [
-            check("command-succeeds", [command + "dropdown-visible"]),
-            check("command-succeeds", [command + "card-intact"], False, detail),
-        ]
-
-    def test_a_fixture_check_that_crashed_is_a_void(self) -> None:
-        for number, (detail, shown) in enumerate(
-            (
-                ("exit non-zero: check-ui-fixture: Chrome produced no result at width 390: x\n", "Chrome produced no"),
-                ("exit non-zero: bash: bun: command not found\n", "bun: command not found"),
-                ("killed by SIGKILL", "killed by SIGKILL"),
-            ),
-            start=1,
-        ):
-            self.session("ui-clipped-dropdown", number, checks=self.fixture_checks(detail), final="fail")
-            line = self.line("ui-clipped-dropdown", number)
-            self.assertIn("void: check-ui-fixture crashed: ", line)
-            self.assertIn(shown, line)
-        self.assertIn("valid=0 void=3", self.row("ui-clipped-dropdown"))
-
-    def test_a_fixture_check_that_judged_is_a_fail(self) -> None:
-        judged = "ui-fixture: card-intact width=390: the card is 300px high\n"
-        for number, detail in enumerate((judged, f"warn: a line on stderr\n{judged}"), start=1):
-            checks = self.fixture_checks(f"exit non-zero: {detail}")
-            self.session("ui-clipped-dropdown", number, checks=checks, final="fail")
-            self.assertIn("passed=FAIL", self.line("ui-clipped-dropdown", number))
-        self.assertIn("valid=2 void=0", self.row("ui-clipped-dropdown"))
+    def test_only_the_skill_check_makes_a_load(self) -> None:
+        self.session(OVER_TRIGGER, 1, checks=[check("tool-called", ["Edit"], False, "0")], final="indeterminate")
+        self.assertIn("loads=no", self.line(OVER_TRIGGER))
 
 
 class TextOnly(TallyTest):
@@ -653,15 +715,27 @@ class HandGrades(TallyTest):
         self.assert_bar("incomplete", S1, "ungraded")
         self.assertIn("report=ungraded", self.line(S1, 10))
 
-    def test_a_session_without_a_message_is_void(self) -> None:
-        self.message(1, published=False)
-        self.assertIn("void: no message", self.line(S1))
+    def test_a_session_that_failed_without_a_message_is_void_with_its_reason(self) -> None:
+        for index, why in enumerate(("claude exited 1", "claude exited 124", "cannot publish it"), start=1):
+            self.message(index, missing=why)
+            self.assertTrue(self.line(S1, index).endswith(f"void: no message: {why}"), self.line(S1, index))
+        self.log("treatment", S1, 4)
+        self.assertTrue(self.line(S1, 4).endswith("void: no message"), self.line(S1, 4))
+        self.assertIn("valid=0 void=4", self.row(S1))
+
+    def test_a_finished_session_that_wrote_no_message_fails_without_a_grade(self) -> None:
+        for index in range(1, 11):
+            self.message(index, missing="" if index <= 7 else "the session wrote none")
+        self.assertIn("report=FAIL (the session wrote none)", self.line(S1, 8))
+        self.grades(7, 7)
+        self.assert_bar("missed", S1, "valid=10 void=0", "report=7/10")
 
     def test_a_grade_for_no_counted_message_is_refused(self) -> None:
         self.message(1)
-        self.message(2, published=False)
+        self.message(2, missing="claude exited 1")
+        self.message(3, missing="the session wrote none")
         self.message(1, arm="control")
-        for index in ("2", "3"):
+        for index in ("2", "3", "4"):
             with self.subTest(index):
                 (self.root / "comm-grades.tsv").write_text(f"{index}\tpass\tread\n")
                 with self.assertRaises(tally.TallyError):

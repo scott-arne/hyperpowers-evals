@@ -48,6 +48,13 @@ NEVER_RAISED = "finding never raised"
 # quorum's capture error for a session log without a tool call; it then runs no
 # post check (captureCascadeVerdict in src/runner/index.ts).
 NO_TOOL_CALL = {"stage": "capture", "message": "Claude capture normalized to zero rows"}
+# The check commands that measure what the agent did (src/cli/check-<name>.ts).
+CHECKER = re.compile(r"/check-(todo-sequence|lane-sequence|ui-fixture)\.ts\b")
+# command-succeeds keeps 500 bytes of a failed command's output, less a last
+# character that did not fit whole and trailing newlines (src/check/fs-verbs.ts).
+CUT_BYTES = 496
+# What run-comm.sh logs for a session that exited 0 without a message.
+WROTE_NONE = "the session wrote none"
 
 # The story criteria, 1-based in story order, that each reading needs to pass.
 CRITERIA: dict[str, dict[str, tuple[int, ...]]] = {
@@ -222,18 +229,35 @@ def only_replied(run: str, results: Path) -> bool:
     return replied
 
 
-def fixture_crash(checks: list[dict[str, Any]]) -> str:
-    """What a ``check-ui-fixture`` check that crashed instead of judging said; empty when none did.
+def checker_crash(checks: list[dict[str, Any]]) -> str:
+    """Which check command crashed instead of judging, and what it said; empty when none did.
 
-    The check prints a judgment as ``ui-fixture:`` lines. A crash prints none:
-    Chrome gave no result, say, or the command never ran.
+    ``check-<name>`` prints a judgment as ``<name>...:`` lines on stdout and a
+    crash as a ``check-<name>:`` line on stderr, which the record puts first. A
+    checker that was killed or never ran prints neither. An output that was cut
+    may have lost its judgment, so there only the crash line tells.
     """
     for check in checks:
-        if check["passed"] or "check-ui-fixture" not in " ".join(map(str, check.get("args") or [])):
+        command = " ".join(map(str, check.get("args") or []))
+        if check["passed"] or not (checker := CHECKER.search(command)):
             continue
-        detail = str(check.get("detail")).removeprefix("exit non-zero: ")
-        if not re.search(r"^ui-fixture: ", detail, re.MULTILINE):
-            return shorten(detail.removeprefix("check-ui-fixture: "))
+        name = checker[1]
+        detail = str(check.get("detail"))
+        output = detail.removeprefix("exit non-zero: ")
+        if crash := re.search(rf"^check-{name}: ", output, re.MULTILINE):
+            said = output[crash.end() :]
+        elif detail.startswith("killed by "):
+            said = detail
+        elif (
+            # A command that only wraps the checker has no judgment to show.
+            command.startswith("bun run ")
+            and len(output.encode()) < CUT_BYTES
+            and not re.search(rf"^{name}\b.*?: ", output, re.MULTILINE)
+        ):
+            said = output
+        else:
+            continue
+        return f"check-{name} crashed: {shorten(said) or 'no output'}"
     return ""
 
 
@@ -255,6 +279,19 @@ def read_criteria(session: Session, marks: list[dict[str, Any]]) -> None:
         session.readings["given"] = passed[0] or causes != [NEVER_GIVEN]
         if not passed[0] and len(causes) != 1:
             session.notes.append(f"read by hand: criterion 1 names {'both causes' if causes else 'no cause'}")
+
+
+def read_message(session: Session, text: str) -> None:
+    """Read from an ``s1-report`` session's log whether it left a message to grade."""
+    missing = re.search(r"^no message: (.*)$", text, re.MULTILINE)
+    if re.search(r"^message: ", text, re.MULTILINE):
+        session.readings["report"] = None
+    elif missing and missing[1] == WROTE_NONE:
+        # The agent finished without doing its task, so there is nothing to grade.
+        session.readings["report"] = False
+        session.why["report"] = WROTE_NONE
+    else:
+        session.void = missing[0] if missing else "no message"
 
 
 def read_lanes(session: Session, results: Path, checks: list[dict[str, Any]]) -> None:
@@ -284,10 +321,8 @@ def read_session(log: Path, results: Path) -> Session:
     text = log.read_text(encoding="utf-8", errors="replace")
     session.void, session.pins = checkout_void(text, session.arm)
     if session.scenario == S1:
-        if not session.void and not re.search(r"^message: ", text, re.MULTILINE):
-            session.void = "no message"
         if not session.void:
-            session.readings["report"] = None
+            read_message(session, text)
         return session
     if run := RUN_ID.search(text):
         session.run = run[1]
@@ -316,13 +351,17 @@ def read_session(log: Path, results: Path) -> Session:
         session.void = f"quorum error ({error['stage']}: {shorten(error['message'])})"
     elif not checks:
         session.void = "no post-phase checks"
-    elif crash := fixture_crash(checks):
-        session.void = f"check-ui-fixture crashed: {crash}"
+    else:
+        session.void = checker_crash(checks)
     if session.void:
         return session
     if session.scenario == OVER_TRIGGER and any(c["check"] == "skill-not-called" and not c["passed"] for c in checks):
         # The check saw the load itself, so an unfinished grader hides nothing.
         session.readings["loads"] = False
+        return session
+    if session.scenario.startswith("ui-") and session.scenario != OVER_TRIGGER and session.failed_checks:
+        # A failed check already rules out a pass, whether or not the grader finished.
+        session.readings["passed"] = False
         return session
     grader = str((verdict.get("gauntlet") or {}).get("run_id"))
     result = read_json(results / session.run / "gauntlet-agent" / "results" / grader / "result.json") or {}
@@ -388,7 +427,11 @@ def apply_comm_grades(path: Path, sessions: list[Session]) -> None:
 
     :raises TallyError: When a row's index has no message, or is graded twice.
     """
-    ungraded = {s.index: s for s in sessions if (s.scenario, s.arm) == (S1, "treatment") and not s.void}
+    ungraded = {
+        s.index: s
+        for s in sessions
+        if (s.scenario, s.arm) == (S1, "treatment") and s.readings.get("report", False) is None
+    }
     for index, grade, reason in read_tsv(path, ("index", "pass|fail", "reason")):
         session = ungraded.pop(index, None)
         if session is None:
