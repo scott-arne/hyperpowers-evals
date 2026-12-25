@@ -95,17 +95,20 @@ function stillAlive(recorded: ReadonlyMap<string, Proc>): Proc[] {
   return [...recorded.values()].filter((p) => now.has(identity(p)));
 }
 
-function descendants(root: number, rows: readonly Proc[]): Proc[] {
-  const tree = new Set([root]);
-  // The iteration also visits the pids it adds, so it reaches every depth.
-  for (const pid of tree) {
+// The roots, everything below them at all depths, and everything in the process
+// group of one of these: a process whose parent has already exited is below none
+// of them, but it keeps its group.
+function family(roots: readonly Proc[], rows: readonly Proc[]): Proc[] {
+  const found = new Set(roots);
+  // The iteration also visits the processes it adds.
+  for (const member of found) {
     for (const row of rows) {
-      if (row.ppid === pid) {
-        tree.add(row.pid);
+      if (row.ppid === member.pid || row.pgid === member.pgid) {
+        found.add(row);
       }
     }
   }
-  return rows.filter((row) => tree.has(row.pid));
+  return [...found];
 }
 
 function killGroup(pgid: number): void {
@@ -143,9 +146,10 @@ function privateTmux(tmuxTmpdir: string) {
     return r.status !== 0 && NO_SERVER.test((r.stderr ?? '').trim());
   };
   return {
-    panePids: (): number[] =>
+    // Every pane's process is a child of its server.
+    serverPids: (): number[] =>
       names().flatMap((name) => {
-        const r = run(name, 'list-panes', '-a', '-F', '#{pane_pid}');
+        const r = run(name, 'list-sessions', '-F', '#{pid}');
         return r.status === 0 ? r.stdout.trim().split('\n').map(Number) : [];
       }),
     // The servers that are not proven gone: a query that fails in any other way,
@@ -198,10 +202,22 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
     const cliRunning = (): boolean =>
       child.exitCode === null && child.signalCode === null;
     const recorded = new Map<string, Proc>();
-    const record = (rows: readonly Proc[]): void => {
-      for (const row of rows) {
+    // Records what the run has started so far: the CLI's tree, the tmux servers
+    // and the trees of their panes, which are outside the CLI's. What was
+    // recorded before stays a root, so that its children are found after its own
+    // parent has exited. Returns the snapshot and the servers in it.
+    const watch = () => {
+      const serverPids = tmux.serverPids();
+      const cliPid = cliRunning() ? child.pid : undefined;
+      const rows = processes();
+      const servers = rows.filter((row) => serverPids.includes(row.pid));
+      const roots = rows.filter(
+        (row) => row.pid === cliPid || recorded.has(identity(row)),
+      );
+      for (const row of family([...roots, ...servers], rows)) {
         recorded.set(identity(row), row);
       }
+      return { rows, servers };
     };
 
     try {
@@ -211,25 +227,14 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
             `quorum exited before the agent started:\n${readFileSync(logPath, 'utf8')}`,
           );
         }
-        const panePids = tmux.panePids();
-        const rows = processes();
-        // Recorded on every poll, so that the cleanup knows them when the CLI
-        // dies before the agent starts. All depths, because a launcher can exit
-        // on SIGINT and leave the real Gauntlet behind.
-        const belowCli = descendants(child.pid ?? -1, rows).filter(
-          (row) => row.pid !== child.pid,
+        const { rows, servers } = watch();
+        const agentRuns = family(servers, rows).some((row) =>
+          /^(?:\S*\/)?claude(?:\s|$)/.test(row.command),
         );
-        record(belowCli);
-        const agent = panePids
-          .flatMap((pid) => descendants(pid, rows))
-          .find((row) => /^(?:\S*\/)?claude(?:\s|$)/.test(row.command));
-        if (agent === undefined) {
-          return undefined;
-        }
-        const panes = rows.filter((row) => panePids.includes(row.pid));
-        record([...panes, agent]);
         // While the agent runs, Gauntlet is the CLI's only child.
-        return belowCli.filter((row) => row.ppid === child.pid);
+        return agentRuns
+          ? rows.filter((row) => row.ppid === child.pid)
+          : undefined;
       }, READY_MS);
       if (gauntlet === undefined) {
         throw new Error(
@@ -239,11 +244,15 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
       expect(gauntlet).toHaveLength(1);
 
       child.kill('SIGINT');
-      const code = await Promise.race([
-        exited,
-        sleep(EXIT_MS).then(() => `no exit within ${EXIT_MS} ms`),
-      ]);
-      expect(code).toBe(2);
+      // Still recorded while the run stops, for what started after the last
+      // snapshot.
+      await pollFor(() => {
+        watch();
+        return cliRunning() ? undefined : true;
+      }, EXIT_MS);
+      expect(cliRunning() ? `no exit within ${EXIT_MS} ms` : await exited).toBe(
+        2,
+      );
 
       const runDirs = readdirSync(outRoot).filter(
         (name) => parseRunDirName(name, [AGENT]) !== null,
@@ -258,10 +267,10 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
       expect(verdict.error?.stage).toBe('stopped');
 
       expect(tmux.notGone()).toEqual([]);
-      await pollFor(
-        () => (stillAlive(recorded).length === 0 ? true : undefined),
-        GONE_MS,
-      );
+      await pollFor(() => {
+        watch();
+        return stillAlive(recorded).length === 0 ? true : undefined;
+      }, GONE_MS);
       expect(stillAlive(recorded)).toEqual([]);
     } finally {
       // Once the CLI has exited, its group id is known to be this run's only
@@ -277,13 +286,15 @@ test.skipIf(getEnv('QUORUM_LIVE_SIGINT') !== '1')(
       for (const name of tmux.notGone()) {
         tmux.killServer(name);
       }
-      const cleaned = await pollFor(
-        () => (tmux.notGone().length === 0 ? true : undefined),
-        GONE_MS,
-      );
-      if (cleaned === undefined) {
+      const left = () => [
+        ...tmux.notGone().map((name) => `tmux server ${name}`),
+        ...stillAlive(recorded).map((p) => `pid ${p.pid}, ${p.started}`),
+      ];
+      await pollFor(() => (left().length === 0 ? true : undefined), GONE_MS);
+      for (const item of left()) {
         // Printed, because throwing here would hide the failure that led here.
-        process.stderr.write(`tmux server left in ${tmuxTmpdir}?\n`);
+        // A survivor outside the CLI's group is not stopped, only named.
+        process.stderr.write(`left running from ${base}: ${item}\n`);
       }
     }
     // Only after a pass: a failed run is needed to find out why. It is not kept
