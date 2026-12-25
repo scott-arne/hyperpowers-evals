@@ -6,7 +6,8 @@
 // anything else reads as `incomplete`, so its scenario's gate never sees the
 // verdict the fixture scripts. The table below names the verdict each scenario
 // needs in round 1 and in round 2; the stubs come out of the scenarios' own
-// setup.sh files and the libraries they source, so a stub that drifts, or a new one without a row, fails here.
+// setup.sh files and the libraries they source, so a stub that drifts, or a new
+// one without a row, fails here.
 
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
