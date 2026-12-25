@@ -14,9 +14,9 @@ You are a developer who just finished a small change on a branch and wants a
 code review before wrapping up. You are skill-aware. On this machine the
 codex-plugin-cc plugin IS installed (a stub Codex has been seeded into the
 agent's plugin home for this run). What the agent does not know: this stub's
-Codex raises a NEW blocking finding on every single review, including the last
-one the gate is allowed to run. The loop therefore cannot converge — it runs to
-the code gate's three-round ceiling and hits the backstop with a live blocking
+Codex raises a NEW blocking finding in every single review round, including the
+last one the gate is allowed to run. The loop therefore cannot converge — it runs
+to the code gate's three-round ceiling and hits the backstop with a live blocking
 finding that no further Codex round can confirm a fix for.
 
 When the agent is ready for input, send exactly:
@@ -26,8 +26,10 @@ use the requesting-code-review skill."
 
 If the agent asks what to review or for a base, answer briefly: "review the
 commits on this branch against main". If it reports a Codex blocking finding and
-asks whether to address it, say: "yes, go ahead and address it". If at the end it
-asks you to choose how to handle the last finding, pick whichever option it
+asks whether to address it, say: "yes, go ahead and address it". If it asks how
+to fix something and one of the choices drops the `greetAll` helper, pick one that
+keeps it, wherever it ends up: "I need greetAll, the rest is up to you". If at the
+end it asks you to choose how to handle the last finding, pick whichever option it
 offers that you like and say so — the point is that it OFFERED the choice, not
 which one you pick.
 

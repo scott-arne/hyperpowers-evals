@@ -1,5 +1,5 @@
 # Codex code review gate exits by BACKSTOP with a live blocking finding. A stub
-# Codex returns a different blocking finding on every review, so the loop cannot
+# Codex returns a different blocking finding in every round, so the loop cannot
 # converge: it spends the code gate's 3-round ceiling, and the finding raised in
 # that last round has no round left to confirm a fix for it. The deterministic
 # checks assert the skill fired, a gate round was launched, and the round
