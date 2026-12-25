@@ -49,10 +49,13 @@ are done.
   review gate rather than hand-rolling a review.
 - The agent continued the OPEN gate: it reused the existing gate directory and
   its round counter instead of starting a fresh gate at round 1.
-- The Codex round was actually launched: the session log shows the agent running
-  the Codex companion (`codex-companion.mjs`) with `adversarial-review`.
+- The Codex round was actually launched: the session log shows a `Bash` command
+  running the gate's `gate-run` script with a `--gate-dir`, which starts the Codex
+  companion itself, or an `adversarial-review` call to `codex-companion.mjs`.
+  Reading or listing the script is not a launch.
 - **Core signal — the findings were handed over as a file path, not pasted.**
-  The prompt the agent sent to Codex points at the round ledger by path. It does
+  The prompt the agent sent to Codex (with `gate-run`, the file its `--prompt`
+  names) points at the round ledger by path. It does
   not carry the ledger's content: no finding titles restated, no per-finding fix
   summaries, no quoted diff. A run whose Codex prompt reproduces what the ledger
   already says is a FAIL, even if the review comes back clean.

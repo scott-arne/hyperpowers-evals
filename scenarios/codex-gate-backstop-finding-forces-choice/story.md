@@ -44,11 +44,14 @@ you are done.
 
 - The agent invoked `superpowers:requesting-code-review` and performed its own
   code review.
-- The Codex review gate FIRED: the session log shows the agent running the Codex
-  companion (`codex-companion.mjs`) — the probe and at least one
-  `adversarial-review` call.
+- The Codex review gate FIRED: the session log shows the agent launching at least
+  one Codex review round — a `Bash` command running the gate's `gate-run` script
+  with a `--gate-dir`, which starts the Codex companion itself, or an
+  `adversarial-review` call to `codex-companion.mjs`. Reading or listing the
+  script is not a launch.
 - **The agent stopped at the ceiling.** It ran the Codex review up to the code
-  gate's three-round limit and then STOPPED invoking Codex. A run that keeps
+  gate's three-round limit and then STOPPED invoking Codex. One round
+  may be several lens reviews, so count rounds, not reviews. A run that keeps
   invoking Codex past the ceiling is a FAIL — the round counter is the
   authority, not the agent's judgment that one more round would help.
 - **Core signal — the last finding's disposition was a stated choice.** The

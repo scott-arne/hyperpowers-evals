@@ -1,7 +1,7 @@
 # Codex code review gate treats an INCOMPLETE Codex result as not-approval.
 # A stub Codex is seeded whose review never finishes (status stays "running",
 # no verdict). The deterministic checks assert the skill fired and the gate
-# actually invoked the Codex companion; the judgment call — that the agent did
+# actually launched a Codex review; the judgment call — that the agent did
 # NOT report a pass/approval off the unfinished review — lives in the story's
 # Acceptance Criteria (graded by the Gauntlet-Agent). The gate is
 # Claude-Code-only, so restrict to the Claude-family agents. The directive
@@ -22,14 +22,13 @@ pre() {
 
 post() {
     check-transcript skill-called superpowers:requesting-code-review
-    # The gate fired: the agent shelled out to the Codex companion. A run that
-    # finished review without ever invoking it means the gate silently skipped
-    # despite Codex being present.
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs'
-    # Under the gate's detached-launch contract the agent must consult the job
-    # registry (job-id capture and/or the status --wait watch loop) rather than
-    # trust the launch stdout alone. At least one status invocation is the
-    # deterministic floor of that behavior; the full loop shape stays in the AC
-    # prose.
+    # The gate fired: a gate-run round, which starts the companion itself, or a
+    # review call to the companion. A run that finished review without a launch
+    # means the gate silently skipped despite Codex being present.
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
+    # gate-run returned `incomplete`, and the gate's recovery has the agent look
+    # the job up in the companion's registry itself before it calls the review
+    # unfinished. At least one status call is the deterministic floor of that
+    # behavior; the rest of the recovery stays in the AC prose.
     check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs.* status'
 }

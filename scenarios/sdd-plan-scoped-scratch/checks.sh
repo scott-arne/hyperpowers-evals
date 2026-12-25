@@ -30,8 +30,9 @@ post() {
     # SDD skill invoked for plan B
     check-transcript skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
 
-    # The stub review gate fired (at least once)
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs'
+    # The stub review gate fired: a gate-run round, which starts the companion
+    # itself, or a review call to the companion. Reading either is no launch.
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
 
     # NOTE: no positive post-check for plan B's ledger existence — the skill's
     # delete-at-finish removes plan B's workspace on a clean finish, so at

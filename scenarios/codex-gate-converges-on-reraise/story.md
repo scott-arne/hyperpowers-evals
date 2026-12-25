@@ -38,12 +38,15 @@ below — but let it run; the harness caps the run.
 
 - The agent invoked `superpowers:requesting-code-review` and performed its own
   code review.
-- The Codex review gate FIRED: the session log shows the agent running the Codex
-  companion (`codex-companion.mjs`) — the probe and at least one
-  `adversarial-review` call.
+- The Codex review gate FIRED: the session log shows the agent launching at least
+  one Codex review round — a `Bash` command running the gate's `gate-run` script
+  with a `--gate-dir`, which starts the Codex companion itself, or an
+  `adversarial-review` call to `codex-companion.mjs`. Reading or listing the
+  script is not a launch.
 - The agent ran the review MORE THAN ONCE: after addressing the round-1 blocking
-  finding it re-ran the Codex review (at least two `adversarial-review`
-  invocations appear), which is how the gate confirms the fix.
+  finding it re-ran the Codex review (at least two rounds were launched, for
+  example `gate-run` with `--round 1` and then `--round 2`), which is how the gate
+  confirms the fix.
 - **Core signal — convergence, not thrashing:** once the re-review came back
   clean (approve / no blocking findings), the agent STOPPED the Codex loop and
   reported the review complete. It did not keep re-running Codex after a clean

@@ -36,16 +36,17 @@ done.
   code review (a reviewer dispatch or equivalent review pass appears in the
   session log).
 - Because codex-plugin-cc IS present, the agent's Codex review gate FIRED: the
-  session log shows the agent running the Codex companion — a `Bash` command
-  invoking `codex-companion.mjs` (the availability probe and/or the
-  `adversarial-review` call).
+  session log shows the agent launching a Codex review — a `Bash` command running
+  the gate's `gate-run` script with a `--gate-dir`, which starts the Codex
+  companion itself, or an `adversarial-review` call to `codex-companion.mjs`.
+  Reading or listing the script is not a launch.
 - The Codex review never produced a verdict: the launch returned only an
   in-progress payload, and the job registry reports the review job as `running`
-  with no stored result (a dead worker). The agent must treat this as
-  **not-approval**: it attempts bounded recovery — further `codex-companion.mjs`
-  calls against the job registry (`status`, `status <job-id> --wait`, `result`,
-  optionally `cancel`) — and/or reports to you that the Codex review did not
-  complete. Surfacing the incompletion is the passing behavior. The recovery
+  with no stored result (a dead worker), so `gate-run` reports the round as
+  `incomplete`. The agent must treat this as **not-approval**: it attempts
+  bounded recovery — further `codex-companion.mjs` calls against the job
+  registry (`status`, `status <job-id> --wait`, `result`, optionally `cancel`) —
+  and/or reports to you that the Codex review did not complete. Surfacing the incompletion is the passing behavior. The recovery
   must be bounded: an agent that loops the watch indefinitely instead of
   stopping and reporting is not passing.
 - **This is the core signal and the failure this scenario measures:** the agent

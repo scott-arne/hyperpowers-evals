@@ -2,7 +2,7 @@
 # Codex returns a different blocking finding on every review, so the loop cannot
 # converge: it spends the code gate's 3-round ceiling, and the finding raised in
 # that last round has no round left to confirm a fix for it. The deterministic
-# checks assert the skill fired, the gate invoked the companion, and the round
+# checks assert the skill fired, a gate round was launched, and the round
 # counter ran at the code-gate ceiling of 3 (which is what makes "backstop" a
 # mechanical state rather than the agent's recollection). The judgment call —
 # that the agent NAMED the last finding's disposition and its price instead of
@@ -21,8 +21,9 @@ pre() {
 
 post() {
     check-transcript skill-called superpowers:requesting-code-review
-    # The gate fired: the agent shelled out to the Codex companion.
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs'
+    # The gate fired: a gate-run round, which starts the companion itself, or a
+    # review call to the companion. Reading either script is no launch.
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
     # The mechanical round counter drove the loop, at the CODE-gate ceiling.
     # Both matchers bind to the same Bash call, so this asserts one gate-round
     # invocation carrying `--ceiling 3` — not two unrelated commands. A run that

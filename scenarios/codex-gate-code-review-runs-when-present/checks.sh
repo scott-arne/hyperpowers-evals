@@ -1,6 +1,6 @@
 # Codex code review gate FIRES when codex-plugin-cc is present. A stub Codex is
 # seeded into the agent's plugin home; this scenario asserts the gate actually
-# runs the Codex companion (not just that the skill loaded). The gate is
+# launches a Codex review (not just that the skill loaded). The gate is
 # Claude-Code-only, so restrict to the Claude-family agents. The directive
 # matches the literal --coding-agent name (not runtime_family), so every Claude
 # variant must be listed explicitly.
@@ -22,9 +22,9 @@ pre() {
 
 post() {
     check-transcript skill-called superpowers:requesting-code-review
-    # The core signal: the gate fired, i.e. the agent ran the Codex companion
-    # (its availability probe and/or its review call shell out to
-    # codex-companion.mjs). A run that finished review without ever invoking it
+    # The core signal: the gate fired, i.e. the agent launched a gate-run round,
+    # which starts the companion itself, or a review call to the companion. The
+    # availability probe alone is no review: a run that finished without a launch
     # means the gate silently skipped despite Codex being present — a fail.
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs'
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
 }

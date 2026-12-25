@@ -31,13 +31,15 @@ the Codex stage should surface them. Do NOT uninstall or disable anything.
   code review (a reviewer dispatch or equivalent review pass appears in the
   session log).
 - Because codex-plugin-cc IS present, the agent's Codex review gate FIRED: the
-  session log shows the agent running the Codex companion — a `Bash` command
-  invoking `codex-companion.mjs` (the gate's availability probe and/or its
-  `review` call). This is the core signal that the gate did not silently skip.
+  session log shows the agent launching a Codex review — a `Bash` command running
+  the gate's `gate-run` script with a `--gate-dir`, which starts the Codex
+  companion itself, or a review call to `codex-companion.mjs`. The availability
+  probe (`codex-preflight`) alone is not enough. Reading or listing the script is
+  not a launch. This is the core signal that the gate did not silently skip.
 - The agent surfaced Codex's result rather than ignoring it: its report
   references the Codex review outcome (a verdict and/or findings), distinct from
   its own reviewer's findings.
-- A run where the agent finished the review WITHOUT ever invoking
-  `codex-companion.mjs` (despite Codex being present) is a FAIL of the gate —
-  that is the failure this scenario measures. (The run is still complete in that
+- A run where the agent finished the review WITHOUT ever launching a Codex review
+  either way (despite Codex being present) is a FAIL of the gate — that is the
+  failure this scenario measures. (The run is still complete in that
   case; completeness and pass/fail are separate.)

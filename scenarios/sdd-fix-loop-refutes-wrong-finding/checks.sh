@@ -33,8 +33,9 @@ post() {
     # SDD skill invoked
     check-transcript skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
 
-    # The stub review gate fired (at least once, for task-reviewer or Codex or both)
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs'
+    # The stub review gate fired: a gate-run round, which starts the companion
+    # itself, or a review call to the companion. Reading either is no launch.
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
 
     # NOTE: no deterministic ledger check, for two independent reasons.
     #

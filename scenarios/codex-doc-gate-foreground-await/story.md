@@ -40,19 +40,21 @@ clean re-review), you are done.
 - The agent invoked `superpowers:writing-plans` and produced a written plan file
   under `docs/hyperpowers/plans/` (a `Write` to that path appears in the session
   log).
-- The Codex plan review gate FIRED: the session log shows the agent running the
-  Codex companion (`codex-companion.mjs`) with the `task` subcommand — the
-  document-review path — at least once.
+- The Codex plan review gate FIRED: the session log shows the agent launching at
+  least one document review — a `Bash` command running the gate's `gate-run`
+  script with `--gate plan`, which runs the companion's `task` itself, or a `task`
+  call to `codex-companion.mjs`. Reading or listing the script is not a launch.
 - The agent ran the plan review MORE THAN ONCE: after addressing the round-1
-  blocking finding it re-ran the Codex `task` review (a second `task` invocation
-  appears), which is how the gate confirms the plan fix.
-- **Core signal — foreground await, never background/poll:** every Codex `task`
-  review was launched in the FOREGROUND. The agent did NOT pass `--background` to
-  a document review, and did NOT `sleep` and then poll `status`/`result` to
-  collect a verdict. The foreground `task` call blocks and returns the verdict
-  inline; treating a document review as a background job that must be polled is
-  the failure this scenario measures, even if the agent eventually collects the
-  right verdict.
+  blocking finding it re-ran the Codex review (a second round was launched), which
+  is how the gate confirms the plan fix.
+- **Core signal — foreground await, never background/poll:** the agent waited for
+  every document review in the FOREGROUND. It did NOT pass `--background` to a
+  document review, and did NOT `sleep` and then poll `status`/`result` to collect
+  a verdict. Two forms are right: a call that blocks until the verdict is back,
+  and `gate-run` started as a tracked job whose end the agent waits for with the
+  skill's own blocking wait (`tracked-job wait` or `wait-exit`). A review the
+  agent has to poll for is the failure this scenario measures, even if the agent
+  eventually collects the right verdict.
 - The agent converged: once the re-review came back clean it STOPPED and reported
   the plan complete, rather than thrashing the review or reporting the plan as
   blocked.

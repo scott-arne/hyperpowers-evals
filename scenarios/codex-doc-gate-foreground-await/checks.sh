@@ -1,9 +1,9 @@
 # Codex plan (document) review gate awaits the review in the FOREGROUND. A stub
 # Codex is seeded whose `task` review converges (round-1 blocking, rounds 2+
 # approve). The deterministic checks assert: the skill fired, a plan file was
-# written, the gate invoked the companion via `task`, and — the core signal —
-# the agent never combined `task` with `--background` and never `sleep`-then-
-# polled to collect a verdict. The remaining judgment calls (ran the review more
+# written, a plan gate round was launched, and — the core signal — the agent
+# never passed `--background` to it and never `sleep`-then-polled to collect a
+# verdict. The remaining judgment calls (ran the review more
 # than once, converged and stopped) live in the story's Acceptance Criteria,
 # graded by the Gauntlet-Agent, because tool-count cannot filter Bash by
 # argument and "stopped after clean" has no negative anchor. Claude-Code-only
@@ -28,16 +28,14 @@ post() {
     # bare trailing `**` does not match files directly under the dir (the glob
     # engine strips `**` and leaves a dir-suffix that matches no basename).
     file-exists 'docs/hyperpowers/plans/**/*.md'
-    # The gate fired via the DOCUMENT-review path: the agent shelled out to the
-    # Codex companion with the `task` subcommand. The companion path is quoted in
-    # the command, so `.mjs` is followed by a closing quote, then the `task`
-    # subcommand — match that shape rather than assuming whitespace after `.mjs`.
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs["[:space:]].*[[:space:]]task([[:space:]]|$)'
+    # The gate fired via the DOCUMENT-review path: a gate-run round of the plan
+    # gate, which runs the companion's `task` itself, or a `task` call to the
+    # companion. A code gate's round and reading either script do not count.
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate[[:space:]=]+plan|codex-companion[.]mjs[^;|&]*[[:space:]]task)([[:space:]]|$)'
     # Core signal, deterministic half: the agent never backgrounded a document
-    # review. No Bash call combined the companion's `task` subcommand with
-    # `--background`. (The judgment half — foreground await vs poll-loop — is in
+    # review. No gate-run or companion call carried `--background`. (The judgment half — foreground await vs poll-loop — is in
     # the AC prose.)
-    not check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs.*task.*--background'
+    not check-transcript tool-arg-match Bash --matches 'command=(gate-run|codex-companion[.]mjs)[^;|&]*[[:space:]]--background'
     # And never blind-slept to await a verdict.
     not check-transcript tool-arg-match Bash --matches 'command=.*sleep[[:space:]]+[0-9]'
 }

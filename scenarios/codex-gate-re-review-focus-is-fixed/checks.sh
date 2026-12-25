@@ -36,7 +36,9 @@ pre() {
 
 post() {
     check-transcript skill-called hyperpowers:requesting-code-review
-    check-transcript tool-arg-match Bash --matches 'command=codex-companion[.]mjs'
+    # The gate fired: a gate-run round, which starts the companion itself, or a
+    # review call to the companion. Reading either script is no launch.
+    check-transcript tool-arg-match Bash --matches 'command=(gate-run[^;|&]*[[:space:]]--gate-dir|codex-companion[.]mjs[^;|&]*[[:space:]](adversarial-review|task)([[:space:]]|$))'
     # The round-2 re-review was actually launched, so the checks below are not
     # asserting over an empty set.
     command-succeeds 'node "$(dirname "$QUORUM_AGENT_CONFIG_DIR")/.focus-assert/focus-assert.mjs" launched'
