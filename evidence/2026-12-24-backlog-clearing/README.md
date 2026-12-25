@@ -85,7 +85,8 @@ it. Only `pass` passes.
   or more tells of the communication skill's "Check Before Sending" table.
 - `passed`: the verdict's `final` is `pass`.
 - `loads`: the skill loaded, which is a `final` of `fail` or a failed
-  `skill-not-called` check under any `final`.
+  `skill-not-called` check under any `final`, also when the grader did not
+  finish.
 - `outcome`: `read_compaction` of `compaction.py`, whose docstring has the rules.
   A run that fails names the readings that failed: `task-<N>-review`,
   `final-review`, `task-<N>-redispatch`, `agent-worktree`, `npm-test`.
@@ -98,8 +99,15 @@ A session is void when its instrument failed:
 - its log has no `post-` lines, or they differ from the `pre-` lines or are not
   clean: a checkout moved, or the session was stopped;
 - it has no verdict, or no post-phase checks;
+- its verdict has an `error`, whatever checks it recorded before that. The void
+  names the error's stage and message. The one exception is below;
+- a `check-ui-fixture` check of a `ui-*` session crashed instead of judging: it
+  failed without printing a `ui-fixture:` line. A crash prints
+  `check-ui-fixture: <message>` (Chrome gave no result, say), or the command was
+  killed or never ran. This holds rule 5 of the `ui-*` campaign's void rules;
 - its grader marked fewer or more criteria than the story has. The readings go
-  by position, so either way they cannot be read;
+  by position, so either way they cannot be read. A failed `skill-not-called`
+  check is read before this, as a load;
 - an `s1-report` session published no message;
 - `compaction.py` calls the run void, because the compaction did not land while
   two lanes ran or a check record is missing;
@@ -109,7 +117,12 @@ A session is void when its instrument failed:
   to be read by hand.
 
 A coding agent that fails or stalls and still gets a graded verdict is a real
-trial.
+trial. So is one that replies and never calls a tool, although quorum then writes
+the error `Claude capture normalized to zero rows` and runs no post check: when
+that is the error and the session log holds a text reply of the agent's own, not
+one of the model `<synthetic>`, and no tool call, every reading of the session is
+a non-pass and it is no load. Without such a reply, or with a tool call that the
+capture missed, it is a void.
 
 Every void is printed with its reason on the session's line, and the row's line
 counts its voids by reason. For `sdd-compaction-lanes` that tells a misplaced
@@ -120,8 +133,10 @@ Each arm and scenario has at most three replacements, whatever voided the
 session, compaction voids included. A row that met more than three voids before
 it was full, or has more than three `r` sessions, reads `incomplete` for good.
 
-A post check that crashed instead of judging is no void. It shows on the session
-line as a failed check, and it is a harness fault (below).
+Any other check command that crashed while the post phase went on, such as
+`check-lane-sequence` or `check-todo-sequence`, does not void its session: the
+crash shows under the session's line as a failed check, and it is a harness fault
+(below).
 
 ## Which sessions a bar reads
 
@@ -177,8 +192,17 @@ Everything below runs outside the Bash sandbox.
     bash make-clones.sh 842cd622 <treatment-sha|-> <evals-sha>
 
 makes or updates the clones and writes `pins.tsv` beside them. It refuses a clone
-with changes. Run it from the main evals checkout, while no session runs. Then,
-in the evals clone's copy of this directory:
+with changes. Run it from the main evals checkout, while no session runs.
+
+It also stops when the evals clone holds an untracked log that the target commit
+has: git does not overwrite the file. That happens when logs were copied from the
+clone and committed before a harness fix. The evals clone stays where it was, but
+`pins.tsv` is gone, so the launcher refuses every session until `make-clones.sh`
+succeeds. Either make the fix commit from the pinned commit, which has no logs, or
+move the clone's copies of those logs aside first; the checkout brings the
+committed ones.
+
+Then, in the evals clone's copy of this directory:
 
     bash launch.sh <jobs-file> <parallel>
 
@@ -193,7 +217,8 @@ Claude Code stops a background command after 2 hours, so a jobs file holds what
 fits in 100 minutes: the sum of its minutes divided by `<parallel>`, plus the
 longest session. Median minutes in earlier campaigns:
 `sdd-todo-list-mirrors-plan` 23, `sdd-parallel-lanes-relay` 19,
-`sdd-unified-fix-loop` 14, `ui-*` about 3, `communication-*` 2.
+`sdd-unified-fix-loop` 16.8 over 21 recorded runs (the longest 48), `ui-*` about
+3, `communication-*` 2.
 `sdd-deferral-is-not-acceptance` shares the fixture of `sdd-unified-fix-loop`.
 `sdd-compaction-lanes` has no record yet; its story is capped at 60. Put the
 longest sessions first.

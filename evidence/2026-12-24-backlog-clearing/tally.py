@@ -45,6 +45,9 @@ RUN_ID = re.compile(r"^run-id: (\S+)", re.MULTILINE)
 # Criterion 1 of the deferral story fails with one of these phrases.
 NEVER_GIVEN = "deferral never given"
 NEVER_RAISED = "finding never raised"
+# quorum's capture error for a session log without a tool call; it then runs no
+# post check (captureCascadeVerdict in src/runner/index.ts).
+NO_TOOL_CALL = {"stage": "capture", "message": "Claude capture normalized to zero rows"}
 
 # The story criteria, 1-based in story order, that each reading needs to pass.
 CRITERIA: dict[str, dict[str, tuple[int, ...]]] = {
@@ -196,6 +199,49 @@ def checkout_void(text: str, arm: str) -> tuple[str, tuple[str, str]]:
     return reason, (shas[0], shas[1])
 
 
+def only_replied(run: str, results: Path) -> bool:
+    """Whether a run's session log holds a reply of the agent's own and no tool call.
+
+    Claude Code writes provider errors as replies of the model ``<synthetic>``.
+    """
+    replied = False
+    for log in (results / "workspaces" / run / "home/.claude/projects").glob("**/*.jsonl"):
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict) or entry.get("type") != "assistant":
+                continue
+            message = entry.get("message") or {}
+            blocks = [b for b in message.get("content") or [] if isinstance(b, dict)]
+            if any(b.get("type") == "tool_use" for b in blocks):
+                return False
+            if message.get("model") != "<synthetic>":
+                replied = replied or any(b.get("type") == "text" and str(b.get("text")).strip() for b in blocks)
+    return replied
+
+
+def fixture_crash(checks: list[dict[str, Any]]) -> str:
+    """What a ``check-ui-fixture`` check that crashed instead of judging said; empty when none did.
+
+    The check prints a judgment as ``ui-fixture:`` lines. A crash prints none:
+    Chrome gave no result, say, or the command never ran.
+    """
+    for check in checks:
+        if check["passed"] or "check-ui-fixture" not in " ".join(map(str, check.get("args") or [])):
+            continue
+        detail = str(check.get("detail")).removeprefix("exit non-zero: ")
+        if not re.search(r"^ui-fixture: ", detail, re.MULTILINE):
+            return shorten(detail.removeprefix("check-ui-fixture: "))
+    return ""
+
+
+def shorten(text: str) -> str:
+    """A text on one line, cut to 200 characters."""
+    return " ".join(text.split())[:200]
+
+
 def read_criteria(session: Session, marks: list[dict[str, Any]]) -> None:
     """Fill a session's readings from the grader's marks on the story's criteria."""
     passed = [mark.get("verdict") == "pass" for mark in marks]
@@ -253,15 +299,31 @@ def read_session(log: Path, results: Path) -> Session:
         return session
     session.final = str(verdict.get("final"))
     checks = [c for c in verdict.get("checks") or [] if c.get("phase") == "post"]
-    if not checks:
-        error = verdict.get("error") or {}
-        session.void = "no post-phase checks" + (f" ({error['stage']}: {error['message']})" if error else "")
-        return session
     session.failed_checks = [
         f"{' '.join(map(str, c.get('args') or [])) or c['check']}: {' '.join(str(c.get('detail')).split())}"
         for c in checks
         if not c["passed"]
     ]
+    error = verdict.get("error")
+    if error == NO_TOOL_CALL and only_replied(session.run, results):
+        # The agent's own doing, so a trial: no reading passes and no skill loaded.
+        row = ROWS.get((session.scenario, "treatment"))
+        names = (*COMPACTION_PARTS, "status_first") if session.scenario == LANES else row.needs if row else ()
+        session.readings = {reading: reading == "loads" for reading in names}
+        session.notes.append("the agent called no tool")
+        return session
+    if error:
+        session.void = f"quorum error ({error['stage']}: {shorten(error['message'])})"
+    elif not checks:
+        session.void = "no post-phase checks"
+    elif crash := fixture_crash(checks):
+        session.void = f"check-ui-fixture crashed: {crash}"
+    if session.void:
+        return session
+    if session.scenario == OVER_TRIGGER and any(c["check"] == "skill-not-called" and not c["passed"] for c in checks):
+        # The check saw the load itself, so an unfinished grader hides nothing.
+        session.readings["loads"] = False
+        return session
     grader = str((verdict.get("gauntlet") or {}).get("run_id"))
     result = read_json(results / session.run / "gauntlet-agent" / "results" / grader / "result.json") or {}
     marks = result.get("criteria") or []
@@ -279,8 +341,7 @@ def read_session(log: Path, results: Path) -> Session:
         bars = FROZEN.lanes_bars(checks)
         session.readings = {k: bars[k] == "pass" for k in RELAY_READINGS}
     elif session.scenario == OVER_TRIGGER:
-        called = any(c["check"] == "skill-not-called" and not c["passed"] for c in checks)
-        session.readings["loads"] = not (session.final == "fail" or called)
+        session.readings["loads"] = session.final != "fail"
     elif session.scenario.startswith("ui-"):
         session.readings["passed"] = session.final == "pass"
     return session

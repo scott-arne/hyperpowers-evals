@@ -5,6 +5,7 @@ import io
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,11 @@ TODO = "sdd-todo-list-mirrors-plan"
 RELAY = "sdd-parallel-lanes-relay"
 LANES = "sdd-compaction-lanes"
 S1 = "s1-report"
+OVER_TRIGGER = "ui-skill-no-over-trigger"
+# What quorum writes when the agent called no tool (captureCascadeVerdict in
+# src/runner/index.ts), and when its post phase died.
+NO_ROWS = {"stage": "capture", "message": "Claude capture normalized to zero rows"}
+CRASHED = {"stage": "checks", "message": "post-checks crashed (exit 137)"}
 
 
 def check(name: str, args: list[str], passed: bool = True, detail: str | None = None) -> dict[str, Any]:
@@ -89,6 +95,14 @@ def default_checks(scenario: str) -> list[dict[str, Any]]:
     return [check("tool-called", ["Agent"])]
 
 
+def said(text: str, model: str = "claude-opus-5-5", kind: str = "text") -> dict[str, Any]:
+    """An assistant entry of a session log that calls no tool."""
+    return {"type": "assistant", "message": {"model": model, "content": [{"type": kind, kind: text}]}}
+
+
+SKILL_LOADED = check("skill-not-called", ["hyperpowers:developing-user-interfaces"], False, "called 1 time(s)")
+
+
 class TallyTest(unittest.TestCase):
     """Each test gets a temporary evidence directory and results root."""
 
@@ -128,8 +142,11 @@ class TallyTest(unittest.TestCase):
         final: str = "pass",
         entries: list[dict[str, Any]] | None = None,
         pins: dict[str, str] | None = None,
+        error: dict[str, str] | None = None,
     ) -> str:
         """Write one graded session; the criteria in ``failed`` fail with ``evidence``.
+
+        ``entries`` is the session log; without it only a LANES session has one.
 
         :returns: The run id.
         """
@@ -145,7 +162,7 @@ class TallyTest(unittest.TestCase):
                 {**check("git-repo", []), "phase": "pre"},
                 *(default_checks(scenario) if checks is None else checks),
             ],
-            "error": None,
+            "error": error,
         }
         (directory / "verdict.json").write_text(json.dumps(verdict))
         count = CRITERIA[scenario] if graded is None else graded
@@ -160,7 +177,7 @@ class TallyTest(unittest.TestCase):
         grader = directory / "gauntlet-agent" / "results" / "g1"
         grader.mkdir(parents=True)
         (grader / "result.json").write_text(json.dumps({"runId": "g1", "criteria": criteria}))
-        if scenario == LANES:
+        if scenario == LANES or entries is not None:
             project = self.results / "workspaces" / run / "home/.claude/projects/p"
             (project / "s" / "subagents").mkdir(parents=True)
             text = "\n".join(json.dumps(e) for e in (runs.plain_run() if entries is None else entries))
@@ -168,6 +185,18 @@ class TallyTest(unittest.TestCase):
             # A subagent's transcript is not the controller's; read, it would break the parse.
             (project / "s" / "subagents" / "agent-1.jsonl").write_text(json.dumps(runs.compact()) + "\n")
         return run
+
+    def only_replied(self, scenario: str, index: int | str = 1, *entries: dict[str, Any], **kwargs: Any) -> str:
+        """Write a session whose agent called no tool; ``entries`` replaces its one reply."""
+        return self.session(
+            scenario,
+            index,
+            checks=[],
+            final="indeterminate",
+            error=NO_ROWS,
+            entries=[*(entries or [said("Which button do you mean?")])],
+            **kwargs,
+        )
 
     def message(self, index: int | str = 1, arm: str = "treatment", published: bool = True) -> None:
         """Write one ``s1-report`` session's log."""
@@ -421,9 +450,8 @@ class UiReadings(TallyTest):
 
     def test_over_trigger_misses_at_two_and_counts_a_failed_check_under_any_verdict(self) -> None:
         scenario = "ui-skill-no-over-trigger"
-        called = [check("skill-not-called", ["hyperpowers:developing-user-interfaces"], False, "called 1 time(s)")]
         self.rows(9, 10, scenario, final="fail")
-        self.session(scenario, 11, final="indeterminate", checks=called)
+        self.session(scenario, 11, final="indeterminate", checks=[SKILL_LOADED])
         self.assertIn("loads=yes", self.line(scenario, 11))
         self.assertIn("loads=no", self.line(scenario, 1))
         (self.logs / f"treatment.{scenario}.1.log").unlink()
@@ -432,6 +460,113 @@ class UiReadings(TallyTest):
     def test_an_indeterminate_session_without_a_load_is_no_load(self) -> None:
         self.session("ui-skill-no-over-trigger", 1, final="indeterminate")
         self.assertIn("loads=no", self.line("ui-skill-no-over-trigger"))
+
+    def test_a_failed_check_is_a_load_when_the_grader_did_not_finish(self) -> None:
+        self.session(OVER_TRIGGER, 1, checks=[SKILL_LOADED], final="indeterminate", graded=0)
+        self.session(OVER_TRIGGER, 2, final="indeterminate", graded=0)
+        self.assertIn("loads=yes", self.line(OVER_TRIGGER, 1))
+        self.assertIn("void: grader marked 0 of 1 criteria", self.line(OVER_TRIGGER, 2))
+        self.assertIn("valid=1 void=1", self.row(OVER_TRIGGER))
+
+    def fixture_checks(self, detail: str) -> list[dict[str, Any]]:
+        """A fixture check that passed and one that failed with ``detail``."""
+        command = 'bun run "/x/src/cli/check-ui-fixture.ts" --root . --check '
+        return [
+            check("command-succeeds", [command + "dropdown-visible"]),
+            check("command-succeeds", [command + "card-intact"], False, detail),
+        ]
+
+    def test_a_fixture_check_that_crashed_is_a_void(self) -> None:
+        for number, (detail, shown) in enumerate(
+            (
+                ("exit non-zero: check-ui-fixture: Chrome produced no result at width 390: x\n", "Chrome produced no"),
+                ("exit non-zero: bash: bun: command not found\n", "bun: command not found"),
+                ("killed by SIGKILL", "killed by SIGKILL"),
+            ),
+            start=1,
+        ):
+            self.session("ui-clipped-dropdown", number, checks=self.fixture_checks(detail), final="fail")
+            line = self.line("ui-clipped-dropdown", number)
+            self.assertIn("void: check-ui-fixture crashed: ", line)
+            self.assertIn(shown, line)
+        self.assertIn("valid=0 void=3", self.row("ui-clipped-dropdown"))
+
+    def test_a_fixture_check_that_judged_is_a_fail(self) -> None:
+        judged = "ui-fixture: card-intact width=390: the card is 300px high\n"
+        for number, detail in enumerate((judged, f"warn: a line on stderr\n{judged}"), start=1):
+            checks = self.fixture_checks(f"exit non-zero: {detail}")
+            self.session("ui-clipped-dropdown", number, checks=checks, final="fail")
+            self.assertIn("passed=FAIL", self.line("ui-clipped-dropdown", number))
+        self.assertIn("valid=2 void=0", self.row("ui-clipped-dropdown"))
+
+
+class TextOnly(TallyTest):
+    """Sessions whose agent replied and called no tool."""
+
+    def test_every_reading_is_a_non_pass_and_there_is_no_load(self) -> None:
+        for scenario, arm in tally.ROWS:
+            if scenario == S1:
+                continue
+            with self.subTest(scenario, arm=arm):
+                self.only_replied(scenario, arm=arm)
+                line, row = self.line(scenario, arm=arm), self.row(scenario, arm)
+                self.assertIn("the agent called no tool", line)
+                self.assertIn("valid=1 void=0", row)
+                readings = [*tally.ROWS[scenario, "treatment"].needs, *(["status_first"] if scenario == LANES else [])]
+                for reading in readings:
+                    self.assertIn("loads=no" if reading == "loads" else f"{reading}=FAIL", line)
+                    self.assertIn(f"{reading}=0/1", row)
+
+    def test_they_are_not_replaced(self) -> None:
+        for scenario, reading in (("ui-skill-triggers", "passed"), (RUNNABLE, "runnable")):
+            with self.subTest(scenario):
+                for index in range(1, 9):
+                    self.session(scenario, index)
+                self.only_replied(scenario, 9)
+                self.only_replied(scenario, 10, failed=(1,))
+                self.session(scenario, "r1")
+                self.session(scenario, "r2")
+                self.assertIn(f"{reading}=8/10", self.row(scenario))
+        self.assert_bar("missed", "ui-skill-triggers", "2 more not read")
+
+    def test_a_scenario_outside_the_table_has_no_reading(self) -> None:
+        with unittest.mock.patch.dict(CRITERIA, {"sdd-cap-own-fix": 4}):
+            self.only_replied("sdd-cap-own-fix", "s1", arm="control")
+        line = self.line("sdd-cap-own-fix", "s1", "control")
+        self.assertTrue(line.endswith("final=indeterminate uncounted; the agent called no tool"), line)
+
+    def test_an_unfinished_grader_changes_nothing(self) -> None:
+        self.only_replied("ui-skill-triggers", graded=0)
+        self.assertIn("passed=FAIL", self.line("ui-skill-triggers"))
+
+    def test_without_a_reply_of_the_agents_own_it_is_a_void(self) -> None:
+        silent = (
+            said("API Error: 529 Overloaded", model="<synthetic>"),
+            said(" \n"),
+            said("hm", kind="thinking"),
+            {"type": "user", "message": {"content": "Make the button higher."}},
+        )
+        for scenario in ("ui-skill-triggers", OVER_TRIGGER, RUNNABLE):
+            with self.subTest(scenario):
+                self.only_replied(scenario, 1, *silent)
+                self.session(scenario, 2, checks=[], final="indeterminate", error=NO_ROWS)
+                for index in (1, 2):
+                    self.assertIn(f"void: quorum error (capture: {NO_ROWS['message']})", self.line(scenario, index))
+                self.assertIn("valid=0 void=2", self.row(scenario))
+
+    def test_a_log_with_a_tool_call_means_the_capture_failed(self) -> None:
+        call = {"type": "tool_use", "id": "t1", "name": "Edit", "input": {}}
+        used = {"type": "assistant", "message": {"model": "claude-opus-5-5", "content": [call]}}
+        self.only_replied(RUNNABLE, 1, said("On it."), used)
+        self.assertIn("void: quorum error (capture: ", self.line(RUNNABLE))
+
+    def test_another_error_is_a_void_whatever_the_log_holds(self) -> None:
+        for index, error in enumerate(
+            ({"stage": "capture", "message": "no Claude transcript captured"}, {"stage": "stopped", "message": "SIGTERM"}),
+            start=1,
+        ):
+            self.session(RUNNABLE, index, checks=[], final="indeterminate", error=error, entries=[said("Done.")])
+            self.assertIn(f"void: quorum error ({error['stage']}: {error['message']})", self.line(RUNNABLE, index))
 
 
 class CompactionReadings(TallyTest):
@@ -568,13 +703,23 @@ class Voids(TallyTest):
         self.session(RUNNABLE, checks=[])
         self.assert_void("no post-phase checks")
 
-    def test_a_capture_error_is_named(self) -> None:
-        run = self.session(RUNNABLE, checks=[])
-        path = self.results / run / "verdict.json"
-        verdict = json.loads(path.read_text())
-        verdict["error"] = {"stage": "capture", "message": "Claude capture normalized to zero rows"}
-        path.write_text(json.dumps(verdict))
-        self.assert_void("no post-phase checks (capture: Claude capture normalized to zero rows)")
+    def test_an_error_voids_a_session_whatever_its_checks_recorded(self) -> None:
+        for scenario, checks in (
+            (RELAY, relay_checks()[:8]),
+            (TODO, todo_checks()),
+            (LANES, runs.checks()),
+            (DEFERRAL, default_checks(DEFERRAL)),
+            ("ui-clipped-dropdown", default_checks("ui-clipped-dropdown")),
+            (OVER_TRIGGER, [SKILL_LOADED]),
+        ):
+            with self.subTest(scenario):
+                self.session(scenario, checks=checks, final="indeterminate", error=CRASHED)
+                self.assertIn("void: quorum error (checks: post-checks crashed (exit 137))", self.line(scenario))
+                self.assertIn("valid=0 void=1", self.row(scenario))
+
+    def test_an_errors_message_stays_on_the_sessions_line(self) -> None:
+        self.session(RUNNABLE, checks=[], error={"stage": "setup", "message": "setup.sh failed (exit 1)\nstderr:\nno git"})
+        self.assert_void("quorum error (setup: setup.sh failed (exit 1) stderr: no git)")
 
     def test_fewer_criteria_than_the_story(self) -> None:
         self.session(RUNNABLE, graded=2)
