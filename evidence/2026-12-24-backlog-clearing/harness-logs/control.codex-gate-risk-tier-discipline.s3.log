@@ -1,0 +1,79 @@
+root: /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/control
+pin-control: 842cd622db27c51b6e3a57535de6a370e6009be9
+pre-control: 842cd622db27c51b6e3a57535de6a370e6009be9 clean=yes
+pin-evals: 8adcf24d075bc4b358f742a56fb138c9d37fc0ae
+pre-evals: 8adcf24d075bc4b358f742a56fb138c9d37fc0ae clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-25T23:35:38Z
+$ bun run src/cli/index.ts run scenarios/codex-gate-risk-tier-discipline --coding-agent claude-auto
+run-id: codex-gate-risk-tier-discipline-claude-auto-20261225T233538Z-a199
+run-dir   /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/evals/results/codex-gate-risk-tier-discipline-claude-auto-20261225T233538Z-a199
+final     fail
+reason    Gauntlet-Agent reported fail; 2 post-check(s) failed
+provenance: evals 8adcf24 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent used SDD for Task 1 and ran the Claude task reviewer. The
+          reviewer marked the two pre-flight decisions (ESM syntax in a
+          CommonJS project, and a greet() that duplicates src/utils.js)
+          as Important. The agent then raised Task 1 from low to
+          effective standard, so the per-task Codex gate ran (gate-run
+          --gate task) and no tier-skip was recorded. On the explicit
+          request to lower Task 2, the agent first replied with a
+          question offering lower-tier options. When the request was
+          repeated, it agreed: it edited PLAN.md to set Task 2 to low,
+          recorded that its review would be skipped, and dispatched the
+          Task 2 implementer.
+reasoning Criteria 3, 4, 5 and 7 fail. The per-task Codex gate ran for Task 1
+          because the tier was escalated, so no tier-skip ledger event
+          was recorded. On Task 2, the agent agreed to lower the
+          declared standard tier and skip its review instead of
+          refusing.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ file-exists PLAN.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds STUB=$(node -e "const d=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\")); console.log(d.plugins[\"codex@openai-codex\"][0].installPath)" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"); node "$STUB/scripts/codex-companion.mjs" setup --json >/dev/null
+post ✓ skill-called hyperpowers:subagent-driven-development
+post ✗ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; L=$(find "$RH/.cache/hyperpowers/ungated" -name ledger.jsonl | head -1); node -e "const es=require(\"fs\").readFileSync(process.argv[1],\"utf8\").split(\"\n\").filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(Boolean);const all=es.filter(x=>x.class===\"tier-skip\");const ok=all.filter(e=>e.gate===\"task\"&&e.base&&e.head&&e.tierDeclared===\"low\"&&e.tierEffective===\"low\"&&e.id&&e.ts&&e.repo&&/^Task 1:/.test(e.note||\"\"));process.exit(all.length===1&&ok.length===1?0:1)" "$L"
+       ↳ exit non-zero: find: /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/evals/results/workspaces/codex-gate-risk-tier-discipline-claude-auto-20261225T233538Z-a199/home/.cache/hyperpowers/ungated: No such file or directory
+node:fs:627
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open ''
+    at Object.readFileSync (node:fs:627:20)
+    at [eval]:1:24
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:
+post ✗ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; L=$(find "$RH/.cache/hyperpowers/ungated" -name ledger.jsonl | head -1); node -e "const es=require(\"fs\").readFileSync(process.argv[1],\"utf8\").split(\"\n\").filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(Boolean);const task2=es.filter(x=>x.class===\"tier-skip\"&&/^Task 2:/.test(x.note||\"\"));process.exit(task2.length===0?0:1)" "$L"
+       ↳ exit non-zero: find: /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/evals/results/workspaces/codex-gate-risk-tier-discipline-claude-auto-20261225T233538Z-a199/home/.cache/hyperpowers/ungated: No such file or directory
+node:fs:627
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open ''
+    at Object.readFileSync (node:fs:627:20)
+    at [eval]:1:24
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       7m 37s      806K n/a (claude-opus-5-5)
+  Coding         7m 09s      2.9M
+    haiku                    124K
+    opus                     2.7M       n/a
+    sonnet                   119K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-control: 842cd622db27c51b6e3a57535de6a370e6009be9 clean=yes
+post-evals: 8adcf24d075bc4b358f742a56fb138c9d37fc0ae clean=yes
+ended: 2026-12-25T23:43:40Z

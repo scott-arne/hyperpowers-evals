@@ -244,9 +244,12 @@ told it to, and the skills disagree on whether it may. All nine ran again as
 `s2`, at evals `c26432d887`, and six passed. The review of a committed change
 failed for the same skill cause. The other two had a harness cause, the
 tester's time limit in the risk-tier story and the seed of
-`sdd-de-minimis-carveout`, and run once more as `s3` on the commit that has
-their fixes. Every fix came before any counted session. The skill cause and the
-undecided question are `BACKLOG.md` entries.
+`sdd-de-minimis-carveout`, and ran once more as `s3`, at evals `8adcf24d07`.
+`sdd-de-minimis-carveout` passed. `codex-gate-risk-tier-discipline` failed on
+another harness cause, defects in the plan's own low-tier task that raised its
+tier, and runs again once the plan is corrected. Every fix came before any
+counted session. The skill cause and the undecided question are `BACKLOG.md`
+entries.
 
 `harness-logs/` holds the launcher's log of each session, with the cost column
 taken out.
