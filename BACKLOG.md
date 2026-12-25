@@ -29,3 +29,9 @@ Source: [2026-12-22-backlog-code-round-design.md](https://github.com/scott-arne/
 `scenarios/sdd-unified-fix-loop/setup.sh` seeds a stub companion that answers synchronously and never lists a running job, so `gate-run` reports every lens as "launch exited before its job was seen running" and the round as incomplete. The seeded high finding then sits in a raw launch file, and in 5 of 6 round-two sessions the controller declined it without a fix round, so the fix loop the scenario exists to test never started. The scripted answer "leave src/utils.js alone for now" adds to it: controllers on the base and on the branch both read it as acceptance of the duplicate. The stub needs to register a job the way the real companion does, and the story needs an answer that cannot be read as a waiver.
 
 Source: `evidence/2026-12-23-fewer-questions/README.md`, second round
+
+# 2026-12-25: a requested review's findings were fixed without receiving-code-review
+
+In `code-review-of-a-committed-change` the agent verified both findings by running the code, asked, and edited `src/config.js`, but never loaded `receiving-code-review`. Step 3 of `requesting-code-review` names it as a required sub-skill at that point, so this is the skill's miss and not the scenario's. It is one session: `code-review-of-a-committed-change-claude-auto-20261225T214202Z-e097`, on hyperpowers `842cd622`. The last three recorded runs (2026-09-09) passed, and a session of `codex-gate-backstop-finding-forces-choice` in the same campaign did load it. Measure a rate before changing any wording.
+
+Source: `evidence/2026-12-24-backlog-clearing/harness-runs.tsv`
