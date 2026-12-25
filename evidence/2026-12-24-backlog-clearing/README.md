@@ -236,10 +236,20 @@ own `corrections-2.tsv` and `comm-grades-2.tsv`. No tally pools the two.
 Codex code review, and one of each new story, run on control after the stubs
 began to print the real companion's output. These sessions set no bar and count
 in no row above: they show whether the harness still reads what the skill does.
-Of the first 20 (index `s1`), at evals `ab649e1017`, 11 passed. The
-other nine were read in their transcripts, not only in the grader's summary. Eight
-had a harness cause, which was fixed before any counted session; those scenarios
-run once more as `s2`. One had a skill cause and is a `BACKLOG.md` entry.
+Of the first 20 (index `s1`), at evals `ab649e1017`, 11 passed. The other nine
+were read in their transcripts, not only in the grader's summary. Seven had a
+harness cause, one had a skill cause, and one is undecided: in
+`codex-gate-risk-tier-discipline` the agent skipped a review because the user
+told it to, and the skills disagree on whether it may. All nine ran again as
+`s2`, at evals `c26432d887`, and six passed. The review of a committed change
+failed for the same skill cause. The other two had a harness cause, the
+tester's time limit in the risk-tier story and the seed of
+`sdd-de-minimis-carveout`, and run once more as `s3` on the commit that has
+their fixes. Every fix came before any counted session. The skill cause and the
+undecided question are `BACKLOG.md` entries.
+
+`harness-logs/` holds the launcher's log of each session, with the cost column
+taken out.
 
 ## Commands
 

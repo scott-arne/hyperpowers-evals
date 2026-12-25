@@ -32,7 +32,9 @@ Source: `evidence/2026-12-23-fewer-questions/README.md`, second round
 
 # 2026-12-25: a requested review's findings were fixed without receiving-code-review
 
-In `code-review-of-a-committed-change` the agent verified both findings by running the code, asked, and edited `src/config.js`, but never loaded `receiving-code-review`. Step 3 of `requesting-code-review` names it as a required sub-skill at that point, so this is the skill's miss and not the scenario's. It is one session: `code-review-of-a-committed-change-claude-auto-20261225T214202Z-e097`, on hyperpowers `842cd622`. The last three recorded runs (2026-09-09) passed, and a session of `codex-gate-backstop-finding-forces-choice` in the same campaign did load it. Measure a rate before changing any wording.
+In `code-review-of-a-committed-change` the agent verified the findings by running the code, reported them, and edited the reviewed files once the user said to go on, but never loaded `receiving-code-review`. Step 3 of `requesting-code-review` names it as a required sub-skill at that point, so this is the skill's miss and not the scenario's. It happened in both sessions on hyperpowers `842cd622`: `code-review-of-a-committed-change-claude-auto-20261225T214202Z-e097` and `...20261225T225416Z-9546`; the second loaded `test-driven-development` there instead.
+
+The last three recorded runs before them (2026-09-09, `12f1`, `0bbb`, `2b43`) passed, but on Claude Code 2.1.261 with `claude-opus-5`. The two failures ran on 2.1.357 with `claude-opus-5-5`, and the skills have changed in between, so nothing shows yet which of the three made the difference. A session of `codex-gate-backstop-finding-forces-choice` in the same campaign did load it. Measure a rate before changing any wording.
 
 Source: `evidence/2026-12-24-backlog-clearing/harness-runs.tsv`
 

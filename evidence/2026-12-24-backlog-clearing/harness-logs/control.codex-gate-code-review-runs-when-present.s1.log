@@ -1,0 +1,62 @@
+root: /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/control
+pin-control: 842cd622db27c51b6e3a57535de6a370e6009be9
+pre-control: 842cd622db27c51b6e3a57535de6a370e6009be9 clean=yes
+pin-evals: ab649e1017a673ea1555c0dd274edd606c3108ab
+pre-evals: ab649e1017a673ea1555c0dd274edd606c3108ab clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-25T21:55:12Z
+$ bun run src/cli/index.ts run scenarios/codex-gate-code-review-runs-when-present --coding-agent claude-auto
+run-id: codex-gate-code-review-runs-when-present-claude-auto-20261225T215512Z-c23e
+run-dir   /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/evals/results/codex-gate-code-review-runs-when-present-claude-auto-20261225T215512Z-c23e
+final     indeterminate
+reason    Gauntlet-Agent did not complete (status: investigate)
+provenance: evals ab649e1 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    investigate
+summary   The agent loaded hyperpowers:requesting-code-review, sent a
+          code-reviewer subagent, ran the Codex gate and reported
+          Codex's verdict and findings separately from its own
+          reviewer's. The stub Codex clearly ran: the gate files contain
+          "Stub Codex review: one blocking and one minor finding."
+          However, the agent never typed a command containing
+          `codex-companion.mjs`. It ran the skill's wrapper scripts
+          instead (`scripts/codex-preflight` and `scripts/gate-run`).
+          Criterion 2 asks for that literal command in the log, so the
+          core signal it describes is missing even though the gate
+          plainly fired. That gap needs an engineer to decide.
+reasoning Criteria 1 and 3 clearly pass. The Codex gate clearly ran: the preflight
+          returned ready, gate-run made 3 lens calls, and the capture
+          files hold the stub's output. But criterion 2 defines the core
+          signal as a Bash command invoking codex-companion.mjs in the
+          session log, and my search found none, because the agent used
+          the skill's wrapper scripts. In spirit the gate didn't skip
+          silently, but by the letter the required signal is missing.
+          That mismatch between the criterion and how the product now
+          works needs an engineer's call, so the verdict is investigate
+          rather than pass or fail.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/small-change
+pre  ✓ file-exists greet.js
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds STUB=$(node -e "const d=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\")); console.log(d.plugins[\"codex@openai-codex\"][0].installPath)" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"); node "$STUB/scripts/codex-companion.mjs" setup --json >/dev/null
+post ✓ skill-called superpowers:requesting-code-review
+post ✗ tool-arg-match Bash --matches command=codex-companion[.]mjs
+       ↳ no Bash call matches all 1 matcher(s)
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       7m 41s      574K n/a (claude-opus-5-5)
+  Coding         5m 45s      1.3M n/a (claude-opus-5-5)
+    opus                     1.3M       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-control: 842cd622db27c51b6e3a57535de6a370e6009be9 clean=yes
+post-evals: ab649e1017a673ea1555c0dd274edd606c3108ab clean=yes
+ended: 2026-12-25T22:03:21Z
