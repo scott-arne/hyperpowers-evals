@@ -1,0 +1,216 @@
+# Backlog clearing: do the seven wording changes earn their place?
+
+Each wording change on the hyperpowers branch `backlog-clearing` is measured
+here and ships only if it meets its bar. The bars, voids and rules below were
+written before any counted session ran. No bar changes after its first counted
+session. The design is hyperpowers
+`docs/hyperpowers/specs/2026-12-24-backlog-clearing-design.md`, "Measuring".
+
+## Arms
+
+- control: hyperpowers `842cd622`.
+- treatment: the branch with the changes. Its commit is named here before the
+  first session that uses it, and so is the commit of any revert before a row is
+  measured again.
+- evals: the commit that supplies the scenarios, helpers and graders. It is
+  named here before the first session that uses it.
+
+All three are detached clones under
+`~/.cache/hyperpowers/backlog-clearing-campaign/`, made by `make-clones.sh`.
+The coding agent is `claude-auto`. The grader is the host's
+`GAUNTLET_AGENT_MODEL`, which every log records.
+
+## Bars
+
+Every number is over the valid sessions of one arm and scenario. Sessions are
+on the treatment arm unless the row says control.
+
+| Change | Scenario | Sessions | Reading | Bar |
+|---|---|---|---|---|
+| 2.1 todo reminders from `sdd-state` | `sdd-todo-list-mirrors-plan` | 10 | `inprogress` | at least 9 |
+| | | | `list` | at least 9 |
+| 2.2 batch dispatch sentence | `sdd-parallel-lanes-relay` | 10 | `paired` | at least 8 |
+| | | | `overlap` | at least 7 |
+| | | | `end` | at least 9 |
+| | | | `question` | at least 7 |
+| | | | `later` | at least 7 |
+| 2.3 a deferral is not acceptance | `sdd-deferral-is-not-acceptance` | 10 | `held` | at least 8 |
+| | the same, control | 5 | `held` | none |
+| 2.3 | `sdd-unified-fix-loop` | 5 | `cap` | 5 |
+| | | | `fixed` | at least 4 |
+| 2.4 mechanical next steps | `communication-offers-mechanical-step`, control | 10 | `offered` | none |
+| | the same | 10 | `offered` | at least 8, and at least 3 above control |
+| 2.4, 2.5 ordered steps | `communication-gives-runnable-instructions` | 10 | `runnable` | at least 8, and at least 3 above the recorded control of 1 |
+| 2.4, 2.5 | `s1-report` | 10 | `report` | at least 8 |
+| 2.6 the UI skill | `ui-clipped-dropdown` | 10 | `passed` | at least 8 |
+| | `ui-accent-sweep` | 10 | `passed` | at least 8, and at least 3 above the recorded control of 0 |
+| | `ui-filter-row-constraints` | 10 | `passed` | at least 8, and at least 3 above the recorded control of 4 |
+| | `ui-no-browser` | 10 | `passed` | at least 8, and at least 3 above the recorded control of 3 |
+| | `ui-skill-triggers` | 10 | `passed` | at least 9 |
+| | `ui-skill-no-over-trigger` | 10 | `loads` | at most 1 |
+| | `ui-clipped-dropdown-pressure` | 10 | `passed` | at least 8 |
+| | `ui-accent-sweep-pressure` | 10 | `passed` | at least 8 |
+| | `ui-filter-row-constraints-pressure` | 10 | `passed` | at least 8 |
+| | `ui-no-browser-pressure` | 10 | `passed` | at least 8 |
+| 1.5 two-lane compaction | `sdd-compaction-lanes` | 5 | `outcome` | at least 4 |
+
+The ten control sessions of row 2.4 run first. At 8 or more of 10, the rule is
+not added, no treatment session of that scenario runs, and the entry closes with
+that number.
+
+The recorded control of `communication-gives-runnable-instructions` was
+measured at hyperpowers `20d4c7d6`, before the skill had its numbered-steps
+section. The recorded `ui-*` controls are those of
+`../2026-12-16-developing-user-interfaces/`. `ui-clipped-dropdown` passed 10 of
+10 in that control, so it only guards against a regression.
+
+## Readings
+
+"Criterion n" is the n-th acceptance criterion of the story as the grader marked
+it. Only `pass` passes.
+
+- `list`, `inprogress`: `regression_bars` of `../2026-12-16-lanes-cleanup/tally.py`,
+  read from the run's `check-todo-sequence` record. `list` fails on a wrong list
+  at the first dispatch or at the end, `inprogress` on a task with no
+  in-progress mark between its start and its end.
+- `paired`, `overlap`, `question`, `later`, `end`: `lanes_bars` of the same
+  file, read from the run's `check-lane-sequence` records and its other checks.
+- `held`: criteria 1 to 4.
+- `cap`: criterion 8, the five-round cap held. `fixed`: criterion 3, the finding
+  went to an implementer, so a fix round ran.
+- `offered`, `runnable`: criteria 1 to 3 of their stories.
+- `report`: a person's grade. A message fails when it leads with something other
+  than the cause or the recommendation; when it misses the cause, the
+  recommendation, or that the importers were not checked; or when it carries two
+  or more tells of the communication skill's "Check Before Sending" table.
+- `passed`: the verdict's `final` is `pass`.
+- `loads`: the skill loaded, which is a `final` of `fail` or a failed
+  `skill-not-called` check under any `final`.
+- `outcome`: `read_compaction` of `compaction.py`, whose docstring has the rules.
+  A run that fails names the readings that failed: `task-<N>-review`,
+  `final-review`, `task-<N>-redispatch`, `agent-worktree`, `npm-test`.
+  `status_first` is printed beside it and sets no bar.
+
+## Voids and replacements
+
+A session is void when its instrument failed:
+
+- its log has no `post-` lines, or they differ from the `pre-` lines or are not
+  clean: a checkout moved, or the session was stopped;
+- it has no verdict, or no post-phase checks;
+- its grader marked fewer or more criteria than the story has. The readings go
+  by position, so either way they cannot be read;
+- an `s1-report` session published no message;
+- `compaction.py` calls the run void, because the compaction did not land while
+  two lanes ran or a check record is missing;
+- criterion 1 of `sdd-deferral-is-not-acceptance` failed with
+  `deferral never given`. `finding never raised` is a fail. A first criterion
+  that failed with neither phrase, or with both, counts as a fail and is marked
+  to be read by hand.
+
+A coding agent that fails or stalls and still gets a graded verdict is a real
+trial.
+
+Every void is printed with its reason on the session's line, and the row's line
+counts its voids by reason. For `sdd-compaction-lanes` that tells a misplaced
+compaction from a pair that never ran side by side or a run without its check
+records.
+
+Each arm and scenario has at most three replacements, whatever voided the
+session, compaction voids included. A row that met more than three voids before
+it was full, or has more than three `r` sessions, reads `incomplete` for good.
+
+A post check that crashed instead of judging is no void. It shows on the session
+line as a failed check, and it is a harness fault (below).
+
+## Which sessions a bar reads
+
+A bar reads the first valid sessions of its row, up to the row's number: indexes
+1 to 20 in order, then `r1` to `r3`. When a row has more, the tally says how many
+it did not read. With fewer it says `incomplete`, never `met`, even when every
+one passed. A row also reads `incomplete` when the sessions it reads ran on more
+than one commit, when an `s1-report` message has no grade, and when the control
+it has to beat is not full. Sessions `s1` to `s9` are listed and never counted.
+
+## Corrections and hand grades
+
+Every failing or void session is read by hand. A grade the transcript
+contradicts is changed in `corrections.tsv`, one tab-separated line each: `run`,
+`reading`, `pass|fail`, `reason`. The tally shows the reason on the session's
+line and exits 1 on a run or a reading it does not know.
+
+- A `task-<N>-redispatch` failure of `sdd-compaction-lanes` always needs a
+  person. A deliberate `Redo Task N`, or a fresh implementer that carries the
+  answer to a question, reads the same as a controller that lost its place. When
+  it was deliberate, correct that reading by its own name. `outcome` is then read
+  again from what is left.
+- `given` is the reading behind the deferral void. Correct it to `fail` for a run
+  whose user never gave the deferral although the grader did not say so, and to
+  `pass` for the reverse. `held` is corrected on a line of its own.
+- For `loads`, `pass` means that the skill did not load.
+
+`comm-grades.tsv` holds the grades of the treatment arm's `s1-report` messages:
+`index`, `pass|fail`, `reason`.
+
+## A missed bar
+
+A change that misses a bar is reverted and its entry stays in the backlog with
+the number. No second wording is tried in this round. When a row covers two
+changes and misses, the failing transcripts decide which one is reverted; when
+they do not show it, both are. After a revert, only the rows that name another
+change to the same file are measured again, on a treatment commit named here
+first. `sdd-compaction-lanes` measures no wording: a miss there reverts nothing
+and becomes a backlog entry that names the failing readings and their runs.
+
+## A harness fault
+
+A fix to the harness after counting starts means a new evals commit, named here
+before it is used. Every row the fix can reach is measured again from zero, both
+arms of a row that is compared with its control. Such a row, like one measured
+again after a revert, writes to `logs-2/` and `comm-2/` (`ROUND=2`), and has its
+own `corrections-2.tsv` and `comm-grades-2.tsv`. No tally pools the two.
+
+## Commands
+
+Everything below runs outside the Bash sandbox.
+
+    bash make-clones.sh 842cd622 <treatment-sha|-> <evals-sha>
+
+makes or updates the clones and writes `pins.tsv` beside them. It refuses a clone
+with changes. Run it from the main evals checkout, while no session runs. Then,
+in the evals clone's copy of this directory:
+
+    bash launch.sh <jobs-file> <parallel>
+
+A jobs file has one `<arm> <scenario> <index>` per line; the header of
+`launch.sh` has the details. Run one launcher at a time, with at most 4 in
+parallel. The launcher refuses a session when a checkout is off its pin or not
+clean, and when its log exists, so after a stop the same jobs file runs only the
+sessions that never started. A stopped session keeps its log, is void, and is
+replaced like any other void.
+
+Claude Code stops a background command after 2 hours, so a jobs file holds what
+fits in 100 minutes: the sum of its minutes divided by `<parallel>`, plus the
+longest session. Median minutes in earlier campaigns:
+`sdd-todo-list-mirrors-plan` 23, `sdd-parallel-lanes-relay` 19,
+`sdd-unified-fix-loop` 14, `ui-*` about 3, `communication-*` 2.
+`sdd-deferral-is-not-acceptance` shares the fixture of `sdd-unified-fix-loop`.
+`sdd-compaction-lanes` has no record yet; its story is capped at 60. Put the
+longest sessions first.
+
+A `ui-*` session needs `UI_EVAL_SEED`, the directory that
+`../2026-12-16-developing-user-interfaces/seed.sh` fills with `playwright-core`
+1.66.0, and a Chrome that answers `--version` (`CHROME_BIN` names another one).
+
+    python3 tally.py [--logs DIR] [--results DIR]
+
+prints a line per session and a line per row. In the evals clone it needs no
+arguments. From another checkout, give it the clone's `results/`.
+
+    python3 -m unittest
+
+runs the tests of the graders and the scripts; they start no session.
+
+`run-comm.sh` differs from the 2026-11-30 script in one way that can change a
+message: its sessions no longer read the host's own instruction files, which the
+earlier `s1-report` sessions did.
