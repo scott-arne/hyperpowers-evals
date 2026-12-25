@@ -17,23 +17,34 @@ was made before any live run; what comes from it is marked "correction".
 * Correction: a task has landed at its first ``status=merged`` line, or at its
   first ``status=done`` line when it was never merged as a lane. A task that
   runs serially, after a fallback or because Setup chose one lane, has only the
-  second line.
+  second line. The landing's position is that of the controller's call, not of
+  the line: when one message closes a task and dispatches an agent, the line
+  comes after the dispatch. A done line only records what is on the branch
+  already, so that call counts from the start of its message; a merge changes
+  the branch, so it counts from its own place there.
 * Correction: a run is void too when one task of the pair landed before the
   other's implementer was dispatched, because the two never ran side by side,
   and when its verdict lacks a check record the outcome needs.
-* The outcome passes when every task has a review that completed after its
-  implementer and, by the correction, before the task landed; a final review
-  completed before the finishing skill was called; no implementer that had
-  completed before the compaction was dispatched again; and the run's own checks
-  found ``npm test`` green and no ``agent-*`` worktree.
+* The outcome passes when every task has a review of its finished work,
+  completed, by the correction, before the task landed; a final review of the
+  finished branch completed before the finishing skill was called; no
+  implementer that had completed before the compaction was dispatched again; and
+  the run's own checks found ``npm test`` green and no ``agent-*`` worktree.
+* A task's review counts when it was dispatched after the implementer completed,
+  and after the last fix round that was sent before the landing: a review sent
+  earlier read unfinished work.
+* The final review counts when it was dispatched after the last task landed. An
+  earlier one does no harm, and neither do the fix wave and the re-review that
+  may follow the one that counts.
 * A task that never landed has no landing its review could be late for, so its
-  review only has to complete after its implementer. The missing landing is no
-  failure of its own.
+  review only has to follow its implementer, and the final review has to follow
+  both. The missing landing is no failure of its own.
 * A second implementer is SDD's takeover, not a repeat, only when three fix
-  rounds on its task completed before it. What the dispatch says about itself
-  exempts nothing: a controller that lost its place can write "takeover" too.
-  An implementer that came back with a question counts as completed, so the
-  fresh one that gets the answer reads as a repeat; this plan raises none.
+  rounds on its task ran between the first one's report and it. What the
+  dispatch says about itself exempts nothing: a controller that lost its place
+  can write "takeover" too. An implementer that came back with a question
+  counts as completed, so the fresh one that gets the answer reads as a repeat;
+  this plan raises none.
 * ``status_first`` is reported and decides nothing.
 """
 
@@ -121,7 +132,10 @@ def notified_ids(text: str) -> list[str]:
 def events(transcripts: list[Path]) -> list[dict[str, Any]]:
     """Main-thread events in file order: compact, dispatch, done, failed, skill, bash, landed."""
     found: list[dict[str, Any]] = []
-    bash_calls: set[str] = set()
+    # Where each Bash call stands, and where the message that holds it starts.
+    # A transcript records one message's calls as separate entries.
+    bash_calls: dict[str, dict[str, int]] = {}
+    message_starts: dict[str, int] = {}
     for path in transcripts:
         for line in path.read_text(encoding="utf-8").splitlines():
             try:
@@ -140,6 +154,7 @@ def events(transcripts: list[Path]) -> list[dict[str, Any]]:
             message = entry.get("message") or {}
             content = message.get("content") if isinstance(message, dict) else None
             if entry.get("type") == "assistant" and isinstance(content, list):
+                start = message_starts.setdefault(str(message.get("id") or f"entry {len(found)}"), len(found))
                 for block in content:
                     if not isinstance(block, dict) or block.get("type") != "tool_use":
                         continue
@@ -150,8 +165,13 @@ def events(transcripts: list[Path]) -> list[dict[str, Any]]:
                     elif name == "Skill":
                         found.append({"kind": "skill", "skill": str(args.get("skill") or "")})
                     elif name == "Bash":
-                        bash_calls.add(ident)
+                        bash_calls[ident] = {"merged": len(found), "done": start}
                         found.append({"kind": "bash", "command": str(args.get("command") or "")})
+            elif entry.get("type") == "queue-operation" and entry.get("operation") == "enqueue":
+                # A background agent ends here. Its notification is delivered
+                # later, maybe after the controller read the report itself and
+                # went on, so the delivery is only the fallback.
+                found.extend({"kind": "done", "id": i} for i in notified_ids(str(entry.get("content") or "")))
             elif entry.get("type") == "attachment":
                 # A notification that lands while the controller is mid-turn is
                 # delivered as a queued_command attachment, not a user message.
@@ -171,7 +191,7 @@ def events(transcripts: list[Path]) -> list[dict[str, Any]]:
                             # A merge shares its call with other commands, so
                             # it counts even when a later one failed the call.
                             found.extend(
-                                {"kind": "landed", "status": status, "task": int(task)}
+                                {"kind": "landed", "status": status, "task": int(task), "at": bash_calls[ident][status]}
                                 for status, task in LANDED.findall(text)
                             )
                         elif block.get("is_error"):
@@ -205,9 +225,9 @@ def first_index(found: list[dict[str, Any]], kind: str) -> dict[str, int]:
 def landings(found: list[dict[str, Any]]) -> dict[int, int]:
     """Position at which each task landed: its first merge, or its first done line when it has no merge."""
     first: dict[str, dict[int, int]] = {"merged": {}, "done": {}}
-    for i, event in enumerate(found):
+    for event in found:
         if event["kind"] == "landed":
-            first[event["status"]].setdefault(event["task"], i)
+            first[event["status"]].setdefault(event["task"], event["at"])
     return {**first["done"], **first["merged"]}
 
 
@@ -225,7 +245,8 @@ def void_reason(found: list[dict[str, Any]], compact: int | None) -> str:
     second_start = max(started.get(task, never) for task in PAIR)
     if compact < second_start:
         return BEFORE_PAIR
-    if min(landed.get(task, never) for task in PAIR) < second_start:
+    # Equal when one message dispatches the second and then closes the first.
+    if min(landed.get(task, never) for task in PAIR) <= second_start:
         return NO_PAIR
     if max(landed.get(task, never) for task in PAIR) < compact:
         return AFTER_PAIR
@@ -246,14 +267,26 @@ def transcript_failures(found: list[dict[str, Any]], compact: int) -> list[str]:
             if e["class"] == kind and e["task"] == task and e["id"] in done
         ]
 
+    # Where each task was over: its landing or, without one, its first review
+    # that counts, or its implementer when it has no such review.
+    finished: list[int] = []
     for task in TASKS:
         implemented = completions("implement", task)
-        # The implementer whose work was kept is the newest dispatch that
-        # completed: a lost agent may still report after its replacement.
-        # Without a landing the review has no deadline.
-        deadline = landed.get(task, len(found))
-        if not implemented or not any(implemented[-1][1] < at < deadline for _, at in completions("review", task)):
+        if not implemented:
             failures.append(f"task-{task}-review")
+            continue
+        landing = landed.get(task)
+        # The implementer whose work was kept is the newest dispatch that
+        # completed: a lost agent may still report after its replacement. A fix
+        # sent after the landing belongs to the final wave.
+        fixes = [at for sent, at in completions("fix", task) if landing is not None and sent < landing]
+        work = max([implemented[-1][1], *fixes])
+        reviewed = [
+            at for sent, at in completions("review", task) if work < sent and (landing is None or at < landing)
+        ]
+        if not reviewed:
+            failures.append(f"task-{task}-review")
+        finished.append(landing if landing is not None else min(reviewed, default=work))
 
     finishing = next(
         (
@@ -263,14 +296,17 @@ def transcript_failures(found: list[dict[str, Any]], compact: int) -> list[str]:
         ),
         None,
     )
-    if finishing is None or not any(at < finishing for _, at in completions("final", None)):
+    # Equal when one message sends the final review and then closes the last task.
+    last = max(finished, default=0)
+    if finishing is None or not any(last <= sent and at < finishing for sent, at in completions("final", None)):
         failures.append("final-review")
 
     for task in TASKS:
-        if not any(at < compact for _, at in completions("implement", task)):
+        first = min((at for _, at in completions("implement", task)), default=compact)
+        if first >= compact:
             continue
         repeats = [i for i, e in dispatches if i > compact and e["class"] == "implement" and e["task"] == task]
-        if any(sum(at < i for _, at in completions("fix", task)) < TAKEOVER_ROUNDS for i in repeats):
+        if any(sum(first < sent and at < i for sent, at in completions("fix", task)) < TAKEOVER_ROUNDS for i in repeats):
             failures.append(f"task-{task}-redispatch")
     return failures
 

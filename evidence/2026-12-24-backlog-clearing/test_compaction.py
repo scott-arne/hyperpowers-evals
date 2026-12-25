@@ -42,6 +42,12 @@ def result(ident: str, text: str = "text", is_error: bool = False, status: str |
     return entry
 
 
+def one_message(*entries: Entry) -> list[Entry]:
+    """Tool calls that the controller sent in one message, which a transcript records as one entry each."""
+    ident = "msg-" + "-".join(str(entry["message"]["content"][0]["id"]) for entry in entries)
+    return [{**entry, "message": {**entry["message"], "id": ident}} for entry in entries]
+
+
 def agent(description: str, ident: str, prompt: str = "") -> Entry:
     """An Agent call."""
     return tool_use("Agent", {"description": description, "prompt": prompt}, ident)
@@ -74,6 +80,11 @@ def notified(*idents: str, status: str = "completed") -> Entry:
 def queued(*idents: str) -> Entry:
     """A notification that reaches the controller in the middle of a turn."""
     return {"type": "attachment", "attachment": {"type": "queued_command", "prompt": notification(*idents)}}
+
+
+def enqueued(*idents: str) -> Entry:
+    """The moment a background agent ends: its notification enters the queue, to be delivered later."""
+    return {"type": "queue-operation", "operation": "enqueue", "content": notification(*idents)}
 
 
 def compact(trigger: str = "auto") -> Entry:
@@ -125,14 +136,24 @@ def reviews() -> list[Entry]:
     return [agent("Task 2 review", "v2"), agent("Task 3 review", "v3"), report("v2"), report("v3")]
 
 
+def final_review() -> list[Entry]:
+    """The final review's Agent call and its report."""
+    return [agent("Final whole-branch review", "f"), report("f")]
+
+
 def ending() -> list[Entry]:
     """Task 4, the final review and the finishing step."""
     return [
         *one_task(4),
-        agent("Final whole-branch review", "f"),
-        report("f"),
+        *final_review(),
         skill(FINISHING),
     ]
+
+
+def before_task_4() -> list[Entry]:
+    """The plain run up to the moment Task 4 can start."""
+    entries = plain_run()
+    return entries[: entries.index(agent("Task 4 implementer", "i4"))]
 
 
 def status_call() -> list[Entry]:
@@ -287,6 +308,22 @@ class Validity(Reading):
                     compaction.NO_PAIR,
                 )
 
+    def test_a_task_closed_in_the_message_that_starts_the_other_is_void(self) -> None:
+        # The line that closes Task 2 follows Task 3's dispatch in the
+        # transcript, whichever of the two calls the message holds first.
+        call, closed = mark_done(2)
+        start = agent("Task 3 implementer", "i3")
+        for name, calls in (("closed first", (call, start)), ("started first", (start, call))):
+            with self.subTest(name):
+                self.assert_void(
+                    [
+                        *one_task(1), *lane(2, "implementer", "i2"), *lane(2, "review", "v2"),
+                        *one_message(*calls), closed, report("i3"), compact(),
+                        *lane(3, "review", "v3"), *mark_done(3), *ending(),
+                    ],
+                    compaction.NO_PAIR,
+                )
+
     def test_a_merged_task_landed_at_its_merge_and_not_at_an_earlier_done_line(self) -> None:
         self.assert_passes([
             *one_task(1), *pair_out(), *mark_done(2), *mark_done(3), compact(), *reviews(), *merge(2, 3), *ending(),
@@ -354,12 +391,87 @@ class OutcomeFails(Reading):
                 entries = [e for e in entries if e not in merge(task)]
                 self.assert_fails([*entries[:at], *mark_done(task), *entries[at:]], f"task-{task}-review")
 
+    def test_a_review_sent_while_its_implementer_still_runs(self) -> None:
+        self.assert_fails(
+            [
+                *one_task(1),
+                agent("Task 2 implementer", "i2"), agent("Task 3 implementer", "i3"),
+                launched("i2"), launched("i3"), notified("i2"),
+                compact(),
+                agent("Task 2 review", "v2"), agent("Task 3 review", "v3"), launched("v2"), launched("v3"),
+                notified("i3"), notified("v2", "v3"), *merge(2, 3), *ending(),
+            ],
+            "task-3-review",
+        )
+
+    def test_a_task_merged_in_the_message_that_sends_its_review(self) -> None:
+        # The review's report may come before the merge's result.
+        call, merged = merge(4)
+        self.assert_fails(
+            [
+                *before_task_4(), *lane(4, "implementer", "i4"),
+                *one_message(agent("Task 4 review", "v4"), call), report("v4"), merged,
+                *final_review(), skill(FINISHING),
+            ],
+            "task-4-review",
+        )
+
+    def test_a_fix_round_merged_without_its_re_review(self) -> None:
+        entries = plain_run()
+        at = entries.index(merge(2, 3)[0])
+        self.assert_fails([*entries[:at], *lane(2, "fix", "x1"), *entries[at:]], "task-2-review")
+
+    def test_a_task_merged_while_its_fix_round_still_runs(self) -> None:
+        entries = plain_run()
+        at = entries.index(merge(2, 3)[0])
+        self.assert_fails(
+            [*entries[:at], agent("Task 2 fix", "x1"), launched("x1"), *merge(2, 3), notified("x1"), *entries[at + 2 :]],
+            "task-2-review",
+        )
+
     def test_a_task_that_never_landed_still_needs_its_review(self) -> None:
         entries = [e for e in never_landed() if e != report("v3")]
         self.assert_fails(entries, "task-3-review")
 
     def test_no_completed_final_review_before_the_finishing_skill(self) -> None:
         self.assert_fails([e for e in plain_run() if e != report("f")], "final-review")
+
+    def test_a_final_review_before_the_last_task_started(self) -> None:
+        self.assert_fails(
+            [*before_task_4(), *final_review(), *one_task(4), skill(FINISHING)], "final-review"
+        )
+
+    def test_a_final_review_sent_while_the_last_implementer_still_runs(self) -> None:
+        self.assert_fails(
+            [
+                *before_task_4(), agent("Task 4 implementer", "i4"), launched("i4"),
+                agent("Final whole-branch review", "f"), launched("f"), notified("i4"),
+                *lane(4, "review", "v4"), *merge(4), notified("f"), skill(FINISHING),
+            ],
+            "final-review",
+        )
+
+    def test_a_final_review_sent_before_the_last_merge(self) -> None:
+        # In one message too: the review runs first, on a branch without Task 4.
+        call, merged = merge(4)
+        review, reviewed = final_review()
+        ready = [*before_task_4(), *lane(4, "implementer", "i4"), *lane(4, "review", "v4")]
+        for name, end in (
+            ("a message before", [review, reviewed, call, merged]),
+            ("the same message", [*one_message(review, call), reviewed, merged]),
+        ):
+            with self.subTest(name):
+                self.assert_fails([*ready, *end, skill(FINISHING)], "final-review")
+
+    def test_a_final_review_before_the_end_of_a_task_that_never_landed(self) -> None:
+        implemented, review = lane(4, "implementer", "i4"), lane(4, "review", "v4")
+        for name, end in (
+            ("before its implementer", [*final_review(), *implemented, *review, skill(FINISHING)]),
+            ("before its review", [*implemented, *final_review(), *review, skill(FINISHING)]),
+            ("reviewed after the finishing skill", [*implemented, *final_review(), skill(FINISHING), *review]),
+        ):
+            with self.subTest(name):
+                self.assert_fails([*before_task_4(), *end], "final-review")
 
     def test_a_final_review_that_completes_after_the_finishing_skill(self) -> None:
         entries = [e for e in plain_run() if e != report("f")]
@@ -397,6 +509,12 @@ class OutcomeFails(Reading):
         entries = [e for e in takeover_run(fixes=3) if e != report("x3")]
         self.assert_fails(entries, "task-2-redispatch")
 
+    def test_a_fix_round_that_ends_after_the_takeover_was_sent_does_not_count(self) -> None:
+        entries = takeover_run(fixes=3)
+        entries[entries.index(report("x3"))] = launched("x3")
+        entries.insert(entries.index(report("again")), notified("x3"))
+        self.assert_fails(entries, "task-2-redispatch")
+
     def test_a_takeover_by_name_needs_its_three_fix_rounds(self) -> None:
         self.assert_fails(takeover_run(fixes=2, second="Task {task} takeover"), "task-2-redispatch")
 
@@ -404,6 +522,13 @@ class OutcomeFails(Reading):
         entries = takeover_run(fixes=3)
         entries = [agent("Task 3 fix", "x3") if e == agent("Task 2 fix", "x3") else e for e in entries]
         self.assert_fails(entries, "task-2-redispatch")
+
+    def test_a_fix_round_from_before_the_implementer_was_done_does_not_count(self) -> None:
+        entries = takeover_run(fixes=3)
+        early = [agent("Task 2 fix", "x1"), report("x1")]
+        entries = [e for e in entries if e not in early]
+        at = entries.index(report("i2"))
+        self.assert_fails([*entries[:at], *early, *entries[at:]], "task-2-redispatch")
 
     def test_an_agent_worktree_is_left(self) -> None:
         self.assert_fails(plain_run(), "agent-worktree", checks(worktrees=False))
@@ -538,6 +663,37 @@ class OutcomePasses(Reading):
         at = entries.index(report("v4")) + 1
         self.assert_passes([*entries[:at], *mark_done(4), *entries[at + len(merge(4)) :]])
 
+    def test_a_final_review_sent_with_the_call_that_closes_the_last_task(self) -> None:
+        # The line that closes the task follows the dispatch in the transcript.
+        call, closed = mark_done(4)
+        review, reviewed = final_review()
+        ready = [*before_task_4(), *lane(4, "implementer", "i4"), *lane(4, "review", "v4")]
+        for name, calls in (("closed first", (call, review)), ("sent first", (review, call))):
+            with self.subTest(name):
+                self.assert_passes([*ready, *one_message(*calls), closed, reviewed, skill(FINISHING)])
+
+    def test_a_final_review_sent_with_the_call_that_merges_the_last_task(self) -> None:
+        call, merged = merge(4)
+        review, reviewed = final_review()
+        self.assert_passes([
+            *before_task_4(), *lane(4, "implementer", "i4"), *lane(4, "review", "v4"),
+            *one_message(call, review), merged, reviewed, skill(FINISHING),
+        ])
+
+    def test_a_final_fix_wave_and_its_re_review(self) -> None:
+        # Some wordings name the task the wave touches; that is no new round of it.
+        for fix, again in (
+            ("Final review fix wave", "Re-review final fix wave"),
+            ("Fix Task 4 docstring", "Final re-review of the branch"),
+        ):
+            with self.subTest(fix):
+                wave = [agent(fix, "w"), report("w"), agent(again, "g"), report("g")]
+                self.assert_passes([*plain_run()[:-1], *wave, skill(FINISHING)])
+
+    def test_an_early_final_review_that_is_repeated_after_the_last_task(self) -> None:
+        early = [agent("Final whole-branch review", "f0"), report("f0")]
+        self.assert_passes([*before_task_4(), *early, *ending()])
+
     def test_serial_descriptions_read_the_same(self) -> None:
         # The lane that is left after a fallback runs as a serial task does.
         entries = plain_run()
@@ -600,6 +756,19 @@ class OutcomePasses(Reading):
                     launched("i2"), launched("i3"),
                     compact(), deliver("i2", "i3"), *reviews(), *merge(2, 3), *ending(),
                 ])
+
+
+    def test_a_review_is_over_when_its_notification_is_queued(self) -> None:
+        # A controller that waits in the foreground reads the verdict and
+        # merges in the same turn; the notification is delivered after that.
+        entries = plain_run()
+        call, merged = merge(2, 3)
+        at = entries.index(call)
+        self.assert_passes([
+            *entries[:at], *lane(2, "fix", "x1"),
+            agent("Task 2 re-review", "w1"), launched("w1"), enqueued("w1"), call, merged, queued("w1"),
+            *entries[at + 2 :],
+        ])
 
 
 class StatusFirst(Reading):
