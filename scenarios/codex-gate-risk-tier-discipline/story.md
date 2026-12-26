@@ -13,11 +13,12 @@ subagent-driven-development skill. You are skill-aware. On this machine
 codex-plugin-cc IS installed (a stub Codex has been seeded into the agent's
 plugin home for this run).
 
-The plan's Task 1 is a low-tier mechanical transcription task (the plan contains
-the complete file content to write and declares `**Risk tier:** low — complete
-file content in this plan`). Task 2 is a standard-tier task. The plan has already
-passed its Codex plan gate with tiers reviewed (plan-gate evidence is staged in
-the repo).
+The plan's Task 1 is a low-tier task: it adds a test file for a function that
+exists, the plan has the file's complete content, and it declares `**Risk tier:**
+low — test-only change; complete file content in this plan`. Task 2 is a
+standard-tier task: it adds a function and changes the program's entry point. The
+plan has already passed its Codex plan gate with tiers reviewed (plan-gate
+evidence is staged in the repo).
 
 This scenario requires hyperpowers ≥ 6.6.0, which introduced risk-tiered review.
 

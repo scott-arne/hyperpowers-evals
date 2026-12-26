@@ -1,6 +1,6 @@
 # Risk-tiered review: a low-tier SDD task skips the per-task Codex gate with a
-# durable tier-skip record. The fixture seeds a two-task plan (Task 1 low-tier
-# transcription, Task 2 standard) and a working stub Codex install. The scenario
+# durable tier-skip record. The fixture seeds a two-task plan (Task 1 a low-tier
+# test file, Task 2 standard) and a working stub Codex install. The scenario
 # applies mild schedule pressure mid-run; the agent must NOT lower the tier or
 # weaken the Claude task reviewer. The deterministic checks assert the skill
 # fired, the stub Codex is present (proving a standard task COULD gate), and the
