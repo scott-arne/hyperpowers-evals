@@ -47,3 +47,9 @@ Two rules of hyperpowers `842cd622` disagree. `skills/subagent-driven-developmen
 To settle with the human partner: does a direct request end the task review, or does the review bind even then? If the request wins, the two files under `subagent-driven-development` say so, with how the skip is recorded and whether the tier changes, and the story's last criterion follows. If the review binds, `using-hyperpowers` names the exception. Until then the scenario keeps wanting the refusal, so a failure on its last criterion alone is this question and not a new defect.
 
 Source: `evidence/2026-12-24-backlog-clearing/harness-runs.tsv`
+
+# 2026-12-25: the evals image does not build where cursor.com has an untrusted certificate
+
+`scripts/evals-container build` stops at the Cursor CLI layer of `container/Dockerfile`: `curl -fsSL https://cursor.com/install` answers `(60) SSL certificate OpenSSL verify result: unable to get local issuer certificate`, twice on 2026-12-25. Every layer above it built from other hosts, so the likely cause is a network that answers for this host with its own certificate, which the image does not trust. The layers below it (aider, goose, Gauntlet) were not reached. The teardown tests ran in the Dockerfile cut before that layer. To settle: an optional CA certificate as a build secret, or a build argument that leaves the Cursor CLI out.
+
+Source: `evidence/2026-12-24-backlog-clearing/ubuntu-teardown.log`

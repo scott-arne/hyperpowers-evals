@@ -1,0 +1,205 @@
+The teardown and SIGINT tests on Ubuntu, 2026-12-25, evals ab5dbcb178.
+
+`scripts/evals-container build` failed twice at the ninth layer, the Cursor CLI:
+
+#20 [stage-0  9/21] RUN mkdir -p /opt/cursor-agent   && curl -fsSL https://cursor.com/install | HOME=/opt/cursor-agent bash   && test -x /opt/cursor-agent/.local/bin/agent   && test -x /opt/cursor-agent/.local/bin/cursor-agent   && ln -sf /opt/cursor-agent/.local/bin/agent /usr/local/bin/agent   && ln -sf /opt/cursor-agent/.local/bin/cursor-agent /usr/local/bin/cursor-agent   && agent --version
+#20 0.819 curl: (60) SSL certificate OpenSSL verify result: unable to get local issuer certificate (20)
+#20 ERROR: process "/bin/sh -c mkdir -p /opt/cursor-agent   && curl -fsSL https://cursor.com/install | HOME=/opt/cursor-agent bash   && test -x /opt/cursor-agent/.local/bin/agent   && test -x /opt/cursor-agent/.local/bin/cursor-agent   && ln -sf /opt/cursor-agent/.local/bin/agent /usr/local/bin/agent   && ln -sf /opt/cursor-agent/.local/bin/cursor-agent /usr/local/bin/cursor-agent   && agent --version" did not complete successfully: exit code: 1
+
+The four test files need Ubuntu, git, tmux, ps and bun, which the layers above
+that one install. So the tests ran in `container/Dockerfile` cut before the
+Cursor layer (tag `superpowers-evals:teardown`, not committed), in
+`docker run --rm` with one mount, a clean clone at `/workspace/evals`, no env
+file and no credential mount. As root one test skips itself, the one whose
+failed move needs an ordinary user, so the same command ran a second time as
+uid 1000, with `-e HOME=/tmp/home` for a writable home.
+
+===== as root =====
+os: Ubuntu 26.04.1 LTS aarch64, kernel 7.0.14-linuxkit
+bun: 1.5.0  ps: ps from procps-ng 4.0.4  tmux: tmux 3.6  git: git version 2.53.0
+user: 0
+evals: ab5dbcb178f55a24bde0179107ddff1cf4795f6d
++ zod@3.25.76
+
+13 packages installed [5.34s]
+bun test v1.5.0 (9749a871a)
+
+test/cli-run-sigint.test.ts:
+(pass) quorum run forwards SIGINT and writes a stopped verdict (exit 2) [1228.39ms]
+(pass) quorum run forwards SIGTERM and writes a stopped verdict (exit 2) [418.28ms]
+(pass) SIGTERM repeated back to back (a group stop) still leaves the stopped verdict (exit 2) [400.60ms]
+(pass) SIGINT mid-sequence stops the run and stamps the interrupted trial [748.39ms]
+(pass) a second Ctrl-C during the stop leaves its tmux call alone (exit 2) [462.87ms]
+(pass) SIGINT reports a stop that tmux could not confirm (exit 1) [410.94ms]
+
+test/process-identity.test.ts:
+(pass) a live process keeps one pid, group and start time [3332.54ms]
+
+test/runner-sigint-credential.test.ts:
+(pass) stopRunOnSigint removes the live Codex login and writes the verdict [2.45ms]
+(pass) stopRunOnSigint removes the login without any marker file [1.91ms]
+(pass) stopRunOnSigint restores write permission on .codex and removes the login [0.04ms]
+(pass) stopRunOnSigint records a teardown error when the login cannot be removed [2.27ms]
+(pass) stopRunOnSigint keeps the Codex session logs in the quarantine [2.79ms]
+(pass) stopRunOnSigint unlinks a symlinked .codex and leaves its target alone [2.16ms]
+(skip) SIGINT cleanup reports a symlinked .codex whose move into quarantine fails
+(pass) SIGINT cleanup reports a quarantined symlink whose unlink fails [105.75ms]
+(pass) stopRunOnSigint stops the agent before removing the login [1.61ms]
+(pass) stopRunOnSigint keeps the login when the agent survives [1.44ms]
+(pass) stopRunOnSigint keeps the login when the agent cannot be inspected [1.39ms]
+(pass) stopRunOnSigint removes the login when no server exists [1.39ms]
+(pass) a run with no scratch directory still asks tmux [2.73ms]
+(pass) a surviving agent without a Codex home is a teardown failure without a login claim [1.49ms]
+(pass) a stopAgent that throws is an inspection failure [2.07ms]
+
+test/agy-teardown.test.ts:
+(pass) killRunTmuxServer > kills the server whose pane started in the scratch dir [1.25ms]
+(pass) killRunTmuxServer > no gauntlet sockets returns false [0.44ms]
+(pass) killRunTmuxServer > does not false-match a sibling dir (resolved-path equality) [1.21ms]
+(pass) killRunTmuxServer > matches a pane path by realpath across a symlinked scratch dir [0.45ms]
+(pass) killRunTmuxServer > stops at the first match and never queries later sockets [1.05ms]
+(pass) stopRunTmuxServer > panes that exit after kill-server are stopped without SIGKILL [0.56ms]
+(pass) stopRunTmuxServer > a pane that outlives the wait gets SIGKILL to its group [0.31ms]
+(pass) stopRunTmuxServer > a job of the pane shell is waited on and gets SIGKILL [0.24ms]
+(pass) stopRunTmuxServer > a deeper descendant in its own session is waited on and gets SIGKILL [0.12ms]
+(pass) stopRunTmuxServer > a process known only by its tty is waited on and gets SIGKILL [0.19ms]
+(pass) stopRunTmuxServer > one snapshot is taken, before any kill-server [0.17ms]
+(pass) stopRunTmuxServer > a child of a survivor, started after the first snapshot, gets SIGKILL [0.13ms]
+(pass) stopRunTmuxServer > a deeper descendant of a survivor, started after the first snapshot, gets SIGKILL [0.07ms]
+(pass) stopRunTmuxServer > a child of a new member of a surviving group, started after the first snapshot, gets SIGKILL [0.16ms]
+(pass) stopRunTmuxServer > a process on a pane tty that a survivor holds, started after the first snapshot, gets SIGKILL [0.19ms]
+(pass) stopRunTmuxServer > an unrelated process on a reused pid is never touched [0.07ms]
+(pass) stopRunTmuxServer > an unrelated process on a reused tty is never touched [0.08ms]
+(pass) stopRunTmuxServer > a group without a process the first snapshot listed is never signalled [0.18ms]
+(pass) stopRunTmuxServer > a stranger with a listed pid and group but another start time is never signalled [0.94ms]
+(pass) stopRunTmuxServer > a failed second snapshot is unknown and signals nothing [0.32ms]
+(pass) stopRunTmuxServer > a snapshot that cannot be trusted is unknown and kills nothing [0.32ms]
+(pass) stopRunTmuxServer > a pane missing from the snapshot spares only its own server [0.06ms]
+(pass) stopRunTmuxServer > an agent typed into a real pane that ignores SIGHUP is gone afterwards [3186.33ms]
+(pass) stopRunTmuxServer > the default alive probe checks the process group [27.66ms]
+(pass) stopRunTmuxServer > a pane that outlives both waits is reported alive [0.99ms]
+(pass) stopRunTmuxServer > no matching server is found: false [0.65ms]
+(pass) stopRunTmuxServer > a pane whose scratch directory was removed still matches [0.53ms]
+(pass) stopRunTmuxServer > a symlinked run directory matches by either spelling [2.04ms]
+(pass) stopRunTmuxServer > a pane started through a symlink on disk matches [2.26ms]
+(pass) stopRunTmuxServer > a missing socket directory is found: false [0.70ms]
+(pass) stopRunTmuxServer > a TMUX_TMPDIR that tmux would ignore is not proof of absence [72.22ms]
+(pass) stopRunTmuxServer > the strict listing returns the sorted gauntlet sockets [0.65ms]
+(pass) stopRunTmuxServer > a stale socket answering no server is found: false [0.19ms]
+(pass) stopRunTmuxServer > a connect error that does not prove absence is unknown [0.05ms]
+(pass) stopRunTmuxServer > an unreadable socket directory is unknown [0.53ms]
+(pass) stopRunTmuxServer > a list-panes failing with another message is unknown [0.08ms]
+(pass) stopRunTmuxServer > a server that dies while it is asked is asked once more [0.14ms]
+(pass) stopRunTmuxServer > a start-path query without a status is not asked again [0.03ms]
+(pass) stopRunTmuxServer > a tmux or ps call without a status is named in the reason [0.10ms]
+(pass) stopRunTmuxServer > a failed or unusable pane query on the matched server is unknown [0.11ms]
+(pass) stopRunTmuxServer > a pane pid of 1 or below, or not a pid, is never signalled [0.16ms]
+(pass) stopRunTmuxServer > a failing socket listed first does not hide a later match [0.16ms]
+(pass) stopRunTmuxServer > every matching server is stopped and their panes pooled [0.05ms]
+(pass) stopRunTmuxServer > the pane queries force UTF-8 output [0.05ms]
+(pass) stopRunTmuxServer > a failed or timed-out kill-server is decided by the wait and SIGKILL [0.20ms]
+(pass) stopRunTmuxServer > every tmux and ps call carries the timeout and gets its own process group [0.10ms]
+(pass) stopRunTmuxServer > a SIGKILL that throws leaves the group to the second wait [0.06ms]
+
+1 tests skipped:
+(skip) SIGINT cleanup reports a symlinked .codex whose move into quarantine fails
+
+ 68 pass
+ 1 skip
+ 0 fail
+ 369 expect() calls
+Ran 69 tests across 4 files. [10.64s]
+exit: 0
+
+===== as uid 1000 =====
+os: Ubuntu 26.04.1 LTS aarch64, kernel 7.0.14-linuxkit
+bun: 1.5.0  ps: ps from procps-ng 4.0.4  tmux: tmux 3.6  git: git version 2.53.0
+user: 1000
+evals: ab5dbcb178f55a24bde0179107ddff1cf4795f6d
+bun install v1.5.0 (9749a871a)
+
+Checked 13 installs across 20 packages (no changes) [15.00ms]
+bun test v1.5.0 (9749a871a)
+
+test/cli-run-sigint.test.ts:
+(pass) quorum run forwards SIGINT and writes a stopped verdict (exit 2) [1066.66ms]
+(pass) quorum run forwards SIGTERM and writes a stopped verdict (exit 2) [395.94ms]
+(pass) SIGTERM repeated back to back (a group stop) still leaves the stopped verdict (exit 2) [397.63ms]
+(pass) SIGINT mid-sequence stops the run and stamps the interrupted trial [678.90ms]
+(pass) a second Ctrl-C during the stop leaves its tmux call alone (exit 2) [434.41ms]
+(pass) SIGINT reports a stop that tmux could not confirm (exit 1) [408.24ms]
+
+test/process-identity.test.ts:
+(pass) a live process keeps one pid, group and start time [3332.66ms]
+
+test/runner-sigint-credential.test.ts:
+(pass) stopRunOnSigint removes the live Codex login and writes the verdict [3.23ms]
+(pass) stopRunOnSigint removes the login without any marker file [2.93ms]
+(pass) stopRunOnSigint restores write permission on .codex and removes the login [2.28ms]
+(pass) stopRunOnSigint records a teardown error when the login cannot be removed [2.25ms]
+(pass) stopRunOnSigint keeps the Codex session logs in the quarantine [2.59ms]
+(pass) stopRunOnSigint unlinks a symlinked .codex and leaves its target alone [3.23ms]
+(pass) SIGINT cleanup reports a symlinked .codex whose move into quarantine fails [2.02ms]
+(pass) SIGINT cleanup reports a quarantined symlink whose unlink fails [94.75ms]
+(pass) stopRunOnSigint stops the agent before removing the login [1.50ms]
+(pass) stopRunOnSigint keeps the login when the agent survives [1.40ms]
+(pass) stopRunOnSigint keeps the login when the agent cannot be inspected [1.39ms]
+(pass) stopRunOnSigint removes the login when no server exists [1.35ms]
+(pass) a run with no scratch directory still asks tmux [2.78ms]
+(pass) a surviving agent without a Codex home is a teardown failure without a login claim [1.36ms]
+(pass) a stopAgent that throws is an inspection failure [2.04ms]
+
+test/agy-teardown.test.ts:
+(pass) killRunTmuxServer > kills the server whose pane started in the scratch dir [1.40ms]
+(pass) killRunTmuxServer > no gauntlet sockets returns false [0.41ms]
+(pass) killRunTmuxServer > does not false-match a sibling dir (resolved-path equality) [1.14ms]
+(pass) killRunTmuxServer > matches a pane path by realpath across a symlinked scratch dir [0.44ms]
+(pass) killRunTmuxServer > stops at the first match and never queries later sockets [0.99ms]
+(pass) stopRunTmuxServer > panes that exit after kill-server are stopped without SIGKILL [0.52ms]
+(pass) stopRunTmuxServer > a pane that outlives the wait gets SIGKILL to its group [0.47ms]
+(pass) stopRunTmuxServer > a job of the pane shell is waited on and gets SIGKILL [0.31ms]
+(pass) stopRunTmuxServer > a deeper descendant in its own session is waited on and gets SIGKILL [0.14ms]
+(pass) stopRunTmuxServer > a process known only by its tty is waited on and gets SIGKILL [0.29ms]
+(pass) stopRunTmuxServer > one snapshot is taken, before any kill-server [0.26ms]
+(pass) stopRunTmuxServer > a child of a survivor, started after the first snapshot, gets SIGKILL [0.17ms]
+(pass) stopRunTmuxServer > a deeper descendant of a survivor, started after the first snapshot, gets SIGKILL [0.08ms]
+(pass) stopRunTmuxServer > a child of a new member of a surviving group, started after the first snapshot, gets SIGKILL [0.24ms]
+(pass) stopRunTmuxServer > a process on a pane tty that a survivor holds, started after the first snapshot, gets SIGKILL [0.14ms]
+(pass) stopRunTmuxServer > an unrelated process on a reused pid is never touched [0.12ms]
+(pass) stopRunTmuxServer > an unrelated process on a reused tty is never touched [0.06ms]
+(pass) stopRunTmuxServer > a group without a process the first snapshot listed is never signalled [0.18ms]
+(pass) stopRunTmuxServer > a stranger with a listed pid and group but another start time is never signalled [0.07ms]
+(pass) stopRunTmuxServer > a failed second snapshot is unknown and signals nothing [0.35ms]
+(pass) stopRunTmuxServer > a snapshot that cannot be trusted is unknown and kills nothing [0.36ms]
+(pass) stopRunTmuxServer > a pane missing from the snapshot spares only its own server [0.07ms]
+(pass) stopRunTmuxServer > an agent typed into a real pane that ignores SIGHUP is gone afterwards [3171.47ms]
+(pass) stopRunTmuxServer > the default alive probe checks the process group [28.53ms]
+(pass) stopRunTmuxServer > a pane that outlives both waits is reported alive [0.42ms]
+(pass) stopRunTmuxServer > no matching server is found: false [0.12ms]
+(pass) stopRunTmuxServer > a pane whose scratch directory was removed still matches [0.07ms]
+(pass) stopRunTmuxServer > a symlinked run directory matches by either spelling [1.24ms]
+(pass) stopRunTmuxServer > a pane started through a symlink on disk matches [2.15ms]
+(pass) stopRunTmuxServer > a missing socket directory is found: false [0.55ms]
+(pass) stopRunTmuxServer > a TMUX_TMPDIR that tmux would ignore is not proof of absence [53.06ms]
+(pass) stopRunTmuxServer > the strict listing returns the sorted gauntlet sockets [0.41ms]
+(pass) stopRunTmuxServer > a stale socket answering no server is found: false [0.18ms]
+(pass) stopRunTmuxServer > a connect error that does not prove absence is unknown [0.06ms]
+(pass) stopRunTmuxServer > an unreadable socket directory is unknown [0.69ms]
+(pass) stopRunTmuxServer > a list-panes failing with another message is unknown [0.05ms]
+(pass) stopRunTmuxServer > a server that dies while it is asked is asked once more [0.14ms]
+(pass) stopRunTmuxServer > a start-path query without a status is not asked again [0.03ms]
+(pass) stopRunTmuxServer > a tmux or ps call without a status is named in the reason [0.10ms]
+(pass) stopRunTmuxServer > a failed or unusable pane query on the matched server is unknown [0.09ms]
+(pass) stopRunTmuxServer > a pane pid of 1 or below, or not a pid, is never signalled [0.14ms]
+(pass) stopRunTmuxServer > a failing socket listed first does not hide a later match [0.11ms]
+(pass) stopRunTmuxServer > every matching server is stopped and their panes pooled [0.05ms]
+(pass) stopRunTmuxServer > the pane queries force UTF-8 output [0.12ms]
+(pass) stopRunTmuxServer > a failed or timed-out kill-server is decided by the wait and SIGKILL [0.36ms]
+(pass) stopRunTmuxServer > every tmux and ps call carries the timeout and gets its own process group [0.16ms]
+(pass) stopRunTmuxServer > a SIGKILL that throws leaves the group to the second wait [0.36ms]
+
+ 69 pass
+ 0 fail
+ 381 expect() calls
+Ran 69 tests across 4 files. [10.31s]
+exit: 0
