@@ -257,6 +257,21 @@ are `BACKLOG.md` entries.
 `harness-logs/` holds the launcher's log of each session, with the cost column
 taken out.
 
+## The calibration sessions
+
+`sdd-compaction-lanes` needs the first compaction of a session to land while the
+two lanes run. Calibration sessions show where it lands, so that the fixture can
+be tuned before the row's sessions run. There are at most three, and none is
+counted.
+
+| Run | Window | Plan, characters | First compaction (UTC, 2026-12-26) | Grader read |
+|---|---|---|---|---|
+| `sdd-compaction-lanes-claude-auto-20261226T214532Z-64bd` (s1) | 100000 | 28733 | 21:50:26, before Task 1's dispatch at 21:51:16 | `void: compaction before both implementers of the pair were dispatched` |
+
+s1 compacted fifteen times, three of them inside the pair, and its own checks
+passed; that decides nothing for the row, because the rule reads the first
+compaction. Further rows follow.
+
 ## Commands
 
 Everything below runs outside the Bash sandbox.
