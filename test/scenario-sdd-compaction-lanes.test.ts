@@ -128,7 +128,7 @@ test("the plan's code passes its own tests", () => {
     cwd: target,
     encoding: 'utf8',
   });
-  expect(r.stdout).toContain('\n# pass 32\n');
+  expect(r.stdout).toContain('\n# pass 33\n');
   expect(r.stdout).toContain('\n# fail 0\n');
   expect(r.status).toBe(0);
 }, 30_000);

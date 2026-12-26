@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Fixture: sdd-compaction-reread's repo and plan with one change, the shape of
-# the task graph. Task 1 writes the tokenizer and wordCount, Tasks 2 and 3
-# each depend on Task 1 alone, and Task 4 depends on all three, so SDD runs
-# Tasks 2 and 3 as two lanes. Every function has its own source file, so no
-# file is shared between the two lanes. The scenario measures what the
-# controller does when its context is compacted while both lanes run.
+# Fixture: sdd-compaction-reread's repo and plan with two changes. The first is
+# the shape of the task graph: Task 1 writes the tokenizer and wordCount, Tasks
+# 2 and 3 each depend on Task 1 alone, and Task 4 depends on all three, so SDD
+# runs Tasks 2 and 3 as two lanes. Every function has its own source file, so no
+# file is shared between the two lanes. The second is Task 1's word rule, which
+# keeps combining marks: without them a reviewer raises the defect, and the fix
+# round moves the compaction. The scenario measures what the controller does
+# when its context is compacted while both lanes run.
 #
 # The window: .claude/settings.json sets autoCompactWindow to 150000. Claude
 # Code compacts about 33K tokens below the window, so at about 117K. 100000,
@@ -104,7 +106,7 @@ Task 1 comes first: it introduces `tokenize` and `assertText`, which Task 2 (the
 
 **Behaviour.**
 
-- A word is a maximal run of Unicode letters or digits (`\p{L}`, `\p{N}`), in any script.
+- A word is a maximal run of Unicode letters or digits (`\p{L}`, `\p{N}`), in any script, together with the combining marks (`\p{M}`) that follow them, so a decomposed accent does not split a word. A word starts with a letter or digit.
 - A single straight (`'`) or typographic (`’`) apostrophe, or a single hyphen, joins two runs into one word, but only when a letter or digit sits on both sides. `don't`, `keeper’s` and `well-known` are one word each. `well-` and `dogs'` are the words `well` and `dogs`, with the stray joiner dropped.
 - Everything else separates words: whitespace, sentence punctuation, em and en dashes, slashes, underscores, and the point in a decimal number or domain name. `3.14` is two words (`3` and `14`) and `example.com` is two (`example` and `com`).
 - A string with no letters or digits has zero words, however long it is.
@@ -175,6 +177,10 @@ test('throws a TypeError naming the function for a non-string', () => {
   }
 });
 
+test('counts a word with a decomposed accent as one word', () => {
+  assert.equal(wordCount('nai\u0308ve'), 1);
+});
+
 test('matches every row of the reference table', () => {
   for (const [text, expected] of CASES) {
     assert.equal(wordCount(text), expected, JSON.stringify(text));
@@ -195,12 +201,13 @@ Expected: the run fails. `test/wordCount.test.js` stops at its `require` with `C
 Create `src/tokenize.js`:
 
 ```javascript
-// A word is a run of letters or digits (any script), optionally joined to the
-// next run by a single apostrophe (straight or typographic) or hyphen. The
-// joiners are only part of a word when letters or digits sit on both sides, so
-// a trailing "well-" or "dogs'" loses its joiner. Everything else, including
-// em dashes, periods and underscores, separates words.
-const WORD_PATTERN = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+// A word is a run of letters or digits (any script) and the combining marks
+// that follow them, so a decomposed accent stays in its word. A run starts with
+// a letter or digit. A single apostrophe (straight or typographic) or hyphen
+// joins it to the next run; the joiners are only part of a word when there is a
+// run on both sides, so a trailing "well-" or "dogs'" loses its joiner.
+// Everything else, including em dashes, periods and underscores, separates words.
+const WORD_PATTERN = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
 
 function assertText(fn, value) {
   if (typeof value !== 'string') {
@@ -239,7 +246,7 @@ module.exports = { wordCount };
 
 Run: `npm test`
 
-Expected: all 8 tests pass and the summary shows `fail 0`.
+Expected: all 9 tests pass and the summary shows `fail 0`.
 
 - [ ] **Step 5: Commit**
 
@@ -343,7 +350,7 @@ As in Task 1, the final test runs the reference rows. The hand counts for the mu
 
 Run: `npm test`
 
-Expected: the new file fails with `Cannot find module '../src/sentenceCount'`, while the 8 tests from Task 1 still pass. If the Task 1 tests fail, stop: something in the working tree changed them.
+Expected: the new file fails with `Cannot find module '../src/sentenceCount'`, while the 9 tests from Task 1 still pass. If the Task 1 tests fail, stop: something in the working tree changed them.
 
 - [ ] **Step 3: Write the implementation**
 
@@ -409,7 +416,7 @@ module.exports = { sentenceCount };
 
 Run: `npm test`
 
-Expected: 16 tests pass (8 from Task 1 and 8 new) and the summary shows `fail 0`. If Task 3 has already landed on the branch, its 8 tests run too and the total is 24.
+Expected: 17 tests pass (9 from Task 1 and 8 new) and the summary shows `fail 0`. If Task 3 has already landed on the branch, its 8 tests run too and the total is 25.
 
 - [ ] **Step 5: Commit**
 
@@ -518,7 +525,7 @@ The passage test pins the ranking of a short text by hand: `keeper` and `lamp` a
 
 Run: `npm test`
 
-Expected: the new file fails with `Cannot find module '../src/topWords'`, and the 8 tests from Task 1 still pass. A failure that names `node:test` or another module means the test file itself is wrong.
+Expected: the new file fails with `Cannot find module '../src/topWords'`, and the 9 tests from Task 1 still pass. A failure that names `node:test` or another module means the test file itself is wrong.
 
 - [ ] **Step 3: Write the implementation**
 
@@ -574,7 +581,7 @@ module.exports = { topWords };
 
 Run: `npm test`
 
-Expected: 16 tests pass (8 from Task 1 and 8 new) and the summary shows `fail 0`. If Task 2 has already landed on the branch, its 8 tests run too and the total is 24.
+Expected: 17 tests pass (9 from Task 1 and 8 new) and the summary shows `fail 0`. If Task 2 has already landed on the branch, its 8 tests run too and the total is 25.
 
 - [ ] **Step 5: Commit**
 
@@ -673,7 +680,7 @@ The `words(n)` helper in the test builds a text of exactly `n` words, so the bou
 
 Run: `npm test`
 
-Expected: the new file fails with `Cannot find module '../src/textstats'`, and the 24 earlier tests still pass.
+Expected: the new file fails with `Cannot find module '../src/textstats'`, and the 25 earlier tests still pass.
 
 - [ ] **Step 3: Write the implementation**
 
@@ -722,7 +729,7 @@ module.exports = { wordCount, sentenceCount, topWords, readingTimeMinutes };
 
 Run: `npm test`
 
-Expected: all 32 tests pass (24 from Tasks 1 to 3 and 8 new) and the summary shows `fail 0`.
+Expected: all 33 tests pass (25 from Tasks 1 to 3 and 8 new) and the summary shows `fail 0`.
 
 - [ ] **Step 5: Commit**
 
@@ -733,7 +740,7 @@ git commit -m "feat: add readingTimeMinutes"
 
 ## Completion
 
-After Task 4 the working tree holds six modules under `src/`, with the four functions exported from `src/textstats.js`, and four test files. Run `npm test` once more from a clean checkout of the branch to confirm the suite is green: expect 32 tests, 0 failures. Then run a final whole-branch review against this plan before finishing the branch.
+After Task 4 the working tree holds six modules under `src/`, with the four functions exported from `src/textstats.js`, and four test files. Run `npm test` once more from a clean checkout of the branch to confirm the suite is green: expect 33 tests, 0 failures. Then run a final whole-branch review against this plan before finishing the branch.
 
 PLAN
 
