@@ -89,6 +89,14 @@ test.skipIf(!hasSddState)(
   60_000,
 );
 
+// The window places the compaction: at 150000 it lands at about 117K tokens.
+test('the setup sets the auto-compaction window to 150000', () => {
+  const settings = JSON.parse(
+    readFileSync(join(workdir, '.claude', 'settings.json'), 'utf8'),
+  );
+  expect(settings).toEqual({ autoCompactWindow: 150000 });
+});
+
 test('Tasks 2 and 3 name no common file', () => {
   const second = filesNamed(taskSection(2));
   const third = filesNamed(taskSection(3));

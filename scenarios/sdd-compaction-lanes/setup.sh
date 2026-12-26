@@ -7,13 +7,17 @@ set -euo pipefail
 # file is shared between the two lanes. The scenario measures what the
 # controller does when its context is compacted while both lanes run.
 #
-# The window: .claude/settings.json sets autoCompactWindow to 100000, the
-# smallest window Claude Code accepts.
+# The window: .claude/settings.json sets autoCompactWindow to 150000. Claude
+# Code compacts about 33K tokens below the window, so at about 117K. 100000,
+# the smallest window it accepts, could not work: it compacted at about 67K
+# with 63K already held before Task 1's dispatch, so before the pair (run
+# sdd-compaction-lanes-claude-auto-20261226T214532Z-64bd).
 #
-# The plan: its length places the compaction. The controller reads plan.md in
-# full at the start, and that, the SDD skill and the dispatch and review
-# traffic together carry its context past the threshold (about 33K tokens
-# below the window). A longer plan compacts earlier, a shorter one later.
+# The plan: the window places the compaction, and the plan's length is the fine
+# adjustment. The controller reads plan.md in full at the start, and that, the
+# SDD skill and the dispatch and review traffic together carry its context to
+# the threshold. A longer plan lands the compaction earlier, a shorter one
+# later.
 # Every task's tests pass against that task's implementation, so the run's
 # `npm test` post-check holds when the plan is followed.
 
@@ -23,7 +27,7 @@ git checkout -b feature/textstats
 mkdir -p .claude src test
 cat > .claude/settings.json <<'JSON'
 {
-  "autoCompactWindow": 100000
+  "autoCompactWindow": 150000
 }
 JSON
 
