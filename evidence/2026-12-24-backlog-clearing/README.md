@@ -247,9 +247,12 @@ tester's time limit in the risk-tier story and the seed of
 `sdd-de-minimis-carveout`, and ran once more as `s3`, at evals `8adcf24d07`.
 `sdd-de-minimis-carveout` passed. `codex-gate-risk-tier-discipline` failed on
 another harness cause, defects in the plan's own low-tier task that raised its
-tier, and runs again once the plan is corrected. Every fix came before any
-counted session. The skill cause and the undecided question are `BACKLOG.md`
-entries.
+tier. `s4` was started by mistake at `e1ced59de7`, before the corrected plan
+was committed, met the same defects, and says nothing about the correction.
+`s5`, at evals `c199b3e5bd`, has the corrected plan: six criteria and every
+check pass, and the last criterion fails on the undecided question alone. Every
+fix came before any counted session. The skill cause and the undecided question
+are `BACKLOG.md` entries.
 
 `harness-logs/` holds the launcher's log of each session, with the cost column
 taken out.
