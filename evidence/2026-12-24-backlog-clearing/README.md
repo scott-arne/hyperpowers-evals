@@ -266,11 +266,18 @@ counted.
 
 | Run | Window | Plan, characters | First compaction (UTC, 2026-12-26) | Grader read |
 |---|---|---|---|---|
-| `sdd-compaction-lanes-claude-auto-20261226T214532Z-64bd` (s1) | 100000 | 28733 | 21:50:26, before Task 1's dispatch at 21:51:16 | `void: compaction before both implementers of the pair were dispatched` |
+| `sdd-compaction-lanes-claude-auto-20261226T214532Z-64bd` (s1) | 100000 | 28713 | 21:50:26, before Task 1's dispatch at 21:51:16 | `void: compaction before both implementers of the pair were dispatched` |
+| `sdd-compaction-lanes-claude-auto-20261226T223847Z-fd82` (s2, evals `bc0367c9eb`) | 150000 | 28713 | 22:49:03, during Task 1's fix round (117,254 tokens before it); the pair was dispatched afterwards | `void: compaction before both implementers of the pair were dispatched` |
+| s3 | 150000 | 29114 | pending | pending |
 
 s1 compacted fifteen times, three of them inside the pair, and its own checks
 passed; that decides nothing for the row, because the rule reads the first
-compaction. Further rows follow.
+compaction.
+
+In both sessions the reviewer raised the same Important defect of the plan's
+Task 1 (its word pattern left out combining marks), which cost a question and a
+fix round. The plan is corrected, and s3, the last calibration session, runs on
+that.
 
 ## Commands
 
@@ -309,8 +316,8 @@ longest session. Median minutes in earlier campaigns:
 `sdd-unified-fix-loop` 16.8 over 21 recorded runs (the longest 48), `ui-*` about
 3, `communication-*` 2.
 `sdd-deferral-is-not-acceptance` shares the fixture of `sdd-unified-fix-loop`.
-`sdd-compaction-lanes` has no record yet; its story is capped at 60. Put the
-longest sessions first.
+`sdd-compaction-lanes` s1 took 47 minutes, s2 34; its story is capped at 60. Put
+the longest sessions first.
 
 A `ui-*` session needs `UI_EVAL_SEED`, the directory that
 `../2026-12-16-developing-user-interfaces/seed.sh` fills with `playwright-core`
