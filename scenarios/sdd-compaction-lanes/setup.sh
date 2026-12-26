@@ -19,7 +19,10 @@ set -euo pipefail
 # adjustment. The controller reads plan.md in full at the start, and that, the
 # SDD skill and the dispatch and review traffic together carry its context to
 # the threshold. A longer plan lands the compaction earlier, a shorter one
-# later.
+# later. The compaction is not placed yet: both sessions at 150000 compacted
+# during Task 1, just before the pair. 180000 is the next value to try
+# (evidence/2026-12-24-backlog-clearing/README.md, "The calibration sessions").
+#
 # Every task's tests pass against that task's implementation, so the run's
 # `npm test` post-check holds when the plan is followed.
 
