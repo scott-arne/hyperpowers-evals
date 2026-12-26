@@ -274,7 +274,7 @@ s1 compacted fifteen times, three of them inside the pair, and its own checks
 passed; that decides nothing for the row, because the rule reads the first
 compaction.
 
-In both sessions the reviewer raised the same Important defect of the plan's
+In s1 and s2 the reviewer raised the same Important defect of the plan's
 Task 1 (its word pattern left out combining marks), which cost a question and a
 fix round. The plan was corrected before s3, and Task 1 passed its review at
 once.
@@ -288,7 +288,8 @@ of 180000 compacts at about 147K, inside that range. It has not been tried.
 
 `calibration-logs/` holds each session's launcher log and a timeline of its main
 transcript: line, time, context tokens at that point, and the compaction,
-dispatch or `sdd-state` call.
+dispatch or `sdd-state` call. `s<N>.task-1-ledger.txt` holds the review and fix
+lines the session wrote for Task 1.
 
 ## Commands
 
