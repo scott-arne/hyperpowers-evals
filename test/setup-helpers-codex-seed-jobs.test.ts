@@ -10,8 +10,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { seedCodexPluginCc } from './codex-seed.ts';
-import type { HelperContext } from './context.ts';
+import { seedCodexPluginCc } from '../src/setup-helpers/codex-seed.ts';
+import type { HelperContext } from '../src/setup-helpers/context.ts';
 
 function mkContext(workdir: string): HelperContext {
   // The helper needs workdir and its sibling home to exist
