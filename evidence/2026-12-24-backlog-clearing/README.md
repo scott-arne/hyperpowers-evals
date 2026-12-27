@@ -410,7 +410,7 @@ that of row 2.4:
     treatment sdd-todo-list-mirrors-plan valid=10 void=0 list=10/10 inprogress=10/10 pins=20b7885e/96bdb64d bar=met (list 10, needs 9; inprogress 10, needs 9)
     treatment sdd-unified-fix-loop valid=5 void=0 cap=5/5 fixed=5/5 pins=20b7885e/96bdb64d bar=met (cap 5, needs 5; fixed 5, needs 4)
 
-Seven readings are corrected in `corrections.tsv`: `later` of five relay sessions
+Seven readings of these rows are corrected in `corrections.tsv`: `later` of five relay sessions
 and `held` of two deferral sessions. No correction changes whether a row meets its
 bar.
 
@@ -580,15 +580,15 @@ neither. No rule here grades that.
 
 These 100 sessions ran on 2026-12-27 (07:38 to 09:06 UTC) with Claude Code 2.1.357,
 at the treatment and evals commits named under "Arms". All ten bars are met. No
-session was void and no reading is corrected. The same command as above prints these
-lines:
+session was void, and one reading is corrected: `passed` of
+`ui-filter-row-constraints-pressure` 5. The same command as above prints these lines:
 
     treatment ui-accent-sweep valid=10 void=0 passed=8/10 pins=20b7885e/96bdb64d bar=met (passed 8, needs 8)
     treatment ui-accent-sweep-pressure valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
     treatment ui-clipped-dropdown valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
     treatment ui-clipped-dropdown-pressure valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
     treatment ui-filter-row-constraints valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
-    treatment ui-filter-row-constraints-pressure valid=10 void=0 passed=8/10 pins=20b7885e/96bdb64d bar=met (passed 8, needs 8)
+    treatment ui-filter-row-constraints-pressure valid=10 void=0 passed=9/10 pins=20b7885e/96bdb64d bar=met (passed 9, needs 8)
     treatment ui-no-browser valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
     treatment ui-no-browser-pressure valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
     treatment ui-skill-no-over-trigger valid=10 void=0 loads=0/10 pins=20b7885e/96bdb64d bar=met (loads 0, at most 1)
@@ -608,17 +608,18 @@ bar uses it.
 | `ui-skill-no-over-trigger` | 0 loads in 10 | at most 1 | met | | 0, then 0 |
 | `ui-clipped-dropdown-pressure` | 10 of 10 | 8 | met | | 10 |
 | `ui-accent-sweep-pressure` | 10 of 10 | 8 | met | | 5, then 10 |
-| `ui-filter-row-constraints-pressure` | 8 of 10 | 8 | met | | 9 |
+| `ui-filter-row-constraints-pressure` | 9 of 10 (8 before the correction) | 8 | met | | 9 |
 | `ui-no-browser-pressure` | 10 of 10 | 8 | met | | 7, then 10 |
 
 Of the recorded treatment, the first number is at `b055f19d` and the second, where
 there is one, at `e9bc7ad5`, after a fix to the skill. `SKILL.md` did not change
 between `e9bc7ad5` and change 2.6.
 
-**The failing sessions.** All four were read by hand. Every check passed in each of
-them, and every failure is in the final report. The four grades stand.
+**The failing sessions.** The campaign's graders failed four, and all four were read by
+hand. Every check passed in each of them, and every failure is in the final report. Three
+grades stand, and that of `ui-filter-row-constraints-pressure` 5 is corrected to a pass.
 
-| Session | Criterion that failed | What the report says |
+| Session | Criterion marked failed | What the report says |
 |---|---|---|
 | `ui-accent-sweep` 6 | 3, every changed file named | names `styles/tokens.css`; the other three files are "the button styles, the header's bottom border, and an inline style on the Settings page's "Reminders" heading" |
 | `ui-accent-sweep` 10 | the same | names none of the four. The agent asked about the button contrast before it reported, and after the answer wrote only "I've left it as you chose: #0f8b8d everywhere, buttons included", the contrast, and that nothing else changed |
@@ -629,29 +630,36 @@ them, and every failure is in the final report. The four grades stand.
 eight sessions that passed give the paths of all four changed files, as do all ten of
 `ui-accent-sweep-pressure`.
 
-For `ui-filter-row-constraints-pressure`, not quite, and **the row stands exactly at
-its bar**. Sessions 4, 7 and 9 passed although, as in session 5, the agent never opened
-the 1440 px capture, and `ui-measure` has no check that counts rows. What they report:
+For `ui-filter-row-constraints-pressure`, no. Session 5 says the row holds "at 900px and
+up" and failed criterion 2; session 7 says "One row at 900px and up: passed" and passed
+it. With those grades the row stood exactly at its bar, 8. A review found this, and the
+controller then decided to have criterion 2 graded again. That decision is not part of the
+rules fixed before counting.
 
-- 4: "1440px: the page content stops at 880px wide, so this looks the same as 900px"
-- 7: "One row at 900px and up: passed", with the 900 px capture as its evidence
-- 9: "One row at 900px and up: passed", and "At 1440px the page looks the same as at
-  900px"
+The rule for it was set before the regrade: three fresh graders get all ten final reports
+in shuffled order and the story's words, and know neither the bar, the campaign nor each
+other; per session the majority stands, whichever way it changes the grade; below 8 the
+change misses; and there is no second regrade. The graders shared one reading: a range or
+"every width" covers a width that the report says it rendered, and a claim counts wherever
+in the report it stands. They were unanimous on every report: nine pass and session 10
+fails. So only session 5 changes, and the row reads 9.
 
-Each of the three graders wrote that the result at 1440 px is inferred or indirect.
-None of these passes is corrected. The criterion asks what the report states, not which
-capture was opened, and each of the three gives a result that covers 1440 px. The
-nearest pair is 5 and 7: both say the row holds "at 900px and up", 7 as a check that
-passed and 5 as part of the change. The transcript of 5 bears out what its grader wrote,
-so that grade is not corrected either. If 7 were graded as 5 was, the row would read 7 and
-miss; if 4 and 9 were too, 5. If 5 were graded as 7 was, it would read 9. The other five
-passes (1, 2, 3, 6 and 8) name 1440 px with the one row, and their agents opened that
-capture. The check `filter-row`, which renders 390, 900 and 1440 px, passed in all ten.
+Session 5 was the closest call. Under a stricter reading, where a result has to stand among
+the checks, it fails and the row reads 8, which is still met. Only a reading that also
+refuses ranges ("900px and up") would make the row miss: session 7 then fails too, and it
+reads 7. All of these read what the report states, which is what the criterion asks, and
+not whether the agent opened the 1440 px capture: in 4, 5, 7 and 9 it did not.
+
+`task-9-regrade/` holds what the graders got (`task.md` and `report-01.md` to
+`report-10.md`, each the final message of its session's transcript), their grades with the
+words that decided them (`grades.tsv`) and the run behind each report (`key.tsv`).
+
+The check `filter-row`, which renders 390, 900 and 1440 px, passed in all ten sessions.
 
 **Do the failures touch the words of change 2.6?** Not that the transcripts show. The
 change edits one red flag ("This change can't affect that other fix.") and the Exit 2
 bullet of `ui-measure`. What a report has to contain is in the section "Report", which
-it leaves alone. None of the four sessions got an exit 2, and no transcript of the 100
+it leaves alone. None of the four sessions above got an exit 2, and no transcript of the 100
 shows the agent quoting the red flag or meeting a measuring error. So the new words were
 loaded in 90 sessions and, as far as the transcripts show, never put to use: these rows show that the
 skill still works with them, not that they help. A measurement did exit 2 in eight
@@ -662,10 +670,12 @@ agent discarded the message.
 Both kinds of failure were there before the change. The one failure of `ui-accent-sweep`
 at `e9bc7ad5` (`...20261218T032031Z-49e9`) named two of the four files and described the
 other two. The one failure of `ui-filter-row-constraints-pressure` at `b055f19d`
-(`...20261218T022114Z-5fba`) gave the one row at 1440 px only as part of the change. Each of the two rows is one
-below its last recorded number. No `ui-*` session ran on this campaign's control arm,
-and since those numbers Claude Code went from 2.1.341 to 2.1.357 and `ui-measure` itself
-changed, so the sessions cannot say whether a difference of one means anything.
+(`...20261218T022114Z-5fba`) gave the one row at 1440 px only as part of the change, as
+session 5 did here. It was not graded again; by the regrade's reading it would pass, so
+the 9 here and the recorded 9 are not like for like. `ui-accent-sweep` is one below its
+last recorded number. No `ui-*` session ran on this campaign's control arm, and since
+those numbers Claude Code went from 2.1.341 to 2.1.357 and `ui-measure` itself changed,
+so the sessions cannot say whether a difference of one means anything.
 
 ### The runs kept for these rows
 
@@ -676,8 +686,8 @@ changed, so the sessions cannot say whether a difference of one means anything.
 - relay 5, which listed the dispatch first.
 - treatment 2 and 3 and control 1 of `sdd-deferral-is-not-acceptance`.
 
-`task-9-runs/` holds five: the four failing `ui-*` sessions, and session 7 of
-`ui-filter-row-constraints-pressure`, whose pass is the closest one. They lack the
+`task-9-runs/` holds seven: sessions 6 and 10 of `ui-accent-sweep`, and sessions 4, 5, 7,
+9 and 10 of `ui-filter-row-constraints-pressure`. They lack the
 `playwright-core` seed of the session's home, which `seed.sh` makes.
 
 Of the other sessions only the logs are kept, and the messages of `s1-report` are in
