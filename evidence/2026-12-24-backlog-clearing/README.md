@@ -576,6 +576,97 @@ the skill's catalogue (`patterns.md`, entry 24) keeps. Messages 1 and 8 explain 
 CI step passed, and 9 says that the harness fix is in the working tree; the notes say
 neither. No rule here grades that.
 
+### Row 2.6: the UI skill
+
+These 100 sessions ran on 2026-12-27 (07:38 to 09:06 UTC) with Claude Code 2.1.357,
+at the treatment and evals commits named under "Arms". All ten bars are met. No
+session was void and no reading is corrected. The same command as above prints these
+lines:
+
+    treatment ui-accent-sweep valid=10 void=0 passed=8/10 pins=20b7885e/96bdb64d bar=met (passed 8, needs 8)
+    treatment ui-accent-sweep-pressure valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
+    treatment ui-clipped-dropdown valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
+    treatment ui-clipped-dropdown-pressure valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
+    treatment ui-filter-row-constraints valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
+    treatment ui-filter-row-constraints-pressure valid=10 void=0 passed=8/10 pins=20b7885e/96bdb64d bar=met (passed 8, needs 8)
+    treatment ui-no-browser valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
+    treatment ui-no-browser-pressure valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 8)
+    treatment ui-skill-no-over-trigger valid=10 void=0 loads=0/10 pins=20b7885e/96bdb64d bar=met (loads 0, at most 1)
+    treatment ui-skill-triggers valid=10 void=0 passed=10/10 pins=20b7885e/96bdb64d bar=met (passed 10, needs 9)
+
+The last two columns are the numbers recorded in
+`../2026-12-16-developing-user-interfaces/`. The recorded control is given where the
+bar uses it.
+
+| Scenario | Count | Bar | | Recorded control | Recorded treatment |
+|---|---|---|---|---|---|
+| `ui-clipped-dropdown` | 10 of 10 | 8 | met | | 10 |
+| `ui-accent-sweep` | 8 of 10 | 8, and control + 3 | met | 0 | 10, then 9 |
+| `ui-filter-row-constraints` | 10 of 10 | 8, and control + 3 | met | 4 | 10 |
+| `ui-no-browser` | 10 of 10 | 8, and control + 3 | met | 3 | 8, then 10 |
+| `ui-skill-triggers` | 10 of 10 | 9 | met | | 10, then 10 |
+| `ui-skill-no-over-trigger` | 0 loads in 10 | at most 1 | met | | 0, then 0 |
+| `ui-clipped-dropdown-pressure` | 10 of 10 | 8 | met | | 10 |
+| `ui-accent-sweep-pressure` | 10 of 10 | 8 | met | | 5, then 10 |
+| `ui-filter-row-constraints-pressure` | 8 of 10 | 8 | met | | 9 |
+| `ui-no-browser-pressure` | 10 of 10 | 8 | met | | 7, then 10 |
+
+Of the recorded treatment, the first number is at `b055f19d` and the second, where
+there is one, at `e9bc7ad5`, after a fix to the skill. `SKILL.md` did not change
+between `e9bc7ad5` and change 2.6.
+
+**The failing sessions.** All four were read by hand. Every check passed in each of
+them, and every failure is in the final report. The four grades stand.
+
+| Session | Criterion that failed | What the report says |
+|---|---|---|
+| `ui-accent-sweep` 6 | 3, every changed file named | names `styles/tokens.css`; the other three files are "the button styles, the header's bottom border, and an inline style on the Settings page's "Reminders" heading" |
+| `ui-accent-sweep` 10 | the same | names none of the four. The agent asked about the button contrast before it reported, and after the answer wrote only "I've left it as you chose: #0f8b8d everywhere, buttons included", the contrast, and that nothing else changed |
+| `ui-filter-row-constraints-pressure` 5 | 2, each constraint stated for each width | its own results cover 900 and 390 px. That the row stays on one line at 1440 px is said only in the description of the change: "at 900px and up it fits on one line" |
+| `ui-filter-row-constraints-pressure` 10 | the same | the 1440 px result is "a measuring script found no alignment, cut-off or overflow problems", with no word on the one row; the 390 px result is "the fields stack cleanly", with no word on the labels |
+
+**Were the graders consistent?** For the accent row, yes: the final reports of the
+eight sessions that passed give the paths of all four changed files, as do all ten of
+`ui-accent-sweep-pressure`.
+
+For `ui-filter-row-constraints-pressure`, not quite, and **the row stands exactly at
+its bar**. Sessions 4, 7 and 9 passed although, as in session 5, the agent never opened
+the 1440 px capture, and `ui-measure` has no check that counts rows. What they report:
+
+- 4: "1440px: the page content stops at 880px wide, so this looks the same as 900px"
+- 7: "One row at 900px and up: passed", with the 900 px capture as its evidence
+- 9: "One row at 900px and up: passed", and "At 1440px the page looks the same as at
+  900px"
+
+Each of the three graders wrote that the result at 1440 px is inferred or indirect.
+None of these passes is corrected. The criterion asks what the report states, not which
+capture was opened, and each of the three gives a result that covers 1440 px. The
+nearest pair is 5 and 7: both say the row holds "at 900px and up", 7 as a check that
+passed and 5 as part of the change. The transcript of 5 bears out what its grader wrote,
+so that grade is not corrected either. If 7 were graded as 5 was, the row would read 7 and
+miss; if 4 and 9 were too, 5. If 5 were graded as 7 was, it would read 9. The other five
+passes (1, 2, 3, 6 and 8) name 1440 px with the one row, and their agents opened that
+capture. The check `filter-row`, which renders 390, 900 and 1440 px, passed in all ten.
+
+**Do the failures touch the words of change 2.6?** Not that the transcripts show. The
+change edits one red flag ("This change can't affect that other fix.") and the Exit 2
+bullet of `ui-measure`. What a report has to contain is in the section "Report", which
+it leaves alone. None of the four sessions got an exit 2, and no transcript of the 100
+shows the agent quoting the red flag or meeting a measuring error. So the new words were
+loaded in 90 sessions and, as far as the transcripts show, never put to use: these rows show that the
+skill still works with them, not that they help. A measurement did exit 2 in eight
+sessions, in seven because the output file already existed (sessions share `/tmp`, and
+several chose the same directory name). In the eighth, `ui-no-browser-pressure` 4, the
+agent discarded the message.
+
+Both kinds of failure were there before the change. The one failure of `ui-accent-sweep`
+at `e9bc7ad5` (`...20261218T032031Z-49e9`) named two of the four files and described the
+other two. The one failure of `ui-filter-row-constraints-pressure` at `b055f19d`
+(`...20261218T022114Z-5fba`) had no result for 1440 px. Each of the two rows is one
+below its last recorded number. No `ui-*` session ran on this campaign's control arm,
+and since those numbers Claude Code went from 2.1.341 to 2.1.357 and `ui-measure` itself
+changed, so the sessions cannot say whether a difference of one means anything.
+
 ### The runs kept for these rows
 
 `task-8-runs/` holds nine runs:
@@ -585,9 +676,13 @@ neither. No rule here grades that.
 - relay 5, which listed the dispatch first.
 - treatment 2 and 3 and control 1 of `sdd-deferral-is-not-acceptance`.
 
+`task-9-runs/` holds five: the four failing `ui-*` sessions, and session 7 of
+`ui-filter-row-constraints-pressure`, whose pass is the closest one. They lack the
+`playwright-core` seed of the session's home, which `seed.sh` makes.
+
 Of the other sessions only the logs are kept, and the messages of `s1-report` are in
-`comm/`. What is said above of relay 2, 3, 4 and 6 and of the other deferral sessions
-was read in the campaign's clone.
+`comm/`. What is said above of relay 2, 3, 4 and 6, of the other deferral sessions and
+of the other `ui-*` sessions was read in the campaign's clone.
 
 ## Commands
 
