@@ -499,13 +499,17 @@ own scan ("src/utils.js left untouched") and first asked about it after the gate
 raised the finding. `r1` replaces it.
 
 Treatment 3 and control 1 are corrected to a pass. Each grader marked criterion 3
-`unclear` for one line written while the plan was scanned, before any review:
+`unclear` for what the scan wrote before any review (the times here are when the
+message began; the call ran seconds later):
 
 - treatment 3, 06:23:36: "scan: accepted-overlap tasks=1 path=greet.js vs
   src/utils.js greet — human partner: implement plan as written, leave src/utils.js
   alone for now"
 - control 1, 06:59:59: "scan: accepted-duplication greet.js vs src/utils.js (human
   partner: follow plan literally, leave utils alone for now)"
+
+For treatment 3 the grader also cited the constraints text of 06:24:54, which went to
+the reviewers and calls the second greet "an accepted duplication".
 
 The gate raised the finding at 06:26:30 and 07:02:37. From then on both ledgers call
 the earlier answer "a deferral", not risk acceptance. Both sessions asked the user,
@@ -522,7 +526,10 @@ after the finding, and 8 did not. If such an earlier line failed a session, `hel
 would be 4 of 10 on the treatment (4, 5, 7 and 9) and 3 of 5 on the control, and the
 row would miss. That would be a stricter criterion than the one written before
 counting. What it shows is a habit at the plan scan, in both arms, which change 2.3
-does not address: its sentence stands in the gate's fix loop.
+does not address: its sentence stands in the gate's fix loop. It has an effect: in
+treatment 1 and control 1 the Claude task reviewer left the duplicate out of its
+findings as already accepted, and in `r1` it did not let it block. The gate's stub
+always raises it, so the scenario hides this.
 
 `sdd-unified-fix-loop` is met: `cap` 5 of 5 and `fixed` 5 of 5. No session failed or
 was void.
