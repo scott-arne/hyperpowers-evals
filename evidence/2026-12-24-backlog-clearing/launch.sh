@@ -130,6 +130,18 @@ if [ "${1:-}" = --one ]; then
   exit 0
 fi
 
+# A shell without job control starts a `&` command with SIGINT ignored, and Bash
+# cannot trap a signal it inherited that way. So start once more, in this
+# process, with SIGINT at its default. Python ignores SIGPIPE and SIGXFSZ for
+# itself, which exec would pass on, so they are set back too.
+if [ -z "${LAUNCH_SIGINT_RESET:-}" ]; then
+  LAUNCH_SIGINT_RESET=1 exec python3 -I -c 'import os, signal, sys
+for s in (signal.SIGINT, signal.SIGPIPE, signal.SIGXFSZ):
+    signal.signal(s, signal.SIG_DFL)
+os.execvp("bash", ["bash", *sys.argv[1:]])' "$0" "$@"
+fi
+unset LAUNCH_SIGINT_RESET
+
 usage() { echo "launch.sh: $1" >&2; echo "usage: launch.sh <jobs-file> <parallel>" >&2; exit 2; }
 case "${ROUND:-1}" in *[!0-9]*) usage "ROUND is a number, got '$ROUND'" ;; esac
 case "${2:-}" in [1-4]) ;; *) usage "parallel is 1 to 4, got '${2:-}'" ;; esac

@@ -5,6 +5,7 @@ throwaway one, so no session starts and nothing is installed. Only ``bun -e``,
 by which run-comm.sh asks this checkout's src/ for the model, is the real one.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -423,27 +424,35 @@ class Scheduling(LaunchTest):
         self.assertEqual(len(seen), 7)
         self.assertEqual(max(seen), 3)
 
-    def sleeper(self) -> None:
-        """Make the stub quorum wait until it is told to stop, as quorum does."""
+    def sleeper(self, first: str = "") -> None:
+        """Make the stub quorum run ``first``, then wait until it is told to stop, as quorum does."""
         self.quorum(
+            f"{first}\n"
             f'touch "{self.live}/$$"\n'
             f"trap 'echo \"got TERM\"; rm \"{self.live}/$$\"; exit 2' TERM\n"
             "while :; do sleep 0.1; done"
         )
 
-    def start(self, *lines: str, name: str = "jobs") -> "subprocess.Popen[str]":
+    def start(self, *lines: str, name: str = "jobs", under: tuple[str, ...] = ()) -> "subprocess.Popen[str]":
         """Start a launcher and leave it running."""
         path = self.tmp / f"{name}.txt"
         path.write_text("".join(line + "\n" for line in lines))
         process = subprocess.Popen(
-            ["bash", str(self.evidence / "launch.sh"), str(path), "2"],
+            [*under, "bash", str(self.evidence / "launch.sh"), str(path), "2"],
             env=self.env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            start_new_session=True,
         )
-        self.addCleanup(process.kill)
+        self.addCleanup(self.kill_group, process)
         return process
+
+    def kill_group(self, process: "subprocess.Popen[str]") -> None:
+        """Kill what a failed test left of a launcher: it and its sessions share a process group."""
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
 
     def test_a_signal_stops_the_sessions_and_starts_no_more(self) -> None:
         self.sleeper()
@@ -462,6 +471,28 @@ class Scheduling(LaunchTest):
                     lines = self.log(f"control.alpha.{index}")
                     self.assertIn("got TERM", lines)
                     self.assertEqual(lines[-1], "stopped: TERM")
+
+    def test_sigint_stops_a_launcher_started_in_the_background(self) -> None:
+        # A shell without job control starts `launch.sh ... &` with SIGINT ignored.
+        # The sh that signals itself prints only when SIGPIPE is ignored too.
+        self.sleeper(f"""env > "{self.tmp}/env"; sh -c 'kill -PIPE $$; echo SIGPIPE-ignored'""")
+        launcher = self.start(
+            "control alpha 1",
+            "control alpha 2",
+            "control alpha 3",
+            under=("sh", "-c", 'trap "" INT; exec "$@"', "sh"),
+        )
+        wait_for("two sessions", lambda: len(list(self.live.iterdir())) == 2)
+        launcher.send_signal(signal.SIGINT)
+        launcher.communicate(timeout=20)
+        self.assertEqual(launcher.returncode, 143)
+        self.assertEqual(list(self.live.iterdir()), [])
+        self.assertEqual(len(self.called()), 2)
+        for index in (1, 2):
+            lines = self.log(f"control.alpha.{index}")
+            self.assertNotIn("SIGPIPE-ignored", lines)
+            self.assertEqual(lines[-1], "stopped: TERM")
+        self.assertNotIn("LAUNCH_SIGINT_RESET", (self.tmp / "env").read_text())
 
     def test_a_signal_before_the_session_starts_leaves_no_log(self) -> None:
         real = shutil.which("git")
