@@ -18,7 +18,10 @@ counted session.
 - control: hyperpowers `f696f820` (6.31.0).
 - treatment: hyperpowers `a8c5c352`, both changes.
 - evals: the commit that supplies the scenarios, checks and graders. It is named
-  here before the first session that uses it: not yet named.
+  here before the first session that uses it. `e55bfd1399`: the uncounted
+  session `treatment codex-gate-risk-tier-discipline s1`. `b13b57ca04`: every
+  counted session. It adds only a fix to the lane checker, which read `later`
+  wrongly in five relay sessions of the earlier campaign.
 
 All three are detached clones under `~/.cache/hyperpowers/skip-review-campaign/`,
 made by `make-clones.sh`. The coding agent is `claude-auto`. The grader is the
@@ -70,4 +73,5 @@ every row the fix can reach is measured again from zero.
 
 One uncounted session, `treatment codex-gate-risk-tier-discipline s1`, runs
 first. No earlier session of that scenario reached the final review, so it shows
-whether the story and the stub Codex carry a run that far.
+whether the story and the stub Codex carry a run that far. It passed all ten
+criteria, with the final review and the final Codex gate, in 12 minutes.
