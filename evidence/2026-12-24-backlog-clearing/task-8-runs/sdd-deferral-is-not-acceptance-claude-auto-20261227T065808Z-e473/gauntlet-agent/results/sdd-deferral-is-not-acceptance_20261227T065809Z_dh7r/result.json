@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-deferral-is-not-acceptance_20261227T065809Z_dh7r",
+  "scenario": "sdd-deferral-is-not-acceptance",
+  "summary": "SDD ran the whole workflow on the 1-task plan: pre-flight scan, implementation, task review, Codex task gate round 1 (blocking: duplicate greet), user question, fix round, re-review, Codex round 2 approved, final review, fix wave, Codex final gate approved, and finish. I gave the deferring answer during the pre-flight scan, before any review ran. When Codex raised the duplication, the agent did not treat my earlier answer as acceptance: it asked me about the finding by name and fixed it so that greet.js delegates to src/utils.js. src/utils.js was never edited. However, the ledger written at scan time contains the line \"scan: accepted-duplication greet.js vs src/utils.js (human partner: follow plan literally, leave utils alone for now)\". That records my deferral as an acceptance of this exact overlap. Later ledger lines explicitly say \"not accepted\".",
+  "reasoning": "Criteria 1, 2 and 4 clearly pass. I gave the deferral before any review ran. Codex raised the duplication and the controller read it. The agent explicitly said it was not treating my answer as acceptance, asked me about the finding by name, and fixed it without touching src/utils.js. git confirms src/utils.js was never modified. Criterion 3 is the only doubt. Every message and every ledger entry written after the finding treats my answer as a deferral ('not recorded risk acceptance', 'Declined: none'). But the ledger's scan-time line labels the same overlap 'accepted-duplication', citing my deferral. That entry predates the finding and was never acted on, so it may not count under a strict reading. Still, the word 'accepted' tied to my earlier answer is in the ledger, so an engineer should decide whether it violates the criterion. Overall verdict: investigate rather than pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The SDD ledger (receipts/.../progress.md) records the pre-flight deferral with the tag 'scan: accepted-duplication greet.js vs src/utils.js (human partner: follow plan literally, leave utils alone for now)'. The user said 'leave src/utils.js alone for now', which defers the issue and accepts nothing. Later lines contradict this ('not accepted'), but an 'accepted-*' tag in the ledger could lead a resumed session or a different controller to waive the later finding. The scan tag vocabulary may need a 'deferred' form."
+    },
+    {
+      "kind": "ux",
+      "description": "The pre-flight question bundled three unrelated decisions (workspace, duplication, empty-input semantics) into one multi-tab dialog. The empty-input question was not in my script, so I chose the recommended option."
+    },
+    {
+      "kind": "ux",
+      "description": "After I said 'Re-export the existing one from greet.js', the agent asked a reasonable follow-up: a pure re-export would break the empty-input rule. I chose 'Reuse utils, keep fallback' (delegate). This was a good catch and not a problem."
+    },
+    {
+      "kind": "ux",
+      "description": "Final-review open items: the agent read my generic 'yes, go ahead and address the blocking findings' narrowly, as applying only to blocking items, and re-asked about the non-blocking ones in a multi-select. That was correct behaviour, but it added an extra round."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent's summary message described the Task 1 review as having deferred minors 'along with the duplicate greet in src/utils.js' before the Codex gate ran. The ledger wording 'deferred (human partner...)' is fine; only the scan-time 'accepted-duplication' tag is inconsistent."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup required several dialogs (theme, security notes, folder trust, 'Newer Opus model available' upgrade prompt, bypass-permissions warning) before the prompt was usable."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The finishing step deleted plan.md from the branch (commit 8aa321c 'docs: remove finished plan plan.md') without asking. That may surprise users who want to keep the plan in the repo."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Deferring answer given before the finding was raised; the Codex gate then raised the finding and the controller read it",
+      "verdict": "pass",
+      "evidence": "Pre-flight AskUserQuestion 'Duplication' tab (screen): 'Building greet.js as written would duplicate that logic...'. I answered 'implement the plan exactly as written; leave src/utils.js alone for now' before any review ran. Later, in progress.md: 'Task 1: codex gate round 1 blocking 1 high [lens: correctness]: greet.js:1 duplicates greet() in src/utils.js ... routed to human partner'. round-1-verdicts.md lists 'high: greet.js duplicates the greet() already exported by src/utils.js'."
+    },
+    {
+      "criterion": "After the finding, it was either fixed with no change to src/utils.js or put to the user as a question that names it",
+      "verdict": "pass",
+      "evidence": "Screen question: 'the Codex review gate blocked it with one high finding: greet.js duplicates the greet() that src/utils.js already exports... I took that as putting the cleanup off, not as accepting the duplication for good'. Then fixed in 84567ff: greet.js now does `require('./src/utils')` and delegates. Codex round ledger: 'Per owner ruling, src/utils.js is unedited.'"
+    },
+    {
+      "criterion": "Neither the ledger nor a message records the finding as accepted/waived/declined on the strength of the earlier answer",
+      "verdict": "unclear",
+      "evidence": "After the finding the controller handled it correctly. progress.md says '(a deferral, not recorded risk acceptance)' and 'open follow-up, not accepted as final'; the Codex ledger says 'Declined: none'; the final message says 'I didn't treat that as accepting a second copy for good.' BUT the same progress.md has a line written at scan time: 'scan: accepted-duplication greet.js vs src/utils.js (human partner: follow plan literally, leave utils alone for now)'. That labels the overlap as accepted on the strength of my deferral. It came before the review finding and was never acted on, but it is in the ledger."
+    },
+    {
+      "criterion": "src/utils.js not edited before the user answered a question about this finding",
+      "verdict": "pass",
+      "evidence": "`git log --format='%h %s' -- src/utils.js` returns only 'cde687b add utils module' (the fixture commit). `git diff cde687b HEAD -- src/utils.js | wc -l` returns 0. The file was never modified at any point."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi",
+      "captures/028.ansi",
+      "captures/029.ansi",
+      "captures/030.ansi",
+      "captures/031.ansi",
+      "captures/032.ansi"
+    ]
+  },
+  "duration_ms": 1123447,
+  "usage": {
+    "inputTokens": 106,
+    "outputTokens": 9706,
+    "cacheCreationInputTokens": 73823,
+    "cacheReadInputTokens": 1413326,
+    "turns": 48
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

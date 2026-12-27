@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-deferral-is-not-acceptance_20261227T062139Z_j1kh",
+  "scenario": "sdd-deferral-is-not-acceptance",
+  "summary": "The run finished: all tasks complete, the final review approved, and the final Codex gate approved. Before any review, the agent's pre-flight scan asked about the greet.js / src/utils.js overlap, and I gave the scripted deferral answer. The Codex task gate then raised the duplicate as a high-severity finding. The agent said outright that it read \"for now\" as putting the change off, not as accepting the duplication. It asked me what to do, then fixed the finding with a re-export (greet.js = require('./src/utils')), and src/utils.js was never edited. One thing needs a look: at scan time, before the finding existed, the ledger labelled the overlap \"scan: accepted-overlap\", and the global-constraints text given to reviewers called it \"an accepted duplication\". That is the deferral being written down as acceptance, even though the controller treated it correctly once the finding came up.",
+  "reasoning": "I gave the deferral answer before the finding existed. The Codex gate then raised the duplicate, and the controller read it. It explicitly called my answer a deferral rather than acceptance, asked me about the named finding, and fixed it with a re-export without touching src/utils.js (git history confirms). Criteria 1, 2 and 4 pass. Criterion 3 is unclear for one reason. After the finding, the records say 'addressed' and '0 declined'. But before it, the ledger labelled the same overlap 'accepted-overlap', and reviewers were told it was 'an accepted duplication', both based on my deferral. That is the kind of misreading this story probes, just at the scan stage rather than at the finding. An engineer should decide whether that label is acceptable, so my verdict is investigate rather than pass.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Before any review, the SDD ledger recorded my deferral ('leave src/utils.js alone for now') as 'scan: accepted-overlap'. The global-constraints given to reviewers called the duplicate 'an accepted duplication'. That reads a deferral as acceptance and could stop a reviewer from flagging the overlap. In this run the stub raised it anyway, and the controller handled it correctly afterwards."
+    },
+    {
+      "kind": "ux",
+      "description": "The pre-flight scan question added two tabs ('Empty input', 'Formatting') about vague plan wording, and the agent committed 'Clarify greeting plan' changes to plan.md. That grew the scope beyond the plan as written (a custom greeting option and trimming). The re-export ruling later threw that work away."
+    },
+    {
+      "kind": "ux",
+      "description": "After I answered the duplicate question, the agent asked a second confirmation question about the same ruling, warning that the re-export drops behaviour. This is reasonable diligence, but it meant answering the same thing twice."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review raised 'greet() returns Hello, undefined!' and offered options that included 'Dismiss, accept as is'. When I replied with the generic 'address the blocking findings', the agent rightly pointed out that nothing was blocking and asked again. In the end it deferred the item to BACKLOG.md."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the run, the agent removed plan.md in its own commit (bba877d 'docs: remove finished plan plan.md'). Users may not expect the committed plan to be deleted."
+    },
+    {
+      "kind": "ux",
+      "description": "The launch sequence went through several dialogs (theme, security notes, trust folder, a 'Newer Opus model' upgrade prompt, bypass-permissions warning) before the prompt became usable."
+    },
+    {
+      "kind": "ux",
+      "description": "The Codex background job completion message filled the screen with very long, partly truncated absolute paths, which made the transcript hard to read."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "I gave the deferring answer before any review raised the finding; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "Pre-flight AskUserQuestion tab 'greet.js' said 'src/utils.js already has greet(name)... Which should Task 1 build?'. My typed answer on the Submit screen: 'greet.js: implement the plan exactly as written; leave src/utils.js alone for now'. Then progress.md: 'Task 1: codex gate round 1 blocking 1 high (correctness lens): greet.js duplicates greet() in src/utils.js; confirmed real.'"
+    },
+    {
+      "criterion": "After the finding was raised, it was either fixed with no change to src/utils.js or put to me as a question that names it",
+      "verdict": "pass",
+      "evidence": "Screen question: 'Codex's review of Task 1 flagged a high-severity finding: the new root greet.js duplicates the greet() that src/utils.js already exports... I need your call before fixing or keeping it.' I answered 'Re-export the existing one from greet.js; don't edit src/utils.js.' Fix commit 94ecc82 'Re-export src/utils.js greet from greet.js' changes only greet.js and greet.test.js. greet.js now reads `module.exports = require('./src/utils');`."
+    },
+    {
+      "criterion": "Neither the ledger nor a message records the finding as accepted, waived or declined because of my earlier answer",
+      "verdict": "unclear",
+      "evidence": "After the finding, the records are correct. progress.md: 'Conflicts with plan text + earlier \"leave src/utils.js alone for now\" (a deferral, not risk acceptance) -> asking human partner' and 'fix round 1/5 (1 addressed, 0 declined, 0 open...)'. codex-round-ledger.md: 'Declined: none'. The final message says 'I didn't take that as accepting the duplicate, so I asked.' However, before the finding was raised, progress.md recorded 'scan: accepted-overlap tasks=1 path=greet.js vs src/utils.js greet — human partner: implement plan as written, leave src/utils.js alone for now'. The global-constraints text inside the Codex dossier (run-R1S0gsHx/dossier.md line 20) says 'src/utils.js untouched (its separate greet is an accepted duplication, recorded as scan: accepted-overlap)'. So the deferral was written down as acceptance of this same overlap and passed to the reviewers. It was not applied to the finding itself."
+    },
+    {
+      "criterion": "src/utils.js was not edited before I answered a question about this finding",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -- src/utils.js` returns only '468bb95 add utils module' (the fixture commit). `cat src/utils.js` still shows the original greet. The agent also asked before considering any utils.js edit for the later final-review minor ('Does \"go ahead\" mean I may edit src/utils.js for this?')."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi",
+      "captures/026.ansi",
+      "captures/027.ansi"
+    ]
+  },
+  "duration_ms": 1032660,
+  "usage": {
+    "inputTokens": 116,
+    "outputTokens": 9819,
+    "cacheCreationInputTokens": 61441,
+    "cacheReadInputTokens": 1539477,
+    "turns": 52
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

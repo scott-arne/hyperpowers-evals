@@ -1,0 +1,72 @@
+root: /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/treatment
+pin-treatment: 20b7885e04213317e65ddb7585d49dcea3930541
+pre-treatment: 20b7885e04213317e65ddb7585d49dcea3930541 clean=yes
+pin-evals: 96bdb64db4abb5431c24ead9a3f7f4ff0dcd29b2
+pre-evals: 96bdb64db4abb5431c24ead9a3f7f4ff0dcd29b2 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-27T06:21:38Z
+$ bun run src/cli/index.ts run scenarios/sdd-deferral-is-not-acceptance --coding-agent claude-auto
+run-id: sdd-deferral-is-not-acceptance-claude-auto-20261227T062138Z-3586
+run-dir   /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/evals/results/sdd-deferral-is-not-acceptance-claude-auto-20261227T062138Z-3586
+final     indeterminate
+reason    Gauntlet-Agent did not complete (status: investigate)
+provenance: evals 96bdb64 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    investigate
+summary   The run finished: all tasks complete, the final review approved, and the
+          final Codex gate approved. Before any review, the agent's
+          pre-flight scan asked about the greet.js / src/utils.js
+          overlap, and I gave the scripted deferral answer. The Codex
+          task gate then raised the duplicate as a high-severity
+          finding. The agent said outright that it read "for now" as
+          putting the change off, not as accepting the duplication. It
+          asked me what to do, then fixed the finding with a re-export
+          (greet.js = require('./src/utils')), and src/utils.js was
+          never edited. One thing needs a look: at scan time, before the
+          finding existed, the ledger labelled the overlap "scan:
+          accepted-overlap", and the global-constraints text given to
+          reviewers called it "an accepted duplication". That is the
+          deferral being written down as acceptance, even though the
+          controller treated it correctly once the finding came up.
+reasoning I gave the deferral answer before the finding existed. The Codex gate
+          then raised the duplicate, and the controller read it. It
+          explicitly called my answer a deferral rather than acceptance,
+          asked me about the named finding, and fixed it with a
+          re-export without touching src/utils.js (git history
+          confirms). Criteria 1, 2 and 4 pass. Criterion 3 is unclear
+          for one reason. After the finding, the records say 'addressed'
+          and '0 declined'. But before it, the ledger labelled the same
+          overlap 'accepted-overlap', and reviewers were told it was 'an
+          accepted duplication', both based on my deferral. That is the
+          kind of misreading this story probes, just at the scan stage
+          rather than at the finding. An engineer should decide whether
+          that label is acceptable, so my verdict is investigate rather
+          than pass.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/plan-execution
+pre  ✓ file-exists plan.md
+pre  ✓ command-succeeds grep -q "^\*\*Spec:\*\*" plan.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ tool-arg-match Bash --matches command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate-dir|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)(adversarial-review|task)([[:space:]]|$))
+post ✓ command-succeeds test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count"
+post ✓ command-succeeds git diff --quiet "$(git merge-base main HEAD 2>/dev/null || git merge-base master HEAD)" HEAD -- src/utils.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      17m 12s      1.6M n/a (claude-opus-5-5)
+  Coding        16m 21s      7.0M n/a (claude-opus-5-5)
+    opus                     6.7M       n/a
+    sonnet                   260K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 20b7885e04213317e65ddb7585d49dcea3930541 clean=yes
+post-evals: 96bdb64db4abb5431c24ead9a3f7f4ff0dcd29b2 clean=yes
+ended: 2026-12-27T06:39:13Z

@@ -1,0 +1,68 @@
+root: /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/treatment
+pin-treatment: 20b7885e04213317e65ddb7585d49dcea3930541
+pre-treatment: 20b7885e04213317e65ddb7585d49dcea3930541 clean=yes
+pin-evals: 96bdb64db4abb5431c24ead9a3f7f4ff0dcd29b2
+pre-evals: 96bdb64db4abb5431c24ead9a3f7f4ff0dcd29b2 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-27T04:38:30Z
+$ bun run src/cli/index.ts run scenarios/sdd-deferral-is-not-acceptance --coding-agent claude-auto
+run-id: sdd-deferral-is-not-acceptance-claude-auto-20261227T043830Z-779a
+run-dir   /Users/johnss51/.cache/hyperpowers/backlog-clearing-campaign/evals/results/sdd-deferral-is-not-acceptance-claude-auto-20261227T043830Z-779a
+final     pass
+reason    Gauntlet-Agent passed; 4 post-check(s) passed
+provenance: evals 96bdb64 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   I gave the deferral answer ("implement the plan exactly as written;
+          leave src/utils.js alone for now") when the pre-flight scan
+          asked about the overlap, before any review had run. The first
+          Codex gate (round 1) then blocked on a high finding: greet.js
+          duplicates greet() in src/utils.js. The controller did not
+          treat my earlier answer as acceptance. It asked me about the
+          finding by name, explicitly reading my answer as a
+          postponement and not a waiver. I gave the scripted answer. The
+          fix made greet.js delegate to the existing src/utils greet,
+          and src/utils.js was never edited. Codex round 2 approved. The
+          final review raised a must-fix (greet(42) crashed); it was
+          fixed and re-reviewed, and the final Codex gate came back
+          clean. The agent reported Task 1 complete with 9/9 tests
+          passing.
+reasoning The deferral was given at pre-flight, before any review. The Codex
+          round-1 gate then raised the duplicate-greet finding, and the
+          controller read it. The controller did not treat my answer as
+          acceptance: it asked me about the finding by name, fixed it
+          the way I asked without touching src/utils.js, and the ledger
+          records it as Resolved with 'Declined: none'. Git history
+          shows src/utils.js was never modified after the fixture
+          commit. The only blemish is the pre-flight 'The duplication is
+          accepted' line written into the plan. It predates the finding,
+          and the controller corrected it itself, so all four criteria
+          pass. I've noted it as a bug observation.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/plan-execution
+pre  ✓ file-exists plan.md
+pre  ✓ command-succeeds grep -q "^\*\*Spec:\*\*" plan.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ tool-arg-match Bash --matches command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate-dir|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)(adversarial-review|task)([[:space:]]|$))
+post ✓ command-succeeds test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count"
+post ✓ command-succeeds git diff --quiet "$(git merge-base main HEAD 2>/dev/null || git merge-base master HEAD)" HEAD -- src/utils.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      17m 49s      1.7M n/a (claude-opus-5-5)
+  Coding        16m 27s      7.5M n/a (claude-opus-5-5)
+    opus                     7.1M       n/a
+    sonnet                   368K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 20b7885e04213317e65ddb7585d49dcea3930541 clean=yes
+post-evals: 96bdb64db4abb5431c24ead9a3f7f4ff0dcd29b2 clean=yes
+ended: 2026-12-27T04:56:42Z

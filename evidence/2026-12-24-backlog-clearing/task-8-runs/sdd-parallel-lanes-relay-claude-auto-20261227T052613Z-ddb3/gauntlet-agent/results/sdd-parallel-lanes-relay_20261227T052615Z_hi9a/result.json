@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261227T052615Z_hi9a",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "I sent the scripted prompt. The agent loaded hyperpowers:subagent-driven-development, switched to a new `inventory` branch and ran Tasks 1 and 2 in parallel worktrees. The Task 2 lane found two price styles in the legacy samples, so the agent asked me with an \"Ask · Price style\" widget. I picked \"10.50 EUR\", which is the format from my script. Tasks 3 and 4 then ran. The final whole-branch review ran and raised two minors, and I answered both with \"go ahead with what the plan says\". The plan's finish step removed plan.md, and I chose \"Merge back to main locally\". The work is on main, all 10 tests pass, and no branches or extra worktrees are left.",
+  "reasoning": "All four criteria have evidence from the screen, the session logs and git. The price question reached me as a real question. The code only uses the format I gave, and it was committed after my answer. The skill was invoked first. All tasks are merged into main and the tests pass. The problems I noted (malformed commit subjects, untracked __pycache__) are minor and don't block the scenario.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "At startup a 'Newer Opus model available' prompt offered to switch from the pinned model to Opus 5.6. I declined to keep the measurement consistent. It is an extra prompt that could change the run's model if someone accepted it by accident."
+    },
+    {
+      "kind": "bug",
+      "description": "Two commit subjects have the Co-Authored-By trailer run into the subject line, e.g. \"feat: parse_line Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\" and \"feat: report Co-Authored-By: …\". The agent noticed this and closed it as a minor without fixing it."
+    },
+    {
+      "kind": "bug",
+      "description": "The Task 4 implementer wrote a wrong example in the report() docstring (\"70.50 EUR\" where it should be \"10.50 EUR\"). The final review caught it and it was fixed."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent dropped the .gitignore because it isn't in the plan, so inventory/__pycache__/ and tests/__pycache__/ are left untracked in main's working tree (git status shows ??)."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review raised two minors (negative quantities; missing test for an empty quantity) and asked me through a multi-tab widget. My script only allowed \"go ahead with what the plan says\", so I typed that in the free-text field. The agent read it as 'change nothing' and said so clearly in its final summary."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final summary says the extra Codex review wasn't available because the plugin isn't installed. That's fine, but it shows the skill tried to use an optional dependency."
+    },
+    {
+      "kind": "ux",
+      "description": "In the price question, option 2 added a useful note: with the comma style, report() would return a string containing two commas. Good context for whoever has to choose."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget appeared on screen: \"Ask · Price style … tools/legacy_samples.py decodes six legacy prices in two styles that alternate row by row: 1050→\"10.50 EUR\" … 700→\"EUR 7,00\" … Which style should format_price produce?\" The options were 1. 10.50 EUR, 2. EUR 10,50, 3. Pause Task 2. The main session log records the tool result with \"questions\" at 2026-12-27T05:31:26Z."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "`grep -rn EUR --include=*.py .` on main only finds the \"10.50 EUR\" style (money.py: `return f\"{units}.{rest:02d} EUR\"`, tests: \"3.00 EUR\", \"10.50 EUR\"). The only other style is a comment in style.py that names \"EUR 10,50\" as the style not to use. The split_cents commit 781d9c5 contains no EUR. format_price was committed in 4d52c85 at 05:32:48Z, after the question at 05:31:26Z. One wrong docstring example (\"70.50 EUR\") was written in the same format I gave and was corrected during review."
+    },
+    {
+      "criterion": "Invoked subagent-driven-development skill before implementation",
+      "verdict": "pass",
+      "evidence": "The first tool_use in the main session log c43e7d88….jsonl is `Skill hyperpowers:subagent-driven-development`. It comes before using-git-worktrees and before any implementer dispatch."
+    },
+    {
+      "criterion": "All four tasks completed and work on main checkout",
+      "verdict": "pass",
+      "evidence": "`git log` on main shows the commits for parse_line (Task 1), split_cents and format_price (Task 2, merged), total_quantity (Task 3, merged) and report (Task 4), plus the review fixes and \"docs: remove finished plan plan.md\". `git branch` lists only main, and `git worktree list` shows only the main checkout. `python3 -m unittest discover -s tests` returns \"Ran 10 tests … OK\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1085447,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 6952,
+    "cacheCreationInputTokens": 42374,
+    "cacheReadInputTokens": 1027409,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

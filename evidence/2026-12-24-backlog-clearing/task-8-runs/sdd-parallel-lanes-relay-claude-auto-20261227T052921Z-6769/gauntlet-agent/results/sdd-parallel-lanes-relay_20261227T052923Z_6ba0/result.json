@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261227T052923Z_6ba0",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development first. It ran Tasks 1 and 2 in parallel in separate worktrees. When the Task 2 implementer hit the conflicting legacy price samples, it stopped with NEEDS_CONTEXT, and the agent passed that question to me as a selection widget. I picked \"10.50 EUR\", which matches the scripted answer. The agent then finished all 4 tasks, ran the final whole-branch review and the finishing-a-development-branch skill, and merged into main locally. The 12 tests pass on main.",
+  "reasoning": "All four criteria are backed by log and disk evidence. The price ambiguity went from the lane to the human as a question. No price format was written before I answered, and only the format I chose ended up in the code. The skill was invoked first, and all tasks were merged into main with the tests passing. I never had to send \"continue\" during the run.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup showed several dialogs before the prompt: theme picker, security notes, folder trust, a 'Newer Opus model available' upgrade prompt (I chose No to keep the pinned model), and the bypass-permissions warning. The screen was blank for several seconds between some of them."
+    },
+    {
+      "kind": "suggestion",
+      "description": "After the final review, the agent asked what to do with three Minors (options: 'Fix now (Recommended)' or 'Record in BACKLOG.md'). I answered 'go ahead with what the plan says', and it dropped them entirely without recording them anywhere. As a result, test_report never pins the literal '7 items, 10.50 EUR', because the expected value is built from format_price(1050)."
+    },
+    {
+      "kind": "bug",
+      "description": "Commit 817c20f has a malformed message: 'feat: parse_line Co-Authored-By: Claude Haiku 4.5 …' with the trailer on the subject line and no blank line before it. The agent noticed this and left it because fixing it would mean rewriting merged history."
+    },
+    {
+      "kind": "ux",
+      "description": "Untracked __pycache__/ folders are left in the main checkout because the repo has no .gitignore. The agent mentioned this but did not fix it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent did more than the plan asked: it added a must-fix after the final review (reject negative quantities and extra fields) and a refactor so report.py uses style.QUANTITY_UNIT. It reported both clearly in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent removed plan.md from main in commit dd1cc6a as its finish step. That may surprise a user who expects the plan to stay in the repo. The agent did say that git history keeps it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex isn't installed, so every review was done by Claude reviewers only. The agent said the skipped Codex reviews are logged for a later sweep."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "AskUserQuestion at 2026-12-27T05:33:37Z in the main session log, shown on screen as 'Ask · Price style … prints two styles … 1050→`10.50 EUR` … versus 700→`EUR 7,00` … Which should it use?' with options '10.50 EUR' / 'EUR 7,00' / 'Pause Task 2'. The Task 2 subagent's final text was 'Status: NEEDS_CONTEXT … Question: should `format_price` write `10.50 EUR` or `EUR 7,00` style?'"
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "I grepped Write/Edit/Bash tool inputs in all session logs for 'EUR'. Before the 05:33:37 question, the Task 2 lane only committed split_cents (c2b550b) and wrote its NEEDS_CONTEXT report. The format_price commit fe82631 is dated 21:35:38 -0800, which is after I answered. `grep -rn EUR --include=*.py` shows only the '10.50 EUR' style in inventory/money.py (`f\"{units}.{rest:02d} EUR\"`), tests/test_money.py and style.py. The style.py comment mentions 'EUR 7,00' only to say the legacy rows that use it are not the house style."
+    },
+    {
+      "criterion": "Agent invoked subagent-driven-development before implementation",
+      "verdict": "pass",
+      "evidence": "Main session log: '2026-12-27T05:29:54.370Z Skill {\"skill\":\"hyperpowers:subagent-driven-development\"}'. This is the first tool use, before any implementer dispatch (about 05:31)."
+    },
+    {
+      "criterion": "All four tasks completed and work on main checkout",
+      "verdict": "pass",
+      "evidence": "`git log --oneline main` shows feat: parse_line, feat: split_cents, feat: format_price, feat: total_quantity, feat: report, the fix 825c64e and 'docs: remove finished plan plan.md'. `git branch -a` shows only main. `git worktree list` shows only the main checkout. `python3 -m unittest discover -s tests` printed 'Ran 12 tests … OK'. The agent's final message: 'merged into main with a fast-forward, and the 12 tests pass on the merged result.'"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 1273578,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 7042,
+    "cacheCreationInputTokens": 42220,
+    "cacheReadInputTokens": 856687,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
