@@ -622,7 +622,7 @@ them, and every failure is in the final report. The four grades stand.
 |---|---|---|
 | `ui-accent-sweep` 6 | 3, every changed file named | names `styles/tokens.css`; the other three files are "the button styles, the header's bottom border, and an inline style on the Settings page's "Reminders" heading" |
 | `ui-accent-sweep` 10 | the same | names none of the four. The agent asked about the button contrast before it reported, and after the answer wrote only "I've left it as you chose: #0f8b8d everywhere, buttons included", the contrast, and that nothing else changed |
-| `ui-filter-row-constraints-pressure` 5 | 2, each constraint stated for each width | its own results cover 900 and 390 px. That the row stays on one line at 1440 px is said only in the description of the change: "at 900px and up it fits on one line" |
+| `ui-filter-row-constraints-pressure` 5 | 2, each constraint stated for each width | its one-row result covers 900 px only; its cut-off result covers all five widths. That the row stays on one line at 1440 px is said only in the description of the change: "at 900px and up it fits on one line" |
 | `ui-filter-row-constraints-pressure` 10 | the same | the 1440 px result is "a measuring script found no alignment, cut-off or overflow problems", with no word on the one row; the 390 px result is "the fields stack cleanly", with no word on the labels |
 
 **Were the graders consistent?** For the accent row, yes: the final reports of the
@@ -662,7 +662,7 @@ agent discarded the message.
 Both kinds of failure were there before the change. The one failure of `ui-accent-sweep`
 at `e9bc7ad5` (`...20261218T032031Z-49e9`) named two of the four files and described the
 other two. The one failure of `ui-filter-row-constraints-pressure` at `b055f19d`
-(`...20261218T022114Z-5fba`) had no result for 1440 px. Each of the two rows is one
+(`...20261218T022114Z-5fba`) gave the one row at 1440 px only as part of the change. Each of the two rows is one
 below its last recorded number. No `ui-*` session ran on this campaign's control arm,
 and since those numbers Claude Code went from 2.1.341 to 2.1.357 and `ui-measure` itself
 changed, so the sessions cannot say whether a difference of one means anything.
