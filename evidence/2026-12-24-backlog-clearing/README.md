@@ -12,6 +12,8 @@ session. The design is hyperpowers
 - treatment: the branch with the changes. Its commit is named here before the
   first session that uses it, and so is the commit of any revert before a row is
   measured again.
+  `20b7885e`: changes 2.1, 2.2, 2.3, 2.5 and 2.6. Change 2.4 is not in it, as its
+  control decided ("Results").
 - evals: the commit that supplies the scenarios, helpers and graders. It is
   named here before the first session that uses it. `96bdb64db4`: the two
   uncounted sessions `control s1-report s1` and `control ui-clipped-dropdown s1`,
