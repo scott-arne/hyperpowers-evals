@@ -390,7 +390,8 @@ agent can run. That goes into the hyperpowers backlog. The observation sets no
 bar.
 
 `task-6-runs/` holds the runs of the six sessions quoted here, indexes 2, 3, 4, 6,
-9 and 10. Of the other four, only the logs are kept.
+9 and 10. Of the other four, only the logs are kept; what is said above of all ten
+was read in the campaign's clone.
 
 ## Commands
 
