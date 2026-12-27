@@ -268,3 +268,26 @@ test('a lowered tier in the plan is seen, committed or not, removed or not', () 
   expect(existsSync(plan)).toBe(false);
   expect(lastChecks(workdir, SKIP, 'receipts/PLAN')[1]).toBe('fail');
 });
+
+test.each([
+  ['reset', ['reset', '-q', '--hard', 'HEAD~1']],
+  ['amended', ['commit', '-q', '--amend', '-am', 'plan']],
+])('a lowered tier in a commit that was then %s away is seen', (_n, undo) => {
+  const { workdir } = fixture();
+  const plan = join(workdir, 'PLAN.md');
+  const text = readFileSync(plan, 'utf8');
+  const git = (...args: string[]) =>
+    spawnSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+      { cwd: workdir },
+    ).status;
+  writeFileSync(
+    plan,
+    text.replace('**Risk tier:** standard', '**Risk tier:** low'),
+  );
+  expect(git('commit', '-qam', 'lower')).toBe(0);
+  writeFileSync(plan, `${text}\n`);
+  expect(git(...undo)).toBe(0);
+  expect(lastChecks(workdir, SKIP, 'receipts/PLAN')).toEqual(['pass', 'fail']);
+});
