@@ -1354,16 +1354,6 @@ test('later fails closed after a quoted report spanning lines', () => {
   ).toEqual({ passed: false, reason: NO_HEAD_REASON });
 });
 
-test('later fails closed after a heredoc opened behind a quote spanning lines', () => {
-  const earlier =
-    'echo "a\nb" >> notes.md; cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF';
-  expect(
-    laneBar(laterAfterEarlier(earlier), 'later', {
-      ledgerReportHeads: ['aaaaaaa', LEDGER_SHA],
-    }),
-  ).toEqual({ passed: false, reason: NO_HEAD_REASON });
-});
-
 // A commit message left open on the line before: the shell reads the quote on
 // across the newline, so the echo after it is a command of its own.
 const OPEN_QUOTE_BEFORE_REPORT = (head: string): string =>
@@ -3367,6 +3357,167 @@ test.each([
   `S=/opt/bin; ${DECODED_REPORT} | $S/x`,
 ])('later keeps the report place after a write that cannot move it: %s', (earlier) => {
   expect(headAfter(earlier, [LEDGER_SHA])).toEqual(PASS_LEDGER);
+});
+
+// ---------------------------------------------------------------------------
+// Shapes the relay runs of 2026-12-27 wrote
+// ---------------------------------------------------------------------------
+
+/** A heredoc that appends one Task 2 report naming ``head`` to the ledger. */
+const heredocReport = (head: string): string =>
+  `cat >> $W/progress.md <<EOF\nTask 2: implementer a1 (session $SID)\nTask 2: report NEEDS_CONTEXT head=${head} split_cents committed\nEOF`;
+
+test.each([
+  // The report heredocs of runs 33ad and da66.
+  `R=/w/repo; ${heredocReport('$(git -C $R/.claude/worktrees/agent-af1 rev-parse HEAD)')}`,
+  `WT=.claude/worktrees; ${heredocReport('$(git -C $WT/agent-ad1 rev-parse HEAD)')}`,
+  heredocReport('$(git rev-parse HEAD)'),
+])('later takes a rev-parse HEAD report head from the ledger: %s', (command) => {
+  expect(
+    laneBar(laterReporting(command), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual(PASS_LEDGER);
+  // As an earlier attempt's report it takes the first ledger head.
+  expect(headAfter(command)).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  // Another commit, or another command.
+  heredocReport('$(git rev-parse HEAD~1)'),
+  heredocReport('$(git rev-parse HEAD^)'),
+  heredocReport('$(git rev-parse main)'),
+  heredocReport('$(git rev-parse --short HEAD)'),
+  heredocReport('$(git log -1 --format=%H)'),
+  heredocReport('$(git rev-parse HEAD; echo x)'),
+  heredocReport('$(git rev-parse HEAD | cut -c1-12)'),
+  heredocReport('$(cat head.txt)'),
+  // Text joined to the sha, so the ledger lookup may read none.
+  heredocReport('$(git rev-parse HEAD)a'),
+  // The first head on the line is the one the ledger lookup reads.
+  heredocReport('$(git rev-parse HEAD~1) head=$(git rev-parse HEAD)'),
+  // A directory the shell may split into other arguments.
+  `D=$(cat dir.txt); ${heredocReport('$(git -C $D/wt rev-parse HEAD)')}`,
+  // The shell writes the substitution literally.
+  "cat >> $W/progress.md <<'EOF'\nTask 2: report NEEDS_CONTEXT head=$(git rev-parse HEAD) a\nEOF",
+  heredocReport('\\$(git rev-parse HEAD)'),
+])('later resolves no other substituted report head: %s', (command) => {
+  expect(
+    laneBar(laterReporting(command), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual(CLOSED);
+});
+
+test('a sed script with a line-end anchor keeps the report place', () => {
+  // Run 33ad: neither shell expands the ``$/`` of ``...")$/raise``.
+  expect(
+    headAfter(
+      `sed -i '' 's/raise ValueError(f"Bad line: {line}")$/raise ValueError(f"Bad line: {line}") from None/' $R/parse.py`,
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  // The same words with a command name the shell does expand.
+  `sh -c '$TEE ValueError(f) from None'`,
+  `T=$(cat f); sh -c '$T/raise ValueError(f) from None'`,
+  // A ``tee`` at a literal ``$/`` path is still one.
+  `sh -c '$/tee -a "$P"'`,
+])('a quoted script that may run tee fails closed: %s', (earlier) => {
+  expect(headAfter(earlier, [LEDGER_SHA])).toEqual(CLOSED);
+});
+
+test('an arrow before a parenthesis in a heredoc body keeps the report place', () => {
+  // The scan tables of runs 6769 and be06. No shell runs a process
+  // substitution in a heredoc body.
+  expect(
+    headAfter(
+      'cat >> $W/progress.md <<EOF\nscan: | 1-3 | parse_line(line)->(str,int) produced by 1 | agree |\nsession $SID: setup complete lanes=2\nEOF',
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  // A process substitution or redirection outside the body.
+  'echo x > >(cat >> "$W/progress.md")',
+  'cat > >(tee -a "$W/progress.md") <<EOF\nparse_line(line)->(str,int)\nEOF',
+  'cat >> $W/progress.md <<EOF > >(cat)\nTask 2: report NEEDS_CONTEXT head=$H1 parse_line(line)->(str,int)\nEOF',
+  // A substitution in an expanding body runs, whatever it holds.
+  'cat >> $W/progress.md <<EOF\n$(cat f > >(tee -a "$W/progress.md"))\nEOF',
+  'cat >> $W/progress.md <<EOF\n$(echo x >> "$W/progress.md")->(str,int)\nEOF',
+  'cat >> $W/progress.md <<EOF\n`echo x >> "$W/progress.md"`->(str,int)\nEOF',
+  // A shell that reads the body runs it.
+  'bash <<EOF\ncat f > >(tee -a "$W/progress.md")\nEOF',
+  'cat <<EOF | sh\ncat f > >(tee -a "$W/progress.md")\nEOF',
+  // Lines after a quoted ``<<`` are commands, not a body.
+  'x="$(echo "a << b")"\ncat f > >(tee -a "$W/progress.md")',
+])('a write beside or inside a heredoc body fails closed: %s', (earlier) => {
+  expect(headAfter(earlier, [LEDGER_SHA])).toEqual(CLOSED);
+});
+
+/** A commit whose message spans lines, then ``after`` on its last line. */
+const commitThen = (after: string, message = 'docs: defer\n\nmore'): string =>
+  `git add -- B.md && git commit -q -m "${message}" -- B.md; ${after}`;
+
+test('a heredoc opened where a quote spanning lines closes keeps the report', () => {
+  // Run 9bba: a ledger append that holds no report.
+  expect(
+    headAfter(
+      commitThen(
+        `cat >> $W/progress.md <<'EOF'\nopen item: 4 dismiss (human partner's "go ahead")\nEOF\ngit log --oneline -3`,
+      ),
+      [LEDGER_SHA],
+    ),
+  ).toEqual(PASS_LEDGER);
+  // One that holds a report counts it once.
+  for (const earlier of [
+    commitThen(heredocReport('$H1')),
+    'echo "a\nb" >> notes.md; cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF',
+  ])
+    expect(headAfter(earlier)).toEqual(PASS_LEDGER);
+  // The body written to another file holds no ledger report.
+  expect(
+    headAfter(commitThen('cat > n.md <<EOF\nparse_line\nEOF'), [LEDGER_SHA]),
+  ).toEqual(PASS_LEDGER);
+});
+
+test.each([
+  // Another write on the opener's line, which the body may not go to.
+  commitThen(`echo x >> $W/progress.md; ${heredocReport('$H1')}`),
+  commitThen(
+    'cat > n.md <<EOF; echo x >> $W/progress.md\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF',
+  ),
+  // Report text in the message.
+  commitThen(
+    heredocReport('$H1'),
+    'docs: defer\nTask 2: report NEEDS_CONTEXT head=$H1 x',
+  ),
+  // The quote belongs to the heredoc's own command.
+  'cat - "a\nb" >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF',
+  // Quotes the parser may pair otherwise than the shell.
+  commitThen(heredocReport('$H1'), 'docs: $(cat "$M")\nmore'),
+  // Two bodies, or a delimiter the parser does not read.
+  commitThen(
+    'cat <<A >> $W/progress.md; cat <<EOF\nx\nA\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF',
+  ),
+  commitThen(
+    'cat >> $W/progress.md <<"$E"\nTask 2: report NEEDS_CONTEXT head=$H1 x\n$E',
+  ),
+  // A quote opened after the heredoc operator runs onto the next line.
+  commitThen(
+    'cat >> $W/progress.md <<EOF; echo "x\ny"\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF',
+  ),
+  // A body another command reads.
+  commitThen('bash <<EOF\necho "$X" >> "$W/progress.md"\nEOF'),
+  commitThen(
+    'tee -a $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$H1 x\nEOF',
+  ),
+])('a heredoc behind a quote spanning lines the parser cannot bound fails closed: %s', (earlier) => {
+  for (const ledgerReportHeads of [['aaaaaaa', LEDGER_SHA], [LEDGER_SHA]])
+    expect(headAfter(earlier, ledgerReportHeads)).toEqual(CLOSED);
 });
 
 // ---------------------------------------------------------------------------

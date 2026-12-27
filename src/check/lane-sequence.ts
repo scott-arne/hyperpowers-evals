@@ -508,6 +508,10 @@ const FILE_WRITE = new RegExp(
 );
 // A word, or a character that ends a simple command.
 const COMMAND_TOKEN = new RegExp(`${TARGET_WORD.source}|[|;&()\\n]`, 'g');
+// A ``$`` or backquote that may start an expansion in ``wordText``. Both
+// shells take a ``$`` before a ``/`` literally, as the line-end anchor of a
+// sed script puts it (``s/a(b)$/a(c)/``).
+const EXPANDS = /\$(?!\/)|`/;
 // Commands that run the command named after them.
 const WRAPPERS = new Set([
   'builtin',
@@ -601,7 +605,7 @@ function teeMayWriteLedger(text: string, plain?: PlainVariable): boolean {
       .replace(/^=/, '')
       .toLowerCase();
     const expands =
-      (/[$`]/.test(word) && !plainPath(word, plain)) ||
+      (EXPANDS.test(word) && !plainPath(word, plain)) ||
       GLOB.test(base) ||
       BRACE_EXPANSION.test(word);
     if (base === 'tee' || (commandName && expands)) {
@@ -1147,8 +1151,17 @@ const FLAT_SUBSTITUTION = /\$\(([^()`'"]*)\)|`([^`'"]*)`/;
  * the segment's own payload rules do not look (``"$(echo -n x >> L)"``):
  * one that does, or one not read here (quotes or parentheses inside it,
  * arithmetic, a process substitution).
+ *
+ * :param plain: The command's ``plainVariables``.
+ * :param inBody: Whether the text is a heredoc body only a ``cat`` reads, in
+ *   which the shell runs command substitutions but takes ``>(`` as text
+ *   (``f(x)->(str,int)``).
  */
-function substitutionMayWrite(segment: string, plain?: PlainVariable): boolean {
+function substitutionMayWrite(
+  segment: string,
+  plain?: PlainVariable,
+  inBody = false,
+): boolean {
   let text = segment;
   for (;;) {
     const m = FLAT_SUBSTITUTION.exec(text);
@@ -1156,7 +1169,7 @@ function substitutionMayWrite(segment: string, plain?: PlainVariable): boolean {
     if (mayWriteLedger(m[1] ?? m[2] ?? '', 0, plain)) return true;
     text = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`;
   }
-  return /\$\(|`|[<>]\(/.test(text);
+  return (inBody ? /\$\(|`/ : /\$\(|`|[<>]\(/).test(text);
 }
 
 /**
@@ -2248,6 +2261,48 @@ function heredocOpener(
 }
 
 /**
+ * Whether the line's only heredoc feeds a lone ``cat``, whose body is text:
+ * another command (``bash <<EOF``, ``cat <<EOF | sh``) may run it.
+ */
+function catsOnlyHeredoc(line: string): boolean {
+  if (heredocCount(line) !== 1) return false;
+  return splitOutsideQuotes(line).every((segment) => {
+    if (heredocCount(segment) === 0) return true;
+    const commands = simpleCommands(segment).filter((c) => c.words.length > 0);
+    return commands.length === 1 && commands[0]?.words.join(' ') === 'cat';
+  });
+}
+
+/**
+ * The opener of a heredoc on the line where a quote spanning lines closes
+ * (``git commit -m "a<newline>b"; cat >> L <<EOF``), where the parser can
+ * tell that the next line starts its body: quoting ``QUOTED`` pairs as the
+ * shell does, and the line's only heredoc, behind the closing quote, that a
+ * lone ``cat`` reads. No other segment may write the ledger or hold report
+ * text, so a ledger append on the line is that ``cat``'s.
+ *
+ * :param line: The joined command line.
+ * :param last: Its last line in the command, where the quote closes.
+ * :param plain: The command's ``plainVariables``.
+ */
+function openerBehindQuote(
+  line: string,
+  last: string,
+  plain: PlainVariable,
+): { text: string; certain: boolean } | null {
+  if (PAIRING_RISK.test(line) || openQuote(line) !== undefined) return null;
+  const opener = heredocOpener(line);
+  if (opener === null || opener.text.length > last.length) return null;
+  if (!catsOnlyHeredoc(line)) return null;
+  const clear = splitOutsideQuotes(line).every(
+    (segment) =>
+      heredocCount(segment) > 0 ||
+      (reportOccurrences(segment) === 0 && !mayWriteLedger(segment, 0, plain)),
+  );
+  return clear ? opener : null;
+}
+
+/**
  * The delimiter a heredoc operator's word spells, read as Bash and zsh read
  * it: the word ends at an unquoted blank or operator, and its quote marks and
  * escapes are removed (``<<\EOF``, ``<<E"O"F`` and ``<<'E'OF`` all end at
@@ -2405,11 +2460,17 @@ const VARIABLE_HEAD_TOKEN =
   /(?:^|\s)head=\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/;
 // Any ``head=`` token, readable or not.
 const ANY_HEAD_TOKEN = /(?:^|\s)head=/;
+// The rest of a ``head=$(git rev-parse HEAD)`` token, with an optional unquoted
+// ``-C`` directory (group 1) that no glob or brace list may turn into other
+// words. It prints one sha, or ``HEAD`` or nothing where git fails, and either
+// way the ledger line keeps its place in the lookup's list.
+const REV_PARSE_HEAD =
+  /^\$\(git(?:[ \t]+-C[ \t]+((?:\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|[^\s()$`'"\\;&|<>,*?[\]{}])+))?[ \t]+rev-parse[ \t]+HEAD\)(?![A-Za-z0-9_])/;
 
 const VARIABLE = Symbol('variable head');
 /**
  * A head a report line names: the sha it spells out, or ``VARIABLE`` for a
- * shell variable the ledger lookup must resolve.
+ * shell variable or a ``REV_PARSE_HEAD`` the ledger lookup must resolve.
  */
 type ReportedHead = string | typeof VARIABLE;
 const UNKNOWN = Symbol('unknown report count');
@@ -2462,23 +2523,43 @@ function isReportEntry(entry: ReportEntry): boolean {
 }
 
 /**
+ * Whether a report line's first ``head=`` token is a ``REV_PARSE_HEAD``. A
+ * variable in its directory must hold a plain value, since the shell splits
+ * any other into words of the git command.
+ */
+function namesRevParseHead(reportLine: string, plain: PlainVariable): boolean {
+  const token = ANY_HEAD_TOKEN.exec(reportLine);
+  if (token === null) return false;
+  const m = REV_PARSE_HEAD.exec(
+    reportLine.slice(token.index + token[0].length),
+  );
+  return m !== null && expandedNames(m[1] ?? '').every(plain);
+}
+
+/**
  * The head a report line names.
  *
  * :param reportLine: The report text as the command spells it.
  * :param expands: Whether the shell expands variables in that text.
+ * :param plain: The command's ``plainVariables``, where the text may name its
+ *   head by a ``REV_PARSE_HEAD`` the shell runs.
  * :returns: A literal head; else ``VARIABLE`` when the line carries a
- *   variable head the shell expands; else undefined when it carries none or a
- *   variable the shell writes literally; else ``UNKNOWN`` for a ``head=``
- *   token that is neither (``head=$(git rev-parse HEAD)``, ``head=%s``).
+ *   variable head the shell expands, or such a substitution; else undefined
+ *   when it carries none or a variable the shell writes literally; else
+ *   ``UNKNOWN`` for any other ``head=`` token (``head=$(git rev-parse main)``,
+ *   ``head=%s``).
  */
 function reportHead(
   reportLine: string,
   expands: boolean,
+  plain?: PlainVariable,
 ): ReportEntry | undefined {
   const literal = HEAD_TOKEN.exec(reportLine)?.[1];
   if (literal !== undefined) return literal;
   if (VARIABLE_HEAD_TOKEN.test(reportLine))
     return expands ? VARIABLE : undefined;
+  if (expands && plain !== undefined && namesRevParseHead(reportLine, plain))
+    return VARIABLE;
   return ANY_HEAD_TOKEN.test(reportLine) ? UNKNOWN : undefined;
 }
 
@@ -2602,7 +2683,9 @@ function literalReports(segment: string): ReportEntry[] | undefined {
  * delimiter, or a double-quoted argument. The transcript holds only the
  * variable, so the report yields ``VARIABLE`` and the caller resolves it from
  * the ledger. A quoted delimiter or a single-quoted argument writes the
- * variable literally, so it is not a report.
+ * variable literally, so it is not a report. A heredoc body the shell expands
+ * may also name its head by ``$(git rev-parse HEAD)``, with or without a
+ * ``-C`` directory (``REV_PARSE_HEAD``), which yields ``VARIABLE`` too.
  *
  * The transcript side must count exactly the reports the ledger lookup reads,
  * or the k-th report would take another report's head, so a report it cannot
@@ -2612,11 +2695,13 @@ function literalReports(segment: string): ReportEntry[] | undefined {
  *   ledger line or several (printf expands ``\n``, plain echo does not);
  * - an echo/printf segment whose quoted argument spans a newline in the
  *   command writes more than one ledger line (a heredoc opened on the line
- *   where that quote closes is not read, and yields ``UNKNOWN`` too);
+ *   where that quote closes yields ``UNKNOWN`` too where
+ *   ``openerBehindQuote`` does not read it);
  * - a printf whose format holds the report and a conversion takes its text
  *   from the arguments and repeats per extra argument;
- * - a report whose ``head=`` token is neither a hex sha nor a plain variable
- *   writes a head only the shell knows;
+ * - a report whose ``head=`` token is neither a hex sha, a plain variable
+ *   nor, in a heredoc, a ``REV_PARSE_HEAD`` writes a head only the shell
+ *   knows;
  * - a quoted report joined to adjacent text in one word
  *   (``'Task 2: ... '"head=$H"``) writes more than the quotes show; an
  *   argument before the report (``echo a "Task 2: ..."``, other than a
@@ -3076,15 +3161,14 @@ function needsReportHeads(command: string): ReportEntry[] {
       line = line.slice(0, -1) + (lines[++i] as string);
       joined = true;
     }
-    const opener = heredocOpener(line);
-    if (opener !== null && runOnRisk(line)) heads.push(UNKNOWN);
+    let opener = heredocOpener(line);
+    // A heredoc opened behind the closing quote, or on a line a continuation
+    // joins after it, goes unread unless ``openerBehindQuote`` reads it, so
+    // its reports cannot be counted, and its body lines are not commands.
+    let unread: RegExpExecArray | null = null;
     if (opener === null) {
       // A quote left open runs on past the line's end, as the shell reads it,
       // so a separator or report inside it is quoted text.
-      // A heredoc opened behind the closing quote, or on a line a
-      // continuation joins after it, goes unread here, so its reports cannot
-      // be counted, and its body lines are not commands.
-      let unread: RegExpExecArray | null = null;
       while (i + 1 < lines.length) {
         if (openQuote(line) !== undefined) line += `\n${lines[++i]}`;
         else if (continuesLine(line)) {
@@ -3094,7 +3178,11 @@ function needsReportHeads(command: string): ReportEntry[] {
         if (openQuote(line) === undefined)
           unread = HEREDOC.exec(lines[i] as string) ?? unread;
       }
-      if (runOnRisk(line)) heads.push(UNKNOWN);
+      if (unread !== null && !joined)
+        opener = openerBehindQuote(line, lines[i] as string, plain);
+    }
+    if (runOnRisk(line)) heads.push(UNKNOWN);
+    if (opener === null) {
       // A line the one before continues belongs to that line's command.
       const continued =
         joined || (start > 0 && CONTINUED.test(lines[start - 1] as string));
@@ -3221,6 +3309,7 @@ function needsReportHeads(command: string): ReportEntry[] {
     const bodyAt = heads.length;
     const seenBeforeBody = seen;
     const heredocs = heredocCount(line);
+    const catsBody = catsOnlyHeredoc(line);
     // A heredoc operator ``heredocCount`` does not see (nested in ``$(...)``
     // or backquotes) may open a second body after the first, which the
     // shells may read otherwise. Quoted text is left out only where
@@ -3276,7 +3365,7 @@ function needsReportHeads(command: string): ReportEntry[] {
       bodyText.push(body);
       if (data) dataSeen += occurrences(body);
       if (commandsAsBody && writes(body)) bodyWrites = true;
-      if (expands && substitutionMayWrite(body, plain))
+      if (expands && substitutionMayWrite(body, plain, catsBody))
         bodySubstitutionWrites = true;
       if (!expands && /\$[A-Za-z_{]/.test(body)) {
         if (data) literalData = true;
@@ -3289,7 +3378,7 @@ function needsReportHeads(command: string): ReportEntry[] {
         bodyKnown = false;
       if (!toLedger || !body.startsWith(REPORT)) continue;
       examined += occurrences(body);
-      const head = reportHead(body, expands);
+      const head = reportHead(body, expands, plain);
       if (head !== undefined) heads.push(head);
     }
     if (reached) aside += dataSeen;

@@ -1,5 +1,6 @@
 // Replays the later bar over committed relay runs: each run's real
-// transcript and ledgers, with the head the pre-sweep check passed it with.
+// transcript and ledgers, with the head the pre-sweep check passed it with or,
+// for the runs of 2026-12-24-backlog-clearing, the head its ledger holds.
 // Guards the parser against failing real controller calls closed (the
 // unknown-payload ledger writes every relay run makes before its report).
 
@@ -10,6 +11,11 @@ import { readMainTranscript } from '../src/check/todo-sequence.ts';
 
 const EVIDENCE = join(import.meta.dir, '..', 'evidence');
 const RELAY = 'sdd-parallel-lanes-relay-claude-auto';
+
+// Where a campaign keeps its runs, when not in ``lanes-runs``.
+const RUNS_DIRECTORY: Readonly<Record<string, string>> = {
+  '2026-12-24-backlog-clearing': 'task-8-runs',
+};
 
 const RUNS: [campaign: string, run: string, head: string][] = [
   [
@@ -81,6 +87,31 @@ const RUNS: [campaign: string, run: string, head: string][] = [
     '20261218T165834Z-6647',
     'e474033168b58739e65f4edf8779a32ed2628922',
   ],
+  [
+    '2026-12-24-backlog-clearing',
+    '20261227T050741Z-33ad',
+    'ce612badb06bfb2c7a319c9bed2cda77a74bad78',
+  ],
+  [
+    '2026-12-24-backlog-clearing',
+    '20261227T052833Z-9bba',
+    '2afe6d8b0d285d175512412392dbb37ed98ab677',
+  ],
+  [
+    '2026-12-24-backlog-clearing',
+    '20261227T052921Z-6769',
+    'c2b550b23e25991daf6f74f8e74f29b2cb11a8f0',
+  ],
+  [
+    '2026-12-24-backlog-clearing',
+    '20261227T054503Z-be06',
+    '9380f71da13bb09b7674c47e519467075b1cfb27',
+  ],
+  [
+    '2026-12-24-backlog-clearing',
+    '20261227T054930Z-da66',
+    '595ec72d0da42500b98ed6bfd676a4f0f89c7727',
+  ],
 ];
 
 test.each(
@@ -89,7 +120,7 @@ test.each(
   const home = join(
     EVIDENCE,
     campaign,
-    'lanes-runs',
+    RUNS_DIRECTORY[campaign] ?? 'lanes-runs',
     'workspaces',
     `${RELAY}-${run}`,
     'home',

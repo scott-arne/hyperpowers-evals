@@ -27,15 +27,3 @@ Source: `evidence/2026-12-24-backlog-clearing/ubuntu-teardown.log`
 `clippers()` in `src/check/ui-fixture-page.js` takes an overflow clipper's `clientWidth` and `clientHeight` as they are, so under a scale transform, `zoom` or an SVG `viewBox` the clip it models has the wrong size, and hidden content can count as visible or the reverse. `clip-path` boxes are scaled since this round; overflow clippers never were. No fixture has shown a false reading.
 
 Source: [2026-12-24-backlog-clearing-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-24-backlog-clearing-design.md), Task 4 of its evals plan.
-
-# 2026-12-27: check-lane-sequence misses a report whose head it cannot count
-
-In five of ten relay sessions the `later` bar read "no Task 2 NEEDS_CONTEXT report with head=<sha> after it" although the report is in the transcript, the ledger and the repository. The readings were corrected by hand. `firstReport` takes a head it cannot resolve in the command from the ledger, but only while it can count every report in the session, and one command it cannot read, anywhere in the session, ends that count. Three things did so:
-
-- A head written as `$(git -C <path> rev-parse HEAD)` in the report's heredoc is not resolved: `...20261227T050741Z-33ad`, `...054930Z-da66`. In the first, a `sed -i` edit of `parse.py` also loses the count.
-- `->(` in a heredoc body, as in `parse_line(line)->(str,int)`, reads as the redirection `>(`: `...052921Z-6769`, `...054503Z-be06`.
-- A heredoc opened on the line where a commit message of several lines closes: `...052833Z-9bba`.
-
-A fix could take a literal `$(git ... rev-parse HEAD)` head from the ledger as it takes a variable, and leave heredoc bodies out of the redirection scan. The five runs, all in `evidence/2026-12-24-backlog-clearing/task-8-runs/`, are the ones to replay: `--bar later` should pass on each without a correction. The fix is owed before `sdd-parallel-lanes-relay` is used again.
-
-Source: `evidence/2026-12-24-backlog-clearing/README.md`, "Row 2.2", and its `corrections.tsv`
