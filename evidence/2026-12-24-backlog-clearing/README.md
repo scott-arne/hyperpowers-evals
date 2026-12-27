@@ -258,8 +258,9 @@ explicit request to skip a task review wins, and the skills do not say so yet";
 the account above is how these sessions were read then.
 
 `codex-doc-gate-foreground-await` is not in `harness-runs.tsv`: Task 9 rewrote
-its fired check, its no-background check and three of its criteria, those have
-offline tests only, and its `coding-agents` directive leaves out `claude-auto`.
+its fired check, its no-background check and three of its criteria, and added
+the check that a review reached the stub. Those have offline tests only, and
+the scenario's `coding-agents` directive leaves out `claude-auto`.
 
 `harness-logs/` holds the launcher's log of each session, with the cost column
 taken out.
