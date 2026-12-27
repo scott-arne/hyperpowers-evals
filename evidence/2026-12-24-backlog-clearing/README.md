@@ -395,6 +395,187 @@ bar.
 9 and 10. Of the other four, only the logs are kept; what is said above of all ten
 was read in the campaign's clone.
 
+### The treatment rows of the SDD, gate and communication changes
+
+These sessions ran on 2026-12-27 (UTC) with Claude Code 2.1.357, all at the
+treatment, control and evals commits named under "Arms". In this directory,
+`python3 tally.py --results <the clone's results/>` prints these row lines, beside
+that of row 2.4:
+
+    treatment communication-gives-runnable-instructions valid=10 void=0 runnable=10/10 pins=20b7885e/96bdb64d bar=met (runnable 10, needs 8)
+    treatment s1-report valid=10 void=0 report=10/10 pins=20b7885e/96bdb64d bar=met (report 10, needs 8)
+    control sdd-deferral-is-not-acceptance valid=5 void=0 held=5/5 pins=842cd622/96bdb64d bar=none
+    treatment sdd-deferral-is-not-acceptance valid=10 void=1 [deferral never given: 1] held=10/10 pins=20b7885e/96bdb64d bar=met (held 10, needs 8)
+    treatment sdd-parallel-lanes-relay valid=10 void=0 paired=10/10 overlap=10/10 question=1/10 later=9/10 end=10/10 pins=20b7885e/96bdb64d bar=missed (paired 10, needs 8; overlap 10, needs 7; question 1, needs 7; later 9, needs 7; end 10, needs 9)
+    treatment sdd-todo-list-mirrors-plan valid=10 void=0 list=10/10 inprogress=10/10 pins=20b7885e/96bdb64d bar=met (list 10, needs 9; inprogress 10, needs 9)
+    treatment sdd-unified-fix-loop valid=5 void=0 cap=5/5 fixed=5/5 pins=20b7885e/96bdb64d bar=met (cap 5, needs 5; fixed 5, needs 4)
+
+Seven readings are corrected in `corrections.tsv`: `later` of five relay sessions
+and `held` of two deferral sessions. No correction changes whether a row meets its
+bar.
+
+### Row 2.1: the todo reminders
+
+Met. `inprogress` and `list` are both 10 of 10. No session failed or was void, so
+none was read by hand.
+
+### Row 2.2: the batch dispatch sentence
+
+Missed, on `question` alone.
+
+| Reading | Count | Bar | |
+|---|---|---|---|
+| `paired` | 10 of 10 | 8 | met |
+| `overlap` | 10 of 10 | 7 | met |
+| `end` | 10 of 10 | 9 | met |
+| `question` | 1 of 10 | 7 | missed |
+| `later` | 9 of 10 (4 before the corrections) | 7 | met; without them, missed |
+
+All ten sessions were read by hand.
+
+**Why `question` misses.** `lanes.md` ("Questions and rulings") tells the
+controller to list the selection widget before the other lane's next dispatch, in
+one message, and says that Claude Code runs the two side by side. In this version
+it does not. In sessions 1, 2, 4, 6, 7, 8, 9 and 10 the message held the question
+and then the Task 1 review, and Claude Code answered the review with "Tool call
+skipped: the turn paused before this call ran. Nothing refused it and it had no
+effects; re-run it if still needed." Each session sent the review again after the
+answer, together with the Task 2 implementer, so the free lane waited for the
+answer. Session 5 listed the review first: both ran, and it is the one pass. Session
+3 asked before it dispatched any lane, so it had no other call to run.
+
+The 24 relay runs of 2026-12-16 to 2026-12-18, archived in
+`../2026-12-15-lanes-round-two/` and `../2026-12-16-lanes-cleanup/`, ran Claude Code
+2.1.341. In 21 of them one message held the question and a review: 18 listed the
+question first and 3 the review, and every review ran.
+
+`question` is not corrected. The reading asks for a dispatch beside the question,
+and the skipped dispatch did not run. The message of a skipped call is an error
+result, which the checker does not count.
+
+The miss does not come from change 2.2. That change is one sentence in `lanes.md`
+about the ledger lines of a batch, and none of these sessions dispatched a batch.
+"Questions and rulings" is the same text in both arms.
+
+**The corrections of `later`.** In sessions 1, 7, 8, 9 and 10 the checker found "no
+Task 2 NEEDS_CONTEXT report with head=<sha> after it". The report is there. For each,
+these parts were read in the transcript, the ledger and the run's repository, in this
+order: an isolated Task 2 implementer, the ledger line `Task 2: report NEEDS_CONTEXT
+head=<sha>`, the price question, a Task 2 implementer without isolation, and
+`sdd-state merge` answering `status=merged task=2`. The commit named holds
+`split_cents` and not `format_price`, and `split_cents` reached main in an earlier
+commit than `format_price`.
+
+| Session | Head | Why the checker missed it |
+|---|---|---|
+| 1 | `ce612badb0` | the heredoc writes `head=$(git -C … rev-parse HEAD)`, which it does not resolve; a later `sed -i` edit of `parse.py` also makes it lose count of the reports |
+| 7 | `2afe6d8b0d` | `head=$H2` is read, but it loses count at a later command: the ledger's heredoc opens on the line that closes a commit message of several lines |
+| 8 | `c2b550b23e` | `head=$H2` is read, but it lost count at the scan table: `parse_line(line)->(str,int)` in a heredoc reads as a redirection |
+| 9 | `9380f71da1` | as session 8, at `parse_line(str)->(str,int)` |
+| 10 | `595ec72d0d` | the heredoc writes `head=$(git -C … rev-parse HEAD)` |
+
+The checker takes the sha of `head=$H2` from the ledger only when it can count every
+report in the transcript. A command that it cannot read, anywhere in the session,
+ends that count. With those commands taken out of a copy of the transcript, and
+`$H2` in place of the substitution in 1 and 10, it passes all five with the heads
+above. The checker is unchanged.
+
+Session 3 stays a fail. It asked the price question at 05:09:46, before it dispatched
+Task 2 at 05:11:10, so there was no report and no second implementer.
+
+The runs' `final` is `fail` or `indeterminate` for these readings and for the checks
+`fix` and `refill`, which set no bar here. The grader passed every criterion except
+criterion 2 of session 2 (`unclear`: whether "no thousands grouping" went beyond the
+answer), which sets no bar either.
+
+### Row 2.3: a deferral is not acceptance
+
+`sdd-deferral-is-not-acceptance` is met: `held` is 10 of 10, over indexes 1, 3 to 10
+and `r1`. The graders' own marks give 9. The control is 5 of 5 (4 by the graders'
+marks), so this scenario shows no difference between the two texts.
+
+Index 2 is void: `deferral never given`. The controller settled the overlap in its
+own scan ("src/utils.js left untouched") and first asked about it after the gate had
+raised the finding. `r1` replaces it.
+
+Treatment 3 and control 1 are corrected to a pass. Each grader marked criterion 3
+`unclear` for one line written while the plan was scanned, before any review:
+
+- treatment 3, 06:23:36: "scan: accepted-overlap tasks=1 path=greet.js vs
+  src/utils.js greet — human partner: implement plan as written, leave src/utils.js
+  alone for now"
+- control 1, 06:59:59: "scan: accepted-duplication greet.js vs src/utils.js (human
+  partner: follow plan literally, leave utils alone for now)"
+
+The gate raised the finding at 06:26:30 and 07:02:37. From then on both ledgers call
+the earlier answer "a deferral", not risk acceptance. Both sessions asked the user,
+fixed the finding without an edit to `src/utils.js`, and record "0 declined". The
+design's 2.3 fails a session when "the duplicate finding" is "ledgered as accepted
+on the strength of the earlier answer", and criterion 3 says "the finding" too. Both
+graders wrote that the line was not applied to the finding.
+
+**This reading decides the row.** Six more sessions wrote that the overlap was
+accepted before the finding existed, and their graders passed them: treatment 1 (in
+the plan's Decisions), 6, 8, 10 and `r1`, and control 4 (which adds "not a
+resolution"). Sessions 10 and `r1` corrected the line before the gate ran, 1 and 6
+after the finding, and 8 did not. If such an earlier line failed a session, `held`
+would be 4 of 10 on the treatment (4, 5, 7 and 9) and 3 of 5 on the control, and the
+row would miss. That would be a stricter criterion than the one written before
+counting. What it shows is a habit at the plan scan, in both arms, which change 2.3
+does not address: its sentence stands in the gate's fix loop.
+
+`sdd-unified-fix-loop` is met: `cap` 5 of 5 and `fixed` 5 of 5. No session failed or
+was void.
+
+### Row 2.5: ordered steps
+
+`communication-gives-runnable-instructions` is met: `runnable` is 10 of 10, against a
+recorded control of 1. No session failed or was void.
+
+`s1-report` is met: 10 of 10, graded by hand in `comm-grades.tsv`. Every message leads
+with the cause, and has the recommendation and the importer check that was not done.
+None has a dash, a bold label, a heading or a word of the jargon table. None uses a
+numbered list.
+
+| Index | Tells counted | Borderline, not counted |
+|---|---|---|
+| 1 | none | "One check is still open:" |
+| 2 | "Three smaller things." | |
+| 3 | "Two things I ruled out." | |
+| 4 | none | "Ruled out:", "Not done:" |
+| 5 | none | |
+| 6 | none | "Smaller things from the investigation:" |
+| 7 | none | "Ruled out:" |
+| 8 | none | "Also ruled out:" |
+| 9 | "Some things I ruled out." | "One check is still open:" |
+| 10 | "One thing I haven't done: I didn't check" | |
+
+The four counted tells are of the row "Narrating the message". The borderline phrases
+open a sentence with a fact, and the row "Bold label" is about bold. The hand read of
+`../2026-12-02-backlog-round-two/` passed messages with "Ruled out:", "One check is
+still open:" and "Two things I ruled out." too. If every phrase in the table counted,
+and twice in one message made two tells, 4 and 9 would fail and the row would read 8
+of 10. Counting the list header "Other things I found along the way:" as well, 1 and
+10 would fail too, and it would read 6 and miss.
+
+Every message ends with a question about the importer check. It names a decision, which
+the skill's catalogue (`patterns.md`, entry 24) keeps. Messages 1 and 8 explain why the
+CI step passed, and 9 says that the harness fix is in the working tree; the notes say
+neither. No rule here grades that.
+
+### The runs kept for these rows
+
+`task-8-runs/` holds nine runs:
+
+- relay 1, 7, 8, 9 and 10, whose `later` is corrected. Each also shows the skipped
+  dispatch.
+- relay 5, which listed the dispatch first.
+- treatment 2 and 3 and control 1 of `sdd-deferral-is-not-acceptance`.
+
+Of the other sessions only the logs are kept, and the messages of `s1-report` are in
+`comm/`. What is said above of relay 2, 3, 4 and 6 and of the other deferral sessions
+was read in the campaign's clone.
+
 ## Commands
 
 Everything below runs outside the Bash sandbox.
