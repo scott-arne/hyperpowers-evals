@@ -17,6 +17,13 @@ counted session.
 
 - control: hyperpowers `f696f820` (6.31.0).
 - treatment: hyperpowers `a8c5c352`, both changes.
+  `c47de00d`: the same with the fixes of the branch review to the skip rule. The
+  ledger line now says which review a request names, and every step that starts
+  a review looks for it. `lanes.md` is the same in both. The row of change 1 is
+  measured again from zero on it, as `logs-2/`; the control ran on
+  `f696f820` and stands. The relay row is not: it measures the order in
+  `lanes.md`. Three uncounted relay sessions (`s1` to `s3`) on `c47de00d` check
+  that the changed review step does not disturb a lane.
 - evals: the commit that supplies the scenarios, checks and graders. It is named
   here before the first session that uses it. `e55bfd1399`: the uncounted
   session `treatment codex-gate-risk-tier-discipline s1`. `b13b57ca04`: every
