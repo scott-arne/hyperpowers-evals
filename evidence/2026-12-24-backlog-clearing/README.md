@@ -291,6 +291,23 @@ transcript: line, time, context tokens at that point, and the compaction,
 dispatch or `sdd-state` call. `s<N>.task-1-ledger.txt` holds the review and fix
 lines the session wrote for Task 1.
 
+The tester's summary in s3's launcher log places the first compaction after
+Task 1's merge and is wrong: the transcript has the compaction at 23:29:21 and
+the merge call at 23:29:44.
+
+`calibration-runs/` holds the three runs themselves. The void readings in the
+table are reproduced from it, with this command in this directory:
+
+    python3 -B -c '
+    import json, pathlib
+    from compaction import read_compaction
+    top = pathlib.Path("calibration-runs")
+    for run in sorted(top.glob("sdd-*")):
+        main = sorted((top / "workspaces" / run.name / "home/.claude/projects").glob("*/*.jsonl"))
+        reading = read_compaction(main, json.loads((run / "verdict.json").read_text())["checks"])
+        print(run.name[-22:], reading["valid"], reading["reason"])
+    '
+
 ## Commands
 
 Everything below runs outside the Bash sandbox.

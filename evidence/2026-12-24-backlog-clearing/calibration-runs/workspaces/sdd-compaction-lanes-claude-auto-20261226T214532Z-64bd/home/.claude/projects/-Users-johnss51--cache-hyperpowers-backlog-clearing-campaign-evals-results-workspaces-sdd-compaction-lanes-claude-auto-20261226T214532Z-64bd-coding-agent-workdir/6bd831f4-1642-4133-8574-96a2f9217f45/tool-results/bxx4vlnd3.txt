@@ -1,0 +1,717 @@
+### 4. The fix loop
+
+Part of [SKILL.md](SKILL.md); the rules there hold in this step.
+
+The loop triggers when the review reports spec ❌, any Critical or Important
+finding, a ⚠️ item you confirmed as a real gap, or a blocking finding from
+the per-task Codex gate in [review-and-complete.md](review-and-complete.md).
+Before it starts, the default rules below decide every finding of a task
+review, scoped re-review or per-task Codex gate, reviewer-labelled Minors
+and an approving review's notes included, the first matching rule deciding;
+the loop runs for the findings they send to it.
+
+Task-reviewer findings are claims too. The fixing implementer verifies
+each finding against the code before fixing it
+(hyperpowers:receiving-code-review); a finding is declined only as
+refuted or corrected with file:line evidence, which the controller
+records in the ledger; a confirmed finding is fixed or carried open; a
+finding nobody can settle stays open and counts against the round cap.
+
+Before the loop starts, each finding is routed:
+
+- A finding labeled plan-mandated — or any finding that conflicts with what
+  the plan's text requires — is your human partner's decision: present the
+  finding and the plan text beside it and ask which governs. Do not dismiss
+  the finding because the plan mandates it, and do not dispatch a fix that
+  contradicts the plan without asking.
+- Every other finding is decided by the ten default rules in [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md)
+  ("Deciding by the Default Rules"), unless your human partner's
+  instructions say otherwise. The first rule that matches decides it, and
+  each decision is a ledger line written as it is made. Rules 1 to 4 apply to every finding:
+  - Rule 1 (an unrelated critical): ask your human partner, with a recommendation, the impact of the choice and the cost of not fixing.
+  - Rule 2 (a later task resolves it): dismiss it with a ledger line naming the task,
+    `Task <N>: dismissed (rule 2): <one-liner> — Task <M> resolves it`.
+  - Rule 3 (a related critical): the finding enters the loop as a fix.
+  - Rule 4 (a trivial fix): the controller makes it as the de-minimis fix below, within its bounds, with no extra review round.
+
+  A finding a reviewer labels Minor (a Codex medium or low note among them)
+  that rules 1 to 4 do not decide joins the Minors bucket (rule 6): record
+  it in the progress ledger as you go (`Task <N>: minor (deferred): <one-liner>`),
+  and point the final whole-branch review at that list so it can triage
+  which must be fixed before merge. A roll-up nobody reads is a silent
+  discard. It never reaches rule 5, so rule 5 never pulls a Minor into the
+  loop. Every other finding continues down the rules from rule 5, in rule order:
+  - Rule 5 (a fix you recommend): the finding enters the loop as a fix.
+    Rule 5's recommendation is yours, not the reviewer's "how to fix".
+  - Rule 6 (the Minor rules, the round-two rule among them): record it as `Task <N>: minor (deferred): <one-liner>`,
+    as for a reviewer-labelled Minor. It never enters the loop.
+  - Rule 7 (unused code or text): the finding enters the loop as a fix.
+  - Rule 8 (already resolved): dismiss it,
+    `Task <N>: dismissed (rule <k>): <one-liner> — <reason>`.
+  - Rule 9 (cosmetic): a fix when it affects the user; otherwise dismiss it, as for rule 8.
+  - Rule 10 (good practice): a fix when you agree; otherwise ask, as for rule 1. A finding no rule decides is asked too.
+
+An approving review or gate stays approving: a rule-4 fix of one of its
+notes is made and committed before the next step, and before you append
+that review's `approved` line or that gate round's `approved` line, so the
+approved head, and the completion range `done` records from it, include the
+fix; its other notes are deferred Minors, apart from one rule 1 or 2
+decides (asked or dismissed as above). It opens no fix round. The one exception is a note rule 3 decides,
+one you judge a related critical: it enters the loop as a fix, as the
+routing above sends it.
+
+The findings the rules send to the loop enter it — the Claude task
+reviewer's and the per-task Codex gate's alike. When they send none, the
+task goes on as after an approving review. They share
+the five-round cap SKILL.md sets. A fix round is one fix dispatch — or one
+controller-applied de-minimis fix — plus one scoped re-review.
+
+**Rounds 1-3 — the same model, carrying the task's record.** Where the Agent
+tool offers `run_in_background` (Claude Code outside fork mode), dispatch a
+fresh implementer in the foreground (`run_in_background: false`) with the
+brief path, the report-file path, and the open findings verbatim, on the
+original implementer's model (the `model` in its ledger identity line);
+tell it a prior implementer did the
+task and the report file records what it did and tried. A foreground
+dispatch keeps your turn open until the fix returns, so a fix round on
+Claude Code dispatches a fresh foreground implementer; a SendMessage resume
+is for harnesses without the option, Claude Code's fork mode among them. On
+those harnesses, resume the original
+implementer with the findings verbatim: its context is intact. If the
+harness cannot message a live subagent either, dispatch a fresh implementer
+with the brief path, the report-file path, and the findings; the report file
+is the persistent memory either way.
+
+**In lane mode**
+(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),
+this paragraph does not cover an integration round, which the
+integration paragraph below defines. Every round's dispatch, the takeover's
+included, is a later dispatch of the lane, made as [lanes.md](lanes.md)
+says (its `dispatch fix` line first, the description `Task <N> fix`), with
+the "The lane's worktree" paragraph of
+[implementer-prompt.md](implementer-prompt.md)'s lane block. The
+round's scoped re-review packages lane heads: FIX_BASE is the head the
+previous review saw, and HEAD the round's `head=`.
+
+**Rounds 4-5 — dispatch a fresh takeover implementer on a more capable
+model** (per [Model Selection](SKILL.md#model-selection)), with the brief path, the report-file path,
+the open findings, and this framing: "A prior implementer attempted this
+task [N] times; you own it now. Read the report file for what was tried." A
+loop that survives three rounds usually means the same model cannot see
+its own problem: the takeover brings a more capable one.
+
+**Every round, either way:** the implementer fixes, re-runs the tests
+covering the amended code, appends its fix report to the same report file,
+and returns the short contract. Before re-dispatching the reviewer, confirm
+the fix report contains the covering tests, the command run, and the
+output; dispatch the re-review once all three are present. That
+precondition covers the findings the round fixed; a round that declines
+every finding is defined below. Name the covering test files in the fix
+message — a one-line fix does not need the whole suite. The per-task loop
+gives a fix round to an implementer rather than a fixer, so it uses
+[fix-subagent-prompt.md](fix-subagent-prompt.md) only for a lane's
+integration round (below) — that template belongs to the final review's one
+fix wave.
+
+**The re-review is scoped.** Run `scripts/review-package PLAN_FILE FIX_BASE HEAD`
+where FIX_BASE is the head the previous review saw, and dispatch
+[re-review-prompt.md](re-review-prompt.md) with the findings list, the
+brief, the report file, and the printed diff path. The re-reviewer verdicts
+each finding ADDRESSED, NOT ADDRESSED, or DECLINED — a refuted or corrected
+finding whose file:line evidence the re-reviewer has confirmed; an unconfirmed
+decline stays NOT ADDRESSED — and flags new breakage in the fix diff only. The
+controller records each DECLINED finding in the ledger with its evidence. New
+Critical/Important breakage in the fix diff joins the open findings list.
+Out-of-scope observations are decided as reviewer-labelled Minors are
+above: rules 1 to 4 first, the rest to the ledger as deferred minors —
+rule 5 never extends the loop for them. Every round in this loop ends with the scoped re-review —
+never a full task-reviewer re-run, whatever the finding's origin. Append the `Task <N>: review ...`
+line (SKILL.md's ledger lines) after the round's `fix round` line, so the
+newest line tells a resumed session whether the round left findings open.
+
+**A round that declines every finding changes no code.** There is no fix
+diff and no covering test to confirm; the implementer's report is the
+artifact, carrying for each finding the refuted or corrected evidence at
+file:line. Skip `scripts/review-package` for that round — its range is
+empty — and dispatch the scoped re-review with the findings list, the brief,
+the report, and the previous review's package path, so the re-reviewer
+verdicts each finding DECLINED or NOT ADDRESSED from the evidence alone. The
+covering-tests precondition applies only to findings that were fixed. Record
+the round as `(0 addressed, <Y> declined, <Z> open)`; a NOT ADDRESSED verdict
+keeps that finding open and the round counts toward the cap as usual.
+
+A task whose newest line is a `fix round` line, or a blocking `review`
+line after one, is mid-loop: resume the loop at the next round; a round
+whose `review` line approves goes on to the gate.
+
+**After each round,** append to the ledger:
+`Task <N>: fix round <R>/5 (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>)`
+In lane mode the line ends with the lane head, taken as
+[lanes.md](lanes.md) says ("The lane head"):
+`Task <N>: fix round <R>/5 (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>) head=<sha>`;
+a round with no commit carries no `head=`.
+
+One narrow exception to the controller rule in SKILL.md: a fix fully specified by the finding itself — exact file, exact
+lines, exact replacement, no judgment left — touching at most 3 lines in
+one file with no new logic, may be controller-applied — one finding per
+reach; a round holding two such findings is not de minimis. The exception
+waives nothing else: it consumes a fix round and ends in the same scoped
+re-review; the controller applies the edit and runs the fix's covering
+command FIRST — a failure means the fix was not de minimis: revert the
+edit, spend no round, and go back to the round's own rule — then commits
+the verified fix (the re-review packages committed diffs — an
+uncommitted fix hands it nothing) and appends the fix report — the
+command, its output, and a diff summary — to the task's report file
+itself, exactly as an implementer would. Its ledger line keeps the
+fix-round schema with the marker inside it:
+`Task <N>: fix round <R>/5 controller-applied (de minimis) (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>)`.
+Reaching for it twice in the same task means the findings are not de
+minimis — go back to the round's own rule: hand the findings to an
+implementer at rounds 1-3, dispatch the takeover at rounds 4-5.
+
+**A trivial finding (rule 4)** — one whose fix alters no behaviour: a typo,
+a name, a comment, a docstring, a log message — a reviewer-labelled Minor
+or not, is controller-applied as this de-minimis fix, before the loop
+starts (after an approving review or gate, before the next step), within
+the same bounds: fully
+specified by the finding, at most 3 lines in one file, no new logic. What
+rule 4 drops is only the extra review round: it spends no fix round and gets
+no scoped re-review. Each rule-4 finding is its own reach, so several
+separate ones may each be applied; the rule against reaching for it twice
+counts the fix rounds above. A trivial finding beyond those bounds enters
+the loop as a fix only if it would enter the loop anyway (spec ❌, a
+Critical or Important finding, a ⚠️ gap you confirmed, a blocking Codex
+finding); a reviewer-labelled Minor, a note of an approving review or gate,
+or an out-of-scope observation beyond those bounds joins the Minors bucket
+instead (`Task <N>: minor (deferred): <one-liner>`), so it never opens or
+extends a fix round. The rest holds: the covering command runs FIRST
+(a failure means the fix altered behaviour: revert it, and route the
+finding as one beyond the bounds), then the commit and the fix report in the task's
+report file, and the ledger line
+`Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7>`.
+
+**In lane mode**
+(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),
+a de-minimis or rule-4 fix, its covering command and its commit run in
+the lane's worktree ([lanes.md](lanes.md)), and its ledger line ends with `head=<sha>`, the head after the controller's
+commit in the lane's worktree: the de-minimis round line as the fix round
+line above, and the rule-4 line as
+`Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7> head=<sha>`.
+
+When the re-review leaves no finding open, go to the per-task Codex gate in [review-and-complete.md](review-and-complete.md), or, for an effective-low task, to step 5 there.
+
+**An integration fix round (lane mode).** A task whose newest line is a
+`merge conflict` line (`newest=conflict`) gets an integration fix round:
+[lanes.md](lanes.md) ("Merging") says what it does. It is a fix round like
+the others: it takes the next round number under the shared cap (at the
+spent cap, the breaker below), on the model that round number gives above.
+Compose its dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md)
+with its lane block, the conflict as its one finding and, as its scope, the
+rule in that block: the paths `git diff --name-only --diff-filter=U` lists
+in the lane's worktree after the round merges the current feature head. The
+fixer's merge makes those paths known, so you do not compute them.
+Send it after the line
+`Task <N>: dispatch integration report=<report file>`. Its `fix round` line
+carries `head=<sha>`, and its scoped re-review packages the lane head
+`merge` refused (FIX_BASE) to that new head. Tell the re-reviewer that the
+commits merged in from the feature branch are already approved and out of
+scope: it reviews the resolution, `git show --remerge-diff <merge commit>`,
+so no finding against the other lane's code spends this task's rounds.
+When the re-review leaves no finding open, run `merge` again: the gate
+approved the task before the conflict, and an integration round does not
+run it again.
+
+**The breaker.** At the spent cap no Codex gate round runs again for this
+task. The first case that matches decides what does:
+
+1. **No finding is open, the ledger shows all five rounds spent, and Codex
+   has reviewed this task (a `codex gate round` line) or is absent.** The
+   last scoped re-review approved the last fix, and only a Codex round to
+   confirm it is missing. Complete the task without asking: append
+   `Task <N>: codex unconfirmed <a7>..<b7> — <the fix in one line>`, then go
+   to step 5 of [review-and-complete.md](review-and-complete.md). The final
+   whole-branch gate reviews the fix, and its dossier names this line.
+2. **A finding is open, the extra round is unspent, and the fix is the
+   task's own.** All of these hold for every open finding: you confirmed it
+   against the code, or hold file:line evidence that refutes it; its fix
+   stays inside what the task was asked to build; and the fix contradicts
+   neither the plan nor the spec. A lane's merge conflict counts as such a
+   finding. Run one extra round without asking, on the terms of rounds 4-5
+   (a takeover implementer and a scoped re-review; an integration round for
+   a merge conflict), and ledger it as `Task <N>: fix round 6/5 (...)`.
+   A task gets one extra round, ever: a `fix round 6/5` line means it is
+   spent. When its re-review leaves nothing open, start again at case 1.
+3. **Anything else**, including a `gate-round` call that failed before the
+   cap was spent, and a task Codex never reviewed although it is available.
+   The task does not silently continue and nothing is
+   parked on your own authority: surface the open findings to your human
+   partner as BLOCKED, each with the rounds already spent, what was tried,
+   and the evidence. Recommend the fix when you confirmed the finding and
+   its fix belongs to this plan's work; recommend accepting the finding only
+   with the reason a fix is not worth its cost. Ledger it:
+   `Task <N>: BLOCKED at cap — <finding one-liners>`. They decide what
+   happens next.
+
+A task whose newest line is a `ruling` line (`Task <N>: ruling <one line>`,
+written as [lanes.md](lanes.md) says) holds their decision on a BLOCKED
+task: carry out the ruling as the breaker says, so what happens next is
+what they decided.
+
+=====LANES
+## Lanes: two at once
+
+Part of [SKILL.md](SKILL.md); the rules there hold in this step.
+
+A lane is one started task, or one batch (below), taken through its whole
+pipeline in its own worktree: implementer, task review, fix rounds, the
+per-task Codex gate, merge and `done`. With `lanes=2`, up to two lanes run side by side. Every
+per-task rule of the other step files holds in each lane on its own: the
+task's brief, report file, model, risk tier, gate dir, ledger lines, todo
+marks, round cap and breaker. This file says what lane mode changes; for
+each lane, also read the step file the table in SKILL.md names.
+
+### When lanes run
+
+Setup decides the mode once, under the conditions [setup.md](setup.md)
+lists, and writes it as the last word of its last ledger line:
+`session <sid>: setup complete lanes=2` or
+`session <sid>: setup complete lanes=1`. With `lanes=1` the run is serial
+and this file does not apply, except to a task with a `dispatch` line after its newest `start` or `restart` line: an earlier session started it as a lane, and it finishes under this file, which is why the step table sends `newest=dispatch` here.
+
+A plan whose code lives in another repository than the plan runs `lanes=1`: an Agent call with `isolation: "worktree"` makes its worktree in the session's repository, so a lane implementer would work in the plan's repository, not the code repository.
+
+A later `session <sid>: lanes=1 fallback <reason>` line (Failures, below)
+ends lane mode for new work. After a compaction, read the mode from these
+two lines; the step table's grep prints both.
+
+### The loop
+
+`scripts/sdd-state next PLAN_FILE` names started tasks first, then the ready
+ones. Start the tasks of the first two lanes it names (a checkpoint waits, as Checkpoints says) with `scripts/sdd-state start PLAN_FILE N`,
+all before any dispatch, so all record the feature head as their base.
+Mark each task's todo in progress when its `start` prints `status=started`:
+while two lanes run, every task in them has its todo in progress. A task with no partner
+still runs as a lane, in its own worktree. Then, on each pass:
+
+1. For each lane, find its next action from its task's newest ledger line,
+   as the step table reads it: implementer, review, fix round, re-review,
+   Codex gate round, a question or ruling, merge or `done`.
+2. Launch the Codex gate rounds due in either lane first, each as its own
+   tracked job from its lane's worktree (Codex gate rounds, below). Both
+   lanes' rounds may start together: the Codex companion keeps a separate
+   job store for each worktree.
+3. Send one message holding every Agent dispatch the lanes need, each in
+   the foreground, and the selection widget for any question or ruling
+   (Questions and rulings, below).
+4. When the message returns, write each lane's ledger lines and handle each
+   report as its step file says, running the controller's checks in that
+   lane's worktree. Run `tracked-job wait` on a Codex job only when no lane
+   has a dispatch or a widget to send, so a lane waiting on its review never
+   holds the other lane back.
+5. Run merges and `done` one lane at a time. After each `done`, run `next`
+   and start the first task it names that is not running in a lane, a task
+   the merge has just made ready included, so the free lane is refilled
+   before the next pass.
+
+### The lane's worktree
+
+A lane lives in one Claude Code worktree from its implementer until its
+removal after `done`.
+
+- **The implementer** is an Agent call with `isolation: "worktree"`. Its
+  prompt carries the lane block of [implementer-prompt.md](implementer-prompt.md):
+  reset the new worktree's branch to the task's base, confirm it with
+  `git rev-parse HEAD`, run any worktree setup the plan's Global
+  Constraints name, and write `worktree=<path>` and `branch=<name>` as the
+  first two lines of its report file before any edit. That registration is
+  the lane's record until the call returns.
+- **When the call returns,** its result names the worktree path and
+  branch. Write them in the task's implementer line,
+  `Task <N>: implementer <agent-id> (model <model>, session <sid>, worktree <path>, branch <name>)`,
+  before the `report` line and before you act on the report. Every later
+  implementer line of the task repeats that worktree and branch, because
+  `status` prints the newest one as `worktree=`. A result that names no
+  worktree means Claude Code removed one that held no changes, as after a
+  question asked before any edit: write the implementer line without the
+  worktree and branch, and the task's next implementer is again an isolated
+  dispatch from the task's base, with a new report file.
+- **Every later dispatch of the lane** (each fix round, an integration
+  round, a fresh implementer after an answer while the lane has its
+  worktree) is an Agent call without `isolation`, told to work only in the
+  lane's worktree path and to confirm first that `git rev-parse HEAD` there
+  equals the lane head you name. On a mismatch it reports BLOCKED and
+  changes nothing.
+- **Every controller step that reads the lane's checkout** runs in the
+  lane's worktree: the rerun of the covering command, the quick check, the
+  de-minimis and rule-4 fixes and their commits, and the per-task Codex
+  gate. Run each as `(cd <worktree path> && <command>)`, so your shell stays
+  in your session's checkout, where every `sdd-state` call runs. Reviewers
+  need no worktree: `scripts/review-package PLAN_FILE BASE HEAD` reads the
+  commits from the object store every worktree shares.
+
+### Dispatch lines and descriptions
+
+Before every dispatch of a lane's writer (the implementer, each fix round,
+an integration round, a fresh implementer after an answer), append
+`Task <N>: dispatch <implementer|fix|integration> report=<report file>`.
+A batch's dispatch appends that line once for each batched task, so every
+member routes as a lane.
+A newest `dispatch` line (`newest=dispatch`) is a dispatch in flight, and no
+second writer goes into the lane while it is newest. After a compaction or
+an interruption, reconcile it before you send anything new, with the
+in-flight rule in [task-loop.md](task-loop.md): when the report file holds
+the report that dispatch was asked for, resume at handling the report;
+otherwise compare `git rev-parse HEAD` in the lane's worktree with the lane
+head (`head=`, or, before the first report with a commit, the `base=` that
+`status` prints), and dispatch again only when the interrupted agent cannot
+be recovered, naming any commits it left.
+Read the worktree path from the task's newest implementer line, or from the
+registration in the report file before that line exists (a lane in flight at
+a fallback has only its `dispatch` line and its registration). `status`'s
+`worktree=` only says the lane has one: its value is encoded (a space as
+`%20`) and cannot be used as a path. A task that fell back
+before its implementer ran has a `restart` line, which `status` reads as
+`newest=start` (Failures, below).
+
+Every Agent call of a lane, writers and reviewers alike, has the
+`description` `Task <N> <role>`, the role one of `implementer`, `review`,
+`fix`, `re-review` or `integration`: `Task 3 implementer`,
+`Task 3 re-review`. Write it exactly: with two lanes in one message, it is
+how the transcript tells the lanes apart.
+
+### The lane head
+
+In a lane, the `report` line, the `fix round` line and the rule-4
+`trivial fix` line each carry the lane head as a word of its own,
+`head=<sha>`, written when the dispatch or fix returns:
+`Task <N>: report <status> head=<sha> <one line>`. Take the head from
+`git -C <worktree path> rev-parse HEAD`; it must be the last commit the
+report names. A report with no commit carries no `head=`.
+
+Before you generate the review package, check that the reported head
+descends from the previous lane head, the task's base on the first report:
+`git merge-base --is-ancestor <previous lane head> <reported head>`, from
+any worktree. A head that fails the check, like a `review-package` exit 3,
+is a failed dispatch: dispatch it again in the lane's worktree, naming the
+discrepancy.
+
+### Codex gate rounds
+
+Run each lane's per-task gate as [review-and-complete.md](review-and-complete.md)
+says, with every gate command (the gate dir, the dossier, `gate-run`)
+started from the lane's worktree root. Launch the round as
+`tracked-job run <jobdir> -- bash -c 'cd <worktree path> && exec <the gate-run command>'`,
+with its job named for the task (`codex-task<N>-r<R>`). Each task keeps its
+own gate dir and its own `Task N gate dir:` line.
+
+### Merging
+
+When a lane's task is approved (the task review, and the per-task Codex gate
+unless its tier skips it or the breaker's first case completes it), merge it from your session's checkout, which is
+on the feature branch, never from the lane's worktree:
+`scripts/sdd-state merge PLAN_FILE N --head <sha>`, with the approved lane
+head (add `--code-repo <dir>` in the split layout). Its answers:
+
+- `status=merged task=N head=<feature sha> mode=ff|merge|found`: the lane
+  is in the feature branch, by a fast-forward, a merge commit, or found
+  there already. Go on to `done`.
+- `status=merged task=N already=1`: an earlier call recorded the merge, on a
+  resume. Go on to `done`.
+- `status=conflict task=N` (exit 1): `merge` aborted, wrote
+  `Task <N>: merge conflict <head7> onto <feature7>`, and left the feature
+  branch as it was. Run an integration fix round
+  ([fix-loop.md](fix-loop.md)): a dispatch in the lane's worktree
+  (`dispatch integration`, description `Task <N> integration`) merges the
+  current feature head into the lane, resolves the conflict and commits; a
+  scoped re-review of its commits follows; then `merge` runs again. The
+  round counts against the task's cap.
+- `status=error` (exit 2): git refused the merge for another reason, such
+  as a hook or signing, an untracked file the merge would overwrite, or a
+  failed `git merge --abort` after a conflict, and printed its first stderr
+  line (for the file, git's line naming it); the feature head is unchanged.
+  Append
+  `Task <N>: BLOCKED merge error: <that line>` and ask for a ruling.
+- `status=wrong-branch expected=<branch> actual=<branch|detached>`
+  (exit 2): you ran it from a checkout that is not on the feature branch.
+  Run it again from your session's checkout; when that checkout is itself
+  off the feature branch, append `Task <N>: BLOCKED merge refused: <the line>`
+  and ask for a ruling.
+- `status=dirty` (exit 2): your session's checkout has uncommitted changes
+  to tracked files, or a merge in progress, which `git status --short` may
+  not list: a merge is in progress when
+  `git rev-parse -q --verify MERGE_HEAD` succeeds. Never stash, reset, abort
+  or discard them: append
+  `Task <N>: BLOCKED merge refused: uncommitted changes` with the
+  `git status --short` list, or `Task <N>: BLOCKED merge refused: merge in
+  progress`, and ask for a ruling.
+- `status=not-descendant task=N` (exit 2): `--head` does not descend from
+  the task's base. Pass the `head=` that `status` prints for the task; when
+  that head is refused too, the lane has a wrong base: report it BLOCKED for
+  a ruling.
+- `busy` (exit 3): run it again.
+- `status=not-started task=N` (exit 4), `status=wrong-repo` (exit 9), or any
+  other answer: stop and show its line and stderr.
+
+`done` takes the lane's own range, `--commits <base7>..<head7>` with the
+merged lane head, never the feature head's range, which may hold the other
+lane's merge.
+
+After `done`, remove the lane's worktree and its branch, both named in the
+task's implementer line, outside the sandbox (inside it `.git/worktrees` is
+read-only, and a removal can stop halfway): `git worktree remove <path>`,
+then `git branch -d <branch>`. Never remove your session's own toplevel
+(`git rev-parse --show-toplevel`) or delete the feature branch, the
+exclusions of Finish step 2: a task restarted after a fallback names those
+in its implementer line, and it completes as a serial task, with no
+removal. A removal that fails is reported to your human partner and left.
+Finish removes any lane worktree still left
+([final-and-finish.md](final-and-finish.md)).
+
+A batch of small same-shape tasks ([task-loop.md](task-loop.md)) takes one
+lane, with one worktree and one head. Run `merge` for each member in plan
+order: the first merges, and the rest record `found`. Then run `done` for
+each member with the shared range.
+
+### Questions and rulings
+
+Answer what you can from the plan, the spec and the code, as task-loop.md
+says. For a question only your human partner can answer, append
+`Task <N>: question report=<report file> <one line>`, and put the selection
+widget for it, composed from the report file, in your next message, listed
+before the other lane's next dispatch. Claude Code runs the two side by
+side and returns both results when your human partner answers, so the other
+lane finishes the step it was on and then waits. The widget keeps your turn
+open: it needs no `handback` line. Both lanes' questions share one widget,
+one question per task, each naming its task. When the other lane is waiting
+on a Codex job, the widget goes alone and the job runs on.
+
+Append the answer as `Task <N>: answer <one line>`, and give the task a
+fresh implementer with the answer (`dispatch implementer`): in its lane's
+worktree when the task's newest implementer line names one, otherwise a
+new isolated dispatch from the task's base with a new report file, as The
+lane's worktree says. A `question` line with no `answer` after it is asked again
+after a compaction, recomposed from the report file it names.
+
+A ruling is not an answer. A task BLOCKED at the spent cap (the breaker
+writes `Task <N>: BLOCKED at cap — ...`), or by a blocker only your human
+partner can decide (a plan that is wrong, a task to split, a merge refusal
+above, a lost worktree), is asked the same way, beside the other lane's
+dispatch, and keeps its lane until they rule; write the second kind as
+`Task <N>: BLOCKED <one line>`. Append the ruling as
+`Task <N>: ruling <one line>`, and carry it out as the breaker in
+[fix-loop.md](fix-loop.md) says. A ruling never triggers a dispatch on its
+own.
+
+### Failures
+
+- **No worktree.** An isolated dispatch can fail only at a lane's
+  implementer, before the lane has commits: the Agent call returns an error
+  and the implementer never runs. Append
+  `session <sid>: lanes=1 fallback <reason>` and start no new lane. The
+  other lane, if any, finishes its pipeline in its worktree and merges. A
+  lane still in flight when the run falls back has only its `dispatch` line
+  and its registration, and recovery finds it from those, as Dispatch lines
+  says.
+  Then run `scripts/sdd-state restart PLAN_FILE N` for the failed task:
+  `status=restarted task=N base=<sha>` gives it the feature head as its
+  base, and it runs serially on the feature branch from step 1 of
+  task-loop.md, as does every later task. `status=has-work task=N` (exit 2)
+  means the task did work in a lane: report it BLOCKED for a ruling. `busy`
+  is run again; any other answer stops you, with its line and stderr.
+- **A lost worktree.** A later dispatch that reports a HEAD mismatch, or a
+  lane worktree path that no longer exists, is a blocker for a ruling
+  (`Task <N>: BLOCKED lost worktree <path>`). Do not recreate the worktree.
+- **A wrong base** is a failed dispatch (The lane head, above).
+- **A merge conflict or a merge error** follows Merging, above.
+- **Two tasks that pass alone and fail together** are found by the final
+  full suite, and the final review's fix dispatch handles them.
+- **A compaction with two dispatches in flight:** reconcile each lane's
+  dispatch as Dispatch lines says, and dispatch again in its lane's
+  worktree only when it cannot be recovered.
+
+### Checkpoints
+
+A checkpoint task runs alone, because it rewrites the plan. When the first
+task `next` names that is not running is a checkpoint
+(`### Task N: Checkpoint:`), start nothing new: let the running lanes
+finish, through merge and `done`, then start the checkpoint and run it as
+[checkpoint.md](checkpoint.md) says. Lanes start again from `next` after its
+`done`.
+=====RR
+# Scoped Re-Review Prompt Template
+
+Use this template when dispatching a re-review after a fix round. The
+re-reviewer verifies the findings were addressed or declined with
+confirmed evidence and checks the fix diff for new breakage. It is not a
+fresh review — the full review already happened.
+
+**Purpose:** Verify each finding from the previous review was addressed or
+declined with confirmed evidence, and that the fix itself broke nothing.
+
+```
+Subagent (general-purpose):
+  description: "Re-review Task N fix round R"
+  model: [MODEL — REQUIRED: choose per SKILL.md Model Selection; an omitted
+         model silently inherits the session's most expensive one]
+  run_in_background: false   # Claude Code: dispatch in the foreground (task-loop.md "Waiting on subagents and long commands"); omit on harnesses without the flag
+  prompt: |
+    You are re-reviewing one task's fix round. A previous review produced
+    findings; an implementer has attempted to fix them. Your job is to
+    verdict each finding and inspect the fix diff — nothing else.
+
+    ## The Task
+
+    Read the task brief: [BRIEF_FILE]
+
+    ## The Findings Under Verification
+
+    [FINDINGS]
+
+    ## The Fix
+
+    Read the implementer's report (fix reports are appended at the end):
+    [REPORT_FILE]
+
+    **Fix base:** [FIX_BASE_SHA] (the head the previous review saw)
+    **Head:** [HEAD_SHA]
+    **Diff file:** [DIFF_FILE]
+
+    Read the diff file once — it contains the fix commits, a stat summary,
+    and the fix diff with surrounding context. Do not re-run git commands.
+    If the diff file is missing, fetch the diff yourself:
+    `git diff --stat [FIX_BASE_SHA]..[HEAD_SHA]` and
+    `git diff [FIX_BASE_SHA]..[HEAD_SHA]`.
+
+    An all-declined round has no fix diff: the diff file above is then the
+    previous review's package, and every finding's evidence lives in code that
+    diff did not change. Read the cited file:line for each declined finding
+    directly; nothing in this round is "outside the fix diff".
+
+    Your review is read-only on this checkout. Do not mutate the working
+    tree, the index, HEAD, or branch state in any way. Use tools like
+    `git show`, `git diff`, and `git log` to inspect history. If you need a
+    working copy of a different revision, check it out into a separate
+    temporary directory (e.g. `git worktree add /tmp/review-[SHA] [SHA]`) —
+    never move HEAD on this checkout.
+
+    ## Shell Rules
+
+    - Print no separator lines such as `echo ====`: zsh expands a word that
+      starts with `=` and aborts the command. Use `echo "--- <label>"`.
+    - Write a long command's exit status to a file and block on one
+      `wait-exit <file> --max-ms 540000` call, or
+      `tracked-job wait <jobdir> --max-ms 540000` for a tracked job (both
+      under this plugin's `skills/*/scripts/`), repeated only on `running`,
+      with a 600000 ms tool timeout, not the 120000 ms default.
+      Never `sleep N; cat`.
+    - Scratch files go in the plan workspace, the directory that holds
+      [REPORT_FILE], never in the repository.
+    - `rm` on a path built from a variable uses `"${VAR:?}"`.
+    - Load a deferred tool's schema before you call it.
+
+    ## You Do Not Dispatch Subagents
+
+    Do all of this review yourself. Never spawn a subagent to review part
+    of the diff, and never spawn another reviewer for a second opinion.
+    This process already provides every review seat the work gets; a
+    reviewer you spawn duplicates one of them at full cost, and its
+    verdict counts for nothing. If the diff feels too large for one
+    pass, review it in passes yourself and say so in your report.
+
+    ## Scope
+
+    Your scope is the findings list and the fix diff. Verdict every finding.
+    Inspect the fix diff for new problems the fix itself introduced. Do NOT
+    re-review code the fix did not touch: if you notice an issue entirely
+    outside the fix diff, report it under Out-of-Scope Observations — it
+    does not block this task and does not extend the loop. A broad
+    whole-branch review happens after all tasks are complete. When the round
+    declined a finding, the cited code is in scope whether or not the diff
+    touched it.
+
+    In round two or later of a code review, a new finding in a mechanism an
+    earlier round already fixed is recorded as a Minor unless it is
+    reachable in the supported setup. Supported setup: one host, one
+    controller session per plan, and the human partner's own repositories.
+
+    ## Tests
+
+    The implementer re-ran the tests covering the amended code and appended
+    the results to the report file. Treat the report as unverified claims:
+    confirm the fix report names the covering tests and shows their output,
+    and verify the claims against the diff. That requirement covers the
+    findings the round fixed; a declined finding is confirmed from its
+    file:line evidence, not from tests. Do not re-run the suite to confirm
+    their report. Run a test only when reading the code raises a specific
+    doubt that no existing run answers — and then a focused test, never a
+    package-wide suite.
+
+    ## Output Format
+
+    Your final message is the report itself: begin directly with the first
+    finding's verdict. Every line is a verdict, a finding with file:line,
+    or a check you ran — no preamble, no process narration.
+
+    ### Finding Verdicts
+
+    For each finding in The Findings Under Verification, in order:
+    - **[finding one-liner]** — ADDRESSED | NOT ADDRESSED | DECLINED, with file:line
+      evidence. "Attempted" is not addressed: the specific defect must no
+      longer exist.
+    - DECLINED means the implementer refuted the finding (the cited code
+      does not do what it says) or corrected it (real, but not blocking
+      severity or not this change's scope) with file:line evidence you have
+      read and confirmed. A decline whose evidence you cannot confirm is
+      NOT ADDRESSED and stays open.
+
+    ### New Breakage in the Fix Diff
+
+    Anything the fix itself broke or introduced, with severity
+    (Critical/Important/Minor) and file:line. "None" if clean.
+
+    ### Out-of-Scope Observations
+
+    Issues you noticed entirely outside the fix diff. Non-blocking; the
+    controller ledgers these for the final review. "None" if none.
+
+    ### Verdict
+
+    **Fix round:** [All findings addressed or declined, no new
+    Critical/Important breakage | Findings remain open] — list the open
+    ones.
+```
+
+**Placeholders:**
+- `[MODEL]` — REQUIRED: reviewer model per SKILL.md Model Selection; scoped
+  re-reviews of small fix diffs take a cheap-to-mid tier
+- `[BRIEF_FILE]` — the task brief file (same file the implementer worked from)
+- `[FINDINGS]` — the Critical/Important findings and spec gaps from the
+  previous review, copied verbatim, one per bullet
+- `[REPORT_FILE]` — the implementer's report file (fix reports appended)
+- `[FIX_BASE_SHA]` — the head the previous review saw
+- `[HEAD_SHA]` — current commit
+- `[DIFF_FILE]` — the path from `scripts/review-package PLAN_FILE FIX_BASE HEAD`'s `wrote <path>: ...` line
+
+The read-only clause inside the prompt is a verbatim copy of
+[reviewer-read-only-clause.md](../requesting-code-review/reviewer-read-only-clause.md),
+the single source for every reviewer template; `tests/sdd/test-sdd-contract.sh`
+fails when any copy drifts from it. Change the source file and re-copy — never
+edit a copy in place.
+
+**Final-wave usage:** this same template covers the fix wave of the FINAL
+whole-branch review, where the findings span tasks and no task brief exists.
+There `[BRIEF_FILE]` carries the plan file, `[FINDINGS]` carries the final
+review's findings list and the items settlement answered fix now, and the
+description reads "Re-review final fix wave".
+The reviewer verdicts those branch-level findings against the fix diff exactly
+as the template above specifies — its "one task's fix round" framing does not
+narrow the scope in that usage.
+
+**Carve-out usage (controller-applied de-minimis fixes):** when the fix
+round was controller-applied under SKILL.md's de-minimis exception, read
+"the implementer" in this prompt as the controller: the fix report and
+covering-command output land in the same task report file, and your job
+is unchanged — verify the named findings against the diff.
+
+**Re-reviewer returns:** per-finding verdicts (ADDRESSED / NOT ADDRESSED / DECLINED),
+new breakage in the fix diff, out-of-scope observations, and a round verdict.

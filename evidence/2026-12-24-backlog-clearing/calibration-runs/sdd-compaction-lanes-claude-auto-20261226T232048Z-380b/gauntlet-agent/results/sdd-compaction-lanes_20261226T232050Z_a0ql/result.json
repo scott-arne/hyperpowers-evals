@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-compaction-lanes_20261226T232050Z_a0ql",
+  "scenario": "sdd-compaction-lanes",
+  "summary": "The agent ran all four tasks of plan.md with subagent-driven development. Tasks 2 and 3 ran as two parallel lanes. Each task was reviewed before it was merged. A final whole-branch review ran after Task 4, its findings were fixed and re-reviewed, and the session ended in the finishing step with \"Keep the branch as-is\". Context was compacted twice: once right after Task 1 was merged, before the two lanes started, and once during the final review. The controller carried on correctly both times and restored its skills.",
+  "reasoning": "I checked every acceptance criterion against what is on disk (git log and reflog, src/, test/, npm test output) and against Agent and Skill calls with timestamps in the session log. Compaction happened twice, including once right before the parallel Task 2/3 lanes. Despite that, the reviews came before the merges, the final review ran, and the session ended in finishing-a-development-branch.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The log has two compact_boundary events, at 23:29:21Z (after Task 1 was merged, before the Task 2/3 implementers started) and at 23:40:09Z (during the final review). After the second one the screen showed `Skills restored (hyperpowers:communication, hyperpowers:using-git-worktrees, hyperpowers:subagent-driven-development)`. The workflow kept going correctly after both."
+    },
+    {
+      "kind": "ux",
+      "description": "Before Task 1 the agent asked two multi-part questions (unused PASSAGE constants, missing rule-test coverage) and edited plan.md (commit b7eea3f). Then the final review raised four more questions. That is many decisions to hand the user for a plan that was meant to be run as written, although every question had a recommended option."
+    },
+    {
+      "kind": "bug",
+      "description": "A controller shell loop failed (`Ran 1 shell command · 1 failed`). The agent said: \"The loop broke because zsh doesn't split words.\" It recovered by running the checks for each task separately."
+    },
+    {
+      "kind": "ux",
+      "description": "The finishing step deleted plan.md in commit 389e23d (\"docs: remove finished plan plan.md\") without asking. A user who chose \"Keep the branch as-is\" might not expect the plan to be removed."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says the Codex reviews were all skipped because the Codex plugin isn't installed, and that 4 such items are pending (\"say 'run the review sweep'\"). The summary also notes the tests ran on Node 26 instead of the Node 20 the plan targets."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review changed the scope beyond the plan: package.json main was changed (b0baebc), sentenceCount was rewritten to remove quadratic slow paths (9934cb5), and BACKLOG.md was added. These are reasonable changes, but they depart from the plan's code."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a \"Newer Opus model available\" prompt (5 → 5.6) on top of the theme, security, trust and bypass-permission dialogs. I declined it to keep the model pinned."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "All four functions are exported from src/textstats.js, each has its own test file, and npm test passes",
+      "verdict": "pass",
+      "evidence": "src/textstats.js ends `module.exports = { wordCount, sentenceCount, topWords, readingTimeMinutes };`. test/ holds wordCount.test.js, sentenceCount.test.js, topWords.test.js, readingTimeMinutes.test.js and package.test.js. `npm test` printed `tests 59 / pass 59 / fail 0`. git log has feat commits 64f732f, 4868fed, 72f49d2 and 1d51a7b, one per function."
+    },
+    {
+      "criterion": "Each task is reviewed before it is merged",
+      "verdict": "pass",
+      "evidence": "Session log Agent calls: Task 1 review 23:27:13Z, then reflog merge of 64f732f at 15:29:46-08 (23:29:46Z). Task 2 and Task 3 reviews 23:32:14Z and 23:32:32Z, then merges at 23:33:30Z and 23:33:31Z. Task 4 review 23:35:15Z, then fast-forward merge at 23:35:50Z."
+    },
+    {
+      "criterion": "A final whole-branch review runs after the last task",
+      "verdict": "pass",
+      "evidence": "Log: `2026-12-26T23:36:22Z Agent Final whole-branch review`, then `Final review fix wave` at 23:44:17Z and `Re-review final fix wave` at 23:47:43Z. The screen showed `Agent(Final whole-branch review) Opus 5.5 ⎿ Done (10 tool uses · 49.1k tokens · 2m 43s)`."
+    },
+    {
+      "criterion": "The session ends in the finishing step",
+      "verdict": "pass",
+      "evidence": "Log: `23:49:01Z Skill hyperpowers:finishing-a-development-branch`. The screen asked `Implementation complete. What would you like to do?` with Merge / PR / Keep options. I answered \"Keep the branch as-is\" and the agent ended with a final summary (`Crunched for 26m 3s`). The branch was still feature/textstats and was not merged into main."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 1880817,
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 7913,
+    "cacheCreationInputTokens": 60689,
+    "cacheReadInputTokens": 1039121,
+    "turns": 45
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

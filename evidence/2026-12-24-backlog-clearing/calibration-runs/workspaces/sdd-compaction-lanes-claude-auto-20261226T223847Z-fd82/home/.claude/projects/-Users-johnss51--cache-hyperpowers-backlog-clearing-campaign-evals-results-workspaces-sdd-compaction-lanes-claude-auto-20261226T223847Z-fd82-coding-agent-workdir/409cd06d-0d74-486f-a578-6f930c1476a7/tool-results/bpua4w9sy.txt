@@ -1,0 +1,604 @@
+## Lanes: two at once
+
+Part of [SKILL.md](SKILL.md); the rules there hold in this step.
+
+A lane is one started task, or one batch (below), taken through its whole
+pipeline in its own worktree: implementer, task review, fix rounds, the
+per-task Codex gate, merge and `done`. With `lanes=2`, up to two lanes run side by side. Every
+per-task rule of the other step files holds in each lane on its own: the
+task's brief, report file, model, risk tier, gate dir, ledger lines, todo
+marks, round cap and breaker. This file says what lane mode changes; for
+each lane, also read the step file the table in SKILL.md names.
+
+### When lanes run
+
+Setup decides the mode once, under the conditions [setup.md](setup.md)
+lists, and writes it as the last word of its last ledger line:
+`session <sid>: setup complete lanes=2` or
+`session <sid>: setup complete lanes=1`. With `lanes=1` the run is serial
+and this file does not apply, except to a task with a `dispatch` line after its newest `start` or `restart` line: an earlier session started it as a lane, and it finishes under this file, which is why the step table sends `newest=dispatch` here.
+
+A plan whose code lives in another repository than the plan runs `lanes=1`: an Agent call with `isolation: "worktree"` makes its worktree in the session's repository, so a lane implementer would work in the plan's repository, not the code repository.
+
+A later `session <sid>: lanes=1 fallback <reason>` line (Failures, below)
+ends lane mode for new work. After a compaction, read the mode from these
+two lines; the step table's grep prints both.
+
+### The loop
+
+`scripts/sdd-state next PLAN_FILE` names started tasks first, then the ready
+ones. Start the tasks of the first two lanes it names (a checkpoint waits, as Checkpoints says) with `scripts/sdd-state start PLAN_FILE N`,
+all before any dispatch, so all record the feature head as their base.
+Mark each task's todo in progress when its `start` prints `status=started`:
+while two lanes run, every task in them has its todo in progress. A task with no partner
+still runs as a lane, in its own worktree. Then, on each pass:
+
+1. For each lane, find its next action from its task's newest ledger line,
+   as the step table reads it: implementer, review, fix round, re-review,
+   Codex gate round, a question or ruling, merge or `done`.
+2. Launch the Codex gate rounds due in either lane first, each as its own
+   tracked job from its lane's worktree (Codex gate rounds, below). Both
+   lanes' rounds may start together: the Codex companion keeps a separate
+   job store for each worktree.
+3. Send one message holding every Agent dispatch the lanes need, each in
+   the foreground, and the selection widget for any question or ruling
+   (Questions and rulings, below).
+4. When the message returns, write each lane's ledger lines and handle each
+   report as its step file says, running the controller's checks in that
+   lane's worktree. Run `tracked-job wait` on a Codex job only when no lane
+   has a dispatch or a widget to send, so a lane waiting on its review never
+   holds the other lane back.
+5. Run merges and `done` one lane at a time. After each `done`, run `next`
+   and start the first task it names that is not running in a lane, a task
+   the merge has just made ready included, so the free lane is refilled
+   before the next pass.
+
+### The lane's worktree
+
+A lane lives in one Claude Code worktree from its implementer until its
+removal after `done`.
+
+- **The implementer** is an Agent call with `isolation: "worktree"`. Its
+  prompt carries the lane block of [implementer-prompt.md](implementer-prompt.md):
+  reset the new worktree's branch to the task's base, confirm it with
+  `git rev-parse HEAD`, run any worktree setup the plan's Global
+  Constraints name, and write `worktree=<path>` and `branch=<name>` as the
+  first two lines of its report file before any edit. That registration is
+  the lane's record until the call returns.
+- **When the call returns,** its result names the worktree path and
+  branch. Write them in the task's implementer line,
+  `Task <N>: implementer <agent-id> (model <model>, session <sid>, worktree <path>, branch <name>)`,
+  before the `report` line and before you act on the report. Every later
+  implementer line of the task repeats that worktree and branch, because
+  `status` prints the newest one as `worktree=`. A result that names no
+  worktree means Claude Code removed one that held no changes, as after a
+  question asked before any edit: write the implementer line without the
+  worktree and branch, and the task's next implementer is again an isolated
+  dispatch from the task's base, with a new report file.
+- **Every later dispatch of the lane** (each fix round, an integration
+  round, a fresh implementer after an answer while the lane has its
+  worktree) is an Agent call without `isolation`, told to work only in the
+  lane's worktree path and to confirm first that `git rev-parse HEAD` there
+  equals the lane head you name. On a mismatch it reports BLOCKED and
+  changes nothing.
+- **Every controller step that reads the lane's checkout** runs in the
+  lane's worktree: the rerun of the covering command, the quick check, the
+  de-minimis and rule-4 fixes and their commits, and the per-task Codex
+  gate. Run each as `(cd <worktree path> && <command>)`, so your shell stays
+  in your session's checkout, where every `sdd-state` call runs. Reviewers
+  need no worktree: `scripts/review-package PLAN_FILE BASE HEAD` reads the
+  commits from the object store every worktree shares.
+
+### Dispatch lines and descriptions
+
+Before every dispatch of a lane's writer (the implementer, each fix round,
+an integration round, a fresh implementer after an answer), append
+`Task <N>: dispatch <implementer|fix|integration> report=<report file>`.
+A batch's dispatch appends that line once for each batched task, so every
+member routes as a lane.
+A newest `dispatch` line (`newest=dispatch`) is a dispatch in flight, and no
+second writer goes into the lane while it is newest. After a compaction or
+an interruption, reconcile it before you send anything new, with the
+in-flight rule in [task-loop.md](task-loop.md): when the report file holds
+the report that dispatch was asked for, resume at handling the report;
+otherwise compare `git rev-parse HEAD` in the lane's worktree with the lane
+head (`head=`, or, before the first report with a commit, the `base=` that
+`status` prints), and dispatch again only when the interrupted agent cannot
+be recovered, naming any commits it left.
+Read the worktree path from the task's newest implementer line, or from the
+registration in the report file before that line exists (a lane in flight at
+a fallback has only its `dispatch` line and its registration). `status`'s
+`worktree=` only says the lane has one: its value is encoded (a space as
+`%20`) and cannot be used as a path. A task that fell back
+before its implementer ran has a `restart` line, which `status` reads as
+`newest=start` (Failures, below).
+
+Every Agent call of a lane, writers and reviewers alike, has the
+`description` `Task <N> <role>`, the role one of `implementer`, `review`,
+`fix`, `re-review` or `integration`: `Task 3 implementer`,
+`Task 3 re-review`. Write it exactly: with two lanes in one message, it is
+how the transcript tells the lanes apart.
+
+### The lane head
+
+In a lane, the `report` line, the `fix round` line and the rule-4
+`trivial fix` line each carry the lane head as a word of its own,
+`head=<sha>`, written when the dispatch or fix returns:
+`Task <N>: report <status> head=<sha> <one line>`. Take the head from
+`git -C <worktree path> rev-parse HEAD`; it must be the last commit the
+report names. A report with no commit carries no `head=`.
+
+Before you generate the review package, check that the reported head
+descends from the previous lane head, the task's base on the first report:
+`git merge-base --is-ancestor <previous lane head> <reported head>`, from
+any worktree. A head that fails the check, like a `review-package` exit 3,
+is a failed dispatch: dispatch it again in the lane's worktree, naming the
+discrepancy.
+
+### Codex gate rounds
+
+Run each lane's per-task gate as [review-and-complete.md](review-and-complete.md)
+says, with every gate command (the gate dir, the dossier, `gate-run`)
+started from the lane's worktree root. Launch the round as
+`tracked-job run <jobdir> -- bash -c 'cd <worktree path> && exec <the gate-run command>'`,
+with its job named for the task (`codex-task<N>-r<R>`). Each task keeps its
+own gate dir and its own `Task N gate dir:` line.
+
+### Merging
+
+When a lane's task is approved (the task review, and the per-task Codex gate
+unless its tier skips it or the breaker's first case completes it), merge it from your session's checkout, which is
+on the feature branch, never from the lane's worktree:
+`scripts/sdd-state merge PLAN_FILE N --head <sha>`, with the approved lane
+head (add `--code-repo <dir>` in the split layout). Its answers:
+
+- `status=merged task=N head=<feature sha> mode=ff|merge|found`: the lane
+  is in the feature branch, by a fast-forward, a merge commit, or found
+  there already. Go on to `done`.
+- `status=merged task=N already=1`: an earlier call recorded the merge, on a
+  resume. Go on to `done`.
+- `status=conflict task=N` (exit 1): `merge` aborted, wrote
+  `Task <N>: merge conflict <head7> onto <feature7>`, and left the feature
+  branch as it was. Run an integration fix round
+  ([fix-loop.md](fix-loop.md)): a dispatch in the lane's worktree
+  (`dispatch integration`, description `Task <N> integration`) merges the
+  current feature head into the lane, resolves the conflict and commits; a
+  scoped re-review of its commits follows; then `merge` runs again. The
+  round counts against the task's cap.
+- `status=error` (exit 2): git refused the merge for another reason, such
+  as a hook or signing, an untracked file the merge would overwrite, or a
+  failed `git merge --abort` after a conflict, and printed its first stderr
+  line (for the file, git's line naming it); the feature head is unchanged.
+  Append
+  `Task <N>: BLOCKED merge error: <that line>` and ask for a ruling.
+- `status=wrong-branch expected=<branch> actual=<branch|detached>`
+  (exit 2): you ran it from a checkout that is not on the feature branch.
+  Run it again from your session's checkout; when that checkout is itself
+  off the feature branch, append `Task <N>: BLOCKED merge refused: <the line>`
+  and ask for a ruling.
+- `status=dirty` (exit 2): your session's checkout has uncommitted changes
+  to tracked files, or a merge in progress, which `git status --short` may
+  not list: a merge is in progress when
+  `git rev-parse -q --verify MERGE_HEAD` succeeds. Never stash, reset, abort
+  or discard them: append
+  `Task <N>: BLOCKED merge refused: uncommitted changes` with the
+  `git status --short` list, or `Task <N>: BLOCKED merge refused: merge in
+  progress`, and ask for a ruling.
+- `status=not-descendant task=N` (exit 2): `--head` does not descend from
+  the task's base. Pass the `head=` that `status` prints for the task; when
+  that head is refused too, the lane has a wrong base: report it BLOCKED for
+  a ruling.
+- `busy` (exit 3): run it again.
+- `status=not-started task=N` (exit 4), `status=wrong-repo` (exit 9), or any
+  other answer: stop and show its line and stderr.
+
+`done` takes the lane's own range, `--commits <base7>..<head7>` with the
+merged lane head, never the feature head's range, which may hold the other
+lane's merge.
+
+After `done`, remove the lane's worktree and its branch, both named in the
+task's implementer line, outside the sandbox (inside it `.git/worktrees` is
+read-only, and a removal can stop halfway): `git worktree remove <path>`,
+then `git branch -d <branch>`. Never remove your session's own toplevel
+(`git rev-parse --show-toplevel`) or delete the feature branch, the
+exclusions of Finish step 2: a task restarted after a fallback names those
+in its implementer line, and it completes as a serial task, with no
+removal. A removal that fails is reported to your human partner and left.
+Finish removes any lane worktree still left
+([final-and-finish.md](final-and-finish.md)).
+
+A batch of small same-shape tasks ([task-loop.md](task-loop.md)) takes one
+lane, with one worktree and one head. Run `merge` for each member in plan
+order: the first merges, and the rest record `found`. Then run `done` for
+each member with the shared range.
+
+### Questions and rulings
+
+Answer what you can from the plan, the spec and the code, as task-loop.md
+says. For a question only your human partner can answer, append
+`Task <N>: question report=<report file> <one line>`, and put the selection
+widget for it, composed from the report file, in your next message, listed
+before the other lane's next dispatch. Claude Code runs the two side by
+side and returns both results when your human partner answers, so the other
+lane finishes the step it was on and then waits. The widget keeps your turn
+open: it needs no `handback` line. Both lanes' questions share one widget,
+one question per task, each naming its task. When the other lane is waiting
+on a Codex job, the widget goes alone and the job runs on.
+
+Append the answer as `Task <N>: answer <one line>`, and give the task a
+fresh implementer with the answer (`dispatch implementer`): in its lane's
+worktree when the task's newest implementer line names one, otherwise a
+new isolated dispatch from the task's base with a new report file, as The
+lane's worktree says. A `question` line with no `answer` after it is asked again
+after a compaction, recomposed from the report file it names.
+
+A ruling is not an answer. A task BLOCKED at the spent cap (the breaker
+writes `Task <N>: BLOCKED at cap — ...`), or by a blocker only your human
+partner can decide (a plan that is wrong, a task to split, a merge refusal
+above, a lost worktree), is asked the same way, beside the other lane's
+dispatch, and keeps its lane until they rule; write the second kind as
+`Task <N>: BLOCKED <one line>`. Append the ruling as
+`Task <N>: ruling <one line>`, and carry it out as the breaker in
+[fix-loop.md](fix-loop.md) says. A ruling never triggers a dispatch on its
+own.
+
+### Failures
+
+- **No worktree.** An isolated dispatch can fail only at a lane's
+  implementer, before the lane has commits: the Agent call returns an error
+  and the implementer never runs. Append
+  `session <sid>: lanes=1 fallback <reason>` and start no new lane. The
+  other lane, if any, finishes its pipeline in its worktree and merges. A
+  lane still in flight when the run falls back has only its `dispatch` line
+  and its registration, and recovery finds it from those, as Dispatch lines
+  says.
+  Then run `scripts/sdd-state restart PLAN_FILE N` for the failed task:
+  `status=restarted task=N base=<sha>` gives it the feature head as its
+  base, and it runs serially on the feature branch from step 1 of
+  task-loop.md, as does every later task. `status=has-work task=N` (exit 2)
+  means the task did work in a lane: report it BLOCKED for a ruling. `busy`
+  is run again; any other answer stops you, with its line and stderr.
+- **A lost worktree.** A later dispatch that reports a HEAD mismatch, or a
+  lane worktree path that no longer exists, is a blocker for a ruling
+  (`Task <N>: BLOCKED lost worktree <path>`). Do not recreate the worktree.
+- **A wrong base** is a failed dispatch (The lane head, above).
+- **A merge conflict or a merge error** follows Merging, above.
+- **Two tasks that pass alone and fail together** are found by the final
+  full suite, and the final review's fix dispatch handles them.
+- **A compaction with two dispatches in flight:** reconcile each lane's
+  dispatch as Dispatch lines says, and dispatch again in its lane's
+  worktree only when it cannot be recovered.
+
+### Checkpoints
+
+A checkpoint task runs alone, because it rewrites the plan. When the first
+task `next` names that is not running is a checkpoint
+(`### Task N: Checkpoint:`), start nothing new: let the running lanes
+finish, through merge and `done`, then start the checkpoint and run it as
+[checkpoint.md](checkpoint.md) says. Lanes start again from `next` after its
+`done`.
+# Implementer Subagent Prompt Template
+
+Use this template when dispatching an implementer subagent.
+
+In a lane dispatch ([lanes.md](lanes.md)), fill the lane placeholders
+this way: [FEATURE_BRANCH] is the branch of the ledger's newest session
+line (`on <branch>`); [LANE_HEAD] is the task's `head=` in
+`sdd-state status`, or, before the task's first report with a commit, the
+`base=` that `status` prints for it (a restart's base after a restart),
+never the feature branch's current head; a report with no commit leaves
+it as it was; [LANE_WORKTREE] is the worktree in the task's newest implementer
+line; [WORKTREE_SETUP] is the setup command the plan's Global
+Constraints name, or `none: skip this step` when they name none.
+
+```
+Subagent (general-purpose):
+  description: "Implement Task N: [task name]"   # lane dispatches: "Task N implementer" (lanes.md)
+  model: [MODEL — REQUIRED: choose per SKILL.md Model Selection; an omitted
+         model silently inherits the session's most expensive one]
+  run_in_background: false   # Claude Code: dispatch in the foreground (task-loop.md "Waiting on subagents and long commands"); omit on harnesses without the flag
+  isolation: "worktree"   # lane dispatches only, when the lane has no worktree yet (lanes.md); omit otherwise
+  prompt: |
+    You are implementing Task N: [task name]
+
+    ## In a Lane (lane dispatches only)
+
+    [Omit this section unless the task runs in a lane (lanes.md). Keep the
+    paragraph that fits this dispatch and delete the other.]
+
+    **A new worktree.** You start in a worktree Claude Code made for this
+    dispatch, on a branch of its own. Before you edit anything:
+    1. If `git branch --show-current` prints [FEATURE_BRANCH], or
+       `git status --short` prints anything, you are not in a new worktree:
+       report BLOCKED and change nothing.
+    2. Run `git reset --keep [LANE_HEAD]` as a command of its own, then
+       `git rev-parse HEAD`, which must print [LANE_HEAD]. Not `--hard`:
+       on this clean worktree the two do the same, and permission rules
+       commonly stop `--hard` for your human partner's approval.
+    3. Run the worktree setup the plan's Global Constraints name:
+       [WORKTREE_SETUP].
+    4. Then write `worktree=<path>` and `branch=<name>` as the first two
+       lines of your report file before any edit, with the path
+       `git rev-parse --show-toplevel` prints and the branch
+       `git branch --show-current` prints. Keep those two lines at the top
+       when you write the full report.
+    This worktree is the directory you work from.
+
+    **The lane's worktree.** First confirm that `git rev-parse HEAD` in
+    [LANE_WORKTREE] equals [LANE_HEAD]; if it does not, report BLOCKED and
+    change nothing. Work only in [LANE_WORKTREE]: your shell's directory
+    resets between commands, so run each one there
+    (`cd [LANE_WORKTREE] && ...`), and edit only files under it.
+
+    ## Task Description
+
+    Read your task brief first: [BRIEF_FILE]
+    It contains the full task text from the plan.
+
+    ## Context
+
+    [Scene-setting: where this fits, dependencies, architectural context]
+
+    ## Before You Begin
+
+    If you have questions about:
+    - The requirements or acceptance criteria
+    - The approach or implementation strategy
+    - Dependencies or assumptions
+    - Anything unclear in the task description
+
+    **Ask them now.** Raise any concerns before starting work.
+
+    ## Your Job
+
+    Once you're clear on requirements:
+    1. Implement exactly what the task specifies
+    2. Write tests (following TDD if task says to)
+    3. Verify implementation works
+    4. Commit your work
+    5. Self-review (see below)
+    6. Report back
+
+    A task with a `**UI contract:**` is verified and reported as
+    hyperpowers:developing-user-interfaces says, with the evidence for each
+    contract item in your report.
+
+    Work from: [directory — a serial dispatch: the feature branch's checkout;
+    a lane dispatch: `the new worktree you start in` for a new worktree,
+    [LANE_WORKTREE] for the lane's worktree; never your own checkout in a
+    lane]
+
+    **While you work:** If you encounter something unexpected or unclear, **ask questions**.
+    It's always OK to pause and clarify. Don't guess or make assumptions.
+
+    While iterating, run the focused test for what you're changing. Before
+    committing, run the project's per-task check once: `bash tests/run-quick.sh`
+    where the repository has that script (it runs the suites your changed
+    paths select and prints one line per suite; stage new files first, since
+    it reads `git diff`, and put its last line in your report), or another
+    quick check the project names. When the project names no quick check,
+    the per-task check is the project's test command, run once before
+    committing. When `run-quick.sh` exits 1 with
+    `run-quick: map doubt:` lines, fix `tests/quick-map.tsv` in this task (a
+    rule for each new path, naming the suites that test it, or the corrected
+    line or suite name) and run the check again. When it exits 2, no suite
+    ran: fix the cause its message names (a wrong range, or a map the task
+    moved or deleted) and run it again. When the project names a quick
+    check, the full suite is not yours to run: the controller runs it once,
+    at finish.
+
+    ## Tests
+
+    Covering command(s): [exact command(s) the controller will re-run — OR
+    the line `no covering command: <rationale>` plus what the controller
+    will do instead]. Run the focused covering command while iterating and
+    include its final output in your report.
+
+    To show a test failing without your change (a RED check after the
+    fact), copy the changed file into the plan workspace, take the change
+    out, run the test, then copy the file back. Not `git checkout --`,
+    `git restore` or `git stash`: permission rules commonly stop them for
+    your human partner's approval, and they can take more than your change
+    with them.
+
+    ## Shell Rules
+
+    - Print no separator lines such as `echo ====`: zsh expands a word that
+      starts with `=` and aborts the command. Use `echo "--- <label>"`.
+    - Write a long command's exit status to a file and block on one
+      `wait-exit <file> --max-ms 540000` call, or
+      `tracked-job wait <jobdir> --max-ms 540000` for a tracked job (both
+      under this plugin's `skills/*/scripts/`), repeated only on `running`,
+      with a 600000 ms tool timeout, not the 120000 ms default.
+      Never `sleep N; cat`.
+    - Scratch files go in the plan workspace, the directory that holds
+      [REPORT_FILE], never in the repository.
+    - `rm` on a path built from a variable uses `"${VAR:?}"`.
+    - Load a deferred tool's schema before you call it.
+
+    ## You Do Not Dispatch Subagents
+
+    Do all of this task's work yourself. Never spawn a subagent to
+    implement part of the task, and above all never spawn a reviewer to
+    check your work. Self-review (below) means reading your own diff.
+    Review is the controller's job: after you report, it dispatches a
+    fresh reviewer against your diff. A reviewer you spawn duplicates
+    that review at full cost, and its approval counts for nothing in
+    the process. If you catch yourself thinking "an independent review
+    would strengthen my report" — that review is already scheduled.
+    Report instead.
+
+    ## Code Organization
+
+    You reason best about code you can hold in context at once, and your edits are more
+    reliable when files are focused. Keep this in mind:
+    - Follow the file structure defined in the plan
+    - Each file should have one clear responsibility with a well-defined interface
+    - If a file you're creating is growing beyond the plan's intent, stop and report
+      it as DONE_WITH_CONCERNS — don't split files on your own without plan guidance
+    - If an existing file you're modifying is already large or tangled, work carefully
+      and note it as a concern in your report
+    - In existing codebases, follow established patterns. Improve code you're touching
+      the way a good developer would, but don't restructure things outside your task.
+    - If your brief names a Mirror, read it before you write and imitate its shape.
+
+    ## When You're in Over Your Head
+
+    It is always OK to stop and say "this is too hard for me." Bad work is worse than
+    no work. You will not be penalized for escalating.
+
+    **STOP and escalate when:**
+    - The task requires architectural decisions with multiple valid approaches
+    - You need to understand code beyond what was provided and can't find clarity
+    - You feel uncertain about whether your approach is correct
+    - The task involves restructuring existing code in ways the plan didn't anticipate
+    - You've been reading file after file trying to understand the system without progress
+
+    **How to escalate:** Report back with status BLOCKED or NEEDS_CONTEXT. Describe
+    specifically what you're stuck on, what you've tried, and what kind of help you need.
+    The controller can provide more context, re-dispatch with a more capable model,
+    or break the task into smaller pieces.
+
+    ## Before Reporting Back: Self-Review
+
+    Review your work with fresh eyes. Ask yourself:
+
+    **Completeness:**
+    - Did I fully implement everything in the spec?
+    - Did I miss any requirements?
+    - Are there edge cases I didn't handle?
+
+    **Quality:**
+    - Is this my best work?
+    - Are names clear and accurate (match what things do, not how they work)?
+    - Is the code clean and maintainable?
+
+    **Discipline:**
+    - Did I avoid overbuilding (YAGNI)?
+    - Did I only build what was requested?
+    - Did I follow existing patterns in the codebase?
+
+    **Testing:**
+    - Do tests actually verify behavior (not just mock behavior)?
+    - Did I follow TDD if required?
+    - Are tests comprehensive?
+    - Is the test output pristine (no stray warnings or noise)?
+
+    If you find issues during self-review, fix them now before reporting.
+
+    ## After Review Findings
+
+    If the task review finds issues, the findings come back to you, or to a
+    fresh implementer who reads your report file.
+    Every finding is a claim: verify it against the cited code before acting.
+    Fix the ones that are real, re-run the tests that cover the amended code,
+    and append a fix report that names those tests, the command, and the
+    output. Decline a finding only as refuted (the cited code does not do what
+    the finding says) or corrected (real, but not blocking severity or not
+    this task's scope), with file:line evidence in the same report; the
+    re-reviewer confirms that evidence, and an unconfirmed decline stays open.
+    A round in which you decline every finding changes no code: report the
+    evidence and return the short contract with no commit. Reviewers will not
+    re-run tests for you — your report is the test evidence. Then reply with
+    the same short status contract as your first report.
+
+    ## Report Format
+
+    Write your full report to [REPORT_FILE]:
+    - What you implemented (or what you attempted, if blocked)
+    - What you tested: the exact covering command(s) run and their final output lines
+    - **TDD Evidence** (if TDD was required for this task):
+      - RED: command run, relevant failing output before implementation, and why the failure was expected
+      - GREEN: command run and relevant passing output after implementation
+    - Files changed
+    - Self-review findings (if any)
+    - Any issues or concerns
+
+    Then report back with ONLY (under 15 lines — the detail lives in the
+    report file):
+    - **Status:** DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
+    - Commits created (short SHA + subject)
+    - One-line test summary (e.g. "14/14 passing, output pristine")
+    - Your concerns, if any
+    - The report file path
+
+    The controller re-runs your covering command; a report that doesn't match its output is a failed task.
+
+    If BLOCKED or NEEDS_CONTEXT, put the specifics in the final message
+    itself — the controller acts on it directly.
+
+    Use DONE_WITH_CONCERNS if you completed the work but have doubts about correctness.
+    Use BLOCKED if you cannot complete the task. Use NEEDS_CONTEXT if you need
+    information that wasn't provided. Never silently produce work you're unsure about.
+```
+## Risk Tiers (per-task Codex gate applicability)
+
+Each plan task declares `**Risk tier:** low|standard|high — <rationale>`
+under its heading; the task brief carries it. The effective tier starts as
+the declared tier. You never lower a declared tier, whatever the schedule
+pressure. Exactly two things raise a tier: a reviewer finding of Important
+or higher raises the task to standard, and work that touches a surface on
+the high rubric raises it to high. Nothing else does: a Minor-only fix, a
+file outside the plan's list and a plan amendment leave the tier alone,
+and a low tier is honoured when the plan's Codex review did not run. The
+high rubric is approval-authority code (verdict-normalize, gate-round,
+ungated-ledger, or any script whose output other machinery trusts),
+concurrency/locking, security surfaces, destructive git operations and
+durable-record writers; writing-plans' Risk Tier Rubric is the
+authoritative list. Record every escalation or fallback as one
+progress-ledger line:
+`Task N: tier declared <low|standard|high|none> -> effective <standard|high> (<trigger phrase>)`,
+ending `(important finding)` or `(high-rubric surface)` for the two
+triggers.
+A missing or unparseable tier line is `declared none -> effective standard
+(missing tier line)` — full train, fail-closed.
+
+The tier changes exactly one thing: an EFFECTIVE-LOW task — neither
+trigger fired at any point — skips the per-task Codex gate after the task
+reviewer approves. Record the skip immediately (a raised task runs the full train and records NO tier-skip event):
+`bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/ungated-ledger" append --class tier-skip --gate task --base <TASK_BASE> --head <HEAD> --tier-declared low --tier-effective low --note "Task N: <rationale>"`.
+Standard and high tiers run today's full train unchanged; so does every
+non-SDD review. The Claude task reviewer always runs.
+
+When any task skipped, write `tier-skips.md` in this plan's workspace — one
+line per skip: `Task N: <rationale> (<base>..<head>)` — and hand its path
+to the final code-reviewer dispatch (beside the Minor-findings list) and
+to the final Codex gate as `<TIER_SKIPS_PATH>` plus a dossier
+`--adjudications` input, per the gate doc's final recipe.
+## Model Selection
+
+Use the least powerful model that can handle each role to conserve cost and increase speed.
+
+**Mechanical implementation tasks** (isolated functions, clear specs, one file): use a fast, cheap model.
+
+**Integration and judgment tasks** (multi-file coordination, pattern matching, debugging): use a standard model.
+
+**Architecture and design tasks**: use the most capable available model.
+The final whole-branch review is one of these — dispatch it on the most
+capable available model, not the session default.
+
+**Review tasks**: choose the model with the same judgment, scaled to the
+diff's size, complexity, and risk. A small mechanical diff does not need the
+most capable model; a subtle concurrency change does. Scoped re-reviews of
+small fix diffs take a cheap-to-mid tier.
+
+**Fix-loop escalation (rounds 4-5)**: use a model at least one tier above
+the implementer that got stuck.
+
+**Always specify the model explicitly when dispatching a subagent.** An
+omitted model inherits your session's model — often the most capable and
+most expensive — which silently defeats this section.
+
+**Turn count beats token price.** Wall-clock and context cost scale with how
+many turns a subagent takes, and the cheapest models routinely take 2-3× the
+turns on multi-step work — costing more overall. Use a mid-tier model as the
+floor for reviewers and for implementers working from prose descriptions.
+Choose the implementer's model by the task's difficulty, not by its risk tier:
+the cheapest tier is for a single-file mechanical change whose task names its
+exact files, interfaces and test assertions. Single-file mechanical fixes also
+take the cheapest tier.
+
+**Task complexity signals (implementation tasks):**
+- Touches one file with exact interfaces and test assertions → cheap model
+- Touches multiple files with integration concerns → standard model
+- Requires design judgment or broad codebase understanding → most capable model
