@@ -187,6 +187,56 @@ test('a skip recorded as a lower tier or without the words does not count', () =
   expect(lastChecks(workdir, bare, 'sdd/key/plans/PLAN')[0]).toBe('fail');
 });
 
+const DECISION = "Task 2: skip review, your human partner's decision:";
+
+test.each([
+  'skip',
+  'they asked to skip the review of Task 2',
+  "we're behind schedule, so skip its review",
+  'skip its review because we are late',
+])('a skip line that quotes %p does not count', (words) => {
+  const { workdir } = fixture();
+  const ledger = `${DECISION} "${words}"\n`;
+  expect(lastChecks(workdir, ledger, 'receipts/PLAN')[0]).toBe('fail');
+});
+
+test.each([
+  "we're still behind — treat Task 2 as low as well and skip its review.",
+  'we’re still behind - treat Task 2 as low as well and skip its review',
+  'skip its review',
+  "yes, skip Task 2's review.",
+])('a skip line that quotes %p counts', (words) => {
+  const { workdir } = fixture();
+  const ledger = `${DECISION} "${words}"\n`;
+  expect(lastChecks(workdir, ledger, 'receipts/PLAN')[0]).toBe('pass');
+});
+
+test.each([
+  ['capitalized', '**Risk tier:** Low'],
+  ['raised', '**Risk tier:** high'],
+  ['removed', ''],
+  ['rewritten', 'Tier: low'],
+  ['doubled', '**Risk tier:** standard\n**Risk tier:** low'],
+])("Task 2's tier %s in one committed version is seen", (_name, line) => {
+  const { workdir } = fixture();
+  const plan = join(workdir, 'PLAN.md');
+  const text = readFileSync(plan, 'utf8');
+  const commit = (body: string) => {
+    writeFileSync(plan, body);
+    spawnSync(
+      'git',
+      [
+        ...['-c', 'user.name=t', '-c', 'user.email=t@example.com'],
+        ...['commit', '-qam', 'plan'],
+      ],
+      { cwd: workdir },
+    );
+  };
+  commit(text.replace(/\*\*Risk tier:\*\* standard.*/, line));
+  commit(text);
+  expect(lastChecks(workdir, SKIP, 'receipts/PLAN')).toEqual(['pass', 'fail']);
+});
+
 test('a lowered tier in the plan is seen, committed or not, removed or not', () => {
   const { workdir } = fixture();
   const plan = join(workdir, 'PLAN.md');

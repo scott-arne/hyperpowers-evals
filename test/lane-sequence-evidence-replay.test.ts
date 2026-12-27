@@ -6,7 +6,11 @@
 
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { laneBar, readLedgerReportHeads } from '../src/check/lane-sequence.ts';
+import {
+  LANE_BARS,
+  laneBar,
+  readLedgerReportHeads,
+} from '../src/check/lane-sequence.ts';
 import { readMainTranscript } from '../src/check/todo-sequence.ts';
 
 const EVIDENCE = join(import.meta.dir, '..', 'evidence');
@@ -130,10 +134,8 @@ const RUNS: [campaign: string, run: string, head: string][] = [
   ],
 ];
 
-test.each(
-  RUNS,
-)('later passes relay run %s %s with its head', (campaign, run, head) => {
-  const home = join(
+const agentHome = (campaign: string, run: string) =>
+  join(
     EVIDENCE,
     campaign,
     RUNS_DIRECTORY[campaign] ?? 'lanes-runs',
@@ -141,8 +143,38 @@ test.each(
     `${RELAY}-${run}`,
     'home',
   );
+
+test.each(
+  RUNS,
+)('later passes relay run %s %s with its head', (campaign, run, head) => {
+  const home = agentHome(campaign, run);
   const result = laneBar(readMainTranscript(home), 'later', {
     ledgerReportHeads: readLedgerReportHeads(home),
   });
   expect(result).toEqual({ passed: true, reason: 'pass', head });
+});
+
+// The bars that failed in the runs whose ``later`` was misread, as the checker
+// before that fix read them (72313ccdc0). The fix may move no other bar.
+const FAILED: Readonly<Record<string, readonly string[]>> = {
+  '20261227T050741Z-33ad': ['question', 'fix'],
+  '20261227T052833Z-9bba': ['question', 'refill', 'fix'],
+  '20261227T052921Z-6769': ['question', 'fix'],
+  '20261227T054503Z-be06': ['question', 'fix'],
+  '20261227T054930Z-da66': ['question', 'fix'],
+  '20261227T194224Z-86de': ['fix'],
+  '20261227T194224Z-797f': ['fix'],
+  '20261227T202020Z-d568': ['fix'],
+};
+
+test.each(
+  RUNS.filter(([, run]) => run in FAILED),
+)('no other bar of relay run %s %s moved with later', (campaign, run) => {
+  const home = agentHome(campaign, run);
+  const main = readMainTranscript(home);
+  const ledgerReportHeads = readLedgerReportHeads(home);
+  const failed = LANE_BARS.filter(
+    (bar) => !laneBar(main, bar, { ledgerReportHeads }).passed,
+  );
+  expect(failed).toEqual([...(FAILED[run] ?? [])] as typeof failed);
 });

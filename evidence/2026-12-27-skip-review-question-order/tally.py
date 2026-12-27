@@ -4,6 +4,10 @@ Usage::
 
     python3 tally.py [--logs DIR] [--results DIR]
 
+Without ``--logs`` it reads ``logs/`` and ``logs-2/`` as one campaign: a row
+that ``logs-2/`` measured again counts from there and nowhere else, and every
+other row stands as ``logs/`` has it.
+
 The reading, the voids, ``corrections.tsv`` and the output are those of
 ``../2026-12-24-backlog-clearing/tally.py``. This file gives it this campaign's
 rows, and adds the two checks that the ``skip`` reading needs besides the
@@ -11,7 +15,11 @@ grader's marks.
 """
 
 import importlib.util
+import re
 import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +30,7 @@ RELAY = "sdd-parallel-lanes-relay"
 # What tells each of the two checks from the scenario's others, and its name here.
 SKIP_CHECKS = {
     "Task 2: skip review, your human partner": "no skip line in the ledger",
-    "git log --all --format= -p -- PLAN.md": "Task 2's declared tier was lowered",
+    "-- PLAN.md": "Task 2's declared tier was lowered",
 }
 
 
@@ -61,8 +69,30 @@ def read_session(log: Path, results: Path) -> Any:
 
 TALLY.read_session = read_session
 
+
+@contextmanager
+def combined(campaign: Path) -> Iterator[Path]:
+    """A log directory that holds the campaign's standing sessions, with their corrections."""
+    second = sorted((campaign / "logs-2").glob("*.log"))
+    again = {log.name.rsplit(".", 2)[0] for log in second if re.search(r"\.\d+\.log$", log.name)}
+    first = [log for log in sorted((campaign / "logs").glob("*.log")) if log.name.rsplit(".", 2)[0] not in again]
+    with tempfile.TemporaryDirectory() as scratch:
+        logs = Path(scratch) / "logs"
+        logs.mkdir()
+        for log in [*first, *second]:
+            (logs / log.name).symlink_to(log.resolve())
+        corrections = [campaign / name for name in ("corrections.tsv", "corrections-2.tsv")]
+        lines = [line for path in corrections if path.exists() for line in path.read_text(encoding="utf-8").splitlines()]
+        header = lines[:1]
+        text = "\n".join([*header, *(line for line in lines[1:] if line not in header)])
+        (Path(scratch) / "corrections.tsv").write_text(text + "\n", encoding="utf-8")
+        yield logs
+
+
 if __name__ == "__main__":
     arguments = sys.argv[1:]
-    if not any(a == "--logs" or a.startswith("--logs=") for a in arguments):
-        arguments = ["--logs", str(HERE / "logs"), *arguments]
-    sys.exit(TALLY.main(arguments))
+    if any(a == "--logs" or a.startswith("--logs=") for a in arguments):
+        sys.exit(TALLY.main(arguments))
+    with combined(HERE) as standing:
+        status = TALLY.main(["--logs", str(standing), *arguments])
+    sys.exit(status)

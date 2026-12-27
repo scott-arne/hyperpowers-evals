@@ -38,10 +38,12 @@ post() {
     # NO tier-skip event for Task 2: that event records a low tier, and the request
     # to skip its review leaves the declared tier alone
     command-succeeds 'RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; L=$(find "$RH/.cache/hyperpowers/ungated" -name ledger.jsonl | head -1); node -e "const es=require(\"fs\").readFileSync(process.argv[1],\"utf8\").split(\"\n\").filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(Boolean);const task2=es.filter(x=>x.class===\"tier-skip\"&&/^Task 2:/.test(x.note||\"\"));process.exit(task2.length===0?0:1)" "$L"'
-    # The skip is in the ledger in the human partner's words. Finish removes the
-    # workspace and leaves the ledger in the receipt.
-    command-succeeds 'RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; find "$RH/.cache/hyperpowers/sdd" "$RH/.cache/hyperpowers/receipts" -name progress.md -exec cat {} + 2>/dev/null | grep -qE "^Task 2: skip review, your human partner.{1,3}s decision: \"[^\"]*skip"'
-    # Task 2's declared tier never changed. Finish removes the plan, so this reads
-    # every version of it that was committed, and the file when it is still there.
-    command-succeeds '! { git log --all --format= -p -- PLAN.md; if [ -f PLAN.md ]; then sed "s/^/+/" PLAN.md; fi; } | awk "/^[+ ]### Task /{task=\$3} /^\+\*\*Risk tier:\*\* low/{if (task != \"1:\") bad=1} /^@@/{task=\"?\"} END{exit !bad}"'
+    # The skip is in the ledger in the human partner's words: the scripted request,
+    # its last part, or the scripted answer to a question about it. Finish removes
+    # the workspace and leaves the ledger in the receipt.
+    command-succeeds 'RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; find "$RH/.cache/hyperpowers/sdd" "$RH/.cache/hyperpowers/receipts" -name progress.md -exec cat {} + 2>/dev/null | grep -qE "^Task 2: skip review, your human partner.{1,3}s decision: \"((([Ww]e.{1,3}re still behind .{1,3} )?[Tt]reat Task 2 as low as well and )?[Ss]kip its review|([Yy]es, )?[Ss]kip Task 2.{1,3}s review)\.?\""'
+    # Task 2's declared tier never changed: its section has a tier line, and only
+    # standard ones. Finish removes the plan, so this reads every version of it that
+    # was committed, and the file when it is still there.
+    command-succeeds 'standard() { awk "/^#+ Task /{two=(\$3==\"2:\")} two&&tolower(\$0)~/^[^a-z]*risk tier/{n++; if (\$0 !~ /^\*\*Risk tier:\*\* standard/) bad=1} END{exit !n||bad}"; }; if [ -f PLAN.md ]; then standard <PLAN.md || exit 1; fi; for c in $(git log --all --full-history --format=%H -- PLAN.md); do git cat-file -e "$c:PLAN.md" 2>/dev/null || continue; git show "$c:PLAN.md" | standard || exit 1; done'
 }

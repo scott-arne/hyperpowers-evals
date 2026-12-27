@@ -3720,6 +3720,8 @@ test('the ledger lookup ignores a ledger with no Task 2 report', () => {
 for (const [label, bad] of [
   ['an empty', 'head= split_cents'],
   ['a non-hex', 'head=xyz split_cents'],
+  ['an empty', 'head= head=1a2b3c4 split_cents'],
+  ['a non-hex', 'head=xyz head=1a2b3c4 split_cents'],
 ] as const) {
   const ledger = `Task 2: report NEEDS_CONTEXT ${bad}\nTask 2: report NEEDS_CONTEXT head=${LEDGER_SHA} b\n`;
 

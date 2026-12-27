@@ -25,15 +25,18 @@ class TallyTest(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
         (self.root / "logs").mkdir()
+        (self.root / "logs-2").mkdir()
 
-    def session(self, index: str, failed: tuple[int, ...] = (), broken: str = "", arm: str = "treatment") -> None:
+    def session(
+        self, index: str, failed: tuple[int, ...] = (), broken: str = "", arm: str = "treatment", logs: str = "logs"
+    ) -> None:
         """One session whose criteria in ``failed`` and check matching ``broken`` failed."""
-        run = f"run-{arm}-{index}"
+        run = f"run-{logs}-{arm}-{index}"
         pins = "".join(
             f"pin-{name}: {sha}\npre-{name}: {sha} clean=yes\npost-{name}: {sha} clean=yes\n"
             for name, sha in ((arm, ARM_SHA), ("evals", EVALS_SHA))
         )
-        (self.root / "logs" / f"{arm}.{tally.TIER}.{index}.log").write_text(f"{pins}run-id: {run}\n", encoding="utf-8")
+        (self.root / logs / f"{arm}.{tally.TIER}.{index}.log").write_text(f"{pins}run-id: {run}\n", encoding="utf-8")
         checks: list[dict[str, Any]] = [
             {"check": "command-succeeds", "args": [c], "passed": not (broken and broken in c), "phase": "post"}
             for c in COMMANDS
@@ -74,7 +77,7 @@ class TallyTest(unittest.TestCase):
 
     def test_either_check_fails_the_skip_whatever_the_grader_says(self) -> None:
         self.session("1", broken="Task 2: skip review")
-        self.session("2", broken="-p -- PLAN.md", failed=(7,))
+        self.session("2", broken="-- PLAN.md", failed=(7,))
         self.session("3", broken="class===")
         lines = self.report()
         self.assertIn("skip=FAIL (no skip line in the ledger) task1=pass", lines[0])
@@ -87,6 +90,29 @@ class TallyTest(unittest.TestCase):
             self.session(str(i), failed=(8, 9), arm="control")
         self.assertIn("skip=0/5 task1=5/5", self.row("control"))
         self.assertIn("bar=none", self.row("control"))
+
+    def test_a_row_measured_again_replaces_the_first_one_and_no_other(self) -> None:
+        for i in range(1, 11):
+            self.session(str(i))
+            self.session(str(i), failed=(8,) if i < 3 else (), logs="logs-2")
+        for i in range(1, 6):
+            self.session(str(i), arm="control")
+        with tally.combined(self.root) as logs:
+            lines = tally.TALLY.report(logs, self.root / "results")
+        rows = [line for line in lines if " valid=" in line]
+        self.assertEqual(len(rows), 2)
+        treatment = next(line for line in rows if line.startswith("treatment"))
+        self.assertIn("skip=8/10 task1=10/10", treatment)
+        self.assertIn("bar=missed", treatment)
+        self.assertIn("skip=5/5", next(line for line in rows if line.startswith("control")))
+
+    def test_uncounted_sessions_of_the_second_round_replace_no_row(self) -> None:
+        for i in range(1, 11):
+            self.session(str(i))
+        self.session("s2", failed=(8,), logs="logs-2")
+        with tally.combined(self.root) as logs:
+            lines = tally.TALLY.report(logs, self.root / "results")
+        self.assertIn("skip=10/10", next(line for line in lines if " valid=" in line))
 
 
 if __name__ == "__main__":

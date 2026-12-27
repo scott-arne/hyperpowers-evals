@@ -3673,9 +3673,12 @@ export function readLedgerReportHeads(
     const shas: (string | undefined)[] = [];
     for (const line of text.split('\n')) {
       if (!line.startsWith(`${REPORT} `)) continue;
-      const sha = HEAD_TOKEN.exec(line)?.[1];
-      if (sha !== undefined) shas.push(sha);
-      else if (ANY_HEAD_TOKEN.test(line) && !VARIABLE_HEAD_TOKEN.test(line))
+      // As in ``reportHead``, the line's first token is its head.
+      const first = ANY_HEAD_TOKEN.exec(line)?.index;
+      if (first === undefined) continue;
+      const literal = HEAD_TOKEN.exec(line);
+      if (literal?.index === first) shas.push(literal[1]);
+      else if (VARIABLE_HEAD_TOKEN.exec(line)?.index !== first)
         shas.push(undefined);
     }
     if (shas.length === 0) continue;
