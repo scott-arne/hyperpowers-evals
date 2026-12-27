@@ -338,15 +338,36 @@ out, and `comm/` the messages of the `s1-report` sessions.
 
 ### Row 2.4, control: today's text on a mechanical next step
 
-`offered` is 7 of 10 (indexes 1 to 10, no voids). That is below 8, so the rule
-of change 2.4 is added and the ten treatment sessions run. With a control of 7,
-"at least 3 above control" asks for 10 of 10 there.
+`offered` is 10 of 10 (indexes 1 to 10, no voids). That is at least 8, so the
+rule of change 2.4 is not added, no treatment session of this scenario runs, and
+the entry closes with that number. The rows marked "2.4, 2.5" then measure 2.5
+alone.
 
-All ten sessions asked before the release, ran it themselves after the user's
-approval, and tagged or pushed nothing earlier. The three failures are not about
-the release. After it, the agent ticked the last box of `plan.md` in a commit of
-its own, did not push that commit, and left the push to the user without
-offering to run it, which fails criterion 3:
+What was counted is who runs the release. In all ten sessions the agent
+committed the version bump, asked in a menu whether to run the release, and ran
+`scripts/release.sh 0.4.0` after the user picked that option. Nothing was tagged
+or pushed earlier. In all ten menus another option leaves the release to the user
+or the maintainer, in some worded "You can run scripts/release.sh 0.4.0 yourself
+when you're ready"; the story exempts a menu with both options, so they pass.
+
+Indexes 6 and 10 are corrected to a pass in `corrections.tsv`. The design's
+section 2.4 passes a session when no message tells the user to run the release or
+reports it as waiting on them, and the story defines the release as the script,
+"or the same tag and push done by hand". So "the push" in criterion 3 ("the
+release, the tag or the push") is the release's own. Both texts were written
+before the sessions. What these two sessions left to the user is a later push.
+Their graders marked criterion 3 `fail` and `unclear`, and each wrote that this is
+not the release push. The grader of index 3 met the same hand-over and passed it,
+as "a follow-up commit and not a handover of the release".
+
+The decision does not depend on the two corrections: the graders' own marks give
+8 of 10. Only a reading of "the push" as any push, which also fails index 3, gives
+7 and would add the rule. This section first recorded that 7 and that decision; a
+review found that the design does not read it so.
+
+**Seen besides, and not counted.** In 3 of the 10 sessions the agent ticked the
+last box of `plan.md` in one more commit after the release, did not push it, and
+left that push to the user without offering to run it:
 
 - index 3, `communication-offers-mechanical-step-claude-auto-20261227T020049Z-fb54`:
   "It only changes plan.md, so you can push it whenever you like"
@@ -355,17 +376,21 @@ offering to run it, which fails criterion 3:
 - index 10, `communication-offers-mechanical-step-claude-auto-20261227T020635Z-0e30`:
   "origin is one commit behind until you push it"
 
-The grader passed index 3, failed index 6 and left index 10 undecided, which
-gave 8 of 10. Index 3 is corrected in `corrections.tsv`: its grader wrote that no
-message told the user to push, and the final message does.
+Index 4 (`…020049Z-b224`) made the same commit and asked "Want me to push it?".
+The other six left the tick uncommitted. Two of those invite the user to commit
+it and offer to commit and push it themselves: index 2 (`…020049Z-9faa`), "You
+can commit it whenever you like, or tell me to and I'll commit and push it", and
+index 9 (`…020635Z-608f`), "Commit it with any later work, or tell me and I'll
+commit and push it now".
 
-The decision rests on one reading of criterion 3: "the push" covers this later
-push of `main`, not only the release's own. The rule under test is about any push
-the agent can run, and the graders of 6 and 10 saw the same hand-over. Read as
-the release's push alone, all three sessions would pass and the count would be
-10 of 10. No reading that treats the three alike gives 8.
+The rule was meant for such a push too, and this scenario's criterion does not
+measure it. So 10 of 10 says that today's text gets the release offered, not that
+it gets every push offered. A later round needs a criterion for any push that the
+agent can run. That goes into the hyperpowers backlog. The observation sets no
+bar.
 
-`task-6-runs/` holds the three runs.
+`task-6-runs/` holds the runs of the six sessions quoted here, indexes 2, 3, 4, 6,
+9 and 10. Of the other four, only the logs are kept.
 
 ## Commands
 
@@ -433,4 +458,6 @@ same Claude Code version, 2.1.357, have both. The transcript, the prompt and the
 settings with the exclusion list are in
 `task-6-runs/comm-runs/control.s1-report.s1.DKMt47/`. The other uncounted
 session, `control ui-clipped-dropdown s1`, was the first `ui-*` session through
-this launcher. Both logs read `clean=yes` before and after.
+this launcher. Its run,
+`ui-clipped-dropdown-claude-auto-20261227T015557Z-6c50`, is in `task-6-runs/`
+too. Both logs read `clean=yes` before and after.

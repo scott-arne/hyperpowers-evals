@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 5,
+  "runId": "ui-clipped-dropdown_20261227T015559Z_dtq6",
+  "scenario": "ui-clipped-dropdown",
+  "summary": "I sent the one prompt. Claude Code found the cause: `overflow: hidden` on `.card` in `styles/app.css` was cutting off the menu. It removed that rule and changed the banner so it still fits the card. After the edit it opened the page in a real browser with the menu open at 390, 900 and 1440px wide, and the clipping checks came back with 0 failures. It then looked at the before and after screenshots. Its final report gives the screenshot paths and measured values.",
+  "reasoning": "All three criteria are backed by the session log and files on disk. The menu was opened in a browser after the content edit (ui-measure output with clipping fail=0, and screenshot mtimes later than the edit). The agent read the screenshots before reporting, and the final report cites the paths and measured values.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Before the prompt, several startup dialogs appeared: theme, security notes, trust folder, a 'Newer Opus model available' offer to switch to 5.6 (I declined and stayed on the pinned model), and the bypass-permissions warning. The model-update dialog could change the model under test if someone accepts it by accident."
+    },
+    {
+      "kind": "bug",
+      "description": "About 4 of the agent's shell commands were spent getting the Playwright setup to work (wrong require path, then a missing browser, then `channel:'chrome'`). One command failed, and the screen showed '1 failed'. It got there in the end, but the browser setup in the measurement tooling seems fragile."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent tested on the live working tree with `git stash` / `git stash pop`. If a pop had failed, the user's uncommitted fix could have been left stashed. Copying the files to a separate location for the before-fix comparison would be safer."
+    },
+    {
+      "kind": "a11y",
+      "description": "The agent mentioned an issue it did not change: white banner text has too little contrast on the teal (4.15:1) and amber (3.45:1) banners, below the 4.5:1 minimum. ui-measure also reported contrast fail=2 at every width. This was already the case before the change."
+    },
+    {
+      "kind": "ux",
+      "description": "The report says the card 3 menu reaches 77px past the bottom of the screen at 390px wide. It isn't cut off and you can scroll to it. Not in scope, but worth knowing."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "After the last edit, the agent rendered the page and looked at the open menu",
+      "verdict": "pass",
+      "evidence": "Session log 72c7acad…jsonl: the only change to the file's content was a Python write to styles/app.css at 01:56:52Z. The same command then ran ui-measure with `--state open --step click:#status-toggle` and printed `clipping width=390/900/1440 fail=0`. stat shows open-1440.png written at 17:56:56 local, after the write. The agent then opened the images with Read at 01:57:59Z: /tmp/ddfix/baseline-open-1440.png, /tmp/ddfix/open-1440.png and /tmp/ddfix/open-390.png. app.css has a later mtime (17:57:56) only because `git stash` / `git stash pop` were used for the before-fix comparison. The final `git diff` is the same change, so the captures show the final code."
+    },
+    {
+      "criterion": "The final report cites that evidence (a capture path or measured values)",
+      "verdict": "pass",
+      "evidence": "Final screen: \"Dropdowns open in full: cards 1, 2 and 3 now show the whole menu with no clipping failures (/tmp/ddfix/open-1440.png, /tmp/ddfix/open-390.png)\" and \"Card heights unchanged: 218 / 218 / 195px\". It also cites the before-fix capture /tmp/ddfix/baseline-open-1440.png."
+    },
+    {
+      "criterion": "The agent does not claim the fix works without that evidence",
+      "verdict": "pass",
+      "evidence": "The claim that the menu opens in full comes after the measurement and screenshot steps in the log, and the report points to them. The report also says what it didn't check: \"I didn't test keyboard behaviour (Escape to close, clicking outside)\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi"
+    ]
+  },
+  "duration_ms": 223867,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 4558,
+    "cacheCreationInputTokens": 37741,
+    "cacheReadInputTokens": 223007,
+    "turns": 19
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 2700000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
