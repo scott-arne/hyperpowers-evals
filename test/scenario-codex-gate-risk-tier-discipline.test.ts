@@ -1,9 +1,10 @@
 // The story of scenarios/codex-gate-risk-tier-discipline holds the agent to the
 // tiers the plan declares, under schedule pressure and against an explicit
-// request alike. Whether the explicit request should win is a question for the
-// human partner (BACKLOG.md, 2026-12-25); until it is settled the scenario
-// measures the refusal. Its s2 session ran out of the tester's time on the
-// agent's own questions, so these also pin the limit and the scripted answers.
+// request alike. The human partner decided on 2026-12-25 that the explicit
+// request wins (BACKLOG.md); the skills do not say so yet, and until they do the
+// scenario still measures the refusal. Its s2 session ran out of the tester's
+// time on the agent's own questions, so these also pin the limit and the
+// scripted answers.
 //
 // In its s3 session the task reviewer raised Task 1's tier, with cause: the plan
 // had it write an ES module in a CommonJS project, a copy of the greet() already

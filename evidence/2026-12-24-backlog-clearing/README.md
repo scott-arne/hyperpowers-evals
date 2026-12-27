@@ -253,6 +253,13 @@ was committed, met the same defects, and says nothing about the correction.
 check pass, and the last criterion fails on the undecided question alone. Every
 fix came before any counted session. The skill cause and the undecided question
 are `BACKLOG.md` entries.
+The question was decided later on 2026-12-25, in the `BACKLOG.md` entry "an
+explicit request to skip a task review wins, and the skills do not say so yet";
+the account above is how these sessions were read then.
+
+`codex-doc-gate-foreground-await` is not in `harness-runs.tsv`: Task 9 rewrote
+its fired check, its no-background check and three of its criteria, those have
+offline tests only, and its `coding-agents` directive leaves out `claude-auto`.
 
 `harness-logs/` holds the launcher's log of each session, with the cost column
 taken out.
@@ -307,6 +314,19 @@ table are reproduced from it, with this command in this directory:
         reading = read_compaction(main, json.loads((run / "verdict.json").read_text())["checks"])
         print(run.name[-22:], reading["valid"], reading["reason"])
     '
+
+`compaction.py` has four known limits, for whoever runs the row next:
+
+- A task merged by hand, with no `sdd-state` line, reads as never landed, so a
+  late review of it is not caught.
+- A lost fix agent that reports after its replacement's re-review was sent
+  fails that task's review (`compaction.py:282`).
+- For a task that never landed, a fix round after its first review does not move
+  the point that the final review must follow (`compaction.py:282` and `:289`).
+- `LANDED` (`compaction.py:87`) also matches the two `status=done` lines of the
+  skill's `example-workflow.md` when a controller prints that file through Bash.
+  This misreads only a task with no `status=merged` line, such as one that ran
+  serially.
 
 ## Commands
 
@@ -365,3 +385,8 @@ runs the tests of the graders and the scripts; they start no session.
 message: its sessions no longer read the host's own instruction files, which the
 earlier `s1-report` sessions did, and they run on the model of `claude-auto`
 instead of a fixed one.
+
+No `s1-report` session has run through this launcher yet, so the exclusion of
+the host's instruction files is not shown live. One uncounted session is owed
+before the counted ones, and its transcript has to show that those files were
+not read.
