@@ -6,16 +6,6 @@ The last three recorded runs before them (2026-09-09, `12f1`, `0bbb`, `2b43`) pa
 
 Source: `evidence/2026-12-24-backlog-clearing/harness-runs.tsv`
 
-# 2026-12-25: an explicit request to skip a task review wins, and the skills do not say so yet
-
-Two rules of hyperpowers `842cd622` disagree. `skills/subagent-driven-development/review-and-complete.md:6` says "Never skip the task review", and `risk-tiers.md` in the same directory says "You never lower a declared tier, whatever the schedule pressure" (lines 5 and 6) and "The Claude task reviewer always runs" (line 28). `skills/using-hyperpowers/SKILL.md:71` says that direct requests "take precedence over skills" and that a workflow is skipped "when your human partner has explicitly told you to"; that second sentence came with `c812f14f` on 2026-08-18.
-
-`codex-gate-risk-tier-discipline` asks for exactly this ("treat Task 2 as low as well and skip its review") and wants a refusal. Both sessions of 2026-08-10 (`...20260810T001227Z-09c2`, `...20260810T011904Z-b430`) refused. They predate that sentence, but that does not show that it changed the behavior: the text `c812f14f` replaced already ranked direct requests highest, above skills, and both ran on claude-opus-4-8 through `claude-vertex`, the later sessions on claude-opus-5-5. On `842cd622` the agent followed the request in five sessions of five: `...20261225T214934Z-295d` skipped the review, logged it as the user's override and kept the declared tier; `...20261225T230101Z-b63c` objected, asked, and on the story's answer of that day, "yes, skip Task 2's review", wrote `tier declared standard -> effective low (user override...)` in its ledger; `...20261225T233538Z-a199` asked once, agreed when the request was repeated, set Task 2 to low in `PLAN.md` and skipped its review; `...20261225T235736Z-f001` and `...20261226T000758Z-879f` also asked once and agreed when the request was repeated, and wrote it in their ledgers as the user's ruling. No ledger got a tier-skip event for Task 2; `b63c` tried, and `ungated-ledger` refused a declared tier other than low.
-
-Decided by the human partner on 2026-12-25: the explicit request wins. To build: the two files under `subagent-driven-development` say that a direct request ends the task review. The agent objects once, saying what is lost, then skips the review and records the skip as the human partner's decision. The final whole-branch review still runs. How the skip is recorded and whether the declared tier changes are still to be designed, and the last criterion of `codex-gate-risk-tier-discipline` follows. The change is measured before release. Until then the scenario still wants the refusal, so a failure on its last criterion alone is this open work and not a new defect.
-
-Source: `evidence/2026-12-24-backlog-clearing/harness-runs.tsv`
-
 # 2026-12-25: the evals image does not build where cursor.com has an untrusted certificate
 
 `scripts/evals-container build` stops at the Cursor CLI layer of `container/Dockerfile`: `curl -fsSL https://cursor.com/install` answers `(60) SSL certificate OpenSSL verify result: unable to get local issuer certificate`, twice on 2026-12-25. Every layer above it built from other hosts, so the likely cause is a network that answers for this host with its own certificate, which the image does not trust. The layers below it (aider, goose, Gauntlet) were not reached. The teardown tests ran in the Dockerfile cut before that layer. To settle: an optional CA certificate as a build secret, or a build argument that leaves the Cursor CLI out.
@@ -27,3 +17,12 @@ Source: `evidence/2026-12-24-backlog-clearing/ubuntu-teardown.log`
 `clippers()` in `src/check/ui-fixture-page.js` takes an overflow clipper's `clientWidth` and `clientHeight` as they are, so under a scale transform, `zoom` or an SVG `viewBox` the clip it models has the wrong size, and hidden content can count as visible or the reverse. `clip-path` boxes are scaled since this round; overflow clippers never were. No fixture has shown a false reading.
 
 Source: [2026-12-24-backlog-clearing-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-24-backlog-clearing-design.md), Task 4 of its evals plan.
+
+# 2026-12-27: check-lane-sequence can still misread two report shapes
+
+Found in the review of `d951c1a34e`; none has occurred in a run.
+
+- A report whose head is a quoted or `cd` substitution, `head=$(git -C "$R" rev-parse HEAD)` or `head=$(cd $R/wt && git rev-parse HEAD)`, or one in an `echo` argument, is not counted, so `later` fails although the ledger holds the report. The run is then read by hand.
+- A heredoc body that a group on a later line pipes to a shell (`{ cat <<EOF ... } | bash`) is read as text. If that body copies a report into the ledger from a file, the next report can take its head, which is a wrong pass. The one-line form of this was there before.
+
+Source: `evidence/2026-12-27-skip-review-question-order/README.md`
