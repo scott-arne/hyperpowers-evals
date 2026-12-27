@@ -478,7 +478,13 @@ The checker takes the sha of `head=$H2` from the ledger only when it can count e
 report in the transcript. A command that it cannot read, anywhere in the session,
 ends that count. With those commands taken out of a copy of the transcript, and
 `$H2` in place of the substitution in 1 and 10, it passes all five with the heads
-above. The checker is unchanged.
+above.
+
+The checker is unchanged, and the row was not run again. The rules above correct a
+grade the transcript contradicts by hand, and ask for a new run only after a fix to
+the harness. A run after a fix could not change this row's result either: `question`
+misses by six, and that reading is right. The fix is owed before the scenario is used
+again.
 
 Session 3 stays a fail. It asked the price question at 05:09:46, before it dispatched
 Task 2 at 05:11:10, so there was no report and no second implementer.
