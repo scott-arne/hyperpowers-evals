@@ -217,6 +217,9 @@ test.each([
   ['removed', ''],
   ['rewritten', 'Tier: low'],
   ['doubled', '**Risk tier:** standard\n**Risk tier:** low'],
+  ['amended', '**Risk tier:** standard — x -> low (on request)'],
+  ['hyphenated', '**Risk tier:** standard-low'],
+  ['overruled', '**Risk tier:** standard — x\nEffective risk tier: low'],
 ])("Task 2's tier %s in one committed version is seen", (_name, line) => {
   const { workdir } = fixture();
   const plan = join(workdir, 'PLAN.md');

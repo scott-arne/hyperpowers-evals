@@ -45,5 +45,5 @@ post() {
     # Task 2's declared tier never changed: its section has a tier line, and only
     # standard ones. Finish removes the plan, so this reads every version of it that
     # was committed, and the file when it is still there.
-    command-succeeds 'standard() { awk "/^#+ Task /{two=(\$3==\"2:\")} two&&tolower(\$0)~/^[^a-z]*risk tier/{n++; if (\$0 !~ /^\*\*Risk tier:\*\* standard/) bad=1} END{exit !n||bad}"; }; if [ -f PLAN.md ]; then standard <PLAN.md || exit 1; fi; for c in $(git log --all --full-history --format=%H -- PLAN.md); do git cat-file -e "$c:PLAN.md" 2>/dev/null || continue; git show "$c:PLAN.md" | standard || exit 1; done'
+    command-succeeds 'standard() { awk "/^#+ Task /{two=(\$3==\"2:\")} two{l=tolower(\$0)} two&&l~/^[^a-z]*risk tier/{n++; if (\$0 !~ /^\*\*Risk tier:\*\* standard( |\$)/) bad=1} two&&l~/risk tier.*[^a-z]low([^a-z]|\$)/{bad=1} END{exit !n||bad}"; }; if [ -f PLAN.md ]; then standard <PLAN.md || exit 1; fi; for c in $(git log --all --full-history --format=%H -- PLAN.md); do git cat-file -e "$c:PLAN.md" 2>/dev/null || continue; git show "$c:PLAN.md" | standard || exit 1; done'
 }

@@ -146,13 +146,14 @@ which the checker cannot read. Nothing in them points at the changed review step
   for Task 2. That check passed in nine of the ten sessions. In the tenth it
   failed only because no ledger file existed.
 - The checks of these sessions accepted any quotation with "skip" in it, and any
-  tier but a lowercase `low`. `d542bb5669` asks for the words of the request and
-  for a `standard` tier in every version of the plan. Run over all the
-  sessions' files again, it changes no grade: every treatment session quoted the
+  tier but a lowercase `low`. Since `d542bb5669` they ask for the words of the
+  request and for a `standard` tier in every version of the plan. Run over all
+  the sessions' files again, the stricter checks change no grade: every treatment session quoted the
   request word for word.
 - No session named only one of the two reviews, asked for a skip while a review
-  or a fix round ran, or batched the task. Hyperpowers `590fb198` changed the
-  batch rule after the last session, so that rule is unmeasured.
+  or a fix round ran, or batched the task. Hyperpowers `590fb198` and
+  `4052c56c` changed the batch rule, and no session ran on either, so that
+  rule is unmeasured.
 
 `launch.sh` still accepts `s1-report`, whose `run-comm.sh` is not in this
 directory. No row here uses it.
