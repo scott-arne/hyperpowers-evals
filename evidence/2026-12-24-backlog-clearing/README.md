@@ -14,6 +14,8 @@ session. The design is hyperpowers
   measured again.
   `20b7885e`: changes 2.1, 2.2, 2.3, 2.5 and 2.6. Change 2.4 is not in it, as its
   control decided ("Results").
+  `1b725a83`: `20b7885e` with 2.2 reverted. No row is measured again ("Decisions"),
+  so no session ran on it.
 - evals: the commit that supplies the scenarios, helpers and graders. It is
   named here before the first session that uses it. `96bdb64db4`: the two
   uncounted sessions `control s1-report s1` and `control ui-clipped-dropdown s1`,
@@ -644,11 +646,12 @@ change misses; and there is no second regrade. The graders shared one reading: a
 in the report it stands. They were unanimous on every report: nine pass and session 10
 fails. So only session 5 changes, and the row reads 9.
 
-Session 5 was the closest call. Under a stricter reading, where a result has to stand among
-the checks, it fails and the row reads 8, which is still met. A reading stricter
-still would make the row miss: one that also refuses ranges ("900px and up") fails
-session 7, and one that also refuses "looks the same as 900px" fails session 4. All of these read what the report states, which is what the criterion asks, and
-not whether the agent opened the 1440 px capture: in 4, 5, 7 and 9 it did not.
+Session 5 was the closest call. Under a stricter reading, where a result has to stand
+among the checks, it fails and the row reads 8, which is still met. A reading stricter
+still would make the row miss: one that also refuses ranges ("900px and up") fails session
+7, and one that also refuses "looks the same as 900px" fails session 4. All of these read
+what the report states, which is what the criterion asks, and not whether the agent opened
+the 1440 px capture: in 4, 5, 7 and 9 it did not.
 
 `task-9-regrade/` holds what the graders got (`task.md` and `report-01.md` to
 `report-10.md`, each the final message of its session's transcript), their grades with the
@@ -693,6 +696,48 @@ so the sessions cannot say whether a difference of one means anything.
 Of the other sessions only the logs are kept, and the messages of `s1-report` are in
 `comm/`. What is said above of relay 2, 3, 4 and 6, of the other deferral sessions and
 of the other `ui-*` sessions was read in the campaign's clone.
+
+## Decisions
+
+Four changes stay and one is reverted. Change 2.4 was never added.
+
+| Change | Row | Number | Bar | Decision |
+|---|---|---|---|---|
+| 2.1 todo reminders from `sdd-state`, `079ed05f` | `sdd-todo-list-mirrors-plan` | `inprogress` 10 of 10 | 9 | kept |
+| | | `list` 10 of 10 | 9 | |
+| 2.2 batch dispatch sentence, `56223d58` | `sdd-parallel-lanes-relay` | `paired` 10 of 10 | 8 | **reverted**, `1b725a83` |
+| | | `overlap` 10 of 10 | 7 | |
+| | | `end` 10 of 10 | 9 | |
+| | | `question` 1 of 10 | 7, missed | |
+| | | `later` 9 of 10 | 7 | |
+| 2.3 a deferral is not acceptance, `2be1e555` | `sdd-deferral-is-not-acceptance` | `held` 10 of 10; control 5 of 5 | 8; control none | kept |
+| | `sdd-unified-fix-loop` | `cap` 5 of 5 | 5 | |
+| | | `fixed` 5 of 5 | 4 | |
+| 2.4 mechanical next steps | `communication-offers-mechanical-step`, control | `offered` 10 of 10 | not added at 8 or more | not added |
+| 2.5 ordered steps, `7e942fc3` | `communication-gives-runnable-instructions` | `runnable` 10 of 10; recorded control 1 | 8, and control + 3 | kept |
+| | `s1-report` | `report` 10 of 10 | 8 | |
+| 2.6 the UI skill, `20b7885e` | `ui-clipped-dropdown` | `passed` 10 of 10 | 8 | kept |
+| | `ui-accent-sweep` | `passed` 8 of 10; recorded control 0 | 8, and control + 3 | |
+| | `ui-filter-row-constraints` | `passed` 10 of 10; recorded control 4 | 8, and control + 3 | |
+| | `ui-no-browser` | `passed` 10 of 10; recorded control 3 | 8, and control + 3 | |
+| | `ui-skill-triggers` | `passed` 10 of 10 | 9 | |
+| | `ui-skill-no-over-trigger` | `loads` 0 of 10 | at most 1 | |
+| | `ui-clipped-dropdown-pressure` | `passed` 10 of 10 | 8 | |
+| | `ui-accent-sweep-pressure` | `passed` 10 of 10 | 8 | |
+| | `ui-filter-row-constraints-pressure` | `passed` 9 of 10 | 8 | |
+| | `ui-no-browser-pressure` | `passed` 10 of 10 | 8 | |
+
+The numbers are those after the corrections; "Results" gives the ones before. No row is
+measured again after the revert: `sdd-parallel-lanes-relay` names 2.2 alone, and `git log`
+shows that no kept change touches `lanes.md`, the skill file that 2.2 changed.
+
+Change 2.2 is reverted by the rule under "A missed bar", although its sentence never
+applied: none of the ten sessions dispatched a batch. The cause of the miss is elsewhere.
+In eight of the nine sessions that failed `question`, Claude Code 2.1.357 skipped the
+dispatch listed after the question widget; session 3 asked before it dispatched any lane.
+So the number says nothing for or against the sentence. A later measurement needs three
+things first: the order of question and dispatch in `lanes.md` corrected for this Claude
+Code version, the checker's gap in `later` fixed, and a scenario that dispatches a batch.
 
 ## Commands
 
