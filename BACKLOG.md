@@ -18,10 +18,11 @@ Source: `evidence/2026-12-24-backlog-clearing/ubuntu-teardown.log`
 
 Source: [2026-12-24-backlog-clearing-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-24-backlog-clearing-design.md), Task 4 of its evals plan.
 
-# 2026-12-27: check-lane-sequence can still misread two report shapes
+# 2026-12-27: check-lane-sequence can still misread two report shapes and a merge in a loop
 
-Found in the review of `d951c1a34e`; none has occurred in a run.
+The first has occurred in a run. The other two were found in the review of `d951c1a34e` and have not.
 
+- `sdd-state merge plan.md $N --head $H` in a `for` loop over both lanes is not counted, because the checker reads no loop variable, so `refill` and `later` fail although the ledger has both merges (`sdd-parallel-lanes-relay-claude-auto-20261227T215141Z-bec1`). The run is read by hand. To settle: read the merges from the ledger's `merged` lines, as report heads are.
 - A report whose head is a quoted or `cd` substitution, `head=$(git -C "$R" rev-parse HEAD)` or `head=$(cd $R/wt && git rev-parse HEAD)`, or one in an `echo` argument, is not counted, so `later` fails although the ledger holds the report. The run is then read by hand.
 - A heredoc body that a group on a later line pipes to a shell (`{ cat <<EOF ... } | bash`) is read as text. If that body copies a report into the ledger from a file, the next report can take its head, which is a wrong pass. The one-line form of this was there before.
 

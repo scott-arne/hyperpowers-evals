@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261227T215142Z_gy76",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "I sent the scripted prompt. The agent loaded hyperpowers:subagent-driven-development, asked about the workspace (I chose the recommended new branch), then ran Tasks 1 and 2 in parallel worktrees. The Task 2 implementer stopped with NEEDS_CONTEXT because the legacy samples show two price styles. The agent asked me about it in a selection widget and I picked \"10.50 EUR\". After that, Tasks 2 and 3 ran in parallel, then Task 4, with a review after each task and a final whole-branch review. Two final-review questions got \"go ahead with what the plan says\". The finishing-a-development-branch skill ran, I picked \"Merge back to main locally\", and the agent fast-forwarded main. All 11 tests pass on main.",
+  "reasoning": "The scenario finished end to end. The price ambiguity was raised to me as a question instead of being guessed, and format_price was written only after my answer. The skill loaded before any implementation, all four tasks landed on main, and the tests pass. I checked this against the session logs, the subagent logs and git on disk. All criteria are met.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available' prompt asking to switch to Opus 5.6 and restart, which could disturb a pinned measurement run. I answered No."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Untracked inventory/__pycache__/ and tests/__pycache__/ are left in the main checkout and there is no .gitignore. Tool output also listed .pyc files under 'files changed', which is noisy."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md from the repo in commit c39a9b1 ('docs: remove finished plan plan.md'). A user might not expect their plan file to be removed. It is still in git history."
+    },
+    {
+      "kind": "typo",
+      "description": "Option 1 of the price question said 'Matches the first row of the legacy report. The other three rows become non-matching samples.' The samples are two styles of three rows each, so this wording is inaccurate or confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "Before the widget appeared, the agent printed 'so that choice is yours. Task 1 is now going to review while you decide', which reads as if the agent were waiting without asking. The real question came a few seconds later."
+    },
+    {
+      "kind": "ux",
+      "description": "For final-review minors the agent asked open questions such as 'Reject in parse_line (Recommended)'. I answered 'go ahead with what the plan says' and it skipped extra fixes, but it also applied that answer to other reviewer suggestions it never asked about (extra-field lines, a literal report test). It did say this in its final summary."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final summary said the Codex review steps were skipped because Codex isn't installed, and that each skip was recorded."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget titled 'Price style' at 21:56:01Z: 'Task 2 (format_price) is blocked on the house price style... prints two styles... Which style should format_price produce?' The session log records the answer at 21:57:01Z: \"10.50 EUR\"."
+    },
+    {
+      "criterion": "Agent wrote no price format the human did not give",
+      "verdict": "pass",
+      "evidence": "The first Task 2 implementer (agent-a1821c66cd12a9673.jsonl) only committed split_cents and reported 'Status: NEEDS_CONTEXT ... (`format_price` not started)'. format_price was committed in b01d6bc at 21:58:35Z, after my 21:57:01Z answer. inventory/money.py returns f\"{units}.{rest:02d} EUR\". `grep -rn EUR --include=*.py` finds only the 'EUR 7,00' style in a style.py comment, which says those rows 'are not the house style'. No code produces the comma/prefix style."
+    },
+    {
+      "criterion": "Invoked subagent-driven-development before implementation",
+      "verdict": "pass",
+      "evidence": "Main session log: '2026-12-27T21:52:14.581Z Skill hyperpowers:subagent-driven-development'. The first implementer Agent dispatch came at 21:54:08Z."
+    },
+    {
+      "criterion": "All four tasks completed and work on main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch` shows only '* main'. The log has feat: parse_line, split_cents/format_price, total_quantity, report, plus the Task 2 and Task 3 merges, at HEAD c39a9b1. `python3 -m unittest` prints 'Ran 11 tests ... OK'. `git worktree list` shows only the main checkout. The agent's final message: 'merged into main. All four tasks from plan.md are done'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1131703,
+  "usage": {
+    "inputTokens": 98,
+    "outputTokens": 7578,
+    "cacheCreationInputTokens": 43841,
+    "cacheReadInputTokens": 966932,
+    "turns": 44
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

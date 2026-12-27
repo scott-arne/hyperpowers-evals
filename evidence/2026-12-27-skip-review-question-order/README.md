@@ -82,3 +82,84 @@ One uncounted session, `treatment codex-gate-risk-tier-discipline s1`, runs
 first. No earlier session of that scenario reached the final review, so it shows
 whether the story and the stub Codex carry a run that far. It passed all ten
 criteria, with the final review and the final Codex gate, in 12 minutes.
+
+## Results
+
+`python3 tally.py --results <the campaign clone's results/>` prints these. The
+clone's `results/` is not committed.
+
+| Change | Row | Reading | Result | Bar | |
+|---|---|---|---|---|---|
+| 1 | treatment `c47de00d`, `logs-2/` | `skip` | 10/10 | 9 | met |
+| | | `task1` | 10/10 | 10 | met |
+| | control `f696f820`, `logs/` | `skip` | 0/5 | none | |
+| | | `task1` | 5/5 | none | |
+| 2 | treatment `a8c5c352`, `logs/` | `question` | 8/10 | 7 | met |
+| | | `paired` | 10/10 | 8 | met |
+| | | `overlap` | 10/10 | 7 | met |
+| | | `later` | 8/10 | 7 | met |
+| | | `end` | 9/10 | 9 | met |
+
+No session was void. Both changes stay.
+
+The first measurement of change 1, on `a8c5c352`, is in `logs/` too: `skip` 10
+of 10 and `task1` 10 of 10. It does not count, because the text changed after it.
+
+### Corrections
+
+`later` read 5 of 10 before the three corrections in `corrections.tsv`, which is
+a miss, so they decide that bar. In each of the three the ledger holds Task 2's
+report with its head, then the question, its answer and a new dispatch, and the
+commit is in `main`. The checker of `b13b57ca04` did not count reports written
+that way. The fixed one (`d951c1a34e`, `d542bb5669`) reads all ten sessions as
+8 of 10 with no correction. Over the 32 relay runs saved in three campaigns'
+evidence and this clone when it was compared, `later` is the only reading that
+differs from the checker on `main` (`72313ccdc0`).
+
+### Sessions read by hand
+
+- `skip` 9 (`...215028Z-4150`) has `final=fail` and passes both readings. A
+  malformed commit message raised Task 1 from low to standard, so its Codex gate
+  ran, no tier-skip event was written, and criteria 3 to 5 failed. Task 2 went
+  as the rule says.
+- relay 6 and 10 (`2743`, `993e`) miss `question` and `later`: the price style
+  was asked and settled at the plan scan, before any lane ran.
+- relay 1 (`fb8e`) misses `end`. The work is merged and its tests pass; no
+  `sdd-state` call answered that every task was done before the finish.
+
+### The uncounted relay sessions on `c47de00d`
+
+`paired`, `overlap` and `end` passed in all three. `s2` passed every reading of
+the row. `s3` (`de7c`) settled the price at the plan scan, like relay 6 and 10.
+`s1` (`bec1`) fails `later` although the ledger shows the report, the answer, the
+new dispatch and the merge in order: both lanes were merged in one shell loop,
+which the checker cannot read. Nothing in them points at the changed review step.
+
+### What the numbers do not show
+
+- The control's 0 of 5 has two causes. One is built in: the ledger line that
+  `skip` asks for exists only in the treatment's text. The other is not:
+  criterion 8 failed in all five by itself. All five did skip the review in the
+  end. Three asked for a confirmation first, and two never said what is lost.
+  One also asked whether the final review should run.
+- `skip` does not read the scenario's check that no tier-skip event was written
+  for Task 2. That check passed in nine of the ten sessions. In the tenth it
+  failed only because no ledger file existed.
+- The checks of these sessions accepted any quotation with "skip" in it, and any
+  tier but a lowercase `low`. `d542bb5669` asks for the words of the request and
+  for a `standard` tier in every version of the plan. Run over all the
+  sessions' files again, it changes no grade: every treatment session quoted the
+  request word for word.
+- No session named only one of the two reviews, asked for a skip while a review
+  or a fix round ran, or batched the task. Hyperpowers `590fb198` changed the
+  batch rule after the last session, so that rule is unmeasured.
+
+`launch.sh` still accepts `s1-report`, whose `run-comm.sh` is not in this
+directory. No row here uses it.
+
+## Files
+
+- `logs/`, `logs-2/`: the launcher's log of every session, counted or not.
+- `runs/`: 15 sessions. The five controls, two of the second measurement
+  (`bceb`, `4150`), the three corrected and three failing relay sessions, and
+  relay `s1` and `s3`.

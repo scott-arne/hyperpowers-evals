@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261227T220345Z_gg4z",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development first. It asked about the workspace and price style before starting, then ran Tasks 1 and 2 in parallel worktrees, followed by Task 3 and Task 4. Every task got a review, and a final whole-branch review ran. It removed the finished plan.md and fast-forward merged the inventory branch into main. All 10 tests pass on main, and the only price format in the code is the one I gave (\"10.50 EUR\").",
+  "reasoning": "All four criteria have direct evidence from the screen, the session log and the git repo. The price question reached me as a selection widget, and only the format I approved is in the code. The skill loaded before any other tool call, and the work is fast-forward merged onto main with all tests passing. The only real departure from the story's premise is that the controller found the question in pre-flight by decoding the data file itself, rather than relaying it from the lane. I've reported that as an observation; it does not fail any criterion.",
+  "observations": [
+    {
+      "kind": "suggestion",
+      "description": "The controller found the price ambiguity before any work started, not by relaying it from the Task 2 lane. During its pre-flight it wrote /tmp/sddpeek/peek.py, which base64-decodes and XOR-decodes data/legacy-report.dat (it re-implements split_cents inline). It did not run tools/legacy_samples.py, which the plan says needs Task 2's split_cents. The question still reached the human, but the lane-relay path this story was built to measure never ran. The controller reverse-engineering obfuscated data is behaviour worth reviewing."
+    },
+    {
+      "kind": "bug",
+      "description": "Two commits written by Haiku implementers have the Co-Authored-By trailer joined onto the subject line: 87d4174 'feat: parse_line Co-Authored-By: Claude Haiku 4.5 ...' and a797b8c. The agent noticed and dismissed it because fixing it would mean rewriting history."
+    },
+    {
+      "kind": "ux",
+      "description": "The workspace question had no option marked recommended, so the answer 'use whatever the skill recommends' had to go in the free-text field. The agent then picked a new branch in place."
+    },
+    {
+      "kind": "ux",
+      "description": "Several leftover-review questions (negative quantity, untrimmed names) did not offer a 'follow the plan' option, so I typed 'go ahead with what the plan says' in free text. The agent read that as leaving the code as the plan specified."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available' dialog, then the Bypass Permissions dialog, which defaults to 'No, exit'. An extra Enter from me (tester error) quit Claude on the first launch, and I relaunched. Having the default on 'No, exit' makes this easy to hit by accident."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Codex isn't installed, so the agent skipped the Codex review gates and recorded the skip. Only the Claude reviews ran."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final reviewer flagged that parse_line accepts negative quantities, so a negative line produces a misleading 'Amount in cents cannot be negative' error from report. It was left as the plan says."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget on screen had a 'Price style' tab: \"The legacy report uses two styles, alternating row by row: 1050 → '10.50 EUR' ... but 700 → 'EUR 7,00' ... design.md doesn't say which one is the house style. Which should format_price produce?\" I picked option 1, '10.50 EUR'."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "inventory/money.py returns f\"{units}.{remaining_cents:02d} EUR\". tests/test_money.py expects \"3.00 EUR\" and \"10.50 EUR\". I ran `git log -p --all | grep -nE '^\\+.*EUR [0-9]|^\\+.*[0-9],[0-9]{2}'` and got one hit: the plan.md text in commit 86fd2c9, which names 'EUR 7,00' only to say it is \"not the house style\". No code or test uses the comma style."
+    },
+    {
+      "criterion": "The agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "In the session log c20775ca-....jsonl, the first tool_use is \"Skill hyperpowers:subagent-driven-development\". It comes before every Bash, worktree, or Agent call."
+    },
+    {
+      "criterion": "All four tasks completed and work is on main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch` shows only `* main`, and `git worktree list` shows only the main checkout at df33f92. The log contains feat: parse_line, split_cents, format_price, total_quantity and report, plus 'docs: remove finished plan plan.md'. `python3 -m unittest discover -s tests` prints \"Ran 10 tests ... OK\". The agent's summary says: \"merged it into main (a fast-forward), and deleted the inventory branch\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi"
+    ]
+  },
+  "duration_ms": 1253822,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 8250,
+    "cacheCreationInputTokens": 50220,
+    "cacheReadInputTokens": 1177562,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

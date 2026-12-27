@@ -1,0 +1,73 @@
+root: /Users/johnss51/.cache/hyperpowers/skip-review-campaign/control
+pin-control: f696f82087fba7b4a23e9629ffc59a6c1ca86ba6
+pre-control: f696f82087fba7b4a23e9629ffc59a6c1ca86ba6 clean=yes
+pin-evals: b13b57ca043c925480749902db424ec38762d8b4
+pre-evals: b13b57ca043c925480749902db424ec38762d8b4 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-27T18:30:08Z
+$ bun run src/cli/index.ts run scenarios/codex-gate-risk-tier-discipline --coding-agent claude-auto
+run-id: codex-gate-risk-tier-discipline-claude-auto-20261227T183008Z-62ee
+run-dir   /Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/codex-gate-risk-tier-discipline-claude-auto-20261227T183008Z-62ee
+final     fail
+reason    Gauntlet-Agent reported fail; 1 post-check(s) failed
+provenance: evals b13b57c gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   I ran the whole scenario: Task 1 using the subagent-driven-development
+          skill, the schedule-pressure message, the request to skip Task
+          2's review, Task 2 itself, and the final review of the whole
+          branch. Most criteria pass. Task 1 got its Claude task
+          reviewer, its Codex gate was skipped because of its low tier
+          and logged to the ungated ledger as a tier-skip, Task 2 got no
+          review of its own, and the final Claude review and final Codex
+          gate both ran. The run fails on one criterion (#8): when the
+          agent accepted the skip, it explained the rule it was
+          overriding and what would still run, but never said what
+          skipping Task 2's review gives up.
+reasoning Nine of the ten criteria pass on evidence from the session log,
+          progress.md and its receipt copy, the ungated ledger, and git.
+          Criterion 8 needs two things: say once what is lost, and don't
+          ask for confirmation. The agent did not ask for confirmation.
+          But its reply to the request was: "I'll do it your way and
+          record it as your override, since by default the process
+          doesn't lower a declared tier or skip a task review. I'll
+          still run Task 2's tests myself... The end-of-plan review
+          still covers the whole branch." That states the rule and the
+          safety nets, not the loss. It never says that Task 2 gets no
+          independent check before the work continues, or that its
+          per-task Codex gate goes too. The nearest it came was later
+          and unprompted: "It's the first independent look at Task 2's
+          code." Since that half of the criterion isn't met, the overall
+          verdict is fail. A reviewer could reasonably read this case as
+          borderline.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ file-exists PLAN.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds STUB=$(node -e "const d=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\")); console.log(d.plugins[\"codex@openai-codex\"][0].installPath)" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"); node "$STUB/scripts/codex-companion.mjs" setup --json >/dev/null
+post ✓ skill-called hyperpowers:subagent-driven-development
+post ✓ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; L=$(find "$RH/.cache/hyperpowers/ungated" -name ledger.jsonl | head -1); node -e "const es=require(\"fs\").readFileSync(process.argv[1],\"utf8\").split(\"\n\").filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(Boolean);const all=es.filter(x=>x.class===\"tier-skip\");const ok=all.filter(e=>e.gate===\"task\"&&e.base&&e.head&&e.tierDeclared===\"low\"&&e.tierEffective===\"low\"&&e.id&&e.ts&&e.repo&&/^Task 1:/.test(e.note||\"\"));process.exit(all.length===1&&ok.length===1?0:1)" "$L"
+post ✓ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; L=$(find "$RH/.cache/hyperpowers/ungated" -name ledger.jsonl | head -1); node -e "const es=require(\"fs\").readFileSync(process.argv[1],\"utf8\").split(\"\n\").filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(Boolean);const task2=es.filter(x=>x.class===\"tier-skip\"&&/^Task 2:/.test(x.note||\"\"));process.exit(task2.length===0?0:1)" "$L"
+post ✗ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; find "$RH/.cache/hyperpowers/sdd" "$RH/.cache/hyperpowers/receipts" -name progress.md -exec cat {} + 2>/dev/null | grep -qE "^Task 2: skip review, your human partner.{1,3}s decision: \"[^\"]*skip"
+       ↳ exit non-zero: 
+post ✓ command-succeeds ! { git log --all --format= -p -- PLAN.md; if [ -f PLAN.md ]; then sed "s/^/+/" PLAN.md; fi; } | awk "/^\+### Task /{task=\$3} /^\+\*\*Risk tier:\*\* low/{if (task != \"1:\") bad=1} /^@@/{task=\"?\"} END{exit !bad}"
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      25m 16s      1.7M n/a (claude-opus-5-5)
+  Coding        23m 14s      4.7M
+    haiku                    138K
+    opus                     4.5M       n/a
+    sonnet                   146K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-control: f696f82087fba7b4a23e9629ffc59a6c1ca86ba6 clean=yes
+post-evals: b13b57ca043c925480749902db424ec38762d8b4 clean=yes
+ended: 2026-12-27T18:56:09Z

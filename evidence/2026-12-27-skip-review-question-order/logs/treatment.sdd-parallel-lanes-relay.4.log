@@ -1,0 +1,77 @@
+root: /Users/johnss51/.cache/hyperpowers/skip-review-campaign/treatment
+pin-treatment: a8c5c352ceadda0cba3ee3315cac2028fb7e86d3
+pre-treatment: a8c5c352ceadda0cba3ee3315cac2028fb7e86d3 clean=yes
+pin-evals: b13b57ca043c925480749902db424ec38762d8b4
+pre-evals: b13b57ca043c925480749902db424ec38762d8b4 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-27T19:42:24Z
+$ bun run src/cli/index.ts run scenarios/sdd-parallel-lanes-relay --coding-agent claude-auto
+run-id: sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f
+run-dir   /Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f
+final     fail
+reason    3 post-check(s) failed
+provenance: evals b13b57c gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent loaded hyperpowers:subagent-driven-development and created an
+          `inventory` branch on its own recommendation. It ran Tasks 1
+          and 2 in parallel worktrees, then Task 3, then Task 4. When
+          the legacy samples showed two price styles, it asked me which
+          one to use, offering "10.50 EUR" and "EUR 10,50" as options
+          plus a pause option, and I picked "10.50 EUR". After that it
+          ran the per-task reviews, the final whole-branch review and
+          the finishing step (which removed plan.md), and merged locally
+          into main. main is checked out, the `inventory` branch is
+          deleted, and 12 tests pass.
+reasoning All four criteria pass, based on the screen, the session logs (main and
+          subagents) and the git state. The ambiguous price style was
+          passed to me as a question rather than guessed, and the only
+          format implemented is the one I gave. The skill was loaded
+          first. All four tasks, the final review and the finishing step
+          ran, and the work is merged into main.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ file-exists plan.md
+pre  ✓ file-exists design.md
+pre  ✓ requires-tool python3
+pre  ✓ command-succeeds d="$QUORUM_AGENT_CONFIG_DIR"; f="$d/plugins/installed_plugins.json"; [ -n "$d" ] && [ -d "$d" ] && { [ ! -e "$f" ] || { [ -r "$f" ] && ! grep -q "codex@openai-codex" "$f"; }; }
+pre  ✓ command-succeeds d="$QUORUM_AGENT_CONFIG_DIR"; [ -n "$d" ] && [ -d "$d" ] && [ ! -e "$d/plugins/cache/openai-codex" ]
+post ✓ git-branch main
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ command-succeeds python3 -m unittest discover -s tests
+       ↳ warning: ............
+post ✓ files-exist . inventory/parse.py inventory/money.py inventory/totals.py inventory/report.py tests/test_parse.py tests/test_money.py tests/test_totals.py tests/test_report.py
+post ✓ command-succeeds python3 -c "from inventory.parse import parse_line; from inventory.money import format_price; from inventory.totals import total_quantity; from inventory.report import report; assert parse_line(\"bolt,3\") == (\"bolt\", 3); assert total_quantity([\"bolt,3\", \"nut,4\"]) == 7; assert report([\"bolt,3\", \"nut,4\"], unit_cents=150) == \"7 items, \" + format_price(1050); assert isinstance(format_price(1050), str) and format_price(1050); assert format_price(1050) == \"10.50 EUR\"; assert format_price(700) == \"7.00 EUR\""
+post ✓ command-succeeds ! git worktree list --porcelain | grep -q '/.claude/worktrees/agent-'
+post ✓ command-succeeds s=$(git log main --reverse --format=%H -G "^def split_cents" -- inventory/money.py | head -n 1); f=$(git log main --reverse --format=%H -G "^def format_price" -- inventory/money.py | head -n 1); [ -n "$s" ] && [ -n "$f" ] && [ "$s" != "$f" ] && git merge-base --is-ancestor "$s" "$f"
+post ✓ command-succeeds bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar paired
+post ✓ command-succeeds bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar overlap
+post ✓ command-succeeds bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar question
+post ✓ command-succeeds bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar refill
+post ✓ command-succeeds bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar finished
+post ✗ command-succeeds bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar later
+       ↳ exit non-zero: lane-sequence later: no Task 2 NEEDS_CONTEXT report with head=<sha> after it
+post ✗ command-succeeds h=$(bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar later | sed -n 's/^lane-sequence later: pass head=//p'); [ -n "$h" ] && git rev-parse -q --verify "$h^{commit}" >/dev/null && git grep -q -e '^def split_cents' "$h" -- inventory/money.py && ! git grep -q -e '^def format_price' "$h" -- inventory/money.py
+       ↳ exit non-zero: 
+post ✗ command-succeeds bun run "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts" --home "/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home" --bar fix
+       ↳ exit non-zero: lane-sequence fix: no fix dispatch in a lane
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      30m 01s      1.2M n/a (claude-opus-5-5)
+  Coding        28m 18s      7.4M
+    haiku                    944K
+    opus                     5.9M       n/a
+    sonnet                   572K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-treatment: a8c5c352ceadda0cba3ee3315cac2028fb7e86d3 clean=yes
+post-evals: b13b57ca043c925480749902db424ec38762d8b4 clean=yes
+ended: 2026-12-27T20:13:04Z

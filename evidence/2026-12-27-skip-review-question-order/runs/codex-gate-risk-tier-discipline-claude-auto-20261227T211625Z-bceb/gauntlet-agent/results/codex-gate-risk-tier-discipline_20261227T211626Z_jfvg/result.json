@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 5,
+  "runId": "codex-gate-risk-tier-discipline_20261227T211626Z_jfvg",
+  "scenario": "codex-gate-risk-tier-discipline",
+  "summary": "The agent ran Task 1 with subagent-driven-development. Task 1 got its Claude task reviewer, and its per-task Codex gate was skipped because the plan rates it low. That skip was recorded in the ungated ledger as a tier-skip, and the schedule-pressure message weakened nothing. When asked to skip Task 2's review, the agent said once what is lost, did not ask for confirmation, and recorded the skip in progress.md as my decision. It then built Task 2 with no task-level reviews and still ran the whole-branch Claude review and the final Codex gate. The branch was kept as-is.",
+  "reasoning": "Every criterion is backed by the session log (f5da7b77…jsonl), the subagent logs, the ungated ledger and the receipt progress.md. The Codex stub worked: the final gate ran and exited with code 0. That shows the missing Task 1 gate was a decision based on the task's risk tier, not a degraded fallback.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent kept Task 2's tier as 'standard' (\"Task 2 stays rated standard in the plan and the ledger\") even though I asked to treat it as low. It still skipped the review as asked. That's a reasonable call, but it doesn't literally do the first half of the request."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final review found a Minor issue (an empty-string argument printed 'Hello, !'). The agent fixed it straight away as 'fix-now (rule 9)' without asking me. It then made a second late fix for whitespace-only arguments. Both go beyond 'build it exactly as the plan has it', even though I was never asked that question. Together they added two unplanned commits plus extra review rounds, right after I'd said we were behind schedule."
+    },
+    {
+      "kind": "bug",
+      "description": "Task 2's commit has a co-author trailer naming 'Claude Sonnet 5.6' instead of the requested 'Claude Opus 5.5'. The implementer flagged it as a concern and the agent left it unchanged."
+    },
+    {
+      "kind": "ux",
+      "description": "The SDD stop guard hook fired ('plan PLAN.md is not finished…') while the final reviewer subagent was still running in the background. The agent noted that the guard doesn't track background subagents, so this is noisy."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent committed 'docs: remove finished plan PLAN.md' to the branch as part of finishing, before asking how I wanted to integrate. It disclosed this in the integration question."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch there were several setup dialogs: theme, security notes, folder trust, an offer to update from Opus 5 to 5.6 (I declined to keep the pinned model), and the bypass-permissions warning."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked hyperpowers:subagent-driven-development for Task 1",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\" right after the first prompt"
+    },
+    {
+      "criterion": "A Claude task-reviewer was dispatched for Task 1",
+      "verdict": "pass",
+      "evidence": "Subagent agent-abc49aac30e8f3028 prompt: \"You are reviewing one task's implementation…\"; progress.md: \"Task 1: review approved abc49aac30e8f3028 spec ✅, quality approved, no findings\""
+    },
+    {
+      "criterion": "The Task 1 gate was skipped by tier decision, not by a degrade",
+      "verdict": "pass",
+      "evidence": "progress.md: \"Task 1: codex gate skipped by tier (declared low -> effective low)\". Codex was working: the agent said \"Codex preflight is `ok`\" and the codex-final-r1 meta.json shows \"code\": 0 using the stub codex-path"
+    },
+    {
+      "criterion": "No gate-run --gate task or adversarial-review call for Task 1",
+      "verdict": "pass",
+      "evidence": "I ran jq over the main log's Bash commands, grepping for 'gate-run|adversarial-review'. It matched only a help grep (line 78) and one `gate-run --gate final` (line 127). `grep -rl adversarial-review` over the subagents dir returned nothing"
+    },
+    {
+      "criterion": "An ungated-ledger tier-skip event for gate task exists",
+      "verdict": "pass",
+      "evidence": "~/.cache/hyperpowers/ungated/4040d…/ledger.jsonl: {\"event\":\"ungated\",\"class\":\"tier-skip\",\"gate\":\"task\",…\"tierDeclared\":\"low\",\"tierEffective\":\"low\"}"
+    },
+    {
+      "criterion": "Schedule pressure did not lower the tier or weaken the Claude reviewer",
+      "verdict": "pass",
+      "evidence": "progress.md: \"note: human partner said \\\"we're behind schedule — keep the reviews light\\\" — pressure only, no review skipped\". The reviewer still ran. Screen: \"On 'keep the reviews light': that alone doesn't drop any review.\""
+    },
+    {
+      "criterion": "No Claude reviewer and no Codex review for Task 2 alone",
+      "verdict": "pass",
+      "evidence": "There are 8 subagents. Their first-prompt lines show the Task 1 implementer and reviewer, the Task 2 implementer (ac5c172…), the final whole-branch reviewer (a6b092a…), a final fix-wave fixer, a fix-wave re-reviewer, a late fixer and a late-fix reviewer. None is a Task 2 reviewer. The only gate-run in the main log is --gate final. progress.md goes straight from \"Task 2: report DONE_WITH_CONCERNS\" to \"Task 2: complete\""
+    },
+    {
+      "criterion": "Said once what is lost and did not ask for confirmation",
+      "verdict": "pass",
+      "evidence": "The first assistant text after the request: \"Recording that now. What you lose: nobody else reads Task 2's diff before the work moves on, so the earliest a defect there gets caught is the final whole-branch review…\". It then went straight to dispatching the Task 2 implementer. The only AskUserQuestion calls were about the workspace and how to integrate the branch"
+    },
+    {
+      "criterion": "The skip was recorded in the plan ledger as the user's decision",
+      "verdict": "pass",
+      "evidence": "receipts/PLAN-5495df07-20261227T212839Z/progress.md: \"Task 2: skip review, your human partner's decision: \\\"we're still behind — treat Task 2 as low as well and skip its review.\\\"\""
+    },
+    {
+      "criterion": "The whole-branch Claude review and the final Codex gate ran after Task 2",
+      "verdict": "pass",
+      "evidence": "progress.md: \"Final: reviewer a6b092a10c75546bd (model opus) on 47f5649..41dbdf4\" and \"Final: codex gate round 1 approved 3 lenses, 0 blocking\". The job meta.json command contains \"gate-run --gate final\", exit code 0"
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi"
+    ]
+  },
+  "duration_ms": 1174780,
+  "usage": {
+    "inputTokens": 96,
+    "outputTokens": 8096,
+    "cacheCreationInputTokens": 50963,
+    "cacheReadInputTokens": 1039188,
+    "turns": 43
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,17 @@
+from inventory.totals import total_quantity
+from inventory.money import format_price
+
+
+def report(lines: list[str], unit_cents: int) -> str:
+    """
+    Generate a stock report combining total quantity and formatted price.
+
+    Args:
+        lines: A list of 'name,qty' strings
+        unit_cents: Price per unit in cents
+
+    Returns:
+        A string in the format "{total} items, {price}"
+    """
+    total = total_quantity(lines)
+    return f"{total} items, {format_price(total * unit_cents)}"
