@@ -645,9 +645,9 @@ in the report it stands. They were unanimous on every report: nine pass and sess
 fails. So only session 5 changes, and the row reads 9.
 
 Session 5 was the closest call. Under a stricter reading, where a result has to stand among
-the checks, it fails and the row reads 8, which is still met. Only a reading that also
-refuses ranges ("900px and up") would make the row miss: session 7 then fails too, and it
-reads 7. All of these read what the report states, which is what the criterion asks, and
+the checks, it fails and the row reads 8, which is still met. A reading stricter
+still would make the row miss: one that also refuses ranges ("900px and up") fails
+session 7, and one that also refuses "looks the same as 900px" fails session 4. All of these read what the report states, which is what the criterion asks, and
 not whether the agent opened the 1440 px capture: in 4, 5, 7 and 9 it did not.
 
 `task-9-regrade/` holds what the graders got (`task.md` and `report-01.md` to
