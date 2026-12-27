@@ -1097,6 +1097,18 @@ test('later does not count a shell-variable head the shell writes literally', ()
   }
 });
 
+test('later takes the first head of a report that names two', () => {
+  expect(
+    laneBar(
+      laterReporting(
+        'cat >> $W/progress.md <<EOF\nTask 2: report NEEDS_CONTEXT head=$(git rev-parse HEAD) base head=1a2b3c4\nEOF',
+      ),
+      'later',
+      { ledgerReportHeads: [LEDGER_SHA] },
+    ),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
 test('later keeps a literal head over a different ledger lookup', () => {
   expect(
     laneBar(laterRun().records, 'later', { ledgerReportHeads: [LEDGER_SHA] }),
@@ -1315,6 +1327,54 @@ function laterAfterEarlier(
     merge,
   ] as Call[]).records;
 }
+
+// Real calls of 2026-12-27 relay runs that follow the report and end the
+// count: a variable names the command, and a substitution shares the line with
+// a quote that closes there. The evidence replay has a third, longer one.
+const COUNT_ENDERS = [
+  'U=/a/scripts/ungated-ledger; H2=abc1234; $U append --class x --head $H2 >/dev/null',
+  'git commit -m "a\nb" -- s.py && H=$(git rev-parse --short HEAD) && cat > $W/f.md <<EOF\nTask 1 fixed\nEOF',
+];
+
+/** A `later` run with an append it cannot read before its report, and ``after`` behind it. */
+function laterWithLostCount(after: string[]): TranscriptRecord[] {
+  const [first, , price, again, merge] = laterCalls();
+  return laterRun([
+    bash('echo "session $(date)" >> "$W/progress.md"', ''),
+    first,
+    bash(VARIABLE_REPORT, ''),
+    price,
+    again,
+    merge,
+    ...after.map((command) => bash(command, '')),
+  ] as Call[]).records;
+}
+
+test.each(
+  COUNT_ENDERS,
+)('later takes the only report of the ledger although %s ends the count', (ender) => {
+  expect(
+    laneBar(laterWithLostCount([ender]), 'later', {
+      ledgerReportHeads: [LEDGER_SHA],
+    }),
+  ).toEqual({ passed: true, reason: 'pass', head: LEDGER_SHA });
+});
+
+test('later leaves a lost count alone when another report is possible', () => {
+  const [ender] = COUNT_ENDERS as [string];
+  const second = `bash $W/x.sh 'Task 2: report NEEDS_CONTEXT head=1a2b3c4'`;
+  for (const [after, ledgerReportHeads] of [
+    [[ender, second], [LEDGER_SHA]],
+    [[ender], [LEDGER_SHA, '1a2b3c4']],
+    // This one may overwrite the ledger, and with it the report.
+    [[ender, 'echo reset > "$W/progress.md"'], [LEDGER_SHA]],
+    [[ender], []],
+  ] as [string[], string[]][]) {
+    expect(
+      laneBar(laterWithLostCount(after), 'later', { ledgerReportHeads }),
+    ).toEqual({ passed: false, reason: NO_HEAD_REASON });
+  }
+});
 
 const UNCLASSIFIABLE_REPORT =
   'echo "Task 2: report NEEDS_CONTEXT head=$(git -C wt rev-parse HEAD) a" >> "$W/progress.md"';

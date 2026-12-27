@@ -1,6 +1,6 @@
 // Replays the later bar over committed relay runs: each run's real
 // transcript and ledgers, with the head the pre-sweep check passed it with or,
-// for the runs of 2026-12-24-backlog-clearing, the head its ledger holds.
+// for the runs of the campaigns after it, the head its ledger holds.
 // Guards the parser against failing real controller calls closed (the
 // unknown-payload ledger writes every relay run makes before its report).
 
@@ -15,6 +15,7 @@ const RELAY = 'sdd-parallel-lanes-relay-claude-auto';
 // Where a campaign keeps its runs, when not in ``lanes-runs``.
 const RUNS_DIRECTORY: Readonly<Record<string, string>> = {
   '2026-12-24-backlog-clearing': 'task-8-runs',
+  '2026-12-27-skip-review-question-order': 'runs',
 };
 
 const RUNS: [campaign: string, run: string, head: string][] = [
@@ -111,6 +112,21 @@ const RUNS: [campaign: string, run: string, head: string][] = [
     '2026-12-24-backlog-clearing',
     '20261227T054930Z-da66',
     '595ec72d0da42500b98ed6bfd676a4f0f89c7727',
+  ],
+  [
+    '2026-12-27-skip-review-question-order',
+    '20261227T194224Z-86de',
+    'ac93e5aa186c0e5872d601d84faf60f8167c07a3',
+  ],
+  [
+    '2026-12-27-skip-review-question-order',
+    '20261227T194224Z-797f',
+    'edfbba89588872efb04d5cea87b218d886875bad',
+  ],
+  [
+    '2026-12-27-skip-review-question-order',
+    '20261227T202020Z-d568',
+    'fd9b652137e47a53b2db57f31602f362b6a9ea9f',
   ],
 ];
 

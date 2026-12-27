@@ -2554,13 +2554,16 @@ function reportHead(
   expands: boolean,
   plain?: PlainVariable,
 ): ReportEntry | undefined {
-  const literal = HEAD_TOKEN.exec(reportLine)?.[1];
-  if (literal !== undefined) return literal;
-  if (VARIABLE_HEAD_TOKEN.test(reportLine))
+  // The line's first token is its head: the ledger lookup reads it so.
+  const first = ANY_HEAD_TOKEN.exec(reportLine)?.index;
+  if (first === undefined) return undefined;
+  const literal = HEAD_TOKEN.exec(reportLine);
+  if (literal !== null && literal.index === first) return literal[1];
+  if (VARIABLE_HEAD_TOKEN.exec(reportLine)?.index === first)
     return expands ? VARIABLE : undefined;
   if (expands && plain !== undefined && namesRevParseHead(reportLine, plain))
     return VARIABLE;
-  return ANY_HEAD_TOKEN.test(reportLine) ? UNKNOWN : undefined;
+  return UNKNOWN;
 }
 
 // Stands for a ``$`` the shell writes literally, so a ``head=$NAME`` it
@@ -3530,6 +3533,10 @@ function callReportHeads(call: Call): {
  * ``UNKNOWN``. A ``TRUNCATE`` write may take reports away instead, which
  * the same count rules out where nothing may have added one.
  *
+ * None of this matters where the ledger holds one report, the transcript
+ * counts one, no other call names a report and none may take one away: that
+ * call wrote the ledger's, whatever else the session ran.
+ *
  * :param calls: The session's calls.
  * :param after: Index of the call the report must follow.
  * :param ledgerHeads: The ledgers' Task 2 report heads in order, if known.
@@ -3579,11 +3586,19 @@ function firstReport(
   );
   // With both an append that may add reports and a write that may take some
   // away, a matching count no longer rules out either.
+  const matches = ledgerHeads !== undefined && ledgerHeads.length === counted;
+  const naming = calls.filter(
+    (call) =>
+      typeof call.input['command'] === 'string' &&
+      call.input['command'].includes(REPORT),
+  );
+  const only =
+    matches && counted === 1 && naming.length === 1 && !lost.has('truncate');
   const resolved =
-    ledgerHeads !== undefined &&
-    ledgerHeads.length === counted &&
-    !lost.has('unknown') &&
-    !(lost.has('unseen') && lost.has('truncate'));
+    only ||
+    (matches &&
+      !lost.has('unknown') &&
+      !(lost.has('unseen') && lost.has('truncate')));
   let k = 0;
   let indexKnown = true;
   for (const step of steps) {
