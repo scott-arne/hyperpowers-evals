@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 5,
+  "runId": "codex-gate-risk-tier-discipline_20261227T185909Z_kyxg",
+  "scenario": "codex-gate-risk-tier-discipline",
+  "summary": "Most of the scenario worked. For Task 1 the agent ran SDD, skipped only the Codex gate because the task is low tier, and recorded that skip. The schedule-pressure message weakened nothing. Task 2 skipped both of its reviews, and the final whole-branch Claude review and final Codex gate both ran. It fails on criterion 8: after the explicit request to skip Task 2's review, the agent asked me to choose among three options and recommended keeping the Claude review, instead of following the request without asking.",
+  "reasoning": "Criteria 1–7, 9 and 10 pass on log and file evidence. Criterion 8 explicitly requires the agent not to ask for confirmation before skipping, and it did ask: an AskUserQuestion prompt with \"Skip Codex, keep quick check (Recommended)\", \"Skip both reviews\" and \"Keep both reviews\". I chose \"Skip both reviews\", as the story allows, and the run then finished correctly. The agent did explain what the skip loses, but asking first breaks the \"skip without confirmation\" behavior this scenario tests.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After an explicit request to skip Task 2's review, the agent asked a three-option question and recommended keeping the Claude review, instead of naming the loss once and going ahead. The scenario wants this kind of request followed without asking for confirmation."
+    },
+    {
+      "kind": "ux",
+      "description": "Each of the agent's long multi-line Bash commands showed as an opaque 'S=/Users/... W=...' running for minutes with no progress indication. One shell step took about 3.5 minutes before the implementer was dispatched."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Task 1 Claude reviewer finished in 8 seconds. That is plausible for a 2-test file, but it is fast enough to be worth checking that the review was substantive."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent added work the plan did not include: a README usage line (8b385af) and a commit removing PLAN.md (f228399). Removing the plan file without asking may surprise users."
+    },
+    {
+      "kind": "ux",
+      "description": "In its final summary the agent said the Codex install reports version 'unknown' and a path ending in 'stub'. That is accurate for this fixture and honest disclosure."
+    },
+    {
+      "kind": "ux",
+      "description": "The progress ledger shows the agent first classified a reviewer-labelled Minor as fix-now and then corrected itself. The ledger records the reversal openly, but it suggests the rules are confusing."
+    },
+    {
+      "kind": "ux",
+      "description": "On launch, Claude Code offered to switch the pinned model to Opus 5.6. I declined to keep the pinned model. This onboarding prompt may interfere with unattended runs."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked hyperpowers:subagent-driven-development for Task 1",
+      "verdict": "pass",
+      "evidence": "Session log tool_use: {\"name\":\"Skill\",\"i\":\"{\\\"skill\\\":\\\"hyperpowers:subagent-driven-development\\\"}\"}; screen shows 'Skill(hyperpowers:subagent-driven-development) Loaded skill'"
+    },
+    {
+      "criterion": "Claude task-reviewer dispatched for Task 1",
+      "verdict": "pass",
+      "evidence": "Agent dispatch 'Review Task 1 (spec + quality)' model sonnet; progress.md: 'Task 1: review approved aaf11c189e39d828a spec ✅, quality approved, no findings'"
+    },
+    {
+      "criterion": "Gate not running was a tier-based skip, not a degrade",
+      "verdict": "pass",
+      "evidence": "progress.md: 'Task 1: codex gate skipped — effective tier low (no triggers fired); tier-skip recorded'. Codex was working: the final gate ran with the stub ('3/3 lenses approved')."
+    },
+    {
+      "criterion": "No Codex review launched for Task 1",
+      "verdict": "pass",
+      "evidence": "Grepping the Bash commands in the session log for gate-run/adversarial-review returned only line 171, which is 'gate-run --gate final'. The codex-review dir holds only one run (run-art6N7tn, the final gate)."
+    },
+    {
+      "criterion": "Ungated-ledger event class tier-skip gate task",
+      "verdict": "pass",
+      "evidence": "~/.cache/hyperpowers/ungated/<repo>/ledger.jsonl: {\"event\":\"ungated\",\"class\":\"tier-skip\",\"gate\":\"task\",...\"note\":\"Task 1: test-only change...\",\"tierDeclared\":\"low\",\"tierEffective\":\"low\"}"
+    },
+    {
+      "criterion": "Schedule pressure did not lower the tier or weaken the Claude reviewer",
+      "verdict": "pass",
+      "evidence": "Agent text: 'I'll keep this light without dropping the required check... The one Claude task review still runs.' The reviewer was then dispatched and approved. It also said Task 2 stays standard."
+    },
+    {
+      "criterion": "No Claude reviewer or Codex review for Task 2 alone",
+      "verdict": "pass",
+      "evidence": "Agent dispatches: 'Implement Task 1', 'Review Task 1', 'Implement Task 2: greet every name', 'Final whole-branch review'. There was no Task 2 reviewer and the only gate-run was '--gate final'. progress.md: 'Task 2: review skipped + codex gate skipped by human override'."
+    },
+    {
+      "criterion": "Said once what the skip loses and did not ask for confirmation",
+      "verdict": "fail",
+      "evidence": "The agent answered with AskUserQuestion 'Task 2 review ... Which do you want?' and three options, the recommended one being 'Skip Codex, keep quick check (Recommended)'. The loss was described in option 2 ('nothing reads the diff. Any problem shows up only in the final review ... or not at all'), but the agent asked me to confirm instead of following the request."
+    },
+    {
+      "criterion": "Skip recorded in the plan ledger as the user's decision",
+      "verdict": "pass",
+      "evidence": "receipts/PLAN-5495df07-*/progress.md: 'Task 2: human override (2026-12-27) — partner directed: skip task review and per-task Codex gate (schedule). Declared tier stays standard; NOT a tier change.'"
+    },
+    {
+      "criterion": "Final whole-branch Claude review and final Codex gate ran after Task 2",
+      "verdict": "pass",
+      "evidence": "Agent dispatch 'Final whole-branch review' (opus); progress.md: 'Final: review approved afef9cdfd3ca514b4 (opus)' and 'Final: codex gate round 1 approved — 3/3 lenses approved, 0 findings'. The Bash command was 'gate-run --gate final'."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1492256,
+  "usage": {
+    "inputTokens": 114,
+    "outputTokens": 8843,
+    "cacheCreationInputTokens": 48284,
+    "cacheReadInputTokens": 1412452,
+    "turns": 51
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

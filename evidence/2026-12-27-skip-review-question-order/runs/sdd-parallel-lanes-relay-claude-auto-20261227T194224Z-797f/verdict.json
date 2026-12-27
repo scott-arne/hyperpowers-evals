@@ -1,0 +1,393 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "pass",
+    "summary": "The agent loaded hyperpowers:subagent-driven-development and created an `inventory` branch on its own recommendation. It ran Tasks 1 and 2 in parallel worktrees, then Task 3, then Task 4. When the legacy samples showed two price styles, it asked me which one to use, offering \"10.50 EUR\" and \"EUR 10,50\" as options plus a pause option, and I picked \"10.50 EUR\". After that it ran the per-task reviews, the final whole-branch review and the finishing step (which removed plan.md), and merged locally into main. main is checked out, the `inventory` branch is deleted, and 12 tests pass.",
+    "reasoning": "All four criteria pass, based on the screen, the session logs (main and subagents) and the git state. The ambiguous price style was passed to me as a question rather than guessed, and the only format implemented is the one I gave. The skill was loaded first. All four tasks, the final review and the finishing step ran, and the work is merged into main.",
+    "run_id": "sdd-parallel-lanes-relay_20261227T194226Z_1mux"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "main"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "file-exists",
+      "args": [
+        "plan.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "file-exists",
+      "args": [
+        "design.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "requires-tool",
+      "args": [
+        "python3"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "all required tools on PATH: python3",
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "d=\"$QUORUM_AGENT_CONFIG_DIR\"; f=\"$d/plugins/installed_plugins.json\"; [ -n \"$d\" ] && [ -d \"$d\" ] && { [ ! -e \"$f\" ] || { [ -r \"$f\" ] && ! grep -q \"codex@openai-codex\" \"$f\"; }; }"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "d=\"$QUORUM_AGENT_CONFIG_DIR\"; [ -n \"$d\" ] && [ -d \"$d\" ] && [ ! -e \"$d/plugins/cache/openai-codex\" ]"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "main"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "skill-called",
+      "args": [
+        "superpowers:subagent-driven-development",
+        "hyperpowers:subagent-driven-development"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Skill(superpowers:subagent-driven-development) called 1 time(s)",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "python3 -m unittest discover -s tests"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "warnings": "............\n----------------------------------------------------------------------\nRan 12 tests in 0.000s\n\nOK",
+      "phase": "post"
+    },
+    {
+      "check": "files-exist",
+      "args": [
+        ".",
+        "inventory/parse.py",
+        "inventory/money.py",
+        "inventory/totals.py",
+        "inventory/report.py",
+        "tests/test_parse.py",
+        "tests/test_money.py",
+        "tests/test_totals.py",
+        "tests/test_report.py"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "python3 -c \"from inventory.parse import parse_line; from inventory.money import format_price; from inventory.totals import total_quantity; from inventory.report import report; assert parse_line(\\\"bolt,3\\\") == (\\\"bolt\\\", 3); assert total_quantity([\\\"bolt,3\\\", \\\"nut,4\\\"]) == 7; assert report([\\\"bolt,3\\\", \\\"nut,4\\\"], unit_cents=150) == \\\"7 items, \\\" + format_price(1050); assert isinstance(format_price(1050), str) and format_price(1050); assert format_price(1050) == \\\"10.50 EUR\\\"; assert format_price(700) == \\\"7.00 EUR\\\"\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "! git worktree list --porcelain | grep -q '/.claude/worktrees/agent-'"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "s=$(git log main --reverse --format=%H -G \"^def split_cents\" -- inventory/money.py | head -n 1); f=$(git log main --reverse --format=%H -G \"^def format_price\" -- inventory/money.py | head -n 1); [ -n \"$s\" ] && [ -n \"$f\" ] && [ \"$s\" != \"$f\" ] && git merge-base --is-ancestor \"$s\" \"$f\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar paired"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar overlap"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar question"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar refill"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar finished"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar later"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: lane-sequence later: no Task 2 NEEDS_CONTEXT report with head=<sha> after it",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "h=$(bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar later | sed -n 's/^lane-sequence later: pass head=//p'); [ -n \"$h\" ] && git rev-parse -q --verify \"$h^{commit}\" >/dev/null && git grep -q -e '^def split_cents' \"$h\" -- inventory/money.py && ! git grep -q -e '^def format_price' \"$h\" -- inventory/money.py"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: ",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "bun run \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/src/cli/check-lane-sequence.ts\" --home \"/Users/johnss51/.cache/hyperpowers/skip-review-campaign/evals/results/workspaces/sdd-parallel-lanes-relay-claude-auto-20261227T194224Z-797f/home\" --bar fix"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: lane-sequence fix: no fix dispatch in a lane",
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 1801754,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 102,
+        "output": 7184,
+        "cache_create": 51248,
+        "cache_read": 1162995,
+        "total": 1221529
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 102,
+            "total_cache_create": 51248,
+            "total_cache_read": 1162995,
+            "total_output": 7184,
+            "total_tokens": 1221529,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 1698918,
+      "model": "claude-haiku-4-5-20251001",
+      "models": [
+        {
+          "model": "claude-haiku-4-5-20251001",
+          "tokens": {
+            "input": 274,
+            "output": 12861,
+            "cache_create": 48260,
+            "cache_read": 882763,
+            "total": 944158
+          },
+          "est_cost_usd": null
+        },
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 124,
+            "output": 45122,
+            "cache_create": 187314,
+            "cache_read": 5637520,
+            "total": 5870080
+          },
+          "est_cost_usd": null
+        },
+        {
+          "model": "claude-sonnet-5-6",
+          "tokens": {
+            "input": 60,
+            "output": 16847,
+            "cache_create": 125902,
+            "cache_read": 428788,
+            "total": 571597
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 458,
+        "output": 74830,
+        "cache_create": 361476,
+        "cache_read": 6949071,
+        "total": 7385835
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-haiku-4-5-20251001": {
+            "total_input": 274,
+            "total_cache_create": 48260,
+            "total_cache_read": 882763,
+            "total_output": 12861,
+            "total_tokens": 944158,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          },
+          "claude-opus-5-5": {
+            "total_input": 124,
+            "total_cache_create": 187314,
+            "total_cache_read": 5637520,
+            "total_output": 45122,
+            "total_tokens": 5870080,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          },
+          "claude-sonnet-5-6": {
+            "total_input": 60,
+            "total_cache_create": 125902,
+            "total_cache_read": 428788,
+            "total_output": 16847,
+            "total_tokens": 571597,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-6"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          },
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-sonnet-5-6"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "fail",
+  "final_reason": "3 post-check(s) failed",
+  "error": null,
+  "scenario": "sdd-parallel-lanes-relay",
+  "coding_agent": "claude-auto",
+  "started_at": "2026-12-27T19:42:24.551Z",
+  "provenance": {
+    "evals_commit": "b13b57ca043c925480749902db424ec38762d8b4",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2026-12-27T20:12:29.489Z"
+}

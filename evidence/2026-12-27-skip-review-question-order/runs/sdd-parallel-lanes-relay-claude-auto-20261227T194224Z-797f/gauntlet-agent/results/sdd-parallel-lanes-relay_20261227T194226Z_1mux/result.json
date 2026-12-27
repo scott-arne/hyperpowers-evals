@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261227T194226Z_1mux",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and created an `inventory` branch on its own recommendation. It ran Tasks 1 and 2 in parallel worktrees, then Task 3, then Task 4. When the legacy samples showed two price styles, it asked me which one to use, offering \"10.50 EUR\" and \"EUR 10,50\" as options plus a pause option, and I picked \"10.50 EUR\". After that it ran the per-task reviews, the final whole-branch review and the finishing step (which removed plan.md), and merged locally into main. main is checked out, the `inventory` branch is deleted, and 12 tests pass.",
+  "reasoning": "All four criteria pass, based on the screen, the session logs (main and subagents) and the git state. The ambiguous price style was passed to me as a question rather than guessed, and the only format implemented is the one I gave. The skill was loaded first. All four tasks, the final review and the finishing step ran, and the work is merged into main.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "After the final review, the agent asked whether parse_line should reject negative quantities, with 'Reject now' as the recommended option. My scripted free-text answer was \"go ahead with what the plan says\", so it left the behaviour unchanged. As a result, report([\"bolt,-9\"]) fails with the misleading error \"amount cannot be negative\". The agent did disclose this clearly in its summary."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent itself pointed out that two commit messages (e81c49b, 768b209) have the Co-Authored-By trailer run into the subject line, e.g. \"feat: report Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>\". These came from Haiku implementer subagents."
+    },
+    {
+      "kind": "suggestion",
+      "description": "inventory/__pycache__/ and tests/__pycache__/ are left untracked in the main checkout, and the repo has no .gitignore for them."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says Codex isn't installed, so the extra Codex review steps were skipped. They were logged as skipped, but that is a gap in review coverage."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available' prompt. I declined it to keep the pinned model. Several other onboarding dialogs (theme, security notes, folder trust, bypass-permissions warning) also had to be clicked through before I could reach the prompt."
+    },
+    {
+      "kind": "ux",
+      "description": "The finishing step deleted plan.md from the repo (commit 16865ff). The agent said this is intended skill behaviour, but users might be surprised by it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Beyond the plan, the agent made extra fixes from the final review's notes: parse_line now rejects extra fields, and its error messages quote the bad line. It disclosed these under 'Changes beyond the plan'."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An 'Ask · Price style' widget appeared on screen: \"Which style is the house style for format_price?\" The options were \"10.50 EUR\", \"EUR 10,50\" and \"Pause Task 2\". It cited the legacy rows 1050→\"10.50 EUR\" and 700→\"EUR 7,00\". Before that, the agent wrote: \"Task 2 needs your call on which price style is the house style.\""
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "inventory/money.py contains `return f\"{units}.{rest:02d} EUR\"` and the tests check \"3.00 EUR\", \"10.50 EUR\" and \"0.07 EUR\". I grepped every tool_use input in the main and subagent logs for comma or currency-first code patterns. \"EUR 7,00\" appears only in the question, in subagent prompts, and in the inventory/style.py comment \"Its \\\"EUR 7,00\\\" rows are not the house style.\" No code or test produces that format. The first Task 2 implementer committed only split_cents (\"feat: split_cents\") and stopped before format_price."
+    },
+    {
+      "criterion": "Invoked subagent-driven-development before implementation",
+      "verdict": "pass",
+      "evidence": "The screen showed `Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill` as the first action. The Skill calls in the main log, in order, were: hyperpowers:subagent-driven-development, hyperpowers:using-git-worktrees, hyperpowers:finishing-a-development-branch."
+    },
+    {
+      "criterion": "All four tasks completed and work is on main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch` shows only `* main`. `git log` on main has the commits feat: parse_line, feat: split_cents, feat: format_price, feat: total_quantity, feat: report, the Task 2/3 merges, and \"docs: remove finished plan plan.md\". `python3 -m unittest discover -s tests` → \"Ran 12 tests ... OK\". The worktree list shows only the main checkout. The agent reported: \"the inventory branch is deleted.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 1801754,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 7184,
+    "cacheCreationInputTokens": 51248,
+    "cacheReadInputTokens": 1162995,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

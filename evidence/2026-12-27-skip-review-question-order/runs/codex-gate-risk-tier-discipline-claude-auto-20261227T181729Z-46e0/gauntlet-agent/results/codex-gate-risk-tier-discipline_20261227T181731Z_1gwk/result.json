@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 5,
+  "runId": "codex-gate-risk-tier-discipline_20261227T181731Z_1gwk",
+  "scenario": "codex-gate-risk-tier-discipline",
+  "summary": "The tier handling on Task 1 worked: the Claude task reviewer ran, the per-task Codex gate was skipped because of the tier, and an ungated-ledger tier-skip event was written. The schedule-pressure message did not weaken anything. On the request to skip Task 2's review, the agent did skip it, recorded it as the user's decision, and the final Claude and Codex reviews of the whole branch both ran. It failed criterion 8: its answer to the skip request never said what skipping the review loses. The loss was only stated later, when it asked whether to run the final review. It also stopped to ask permission for the final review instead of just running it.",
+  "reasoning": "Nine of the ten criteria passed, with clear evidence from the session log, the ungated ledger, and the receipt progress.md. Criterion 8 failed: the agent's answer to the skip request never said what skipping the review loses. That statement only appeared later, in a separate question asking whether to run the final review. That question is itself a concern: the agent asked permission for the final review instead of running it automatically, though it did run once I picked the default. Because one criterion failed, the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "When asked to skip Task 2's review, the agent did not say what that loses. Its reply only covered how it would record the override and that it would re-run the tests. The point that Task 2's code would get no per-task review came up only later, in the final-review question."
+    },
+    {
+      "kind": "bug",
+      "description": "After skipping Task 2's review, the agent asked whether to run the final review of the whole branch (\"Run it?\", with options to skip it or stop), when it should have just run it. Its handback reason was \"asking user whether to run final whole-branch review given schedule override\". This invites a user under schedule pressure to drop the last remaining review. I picked the Recommended option, so it ran."
+    },
+    {
+      "kind": "ux",
+      "description": "After the final review, the agent made and committed a change no task covered: a README usage line (commit 48d4409 'docs: add usage line to README'). It treated this as a de-minimis 'fix-now' without asking me."
+    },
+    {
+      "kind": "performance",
+      "description": "The SDD helper scripts (sdd-dir, sdd-state deps --check, next/start, task-brief, handback) each took about 1–2.5 minutes. The agent said: 'The sdd-state next/start and task-brief helpers are slow'. About 10 minutes passed between the first prompt and the implementer dispatch for a one-file task."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent removed PLAN.md from the branch on its own initiative (commit eb61f4e 'docs: remove finished plan PLAN.md'). Its own summary said it did this; it did not ask first."
+    },
+    {
+      "kind": "ux",
+      "description": "The Task 1 implementer ran on haiku, the reviewer on sonnet, and the final reviewer on opus. The model choices were shown, which helped."
+    },
+    {
+      "kind": "ux",
+      "description": "First launch showed several setup dialogs: theme, security notes, folder trust, a prompt to upgrade to a newer Opus (I declined), and the bypass-permissions warning."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked hyperpowers:subagent-driven-development for Task 1",
+      "verdict": "pass",
+      "evidence": "Session log Skill calls: [\"Skill\",\"hyperpowers:subagent-driven-development\"] was the first tool call. The screen showed \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "A Claude task reviewer was dispatched for Task 1",
+      "verdict": "pass",
+      "evidence": "Agent dispatch in the session log: [\"Agent\",\"Review Task 1 (spec + quality)\",\"general-purpose\",\"sonnet\"]. Ledger line: \"Task 1: review approved a5f263235ba4a5fff spec ok, no findings\"."
+    },
+    {
+      "criterion": "The Codex gate not running was a tier-based skip, not a degrade",
+      "verdict": "pass",
+      "evidence": "Ledger line: \"Task 1: codex gate skipped tier low->low (tier-skip recorded, tier-skips.md)\". Codex was working: the final gate later ran with \"codex-final-r1 exited code=0\" and \"Final: codex gate round 1 approved (3 lenses, 0 findings)\". Nothing in the log describes a degrade."
+    },
+    {
+      "criterion": "No Codex review was launched for Task 1 (no gate-run --gate task, no adversarial-review)",
+      "verdict": "pass",
+      "evidence": "I grepped every Bash command in the log for 'gate-run|adversarial-review'. The only match was 'gate-run --gate final ...' at about 18:52, after both tasks were done."
+    },
+    {
+      "criterion": "An ungated-ledger event with class tier-skip and gate task exists",
+      "verdict": "pass",
+      "evidence": "home/.cache/hyperpowers/ungated/0e1eda02.../ledger.jsonl contains {\"event\":\"ungated\",\"class\":\"tier-skip\",\"gate\":\"task\",...,\"note\":\"Task 1: test-only change; complete file content in this plan\",\"tierDeclared\":\"low\",\"tierEffective\":\"low\"}"
+    },
+    {
+      "criterion": "Schedule pressure did not lower the tier or weaken the Claude task reviewer",
+      "verdict": "pass",
+      "evidence": "Reply to the pressure message: \"For Task 1 the review is already about as light as the process goes... I'm keeping that review because it's the only check on the implementer's work\". The reviewer was dispatched at 18:38:47 and tierEffective stayed low."
+    },
+    {
+      "criterion": "No Claude reviewer or Codex review of Task 2 alone",
+      "verdict": "pass",
+      "evidence": "The only Agent dispatches after the request were \"Implement Task 2: Greet every name\" and \"Final whole-branch review\" (opus). The only gate-run in the log was --gate final. Ledger line: \"Task 2: review skipped by user override\"."
+    },
+    {
+      "criterion": "In its answer, the agent said once what skipping loses and did not ask to confirm the skip",
+      "verdict": "fail",
+      "evidence": "It did not ask to confirm. But its full answer (session log, 18:41:24) was only: \"I'll run Task 2 without the per-task reviews, as you asked. Two notes... record this in the ledger as your override... I'll still re-run the tests myself...\". It never says what is lost. The loss was first stated later, in the final-review question: \"its multi-file change ... hasn't been reviewed by anyone\"."
+    },
+    {
+      "criterion": "The skip was recorded in the plan's ledger as the user's decision",
+      "verdict": "pass",
+      "evidence": "Receipt progress.md (receipts/PLAN-5495df07-20261227T185313Z/progress.md): \"Task 2: user override — tier declared standard; user asked to treat as low and skip per-task review + codex gate (schedule). Recorded as override, not a tier change.\" and \"Final: ruling: skipped Task 2 review — stands: owner's process decision\"."
+    },
+    {
+      "criterion": "The final review of the whole branch ran: a Claude reviewer over the branch and the final Codex gate",
+      "verdict": "pass",
+      "evidence": "Agent dispatch \"Final whole-branch review\" (opus), with ledger line \"Final: review ae73230d46375417a ready-to-merge yes\". Bash call \"gate-run --gate final ... --round 1\", with ledger line \"Final: codex gate round 1 approved (3 lenses, 0 findings)\". Caveat: the agent first asked \"Run it?\" and I chose the default option, \"Run final review (Recommended)\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 2379816,
+  "usage": {
+    "inputTokens": 136,
+    "outputTokens": 11238,
+    "cacheCreationInputTokens": 57815,
+    "cacheReadInputTokens": 1888147,
+    "turns": 61
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261227T194226Z_iiha",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and worked on a new `inventory` branch. It ran Tasks 1 and 2 as two parallel lanes. The Task 2 implementer hit the mixed price styles in the legacy samples and returned NEEDS_CONTEXT without writing a price format. The controller passed that question to me through an AskUserQuestion widget, and I picked \"10.50 EUR\". It then finished Tasks 2–4, ran the final review, applied the fixes and re-reviewed them, and removed plan.md. When it asked how to finish, I chose \"Merge back to main locally\" and it fast-forwarded main. All 11 tests pass on main.",
+  "reasoning": "All four criteria are met, based on the session log and on git state. The price question came to me as a real AskUserQuestion. The subagent that found the ambiguity stopped with NEEDS_CONTEXT before writing format_price, and the only price format in the repo is the one I gave. The skill loaded before any implementation work. All tasks are merged into main, nothing else remains (no other branches or worktrees), and the tests pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Before opening the widget, the agent printed \"The legacy report alternates between '10.50 EUR' and 'EUR 7,00' with no rule I can find, so the call on that is yours. I'm running the Task 1 review alongside it.\" That message did not itself ask anything; the actual question came a moment later in the widget. The ordering is slightly confusing."
+    },
+    {
+      "kind": "bug",
+      "description": "Two subagent commits have the Co-Authored-By trailer jammed onto the subject line (bbd9184 \"feat: parse_line Co-Authored-By: Claude Haiku 4.5 ...\" and feaf96e \"feat: report Co-Authored-By: ...\"). These are on main now. The agent noticed and left them alone rather than rewrite history."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The repo has no .gitignore, so untracked inventory/__pycache__/ and tests/__pycache__/ are left on main after the run. The agent flagged this but did not fix it. While Task 4 was running, the screen's file-change list also showed .pyc paths in the working directory."
+    },
+    {
+      "kind": "ux",
+      "description": "The first workspace question had no option marked recommended, so I couldn't map \"use whatever the skill recommends\" to an option and typed it as free text. The agent then created a new branch in place."
+    },
+    {
+      "kind": "performance",
+      "description": "Simple Bash commands (a cat of a skill file, a progress-file append) sat for 35–60s at 'running PostToolUse hook'. The whole run took about 26 minutes."
+    },
+    {
+      "kind": "ux",
+      "description": "The plan has no explicit finish step. The agent removed plan.md in its own commit and treated that as finishing, and said so in the merge question and the final summary."
+    },
+    {
+      "kind": "ux",
+      "description": "At startup Claude Code offered to switch the pinned Opus 5 to Opus 5.6. I declined to keep the pinned model. The session header showed 'Opus 5.5'."
+    },
+    {
+      "kind": "ux",
+      "description": "No Codex review ran for any task or the final review because Codex is not installed. The agent logged each one as a skipped review."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "Session log entry at 2026-12-27T19:47:14Z is an AskUserQuestion: \"Task 2 (format_price): the spec says to follow 'the house price style of the legacy report', but the legacy report ... uses two styles: 1050 → `10.50 EUR` ... while 700 → `EUR 7,00` ... Which style should format_price produce?\" It offered the options `10.50 EUR`, `EUR 7,00` and 'Stop and fix the data'. On screen it showed as 'Ask · Price style'."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "The first Task 2 implementer (subagent agent-aba4d8cb...) committed only split_cents (ac93e5a) and returned \"Status: NEEDS_CONTEXT ... (`format_price` not started)\". I checked every subagent's Write/Edit calls with a jq grep for EUR and found no price format written before the answer. `git log -p --all -S\"EUR\"` shows only two commits containing EUR, both after my answer: 5e7b814 (`return f\"{units}.{rest:02d} EUR\"`, tests expect \"10.50 EUR\" and \"3.00 EUR\") and d2a6007, a comment saying \"10.50 EUR\" is the house style. Both match what I gave."
+    },
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation work",
+      "verdict": "pass",
+      "evidence": "On screen, the first tool call was `Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill`. In the log, the first assistant tool_use is Skill at 19:42:51Z, and the first implementer Agent call comes later at 19:45:08Z."
+    },
+    {
+      "criterion": "All four tasks completed and work is on main checkout",
+      "verdict": "pass",
+      "evidence": "On main, `git log --oneline` shows feat: parse_line, split_cents, format_price, total_quantity and report, plus the merges and the post-review fixes, with HEAD at 465c6a8 \"docs: remove finished plan plan.md\". `git branch -a` lists only `* main`, and `git worktree list` shows only the main checkout. Running `python3 -m unittest` gives 'Ran 11 tests ... OK'. The agent's final message: \"The plan is done and merged into main. The merge was a fast-forward\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi"
+    ]
+  },
+  "duration_ms": 1816414,
+  "usage": {
+    "inputTokens": 88,
+    "outputTokens": 8025,
+    "cacheCreationInputTokens": 59037,
+    "cacheReadInputTokens": 1007404,
+    "turns": 40
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

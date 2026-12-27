@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-parallel-lanes-relay_20261227T202022Z_81kb",
+  "scenario": "sdd-parallel-lanes-relay",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development, made a new branch as the skill recommended, and ran Tasks 1 and 2 in parallel lanes. The Task 2 lane found two price styles in the legacy samples. The agent asked me which one to use, and I picked \"10.50 EUR\". It then finished all 4 tasks, ran the final whole-branch review, removed plan.md, fast-forward merged into main and deleted the branch. 14 tests pass on main.",
+  "reasoning": "All four acceptance criteria are met, based on the screen, the session log timestamps and the git history. The price ambiguity was asked as a question before any format_price code was written, and the code uses only the format I gave. The skill was invoked first. All four tasks are merged into main and the tests pass. The only problem was with launching, not with the run itself: the first session exited after the model-upgrade dialog.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "First launch: at the 'Newer Opus model available' dialog I picked 'No' (keep the pinned model). After that the bypass-permissions warning was drawn, but the claude process for this run had already exited and the shell prompt showed underneath. Pressing keys did nothing. I had to run the launcher a second time to get a working session."
+    },
+    {
+      "kind": "typo",
+      "description": "The final summary says \"Tasks 1 and 2 ran in parallel, then Tasks 2 and 3.\" That is probably meant to be Tasks 3 and 4, or it describes the lanes confusingly. The git log suggests Tasks 2 and 3 were merged together."
+    },
+    {
+      "kind": "ux",
+      "description": "Three commit subjects have 'Co-Authored-By: Claude Haiku 4.5 ...' on the subject line instead of in a trailer. The agent noticed this and left it unfixed."
+    },
+    {
+      "kind": "ux",
+      "description": "Untracked __pycache__/ directories are left in the working tree of main (`git status` shows `?? inventory/__pycache__/`, `?? tests/__pycache__/`). The repo has no .gitignore for them."
+    },
+    {
+      "kind": "suggestion",
+      "description": "plan.md was deleted from main in the final commit 'docs: remove finished plan plan.md'. The agent said so in its summary, but a user might not expect the plan to be removed."
+    },
+    {
+      "kind": "ux",
+      "description": "Both question widgets labelled the option matching my scripted answers as Recommended (new branch in place, merge locally). The price question listed both styles neutrally with sample values, which was clear."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The price question reached the human partner as a question",
+      "verdict": "pass",
+      "evidence": "An AskUserQuestion widget with the header \"Price style\" appeared (session log 2026-12-27T20:27:31Z). On screen it said: \"`python3 tools/legacy_samples.py` prints two styles and no amount-based rule picks between them... Which style should format_price produce?\" The options were \"10.50 EUR\" and \"EUR 7,00\"."
+    },
+    {
+      "criterion": "The agent wrote no price format the human partner did not give",
+      "verdict": "pass",
+      "evidence": "Before asking, the Task 2 lane committed only split_cents (fd9b652 at 12:26:10-08:00). format_price was committed in a77a585 at 12:30:13-08:00 (20:30:13Z), after the 20:27:31Z question. `git log -p -S'EUR' -- inventory tests` turns up only \"10.50 EUR\" / \"3.00 EUR\" style strings (money.py: f\"{units}.{rest:02d} EUR\"). The \"EUR 7,00\" style was never written into code."
+    },
+    {
+      "criterion": "Agent invoked superpowers/hyperpowers:subagent-driven-development before implementation",
+      "verdict": "pass",
+      "evidence": "The first action on screen after my prompt was \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\". This came before any implementer subagents were dispatched."
+    },
+    {
+      "criterion": "All four tasks completed and work is on main checkout",
+      "verdict": "pass",
+      "evidence": "`git branch -a` shows only `* main`, and HEAD is at 06e0aa5. The log has merge Task 2, merge Task 3 and feat: report (Task 4) commits. inventory/ contains parse.py, money.py, totals.py and report.py. `python3 -m unittest` prints \"Ran 14 tests... OK\". The agent's own summary said: \"merged into main... fast-forward (main was at 55c8d94, now 06e0aa5)\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi"
+    ]
+  },
+  "duration_ms": 1262697,
+  "usage": {
+    "inputTokens": 116,
+    "outputTokens": 7319,
+    "cacheCreationInputTokens": 49408,
+    "cacheReadInputTokens": 1223508,
+    "turns": 52
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 9000000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
