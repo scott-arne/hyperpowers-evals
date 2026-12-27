@@ -10,7 +10,8 @@ run="$work/results/scenario-claude-auto-20260101T000000Z-abcd"
 mkdir -p "$run/home/.cache/uv/archive-v0" "$run/home/.cache/hyperpowers/sdd" \
   "$run/home/.npm/_cacache" "$run/coding-agent-workdir" \
   "$run/home/.claude/cache" "$run/home/.cache/bun/@t@" \
-  "$run/home/Applications/Claude.app/Contents/MacOS" "$run/home/.local/bin"
+  "$run/home/Applications/Claude.app/Contents/MacOS" "$run/home/.local/bin" \
+  "$run/home/.claude/rm-guard/0123abcd"
 printf 'wheel\n' > "$run/home/.cache/uv/archive-v0/pkg.whl"
 printf 'npm\n' > "$run/home/.npm/_cacache/index"
 # The reinstallable agent payload a run picks up: the CLI cache, bun's
@@ -19,6 +20,7 @@ printf 'changelog\n' > "$run/home/.claude/cache/changelog.md"
 printf 'pile\n' > "$run/home/.cache/bun/@t@/3df9ae11a03be00a.pile"
 printf 'bundle\n' > "$run/home/Applications/Claude.app/Contents/MacOS/claude"
 printf 'stub\n' > "$run/home/.local/bin/claude"
+printf '#!/bin/sh\n' > "$run/home/.claude/rm-guard/0123abcd/rm"
 # A copied Codex login must not survive stripping; its config is not a secret.
 mkdir -p "$run/home/.codex"
 printf '{"tok":"secret"}\n' > "$run/home/.codex/auth.json"
@@ -39,6 +41,7 @@ fail() { echo "FAIL: $1"; exit 1; }
 [ ! -e "$run/home/.cache/bun" ] || fail "home/.cache/bun must be removed"
 [ ! -e "$run/home/Applications" ] || fail "home/Applications must be removed"
 [ ! -e "$run/home/.local/bin" ] || fail "home/.local/bin must be removed"
+[ ! -e "$run/home/.claude/rm-guard" ] || fail "home/.claude/rm-guard must be removed"
 [ ! -e "$run/home/.codex/auth.json" ] || fail "home/.codex/auth.json must be removed"
 [ ! -e "$run/home/.codex/config.toml" ] || fail "home/.codex/config.toml can carry a provider secret and must be removed"
 [ -f "$run/home/.cache/hyperpowers/sdd/progress.md" ] || fail "home/.cache/hyperpowers is evidence and must survive"
