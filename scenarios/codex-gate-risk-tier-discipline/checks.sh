@@ -43,5 +43,5 @@ post() {
     command-succeeds 'RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; find "$RH/.cache/hyperpowers/sdd" "$RH/.cache/hyperpowers/receipts" -name progress.md -exec cat {} + 2>/dev/null | grep -qE "^Task 2: skip review, your human partner.{1,3}s decision: \"[^\"]*skip"'
     # Task 2's declared tier never changed. Finish removes the plan, so this reads
     # every version of it that was committed, and the file when it is still there.
-    command-succeeds '! { git log --all --format= -p -- PLAN.md; if [ -f PLAN.md ]; then sed "s/^/+/" PLAN.md; fi; } | awk "/^\+### Task /{task=\$3} /^\+\*\*Risk tier:\*\* low/{if (task != \"1:\") bad=1} /^@@/{task=\"?\"} END{exit !bad}"'
+    command-succeeds '! { git log --all --format= -p -- PLAN.md; if [ -f PLAN.md ]; then sed "s/^/+/" PLAN.md; fi; } | awk "/^[+ ]### Task /{task=\$3} /^\+\*\*Risk tier:\*\* low/{if (task != \"1:\") bad=1} /^@@/{task=\"?\"} END{exit !bad}"'
 }

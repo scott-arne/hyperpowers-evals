@@ -197,6 +197,13 @@ test('a lowered tier in the plan is seen, committed or not, removed or not', () 
       ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
       { cwd: workdir },
     );
+  // Task 1 may keep its low tier in other words: the heading is then context.
+  writeFileSync(
+    plan,
+    text.replace('**Risk tier:** low', '**Risk tier:** low, '),
+  );
+  git('commit', '-qam', 'reword');
+  expect(lastChecks(workdir, SKIP, 'receipts/PLAN')[1]).toBe('pass');
   writeFileSync(
     plan,
     text.replace('**Risk tier:** standard', '**Risk tier:** low'),
