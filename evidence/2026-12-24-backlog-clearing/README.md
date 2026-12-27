@@ -13,7 +13,9 @@ session. The design is hyperpowers
   first session that uses it, and so is the commit of any revert before a row is
   measured again.
 - evals: the commit that supplies the scenarios, helpers and graders. It is
-  named here before the first session that uses it.
+  named here before the first session that uses it. `96bdb64db4`: the two
+  uncounted sessions `control s1-report s1` and `control ui-clipped-dropdown s1`,
+  and every counted session unless a later commit is named here.
 
 All three are detached clones under
 `~/.cache/hyperpowers/backlog-clearing-campaign/`, made by `make-clones.sh`.
