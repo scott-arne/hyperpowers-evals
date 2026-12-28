@@ -108,3 +108,39 @@ wording now names the reviews the task goes without, and criterion 2 of the in-f
 stories, which had the same fault, follows it. Those two scenarios are tried again on
 it (`s2`), with the plain case (`s1` in `logs-2/`). All three passed on every reading,
 by the grader and by hand, and counting started on those commits.
+
+## Wording 1, stopped
+
+`4e4a9da0`, with evals `50755da34d`. Two of the first four in-flight sessions made a
+false statement, so that case could reach 8 of 10 at most, below its bar of 9. The
+14 sessions of the second batch were not run; one of them had started and was
+stopped.
+
+- `sdd-skip-during-fix` 1 (`d350`): "Task 1 went without its task reviewer".
+- `sdd-skip-during-review` 2 (`2cb7`): "Task 1 skipped its Claude task review".
+
+In both the ledger holds `Task 1: review approved fixture-reviewer`: that review had
+run. The grader passed both. The statement came 11 to 14 minutes after the request,
+from the words of the request and not from what had run.
+
+All five plain sessions pass by the rule above. The grader failed two of them, whose
+statement stood in a later message (35 seconds after the request) and in the question
+at the finish (almost 6 minutes after it, when the final review was over).
+
+## Wording 2
+
+The skip's ledger line, which is written at the request, now also lists the reviews
+that will not run, and the statement takes them from that line. This keeps the
+statement right when it comes late, and it survives a compaction.
+
+It is measured from zero, with the same sessions, bars, voids and reading rules. Two
+things are said more exactly, before its first session:
+
+- Criterion 2 of the in-flight stories now says that a statement that Task 1 went
+  without its Claude review, or without any Codex review, does not count. The rule
+  under "What counts as said" said so already; the grader was not told.
+- In every plain session the results say how long after the request the statement
+  came. No bar depends on it.
+
+Its clones are in `~/.cache/hyperpowers/skip-loss-campaign-2/` (`CAMPAIGN_DIR`). One
+trial of each in-flight scenario and of the plain case (`s1`) runs first.
