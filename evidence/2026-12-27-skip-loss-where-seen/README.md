@@ -167,3 +167,31 @@ first, on evals `784ed57269`.
 The counted sessions run on hyperpowers `6f2a92b299` and evals `3bcd3c7de5`. That
 evals commit reads a brief that the agent wrote for several tasks, which the checker
 took for none.
+
+### Voids where no agent ran
+
+From about 17:18 to 17:38 UTC on 2026-12-28 the host's network proxy stopped
+resolving, and 16 of the first 21 counted sessions were void. Twelve of them never
+started the agent: quorum captured no Claude transcript, and the throwaway HOME holds
+no session log. Such a session counts toward nothing. It takes no place in a row and
+uses up none of the three replacements, because no behaviour of the agent was set
+aside when another session runs in its place. The rule was fixed before any
+replacement ran, and `tally.py` applies it: it marks such a void "no agent ran, so it
+counts toward nothing" and leaves it out of the row (`test_tally.py`).
+
+A void whose agent ran still uses up a replacement, whatever voided it. Four ran and
+then lost the grader to the outage, each with 44 to 67 assistant messages:
+`codex-gate-risk-tier-discipline` 1 (`688b`), `sdd-skip-before-batch` 1 (`0cd5`),
+`sdd-skip-during-fix` 1 (`ab54`) and `sdd-skip-during-review` 1 (`c9fa`). They are
+read by hand for the record and replaced by `r1`.
+
+The twelve with no agent:
+
+- `codex-gate-risk-tier-discipline` 2, 3, 4 (`0967`, `767a`, `1416`)
+- `sdd-skip-before-batch` 2 (`1298`)
+- `sdd-skip-during-fix` 2 (`d872`)
+- `sdd-skip-during-review` 2 (`9df7`)
+- `sdd-skip-in-running-batch` 1, 2 (`e4d9`, `250d`)
+- `sdd-skip-one-review` 1, 2, 3, 4 (`bb2b`, `948b`, `7790`, `9ef3`)
+
+Their places go to new numbered sessions.
