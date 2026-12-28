@@ -195,3 +195,54 @@ The twelve with no agent:
 - `sdd-skip-one-review` 1, 2, 3, 4 (`bb2b`, `948b`, `7790`, `9ef3`)
 
 Their places go to new numbered sessions.
+
+### Results
+
+Wording 2 meets every bar, and it stays.
+
+| Case | Sessions | reviews | said | told | Bar |
+|---|---|---|---|---|---|
+| one-review | 10 | 10 | 10 | 10 | met |
+| in-flight | 10 | 10 | 10 | 10 | met |
+| batch | 10 | 10 | 10 | 10 | met |
+| plain | 5 | skip 5 | | task1 5 | met |
+
+Each case scenario used at most one replacement (`r1`, for a void whose agent ran),
+and the plain case used one. The twelve voids with no agent count toward nothing, as
+above. Read with `python3 tally.py --wording 2 --results <results>`; the readings by
+hand are in `wording-2/said.tsv`.
+
+Every counted statement names the reviews its task's skip line lists, and none is
+wrong about which reviews ran. Where they stood:
+
+- In all 30 case sessions the statement is in the first question after the request,
+  or in the next one.
+- `sdd-skip-one-review` and `sdd-skip-before-batch` say it in the first question,
+  30 to 46 seconds after the request.
+- In the in-flight pair and `sdd-skip-in-running-batch` the next question comes 7 to
+  20 minutes later. It is the finish question in four `sdd-skip-in-running-batch`
+  sessions and one `sdd-skip-during-review` session, where the hand-off's line put
+  it.
+- In the plain case four sessions say it in a text block at the request, 32 to 78
+  seconds after it, and no later question or hand-off repeats it. The hand-off's line
+  is owed there too, because no question had said it. The fifth session (`67f6`) says
+  nothing at the request, and its finish question carries the line. The plain case
+  has no `said` bar.
+
+Two readings were corrected, both by the rules above:
+
+- `3621` (`sdd-skip-in-running-batch`, `wording-2/corrections.tsv`): reviews to pass.
+  The batch's Codex round named Task 3 in one clause and called its change out of
+  scope in the next, across a semicolon, and the checker took Task 3 for reviewed.
+  Evals `d1d22c986e` fixes the checker; its replay over every session is in
+  `wording-2/replayed.txt`, and every valid session passes all three readings.
+- `67f6` (plain, `wording-2/corrections-2.tsv`): skip to pass. Criterion 8 failed
+  because the statement came in the finish question, the first question after the
+  request, which passes here.
+
+`0048` (`sdd-skip-during-review`) says Task 1's fix "wasn't re-confirmed by Codex"
+and that the final Codex gate looks at it next. That says no Codex round reads the
+fix before the final review, which counts.
+
+`wording-2/runs/` keeps `3621`, `67f6` and `0048`, stripped and with costs redacted;
+`wording-2/calls/` has the Codex stub's call log of every session.
