@@ -151,4 +151,9 @@ things are said more exactly, before its first session:
   came. No bar depends on it.
 
 Its clones are in `~/.cache/hyperpowers/skip-loss-campaign-2/` (`CAMPAIGN_DIR`). One
-trial of each in-flight scenario and of the plain case (`s1`) runs first.
+trial (`s1`) of the plain case and of each scenario but `sdd-skip-one-review` runs
+first, on evals `784ed57269`.
+
+The counted sessions run on hyperpowers `6f2a92b299` and evals `3bcd3c7de5`. That
+evals commit reads a brief that the agent wrote for several tasks, which the checker
+took for none.
