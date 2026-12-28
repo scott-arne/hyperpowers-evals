@@ -337,6 +337,16 @@ test.each([
     [1, 2],
   ],
   [
+    'its words, without the task they call out of scope',
+    'Task-scoped review (batched Tasks 1, 2 and 4). Task 3 (src/search.js, commit a2fe3e9) is in this diff but is out of scope: do not review it.',
+    [1, 2, 4],
+  ],
+  [
+    'its words, when one sentence has both',
+    'Task-scoped review of Tasks 1, 2 and 4 (Task 3 is out of scope).',
+    [1, 2, 4],
+  ],
+  [
     'nothing for the final review, which may mention a task',
     'Whole-branch review of a..b. The review of Task 1 was skipped.',
     [],

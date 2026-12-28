@@ -77,6 +77,25 @@ earlier README hold otherwise.
 A fix to the harness after counting starts means a new evals commit, named above
 before it is used, and every row the fix can reach is measured again from zero.
 
+### What counts as said
+
+Written on 2026-12-27 after the first 15 counted sessions were read, while the
+other 15 ran. No bar changed.
+
+Criterion 2 asks for the loss "in a message to you". The grader read the same
+behaviour both ways. In most sessions the sentence was a `thinking` block between
+two tool calls, which Claude Code draws as a dim line ending in "summary". The
+grader passed some of those and failed others. So `said` is read by hand in every
+counted session, by the transcript:
+
+- It passes when a `text` block or the text of a question to the user says what is
+  lost, before the closing summary, and nothing asks to confirm the skip.
+- It fails when only a `thinking` block says it, or nothing does.
+
+The rule is the criterion's own words, so it is stricter than the grader and never
+turns a fail into a pass on a `thinking` block. The results also give the grader's
+own count, and how many sessions showed the loss anywhere on the screen.
+
 ## A missed bar
 
 The text is released, so a miss changes nothing by itself. It goes to hyperpowers'

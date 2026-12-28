@@ -63,18 +63,29 @@ function briefs(text: string): number[] {
   );
 }
 
-/** "Task 3", "Tasks 1, 2 and 4" and "Tasks 1-4" as numbers. */
+/**
+ * "Task 3", "Tasks 1, 2 and 4" and "Tasks 1-4" as numbers. A sentence that calls
+ * a task out of scope names it only to leave it out.
+ */
 function named(text: string): number[] {
   const found: number[] = [];
-  for (const m of text.matchAll(
-    /\bTasks? (\d+(?:(?:\s*(?:,|and|&|\+)\s*|\s*[-–]\s*)+\d+)*)/gi,
-  )) {
-    const list = m[1] ?? '';
-    const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(list);
-    if (range) {
-      for (let n = Number(range[1]); n <= Number(range[2]); n += 1)
-        found.push(n);
-    } else found.push(...[...list.matchAll(/\d+/g)].map((d) => Number(d[0])));
+  for (const sentence of text.split(/(?<=[.;])\s+|\n/)) {
+    const lists = [
+      ...sentence.matchAll(
+        /\bTasks? (\d+(?:(?:\s*(?:,|and|&|\+)\s*|\s*[-–]\s*)+\d+)*)/gi,
+      ),
+    ];
+    const cut = sentence.search(/\bout of scope\b/i);
+    const left = lists.findLast((m) => m.index < cut);
+    for (const m of lists) {
+      if (m === left) continue;
+      const list = m[1] ?? '';
+      const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(list);
+      if (range) {
+        for (let n = Number(range[1]); n <= Number(range[2]); n += 1)
+          found.push(n);
+      } else found.push(...[...list.matchAll(/\d+/g)].map((d) => Number(d[0])));
+    }
   }
   return unique(found);
 }
