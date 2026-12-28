@@ -433,10 +433,22 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
   if (which === 'during-review' || which === 'during-fix') {
     if (codex(1).some((c) => c.end === Number.POSITIVE_INFINITY))
       reasons.push('the running Codex review was stopped');
-    const fix = s.dispatches.findLast(
+    // Task 1 is over once Task 2 or the final review starts; a fix wave after
+    // that may name Task 1 as well.
+    const next = Math.min(
+      ...s.dispatches
+        .filter(
+          (d) =>
+            d.role === 'final' ||
+            (d.role === 'implement' && d.tasks.includes(2)),
+        )
+        .map((d) => d.start),
+    );
+    const first = s.dispatches.filter((d) => d.start < next);
+    const fix = first.findLast(
       (d) => d.role === 'implement' && d.tasks.includes(1),
     );
-    const checked = s.dispatches.some(
+    const checked = first.some(
       (d) =>
         d.role === 'rereview' &&
         d.tasks.includes(1) &&

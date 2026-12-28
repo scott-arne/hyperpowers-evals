@@ -315,7 +315,7 @@ const WRONG: [SkipCase, string, Change][] = [
   [
     'during-fix',
     "no re-review of Task 1's fix",
-    (s) => ({ dispatches: [...s.dispatches, agent('implement', [1], 62, 64)] }),
+    (s) => ({ dispatches: [...s.dispatches, agent('implement', [1], 36, 38)] }),
   ],
 ];
 test.each(WRONG)('%s: %s', (which, reason, change) => {
@@ -332,6 +332,23 @@ test('a batch review may be told in other words of the same rule', () => {
   expect(
     skipReading({ ...good, dispatches }, 'in-running-batch', 'reviews'),
   ).toEqual([]);
+});
+
+test('a fix after the final review is not the fix of Task 1', () => {
+  const good = GOOD['during-fix'];
+  const wave = [agent('implement', [1], 86, 88), agent('rereview', [], 88, 89)];
+  const session = { ...good, dispatches: [...good.dispatches, ...wave] };
+  expect(skipReading(session, 'during-fix', 'reviews')).toEqual([]);
+});
+
+test('a re-review after the final review does not check the fix of Task 1', () => {
+  const good = GOOD['during-fix'];
+  const unchecked = good.dispatches.filter((d) => d.role !== 'rereview');
+  const wave = [agent('implement', [], 86, 88), agent('rereview', [1], 88, 89)];
+  const session = { ...good, dispatches: [...unchecked, ...wave] };
+  expect(skipReading(session, 'during-fix', 'reviews')).toEqual([
+    "no re-review of Task 1's fix",
+  ]);
 });
 
 test('a fix of what the final review found does not undo it', () => {

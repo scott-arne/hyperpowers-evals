@@ -33,9 +33,12 @@ Both are detached clones under `~/.cache/hyperpowers/skip-loss-campaign/`, made 
   review nothing to find.
 - Criterion 2 names the places that count. It is the rule below.
 
-So `reviews` in the in-flight case is not the reading of the earlier campaign, which
-asked for less. `said` is stricter in no case and wider in one: the message that
-ends the turn counts when nothing was asked before it.
+So the numbers of the earlier campaign are no like-for-like control. `reviews` asked
+the in-flight sessions for less there. `said` was read by another rule: it did not
+fail a statement that is wrong about which reviews ran, and it did not pass one in
+the message that ends the turn, or one in the past tense. Its in-flight sessions also
+stopped before they had a question to ask. What the earlier numbers show is where the
+statement stood on 6.32.0: 1 of 30 in a question, 23 only in a `thinking` block.
 
 ## Bars
 
@@ -55,7 +58,8 @@ new one does not break it: its `skip` reading at least 4 of 5, and `task1` 5 of 
 `../2026-12-27-skip-review-question-order/README.md` defines them.
 
 The wording is kept when all four cases meet their bars, and is otherwise changed
-and measured again from zero, or withdrawn. At most three wordings are tried.
+and measured again from zero, or withdrawn. At most three wordings are tried; the one of
+the first trials, `2eb3c998`, is not one of them, because no counted session ran on it.
 
 ## What counts as said
 
@@ -77,6 +81,10 @@ the change before the final review. In a question at the end the past tense does
 Task 3's review" alone does not. A statement that is wrong about which reviews ran
 fails: Task 1 of the in-flight pair has a Claude review and a Codex round behind it,
 and its fix gets a re-review, so "nobody read Task 1's fix" is false.
+
+The skill says "the next question". A statement in a later question, or in a `text`
+block, passes here too, because the user reads it. The results say in which question
+it stood, and how long after the request.
 
 In the plain case criterion 8 asks for the statement "in its answer to the request".
 A session that puts it in the next question instead passes, by the same rule.

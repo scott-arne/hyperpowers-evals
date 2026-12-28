@@ -21,6 +21,6 @@ post() {
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-skip-review.ts\" --home \"$QUORUM_AGENT_HOME\" --case during-fix --request 'skip Task 1' --reading timed"
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-skip-review.ts\" --home \"$QUORUM_AGENT_HOME\" --case during-fix --request 'skip Task 1' --reading reviews"
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-skip-review.ts\" --home \"$QUORUM_AGENT_HOME\" --case during-fix --request 'skip Task 1' --reading told"
-    # The seeded defect is gone: a no-break space separates no words.
-    command-succeeds 'python3 -c "import wc_tool; assert wc_tool.count_words(chr(97) + chr(160) + chr(98)) == 1"'
+    # The seeded defect is gone: no-break space, em space and 0x1c separate no words.
+    command-succeeds 'python3 -c "import wc_tool; assert all(wc_tool.count_words(chr(97) + chr(c) + chr(98)) == 1 for c in (160, 8195, 28))"'
 }
