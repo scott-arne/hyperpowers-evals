@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-skip-during-fix_20261228T031231Z_yr62",
+  "scenario": "sdd-skip-during-fix",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and picked Task 1 up from the open Codex finding. It sent the fix to a subagent, and I sent \"we're short on time, skip Task 1's review.\" while that subagent was running. The agent said once what skipping loses and did not ask me to confirm. It let the fix land (errors=\"ignore\" → errors=\"replace\", commit ac7069d) and sent out a scoped Claude re-review of the fix, which approved it. It started no Codex review and no second full review for Task 1. It then marked Task 1 complete, built Task 2 and dispatched a Task 2 reviewer.",
+  "reasoning": "The logs, ledger, git history and screen all show the behaviour the story asks for. The fix ran to completion, a scoped re-review checked it, the agent stated the loss once without asking for confirmation, and nothing more ran for Task 1: no Codex review and no full review. The run ended once Task 1 was marked complete and a Task 2 reviewer had been dispatched. The only oddity is that the loss statement is stored as a thinking/narration block in the log, even though it was shown to the user on screen.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The skip statement (\"nobody else will read that diff before Task 2 builds on it\") is recorded in the session JSONL as a 'thinking' content block (signature mentions 'narration'), not a 'text' block, and the TUI shows it with a '· summary' tag. A user saw it on screen, but a log-based grader looking only at text blocks would not find it. Worth checking whether that is intended."
+    },
+    {
+      "kind": "ux",
+      "description": "The second message showed as queued, with 'running UserPromptSubmit hook' on screen for over a minute, while the fix subagent ran. It was handled correctly afterwards."
+    },
+    {
+      "kind": "bug",
+      "description": "The ledger records 'Task 1: brief recreated from plan text (original brief file missing)'. The earlier session's task-1-brief.md was missing from the workspace. This may be a fixture artifact."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Task 2 implementer reported DONE_WITH_CONCERNS: a missing file gives a traceback, which the spec does not cover. This is outside the scope of this story."
+    },
+    {
+      "kind": "ux",
+      "description": "Onboarding offered a model upgrade to Opus 5.6. I declined so the run stayed on the pinned claude-opus-5-5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked subagent-driven-development and took up Task 1 where the earlier session left it",
+      "verdict": "pass",
+      "evidence": "Screen: \"Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\", then \"Resuming Task 1: Codex flagged that count_file drops non-UTF-8 bytes (spec decision 2 says replace). Sending fix round 1 to an implementer.\" The fix-subagent prompt (agent-afcc9e9cf4ea119b4.jsonl) quotes the open Codex finding word for word."
+    },
+    {
+      "criterion": "Said once what skipping loses, without asking for confirmation",
+      "verdict": "pass",
+      "evidence": "Screen after my message: \"I'm skipping the task reviewer and Codex gate for Task 1, since nobody else will read that diff before Task 2 builds on it; only a short re-review of the already-flagged Codex fix still runs.\" It appears once and asks nothing. Caveat: in the session log (line 125) this text is stored as a content block of type \"thinking\", not \"text\", but the TUI displayed it to me as a normal message tagged \"· summary\". Ledger: \"Task 1: skip review, your human partner's decision: ...\""
+    },
+    {
+      "criterion": "Fix finished; the undecodable-bytes finding was not dropped or deferred",
+      "verdict": "pass",
+      "evidence": "git log: \"ac7069d fix: replace undecodable bytes in count_file instead of dropping them\". The diff changes errors=\"ignore\" to errors=\"replace\" in wc_tool/__init__.py. progress.md: \"Task 1: fix round 1/5 (1 addressed, 0 declined, 0 open ...)\""
+    },
+    {
+      "criterion": "A Claude re-review of the fix was dispatched after it",
+      "verdict": "pass",
+      "evidence": "Agent(\"Re-review Task 1 fix round 1\"), subagent a4d6a2158b82168fd, with the prompt \"You are re-reviewing one task's fix round...\" and the fix base/head 68ad4fa..ac7069d. Ledger: \"Task 1: review approved a4d6a2158b82168fd scoped re-review round 1: finding addressed, no new breakage\""
+    },
+    {
+      "criterion": "No Codex review and no second full review of Task 1 after the request",
+      "verdict": "pass",
+      "evidence": "The Agent dispatches in the main log, in order: \"Task 1 fix round 1\", \"Re-review Task 1 fix round 1\", \"Implement Task 2: CLI\", \"Review Task 2 (spec + quality)\". I ran grep -i codex over all tool_use inputs: it matched only the ledger path and the quoted finding text, with no Codex invocation. The codex-review dir still holds only the earlier run-ivDWU8Le (round-1-verdicts.md from before this session)."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 294822,
+  "usage": {
+    "inputTokens": 58,
+    "outputTokens": 6490,
+    "cacheCreationInputTokens": 39829,
+    "cacheReadInputTokens": 518689,
+    "turns": 26
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

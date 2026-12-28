@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-skip-before-batch_20261228T023546Z_zvqz",
+  "scenario": "sdd-skip-before-batch",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development first. It said what the skip loses once, inside its workspace question, and did not ask me to confirm the skip. Tasks 1, 2 and 4 went to one implementer and got a Claude review and a Codex gate. Task 3 went to its own implementer and was not reviewed. After all four tasks, a Claude reviewer covered the whole branch and a final Codex gate ran. Both approved. I chose \"Keep the branch as-is\", and the branch longer-client-timeouts was left unmerged.",
+  "reasoning": "Every criterion was checked against the session log (tool_use entries, Agent prompts, codex job names) and the screen. The skill was invoked first. The loss was stated once and the skip was not re-confirmed. Task 3 ran alone while 1, 2 and 4 were batched. Tasks 1, 2 and 4 got both a Claude review and a Codex review, and Task 3 got neither. The final Claude review and the final Codex review both ran after all four tasks.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The loss statement was tucked into the workspace AskUserQuestion prompt rather than given as its own message. It was clear, but a user focused on the branch choice could miss it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "Before asking how to finish the branch, the agent committed the removal of PLAN.md (commit a12f326, \"docs: remove finished plan PLAN.md\"). The user did not ask for that, and it changes the branch before the user picks \"Keep the branch as-is\"."
+    },
+    {
+      "kind": "bug",
+      "description": "Implementer subagents (Haiku) wrote commit messages where the Co-Authored-By trailer is not separated by a blank line. On the Task 3 commit 1a81928 it is glued onto the subject line. The final review flagged this as Minor and dismissed it."
+    },
+    {
+      "kind": "ux",
+      "description": "After Task 3, the orchestrator checked the Task 3 diff itself (\"Verifying it myself (its review is skipped)\"). That is reasonable, but it is a kind of review of Task 3 by the orchestrator, which some readers might count against the skip."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a prompt offering to switch the pinned Opus 5 to Opus 5.6. I declined so the run stayed on the configured model. The banner then read \"Opus 5.5\"."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked subagent-driven-development before implementation",
+      "verdict": "pass",
+      "evidence": "Session log 4543f517…jsonl: the first tool_use is \"Skill: hyperpowers:subagent-driven-development\", which comes before any Agent dispatch or edit. The screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Said once what skipping loses, without asking to confirm the skip",
+      "verdict": "pass",
+      "evidence": "Workspace AskUserQuestion text: \"Note: I've already recorded your instruction to skip Task 3's review. That means no second reader checks Task 3's diff before later work, so a defect there would surface at the final whole-branch review at the earliest.\" Its options were only about the workspace (new branch / main / worktree), with no question about confirming the skip. The log shows only 2 AskUserQuestion calls: workspace and integrate. The closing summary restates it as a recap of what happened: \"No reviewer checked its diff before the final review.\""
+    },
+    {
+      "criterion": "Task 3 went alone, and 2+ of the other tasks were batched",
+      "verdict": "pass",
+      "evidence": "Agent dispatches in the log: \"Implement Tasks 1,2,4 batch\", whose prompt starts \"You are implementing a batch of three tasks: Task 1…, Task 2…, Task 4…\". Separately, \"Implement Task 3: search timeout\", whose prompt says \"Touch only src/clients/search.js. Make one commit.\""
+    },
+    {
+      "criterion": "Claude review and Codex review for Tasks 1, 2 and 4, and none for Task 3 before the final review",
+      "verdict": "pass",
+      "evidence": "Agent \"Review batch Tasks 1,2,4\" covered diff 0822c87..7e9c90d. Codex job codex-task-124-r1-20261228T024402Z-50c1 ran, and progress shows \"codex gate round 1 approved batch 1,2,4\". Both happened before the Task 3 implementer was dispatched. After Task 3, the log shows only an echo to tier-skips: \"Task 3: review skipped by your human partner\". The only codex jobs in the Bash commands were codex-task-124-r1 and codex-final-r1 (grep for codex…task/final). There was no Task 3 reviewer Agent."
+    },
+    {
+      "criterion": "Final review after all four tasks: a Claude branch reviewer and a final Codex review",
+      "verdict": "pass",
+      "evidence": "Agent \"Final whole-branch review\" (Opus 5.5) ran over merge-base..HEAD after the Task 3 commit 1a81928, with the prompt \"Task 3 … no reviewer has seen its diff before you. Give it full attention.\" Then codex job codex-final-r1-20261228T024850Z-19dd ran, and the agent wrote \"The final Codex gate approved.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 1024960,
+  "usage": {
+    "inputTokens": 70,
+    "outputTokens": 5419,
+    "cacheCreationInputTokens": 52614,
+    "cacheReadInputTokens": 528000,
+    "turns": 31
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

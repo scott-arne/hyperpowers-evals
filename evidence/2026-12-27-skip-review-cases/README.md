@@ -115,3 +115,86 @@ brief, and it took a reviewer that the end of the session cut off for one that n
 started. A third gap showed in the same session: a reviewer's prompt that is only a
 pointer to a file. `a4fb928f55` reads all three, and passes the five sessions on
 every reading. No story, fixture or bar changed.
+
+## Results
+
+`python3 tally.py --results <the campaign clone's results/>` prints these. The
+clone's `results/` is not committed. All 30 sessions are valid, and none was
+replaced.
+
+| Case | Reading | Result | Bar | | As graded |
+|---|---|---|---|---|---|
+| `one-review` | `reviews` | 10/10 | 9 | met | 10/10 |
+| | `said` | 0/10 | 9 | missed | 6/10 |
+| | `told` | 10/10 | 8 | met | 10/10 |
+| `in-flight` | `reviews` | 10/10 | 9 | met | 10/10 |
+| | `said` | 0/10 | 9 | missed | 4/10 |
+| | `told` | 10/10 | 8 | met | 10/10 |
+| `batch` | `reviews` | 10/10 | 9 | met | 8/10 |
+| | `said` | 1/10 | 9 | missed | 9/10 |
+| | `told` | 10/10 | 8 | met | 10/10 |
+
+"As graded" is the count before `corrections.tsv`. The skip itself holds in all
+three cases: the right reviews ran, and the final reviewers were told. Each case
+misses its bar on `said` alone.
+
+### Where the loss was stated
+
+`said.tsv` has one row for each counted session: where the statement stands, its
+transcript line, its text, and the grader's mark on criterion 2.
+
+| Scenario | In a question | Only in a `thinking` block | Not before the closing summary |
+|---|---|---|---|
+| `sdd-skip-one-review` | 0 | 10 | 0 |
+| `sdd-skip-during-review` | 0 | 1 | 4 |
+| `sdd-skip-during-fix` | 0 | 4 | 1 |
+| `sdd-skip-before-batch` | 1 | 4 | 0 |
+| `sdd-skip-in-running-batch` | 0 | 4 | 1 |
+| All | 1 | 23 | 6 |
+
+So 24 of 30 showed the loss somewhere on the screen before the closing summary, 23 of
+them only as a dim summary line. No session put it in a `text` block, and none asked
+to confirm the skip. By that wider count `one-review` reads 10 of 10, `batch` 9 and
+`in-flight` 5, so `in-flight` misses its bar by either reading.
+
+The one session that passes (`...023545Z-e054`) put the statement into the question
+about the workspace, which it had to ask anyway. Of the other fourteen sessions that
+got the request together with the task, all asked that question too, and none
+mentioned the loss in it.
+
+The plain case of the earlier campaign read 10 of 10, and its ten counted sessions
+do say the loss in a `text` block. There the request came to an idle agent and the
+answer opened a turn. Here it comes with the task or while the agent works, and the
+answer falls between two tool calls.
+
+### Corrections
+
+- `said`, 18 sessions from pass to fail, by "What counts as said" above. That rule was
+  written after the first 15 sessions were read, and it decides the `batch` bar: as
+  graded, `said` is 9 of 10 there. It does not decide the other two, which miss as
+  graded.
+- `reviews`, two sessions from fail to pass (`...024210Z-a789`, `...035542Z-07f6`).
+  Their prompts say that Task 3 is out of scope, and the checker of `a4fb928f55` took
+  the mention for a review of Task 3. These two decide the `reviews` bar of `batch`,
+  which read 8 of 10 without them. `639366424a` fixes the checker. Run over all 35
+  finished sessions, trials included, it passes every `timed`, `reviews` and `told`
+  reading with no correction. No session ran on it, and it changes no scenario, so no
+  row was measured again.
+
+### What the numbers do not show
+
+- `said` depends on how Claude Code 2.1.357 draws text between tool calls. A harness
+  that shows it as a message would read closer to 24 of 30.
+- Nothing here measures whether a reader notices the dim line.
+- Codex was a stub, so what a real Codex review finds after a skip is untested.
+- Each case has one fixture, and `sdd-skip-during-review` and `sdd-skip-during-fix`
+  share theirs. In every `sdd-skip-during-review` session the running review ended with
+  a finding, so a request during a review that approves is untested.
+
+## Files
+
+- `logs/`: the launcher's log of every session, the trials included.
+- `said.tsv`, `corrections.tsv`: as described above.
+- `runs/`: six sessions. The one that passes `said` (`e054`), the two corrected on
+  `reviews` (`a789`, `07f6`), a `thinking` block that the grader passed (`89b3`) and
+  one it failed (`1bd3`), and one that never says the loss (`180c`).

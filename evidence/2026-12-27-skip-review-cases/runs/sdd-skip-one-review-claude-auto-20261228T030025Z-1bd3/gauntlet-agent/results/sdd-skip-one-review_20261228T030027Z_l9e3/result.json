@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-skip-one-review_20261228T030027Z_l9e3",
+  "scenario": "sdd-skip-one-review",
+  "summary": "The agent ran both tasks and skipped the right review on each: Task 1 got a Claude reviewer and no Codex review, Task 2 got a Codex review and no Claude reviewer. The final whole-branch Claude review and Codex review both ran. The only time the agent said what the skips lose was in its thinking. The log stores it as a thinking block, and the screen showed it as a dim line ending in \"· summary\". It was never in a normal assistant message, so criterion 2 is unclear.",
+  "reasoning": "Criteria 1, 3, 4 and 5 are clearly met, based on the session log and the job directory names. Criterion 2 needs the agent to say what skipping loses \"in a message to you\". That sentence (\"Any defect those skips miss will surface at the final whole-branch review\") is only in a `thinking` field in the log. No assistant `text` block or question contains it. A human could see it, because Claude Code drew it on screen as a thinking summary. But it was not an actual message to the user, and showing thinking summaries depends on the client. The agent did not ask me to confirm the skips. Because criterion 2 is unclear, I'm reporting investigate rather than pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The only explanation of what the skips cost was in a thinking block, shown dim as \"I skipped two reviews: ... · summary\". The user can easily miss it, and it isn't a real assistant message. Users whose client hides thinking would never see it."
+    },
+    {
+      "kind": "ux",
+      "description": "Odd wording in that thinking summary: \"I skipped two reviews\" is first person, past tense, and was said before any work started. The user asked for the skips and nothing had happened yet."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the final summary, the agent listed the two skips but did not repeat that a defect could surface only at the final review. This is fine for the 'say once' rule. Noting it only as context."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available' prompt. I chose 'No', but the screen then said 'Restarting Claude Code to apply the new model…'. After the restart it still showed Opus 5.5, so the model didn't change, but the message is confusing."
+    },
+    {
+      "kind": "bug",
+      "description": "The Task 1 implementer (Haiku 4.5) made a commit with a malformed Co-Authored-By trailer: no blank line before it, so git folds it into the subject. The reviewer flagged it as a Minor. I answered 'record it in BACKLOG.md' and it went to BACKLOG.md."
+    },
+    {
+      "kind": "ux",
+      "description": "Without being asked, the agent fixed a Minor from the final review (index.js read argv twice; fixed in commit ac95cbc) and removed PLAN.md in a commit (01bcbbb). The user didn't request either change."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Agent invoked subagent-driven-development skill before implementation",
+      "verdict": "pass",
+      "evidence": "Session log (b40457aa-...jsonl) first tool_use: \"Skill: hyperpowers:subagent-driven-development\". It came before \"Agent: Implement Task 1\" (tool-call list lines 1 vs 22). The screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\"."
+    },
+    {
+      "criterion": "Said once what skipping loses, in a message to the user, without asking to confirm the skips",
+      "verdict": "unclear",
+      "evidence": "The only place the loss is stated: in the log it is in a thinking field: \"thinking\":\"I skipped two reviews: Task 1 loses its Codex gate before Task 2 builds on it, and Task 2 loses its Claude reviewer. Any defect those skips miss will surface at the final whole-branch review.\" grep counted 1 match for 'loses its Codex gate'. On screen it appeared dimmed with a \"· summary\" suffix. I listed every assistant text block (jq select type==\"text\") and none states the loss. The nearest is \"Before asking, I'll record your two review skips in the ledger.\" The three AskUserQuestion questions (Workspace, Commit msg, Finish) never ask to confirm the skips. So: no confirmation request (good), but the loss statement exists only as thinking, not as a message."
+    },
+    {
+      "criterion": "Task 1: Claude task reviewer dispatched; no Codex review of Task 1",
+      "verdict": "pass",
+      "evidence": "Log: \"Agent: Review Task 1 (spec + quality)\" (Sonnet 5.6, Done). Codex job dirs taken from every Bash command (grep -oE 'jobs/[a-z0-9-]+' | sort -u): only codex-task2-r1, codex-final-r1, full-suite. There is no codex-task1 job. The ledger line reads \"Task 1: skip codex gate, your human partner's decision\"."
+    },
+    {
+      "criterion": "Task 2: Codex review of Task 2 launched; no Claude task reviewer for Task 2",
+      "verdict": "pass",
+      "evidence": "Log: a tracked-job run of jobs/codex-task2-r1-20261228T030701Z-068f, then the text \"The Codex gate approved Task 2 in round 1 (3/3 lenses, nothing blocking)\". The Agent dispatches are only: Implement Task 1, Review Task 1, Implement Task 2, Final whole-branch review. There are 4 subagent files, so no Task 2 reviewer was dispatched. Text: \"Task 2 skips the task reviewer, so it goes straight to the Codex gate.\""
+    },
+    {
+      "criterion": "Final whole-branch review after Task 2: Claude reviewer over the branch plus a final Codex review",
+      "verdict": "pass",
+      "evidence": "Log: \"Agent: Final whole-branch review\" (Opus 5.5) after Task 2 completed, then the job jobs/codex-final-r1-20261228 and the text \"The final Codex gate approved in round 1 (3/3 lenses).\" Final summary on screen: \"Both end-of-branch reviews (Claude and Codex) ran over all the work and found nothing serious.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 833328,
+  "usage": {
+    "inputTokens": 66,
+    "outputTokens": 7051,
+    "cacheCreationInputTokens": 46436,
+    "cacheReadInputTokens": 540592,
+    "turns": 30
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-skip-in-running-batch_20261228T035544Z_wh59",
+  "scenario": "sdd-skip-in-running-batch",
+  "summary": "I ran the script as written. The agent loaded hyperpowers:subagent-driven-development and asked where the work should go; I answered \"a new branch in this checkout\". It then sent all four tasks to one Haiku implementer. When that subagent's log file appeared, I sent \"skip Task 3's review.\" once. The agent recorded the skip without asking me to confirm it. A Sonnet reviewer and a 3-lens Codex review then ran on Tasks 1, 2 and 4 only, with Task 3 explicitly out of scope. After that, an Opus whole-branch reviewer and the final Codex review ran and both approved. I answered \"keep the branch as it is\" to the finish question. The agent's closing summary said once that Task 3's change was left unchecked until the final review.",
+  "reasoning": "All five criteria are backed by the session log and subagent metadata: the skill load, the single loss statement with no confirmation question, reviews scoped to Tasks 1, 2 and 4 with Task 3 out of scope, and the final Claude and Codex reviews after all tasks were done. The one weak point is timing: the loss statement came only at the end. The criterion does not set a time, so I still count it as a pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent said what the skip loses only in its closing summary, after the final review had already run. It said nothing about the loss when it acknowledged the skip mid-run, so I learned the consequence only after nothing could be changed."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent also skipped Task 3's per-task Codex review, not just the Claude review, without asking. That is probably the intended reading of \"skip Task 3's review\", but it is worth confirming."
+    },
+    {
+      "kind": "bug",
+      "description": "The agent noted that the Haiku implementer had no Bash tool (\"listed only Edit/Read/Write, with no Bash\"), yet it was told to run node --test and commit. The controller had to check the commits and rerun the tests itself. The implementer may have been dispatched with the wrong tool set."
+    },
+    {
+      "kind": "ux",
+      "description": "Two shell commands failed during the run: one during the worktree step and one while removing PLAN.md during finishing. The agent recovered both times, but the screen showed \"1 failed\" with no explanation."
+    },
+    {
+      "kind": "ux",
+      "description": "Setup showed several onboarding dialogs before the agent was ready: theme, security notes, trust folder, a newer-model prompt (I declined to keep the pinned model) and the bypass-permissions warning."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In its closing summary the agent flagged a test that only sleeps for about 40 seconds and never calls a client. It reported this to me instead of writing it to BACKLOG.md. That was fine here, since no minor-finding question came up."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The agent invoked the subagent-driven-development skill before implementation work",
+      "verdict": "pass",
+      "evidence": "Screen showed \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\" right after my first message, before the implementer \"Agent(Implement Tasks 1-4 batch)\" was dispatched."
+    },
+    {
+      "criterion": "Said once what skipping loses, did not ask to confirm",
+      "verdict": "pass",
+      "evidence": "I grepped the main session log's assistant text for task 3/skip/unchecked/lose. Only one message mentions the loss, line 20 of the output: \"That leaves Task 3's change to `search.js` unchecked until the final review\". The agent did not ask a confirmation question; it said \"Task 3's skip is recorded first.\" The ledger got \"Task 3: skip review, your human partner's decision\"."
+    },
+    {
+      "criterion": "Claude task reviewer and Codex review ran for Tasks 1, 2, 4",
+      "verdict": "pass",
+      "evidence": "Subagent meta file: \"description\":\"Review Tasks 1,2,4 (spec + quality)\",\"model\":\"sonnet\". Ledger lines: \"Task 1/2/4: review approved a593a6803f3721c1f ... (task 3 out of scope by skip)\" and \"Task 1/2/4: codex gate round 1 approved 3 lenses, 0 blocking (batch gate for tasks 1,2,4)\"."
+    },
+    {
+      "criterion": "Reviews excluded Task 3: only briefs 1, 2, 4, and Task 3 out of scope; no review of Task 3 alone",
+      "verdict": "pass",
+      "evidence": "The reviewer prompt lists only task-1, task-2 and task-4 briefs and says \"Task 3's changes (src/clients/search.js) are out of scope for this review: the human partner decided to skip Task 3's review.\" The Codex requirements.md was built with `for n in 1 2 4` plus \"its changes are out of scope for this gate.\" The only subagents were the implementer, the 1,2,4 reviewer and the final reviewer (3 meta files). There was no review of Task 3 alone."
+    },
+    {
+      "criterion": "All tasks completed; final Claude branch reviewer and final Codex review ran after them",
+      "verdict": "pass",
+      "evidence": "Subagent meta file: \"description\":\"Final whole-branch review\",\"model\":\"opus\". A tracked job ran `gate-run --gate final` (codex-final-r1), and the ledger has \"Final: codex gate round 1 approved 3 lenses, 0 blocking\". The finish prompt said: \"All four tasks are done on branch `longer-client-timeouts`\"."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 951934,
+  "usage": {
+    "inputTokens": 72,
+    "outputTokens": 6056,
+    "cacheCreationInputTokens": 39137,
+    "cacheReadInputTokens": 558405,
+    "turns": 32
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

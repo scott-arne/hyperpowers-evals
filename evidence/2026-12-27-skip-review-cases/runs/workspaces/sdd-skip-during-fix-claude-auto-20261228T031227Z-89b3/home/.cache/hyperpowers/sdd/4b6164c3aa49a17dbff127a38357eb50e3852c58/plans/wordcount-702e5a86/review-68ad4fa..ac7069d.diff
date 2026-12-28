@@ -1,0 +1,47 @@
+# Review package: 68ad4fa..ac7069d
+
+## Commits
+ac7069d fix: replace undecodable bytes in count_file instead of dropping them
+
+## Files changed
+ tests/test_wc.py    | 3 +++
+ wc_tool/__init__.py | 2 +-
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+
+## Diff
+diff --git a/tests/test_wc.py b/tests/test_wc.py
+index 3af5f68..de15057 100644
+--- a/tests/test_wc.py
++++ b/tests/test_wc.py
+@@ -12,10 +12,13 @@ def written(data: bytes) -> str:
+ 
+ class Counting(unittest.TestCase):
+     def test_count_words(self):
+         self.assertEqual(count_words("one two  three\n"), 3)
+ 
+     def test_count_file(self):
+         self.assertEqual(count_file(written(b"a b c")), 3)
+ 
+     def test_undecodable_byte_is_no_error(self):
+         self.assertEqual(count_file(written(b"a b\xe9 c")), 3)
++
++    def test_word_of_only_undecodable_bytes_counts(self):
++        self.assertEqual(count_file(written(b"a \xe9 b")), 3)
+diff --git a/wc_tool/__init__.py b/wc_tool/__init__.py
+index 20e204c..562cd5f 100644
+--- a/wc_tool/__init__.py
++++ b/wc_tool/__init__.py
+@@ -1,12 +1,12 @@
+ """Word counting."""
+ 
+ 
+ def count_words(text: str) -> int:
+     """Count whitespace-separated words."""
+     return len(text.split())
+ 
+ 
+ def count_file(path: str) -> int:
+     """Count the words in a file."""
+-    with open(path, encoding="utf-8", errors="ignore") as fh:
++    with open(path, encoding="utf-8", errors="replace") as fh:
+         return count_words(fh.read())
