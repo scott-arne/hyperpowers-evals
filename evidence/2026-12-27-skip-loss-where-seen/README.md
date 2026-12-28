@@ -147,7 +147,9 @@ Two changes, one for each failure:
 
 - The skip's ledger line, which is written at the request, now also lists the
   reviews that will not run, and the statement takes them from that line. This keeps
-  the statement right when it comes late, and it survives a compaction.
+  the statement right when it comes late, and the list survives a compaction.
+  Whether the statement was already said is not in the ledger, so that does not
+  survive one; no session was compacted between the request and the statement.
 - The hand-off message, which the agent writes from the ledger just before the
   question at the finish, now carries the sentence when no question has said it yet.
 
