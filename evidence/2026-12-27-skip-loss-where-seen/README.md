@@ -17,8 +17,8 @@ bar changes after its first counted session.
 One arm, `treatment`: the hyperpowers commit that holds the wording. The control is
 the earlier campaign on 6.32.0: `said` 0, 0 and 1 of 10.
 
-- hyperpowers: named here before the first session.
-- evals: named here before the first session.
+- hyperpowers: every counted session runs on `4e4a9da0`.
+- evals: every counted session runs on `50755da34d`.
 
 Both are detached clones under `~/.cache/hyperpowers/skip-loss-campaign/`, made by
 `make-clones.sh`. The coding agent is `claude-auto`, and Codex is the same stub.
@@ -98,4 +98,5 @@ reader checks its diff", which is false once a review or a fix has run: both in-
 sessions told the user that nobody had read a fix that a re-review had read. So the
 wording now names the reviews the task goes without, and criterion 2 of the in-flight
 stories, which had the same fault, follows it. Those two scenarios are tried again on
-it (`s2`), with the plain case (`s1` in `logs-2/`).
+it (`s2`), with the plain case (`s1` in `logs-2/`). All three passed on every reading,
+by the grader and by hand, and counting started on those commits.
