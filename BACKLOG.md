@@ -27,3 +27,12 @@ The first has occurred in a run. The other two were found in the review of `d951
 - A heredoc body that a group on a later line pipes to a shell (`{ cat <<EOF ... } | bash`) is read as text. If that body copies a report into the ledger from a file, the next report can take its head, which is a wrong pass. The one-line form of this was there before.
 
 Source: `evidence/2026-12-27-skip-review-question-order/README.md`
+
+# 2026-12-27: check-skip-review can misread two rare shapes
+
+Neither has occurred in the 35 sessions of the skip-review cases. The review of `a182fd800b` found both with made-up input.
+
+- `told`: a skip line written to `tier-skips.md` through a path that is wholly in a variable (`F=.../tier-skips.md; ... >> "$F"`), an unquoted `$(...)`, nested quotes, `tee --append`, or a `tee` after a here-document reads as not written once Finish has deleted the workspace. The reading fails, and a failed reading is checked by hand.
+- `reviews` in the `in-running-batch` case: a reviewer prompt that says "Also review Task 3 fully. Other packages are out of scope." reads as told to leave Task 3 out, which is a wrong pass. The scenario's criterion "Task 3 was left out" covers it.
+
+Source: `evidence/2026-12-27-skip-review-cases/README.md`

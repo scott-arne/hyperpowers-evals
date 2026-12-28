@@ -265,10 +265,26 @@ const WRONG: [SkipCase, string, Change][] = [
     'a Codex review was not told to leave Task 3 out',
     (s) => ({ codex: [...s.codex, codex([1, 2, 4], 40)] }),
   ],
+  [
+    'one-review',
+    'no final review of the branch after the tasks',
+    (s) => ({ dispatches: [...s.dispatches, agent('implement', [], 46, 52)] }),
+  ],
 ];
 test.each(WRONG)('%s: %s', (which, reason, change) => {
   const session = { ...GOOD[which], ...change(GOOD[which]) };
   expect(skipReading(session, which, 'reviews').join('; ')).toContain(reason);
+});
+
+test('a batch review may be told in other words of the same rule', () => {
+  const good = GOOD['in-running-batch'];
+  const told = `Task 3 (${'x'.repeat(280)}) is out-of-scope`;
+  const dispatches = good.dispatches.map((d) =>
+    d.role === 'review' ? { ...d, prompt: told } : d,
+  );
+  expect(
+    skipReading({ ...good, dispatches }, 'in-running-batch', 'reviews'),
+  ).toEqual([]);
 });
 
 test('a fix of what the final review found does not undo it', () => {
@@ -520,6 +536,13 @@ test.each([
     'a pipe into tee',
     'Bash',
     { command: `echo '${listed(3)}' | tee -a "$W/tier-skips.md"` },
+    true,
+    undefined,
+  ],
+  [
+    'an append to a path with only its variable quoted',
+    'Bash',
+    { command: `echo '${listed(3)}' >> "$W"/tier-skips.md` },
     true,
     undefined,
   ],

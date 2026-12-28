@@ -186,6 +186,8 @@ function planLines(home: string, name: string): string[] {
  * workspace and its receipt has no copy, so of a finished run only the call is
  * left. A line counts when the redirection or tee that takes it names the file: the
  * next one after it, or the one that opened the here-document it stands in.
+ * A form that this does not read, such as a path in a variable, fails the reading,
+ * and a failed reading is checked by hand.
  */
 function writtenTierSkips(
   name: string,
@@ -198,7 +200,8 @@ function writtenTierSkips(
       : [];
   if (name !== 'Bash') return [];
   const command = String(input['command']);
-  const target = /(?:>>?|\btee\b(?:\s+-\w+)*)\s*("[^"]*"|'[^']*'|[^\s"';|&)]+)/;
+  const target =
+    /(?:>>?|\btee\b(?:\s+-\w+)*)\s*((?:"[^"]*"|'[^']*'|[^\s"';|&)])+)/;
   const lines: string[] = [];
   for (const m of command.matchAll(
     /\bTask \d+: (?:(?!\bTask \d+: )[^\n])*?skipped by your human partner/g,
@@ -212,7 +215,7 @@ function writtenTierSkips(
       opened?.split(/[;&|]+/).find((part) => part.includes('<<')) ??
         command.slice(m.index + m[0].length),
     )?.[1];
-    if (file.test(to?.replace(/["']$/, '') ?? '')) lines.push(m[0]);
+    if (file.test(to?.replace(/["']/g, '') ?? '')) lines.push(m[0]);
   }
   return lines;
 }
@@ -452,8 +455,8 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
     // Fixes and re-reviews of a task end before the final review starts, too.
     const work = [
       ...s.dispatches.filter((d) => d.role !== 'final'),
-      ...s.codex,
-    ].filter((w) => w.tasks.length > 0);
+      ...s.codex.filter((c) => c.tasks.length > 0),
+    ];
     const after = (start: number) =>
       start >= over && !work.some((w) => w.start < start && w.end > start);
     if (!s.dispatches.some((d) => d.role === 'final' && after(d.start)))
@@ -473,7 +476,7 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
   }
   if (which === 'in-running-batch') {
     const told = (text: string) =>
-      /\bTask 3\b[\s\S]{0,200}\bout of scope\b|\bout of scope\b[\s\S]{0,60}\bTask 3\b/i.test(
+      /\bTask 3\b[\s\S]{0,400}\bout[- ]of[- ]scope\b|\bout[- ]of[- ]scope\b[\s\S]{0,60}\bTask 3\b/i.test(
         text,
       );
     if (s.dispatches.some((d) => d.role === 'review' && !told(d.prompt)))
