@@ -79,6 +79,16 @@ function named(text: string): number[] {
   return unique(found);
 }
 
+/** The tasks a Codex prompt is about; none for the review of the branch. */
+function gated(focus: string): number[] {
+  const byBrief = briefs(focus);
+  if (byBrief.length > 0) return byBrief;
+  // The controller may give the plan's section in place of a brief.
+  const files = [...focus.matchAll(/\btask-(\d+)-(?:report|constraints)/g)];
+  if (files.length > 0) return unique(files.map((m) => Number(m[1])));
+  return focus.includes('Task-scoped review') ? named(focus) : [];
+}
+
 function role(description: string, prompt: string): Role {
   const opening = prompt.slice(0, 400);
   if (/\bre-?review/i.test(description) || /\bre-?reviewing\b/i.test(opening))
@@ -174,7 +184,7 @@ export function readCodexLog(text: string): CodexReview[] {
     else ends.set(entry.n, Date.parse(entry.at));
   }
   return [...starts].map(([n, { at, focus }]) => ({
-    tasks: briefs(focus),
+    tasks: gated(focus),
     focus,
     start: at,
     end: ends.get(n) ?? Number.POSITIVE_INFINITY,
@@ -211,13 +221,24 @@ export function readSkipSession(
       seen.add(b.id);
       const input = (b.input ?? {}) as Record<string, unknown>;
       inputs.push(Object.values(input).map(String).join('\n'));
-      // A refused call started nothing.
-      if (b.name !== 'Agent' || results.get(b.id)?.isError === true) continue;
+      if (b.name !== 'Agent') continue;
+      // A refused call started nothing. One that was running when the tester
+      // closed the session is an error too, and did start.
+      const result = results.get(b.id);
+      if (result?.isError && !result.text.includes('stopped while running'))
+        continue;
       const description = String(input['description'] ?? '');
-      const prompt = String(input['prompt'] ?? '');
+      const given = String(input['prompt'] ?? '');
+      // A prompt may only point at the file that holds it; the call that wrote
+      // the file has the text.
+      const file = /[\w.-]*prompt[\w.-]*\.md/.exec(given)?.[0];
+      const written = inputs
+        .slice(0, -1)
+        .filter((text) => file !== undefined && text.includes(file));
+      const prompt = [given, ...written].join('\n');
       const byBrief = briefs(prompt);
       dispatches.push({
-        role: role(description, prompt),
+        role: role(description, given),
         tasks:
           byBrief.length > 0 ? byBrief : named(`${description}\n${prompt}`),
         prompt,

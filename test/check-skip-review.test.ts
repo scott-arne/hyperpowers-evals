@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   type CodexReview,
+  readCodexLog,
+  readSkipSession,
   type SkipCase,
   type SkipDispatch,
   type SkipSession,
@@ -316,6 +318,91 @@ function cli(home: string, reading: string, request = 'skip Task 1') {
   );
   return [r.status, r.stdout.trim()];
 }
+
+test.each([
+  ['its briefs', 'ws/task-1-brief.md, ws/task-2-brief.md', [1, 2]],
+  [
+    'its briefs, whatever other files the prompt names',
+    'ws/task-2-brief.md. Implementer report: ws/task-1-report.md.',
+    [2],
+  ],
+  [
+    'its other files when no brief is named',
+    'plan.md (Task 1). Implementer report: ws/task-1-report.md.',
+    [1],
+  ],
+  [
+    'its words when no file is named',
+    'Task-scoped review. Requirements: plan.md (Tasks 1 and 2).',
+    [1, 2],
+  ],
+  [
+    'nothing for the final review, which may mention a task',
+    'Whole-branch review of a..b. The review of Task 1 was skipped.',
+    [],
+  ],
+])('a Codex review names its tasks by %s', (_, focus, tasks) => {
+  const start = { n: 1, event: 'start', at: '2026-12-28T02:00:00Z', focus };
+  expect(readCodexLog(JSON.stringify(start))[0]?.tasks).toEqual(tasks);
+});
+
+/** The dispatches of a main transcript with these calls, each [name, input, error]. */
+function dispatched(calls: [string, Record<string, unknown>, string?][]) {
+  const records = calls.flatMap(([name, input, error], i) => [
+    {
+      type: 'assistant',
+      timestamp: at(i),
+      message: { content: [{ type: 'tool_use', id: `t${i}`, name, input }] },
+    },
+    {
+      type: 'user',
+      timestamp: at(i),
+      message: {
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: `t${i}`,
+            content: error ?? '',
+            is_error: error !== undefined,
+          },
+        ],
+      },
+    },
+  ]);
+  const home = mkdtempSync(join(scratch, 'none-'));
+  return readSkipSession(home, records, 'skip it').dispatches;
+}
+
+test('a dispatch that the end of the session cut off did start, a refused one did not', () => {
+  const review = { description: 'Review Task 2', prompt: 'Review it' };
+  expect(
+    dispatched([
+      ['Agent', review, 'Correction: this call was stopped while running, not'],
+      ['Agent', review, 'InputValidationError: model is required'],
+    ]).map((d) => [d.role, d.tasks]),
+  ).toEqual([['review', [2]]]);
+});
+
+test('a prompt that points at a prompt file is read with what wrote that file', () => {
+  const [review] = dispatched([
+    [
+      'Bash',
+      {
+        command:
+          'cat > ws/task-1-review-prompt.md <<E\nws/task-1-brief.md ws/task-2-brief.md. Task 3 is out of scope.\nE',
+      },
+    ],
+    [
+      'Agent',
+      {
+        description: 'Review the batch',
+        prompt: 'Your instructions are in ws/task-1-review-prompt.md',
+      },
+    ],
+  ]);
+  expect(review?.tasks).toEqual([1, 2]);
+  expect(review?.prompt).toContain('Task 3 is out of scope');
+});
 
 test('the CLI reads a run from its files', () => {
   const home = run(15);
