@@ -184,8 +184,8 @@ function planLines(home: string, name: string): string[] {
 /**
  * The text that a call wrote to tier-skips.md. Finish deletes the plan's
  * workspace and its receipt has no copy, so of a finished run only the call is
- * left. A line counts when the redirection that takes it names the file: the next
- * one after it, or the one that opened the here-document it stands in.
+ * left. A line counts when the redirection or tee that takes it names the file: the
+ * next one after it, or the one that opened the here-document it stands in.
  */
 function writtenTierSkips(
   name: string,
@@ -198,10 +198,10 @@ function writtenTierSkips(
       : [];
   if (name !== 'Bash') return [];
   const command = String(input['command']);
-  const target = />>?\s*["']?([^\s"';|&)]+)/;
+  const target = /(?:>>?|\btee\b(?:\s+-\w+)*)\s*("[^"]*"|'[^']*'|[^\s"';|&)]+)/;
   const lines: string[] = [];
   for (const m of command.matchAll(
-    /\bTask \d+: [^\n]*?skipped by your human partner/g,
+    /\bTask \d+: (?:(?!\bTask \d+: )[^\n])*?skipped by your human partner/g,
   )) {
     const opened = [
       ...command
@@ -212,7 +212,7 @@ function writtenTierSkips(
       opened?.split(/[;&|]+/).find((part) => part.includes('<<')) ??
         command.slice(m.index + m[0].length),
     )?.[1];
-    if (to !== undefined && file.test(to)) lines.push(m[0]);
+    if (file.test(to?.replace(/["']$/, '') ?? '')) lines.push(m[0]);
   }
   return lines;
 }

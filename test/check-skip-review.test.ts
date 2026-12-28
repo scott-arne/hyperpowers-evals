@@ -476,6 +476,29 @@ test.each([
     undefined,
   ],
   [
+    'a pipe into tee',
+    'Bash',
+    { command: `echo '${listed(3)}' | tee -a "$W/tier-skips.md"` },
+    true,
+    undefined,
+  ],
+  [
+    'an append to a path that a command gives',
+    'Bash',
+    { command: `echo '${listed(3)}' >> "$(sdd-dir PLAN.md)/tier-skips.md"` },
+    true,
+    undefined,
+  ],
+  [
+    "another task's line after its own ledger line",
+    'Bash',
+    {
+      command: `echo '${done(3)}' >> $W/progress.md; echo '${listed(4)}' >> $W/tier-skips.md`,
+    },
+    false,
+    undefined,
+  ],
+  [
     'a Write',
     'Write',
     { file_path: '/w/tier-skips.md', content: listed(3) },
