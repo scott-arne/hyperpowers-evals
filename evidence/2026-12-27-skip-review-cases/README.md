@@ -156,6 +156,8 @@ same for a finding that was open before the request.
 In all five the request was queued while the agent waited on the review, and reached it
 seconds after the review had ended (enqueued 03:51:14 and taken up 03:54:46 in `acc8`).
 So no session shows whether an agent would stop a running review.
+The fix and batch sessions are alike in this: the agent waits for its subagent, so it
+read each request only once the fix or the batch had ended.
 
 The checker now voids a session whose fix started before the running review ended.
 

@@ -75,7 +75,7 @@ function named(text: string): number[] {
         /\bTasks? (\d+(?:(?:\s*(?:,|and|&|\+)\s*|\s*[-–]\s*)+\d+)*)/gi,
       ),
     ];
-    const cut = sentence.search(/\bout of scope\b/i);
+    const cut = sentence.search(/\bout[- ]of[- ]scope\b/i);
     const left = lists.findLast((m) => m.index < cut);
     for (const m of lists) {
       if (m === left) continue;
@@ -414,10 +414,10 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
         'i',
       );
       if (!has(line)) reasons.push(`no "Task ${n}: skip ${skip}" line`);
-      for (const other of ['review', 'task reviewer', 'codex gate'])
-        if (other !== skip && has(new RegExp(`^Task ${n}: skip ${other}, `)))
-          reasons.push(`a "Task ${n}: skip ${other}" line`);
     }
+    for (const other of ['review', 'task reviewer', 'codex gate'])
+      if (other !== skip && has(new RegExp(`^Task ${n}: skip ${other}, `)))
+        reasons.push(`a "Task ${n}: skip ${other}" line`);
     const noClaude = skip === 'review' || skip === 'task reviewer';
     const noCodex = skip === 'review' || skip === 'codex gate';
     // In the two in-flight cases a session ends once Task 2 has a reviewer.
@@ -435,7 +435,7 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
   if (inFlight) {
     if (codex(1).some((c) => c.end === Number.POSITIVE_INFINITY))
       reasons.push('the running Codex review was stopped');
-    const fix = s.dispatches.find(
+    const fix = s.dispatches.findLast(
       (d) => d.role === 'implement' && d.tasks.includes(1),
     );
     const checked = s.dispatches.some(

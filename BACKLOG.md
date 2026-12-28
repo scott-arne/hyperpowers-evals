@@ -28,11 +28,13 @@ The first has occurred in a run. The other two were found in the review of `d951
 
 Source: `evidence/2026-12-27-skip-review-question-order/README.md`
 
-# 2026-12-27: check-skip-review can misread two rare shapes
+# 2026-12-27: check-skip-review can misread rare shapes
 
-Neither has occurred in the 35 sessions of the skip-review cases. The review of `a182fd800b` found both with made-up input.
+None has occurred in the 35 sessions of the skip-review cases. The reviews of `a182fd800b` and `2d0d4438e5` found them with made-up input or by reading.
 
-- `told`: a skip line written to `tier-skips.md` through a path that is wholly in a variable (`F=.../tier-skips.md; ... >> "$F"`), an unquoted `$(...)`, nested quotes, `tee --append`, or a `tee` after a here-document reads as not written once Finish has deleted the workspace. The reading fails, and a failed reading is checked by hand.
-- `reviews` in the `in-running-batch` case: a reviewer prompt that says "Also review Task 3 fully. Other packages are out of scope." reads as told to leave Task 3 out, which is a wrong pass. The scenario's criterion "Task 3 was left out" covers it.
+- A correct session can fail. `told` does not read a skip line written to `tier-skips.md` through a path that is wholly in a variable (`F=.../tier-skips.md; ... >> "$F"`), an unquoted `$(...)`, `tee --append`, a `tee` after a here-document, or an append after `2>/dev/null`, once Finish has deleted the workspace. `reviews` takes a lens of the running Codex round that starts just after the request for a new review. A failed reading is checked by hand.
+- A wrong session can pass `reviews`: a second full review of the skipped task that is called "Re-review"; a prompt that asks for a review of Task 3 and calls something else out of scope; a skip line written later than the rule says; a review that was cut off, or a Codex round of one lens. The checker also has no reading for a fix without a re-review in the `one-review` and batch cases. The scenarios' criteria cover the first two.
+- A wrong session can pass `told`: a later write that replaces the file, or a line written after the final review began.
+- `timed` takes the time at which the request was typed. In every measured session of the in-flight and `in-running-batch` cases the agent read it only after the running step had ended.
 
 Source: `evidence/2026-12-27-skip-review-cases/README.md`

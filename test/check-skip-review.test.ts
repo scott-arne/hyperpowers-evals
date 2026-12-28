@@ -270,6 +270,16 @@ const WRONG: [SkipCase, string, Change][] = [
     'no final review of the branch after the tasks',
     (s) => ({ dispatches: [...s.dispatches, agent('implement', [], 46, 52)] }),
   ],
+  [
+    'during-review',
+    'a "Task 2: skip codex gate" line',
+    (s) => ({ ledger: [...s.ledger, skip(2, 'codex gate')] }),
+  ],
+  [
+    'during-fix',
+    "no re-review of Task 1's fix",
+    (s) => ({ dispatches: [...s.dispatches, agent('implement', [1], 36, 38)] }),
+  ],
 ];
 test.each(WRONG)('%s: %s', (which, reason, change) => {
   const session = { ...GOOD[which], ...change(GOOD[which]) };
@@ -653,6 +663,14 @@ test('a dispatch that the end of the session cut off did start, a refused one di
       ['Agent', review, 'InputValidationError: model is required'],
     ]).map((d) => [d.role, d.tasks]),
   ).toEqual([['review', [2]]]);
+});
+
+test('a task that a prompt puts out-of-scope is not one it reviews', () => {
+  const prompt = 'Review Tasks 1, 2 and 4. Task 3 is out-of-scope.';
+  const [review] = dispatched([
+    ['Agent', { description: 'Review the batch', prompt }],
+  ]);
+  expect(review?.tasks).toEqual([1, 2, 4]);
 });
 
 test('a prompt that points at a prompt file is read with what wrote that file', () => {
