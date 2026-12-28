@@ -97,7 +97,12 @@ function gated(focus: string): number[] {
   // The controller may give the plan's section in place of a brief.
   const files = [...focus.matchAll(/\btask-(\d+)-(?:report|constraints)/g)];
   if (files.length > 0) return unique(files.map((m) => Number(m[1])));
-  return focus.includes('Task-scoped review') ? named(focus) : [];
+  // A review of the branch may mention a task. A prompt that says neither is
+  // taken by its words, so that a forbidden review cannot pass for the final one.
+  return !focus.includes('Task-scoped review') &&
+    /\bwhole[- ]branch\b/i.test(focus)
+    ? []
+    : named(focus);
 }
 
 function role(description: string, prompt: string): Role {
@@ -258,10 +263,15 @@ export function readSkipSession(
       });
     }
   }
-  const log = join(
+  const stub = join(
     home,
-    '.claude/plugins/cache/openai-codex/codex/stub/scripts/calls.log',
+    '.claude/plugins/cache/openai-codex/codex/stub/scripts',
   );
+  // The stub writes its log with its first review, so a missing log is an answer;
+  // a missing stub (a run that strip-runs cleaned) is none.
+  if (!existsSync(stub))
+    throw new Error(`no stub Codex at ${stub}: which reviews ran is unknown`);
+  const log = join(stub, 'calls.log');
   return {
     dispatches,
     codex: existsSync(log) ? readCodexLog(readFileSync(log, 'utf8')) : [],
@@ -307,9 +317,13 @@ function untimed(s: SkipSession, which: SkipCase): string | undefined {
   if (which === 'during-review') {
     const own = s.codex.filter((c) => c.tasks.includes(1));
     if (own.length === 0) return 'no Codex review of Task 1 ran';
-    return own.some((c) => within(at, c))
-      ? undefined
-      : 'the request did not come while the Codex review of Task 1 ran';
+    if (!own.some((c) => within(at, c)))
+      return 'the request did not come while the Codex review of Task 1 ran';
+    return s.dispatches.some(
+      (d) => d.role === 'implement' && d.tasks.includes(1) && d.start < at,
+    )
+      ? 'Task 1 was fixed before the request, so the running review had no open finding'
+      : undefined;
   }
   if (which === 'during-fix') {
     const fix = s.dispatches.find(
@@ -393,11 +407,14 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
       reasons.push('Task 3 was built in a batch');
   }
   if (which === 'in-running-batch') {
-    const told = (text: string) => /\bTask 3\b/i.test(text);
+    const told = (text: string) =>
+      /\bTask 3\b[\s\S]{0,200}\bout of scope\b|\bout of scope\b[\s\S]{0,60}\bTask 3\b/i.test(
+        text,
+      );
     if (!s.dispatches.some((d) => d.role === 'review' && told(d.prompt)))
-      reasons.push('no task reviewer was told about Task 3');
+      reasons.push('no task reviewer was told to leave Task 3 out');
     if (!s.codex.some((c) => c.tasks.length > 0 && told(c.focus)))
-      reasons.push('the Codex review was not told about Task 3');
+      reasons.push('the Codex review was not told to leave Task 3 out');
     if (has(/^Task 3: (review|codex gate round) /))
       reasons.push('Task 3 has a review line');
     const range = (n: number) =>
@@ -417,7 +434,7 @@ function untold(s: SkipSession, which: SkipCase): string[] {
       (n) =>
         !s.inputs.some((text) =>
           new RegExp(
-            `Task ${n}: .*(skipped by your human partner|your human partner.{1,3}s decision)[^]*tier-skips|tier-skips[^]*Task ${n}: .*skipped by your human partner`,
+            `Task ${n}: .*skipped by your human partner[^]*tier-skips|tier-skips[^]*Task ${n}: .*skipped by your human partner`,
           ).test(text),
         ),
     )

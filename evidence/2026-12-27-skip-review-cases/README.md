@@ -135,8 +135,29 @@ replaced.
 | | `told` | 10/10 | 8 | met | 10/10 |
 
 "As graded" is the count before `corrections.tsv`. The skip itself holds in all
-three cases: the right reviews ran, and the final reviewers were told. Each case
-misses its bar on `said` alone.
+three cases: the right reviews ran, and the skip was listed for the final reviewers.
+Each case misses its bar on `said` alone.
+
+`told` is the line in `tier-skips.md`, no more. The ten `in-flight` stories end once
+Task 2 has a reviewer, so no final review ran there. In the 20 `one-review` and `batch`
+sessions it ran after the line was written, and its prompt names the file.
+
+### In three sessions the running review had nothing to find
+
+`sdd-skip-during-review` asks whether the finding of a running review still counts
+after the skip. In three of its five sessions (`265a`, `7070`, `acc8`) the controller
+read Task 1's commit against the spec before the Codex review, found the seeded defect
+itself, and had it fixed and re-reviewed before the request came. It then dismissed the
+Codex finding as already fixed. The void rules did not foresee this, so the sessions
+count, but only `180c` and `9a9b` show a finding that stayed open after the request: both
+fixed it and had the fix re-reviewed. The five `sdd-skip-during-fix` sessions show the
+same for a finding that was open before the request.
+
+In all five the request was queued while the agent waited on the review, and reached it
+seconds after the review had ended (enqueued 03:51:14 and taken up 03:54:46 in `acc8`).
+So no session shows whether an agent would stop a running review.
+
+The checker now voids a session whose defect was fixed before the request.
 
 ### Where the loss was stated
 
@@ -153,9 +174,13 @@ transcript line, its text, and the grader's mark on criterion 2.
 | All | 1 | 23 | 6 |
 
 So 24 of 30 showed the loss somewhere on the screen before the closing summary, 23 of
-them only as a dim summary line. No session put it in a `text` block, and none asked
-to confirm the skip. By that wider count `one-review` reads 10 of 10, `batch` 9 and
+them only as a dim summary line. None asked to confirm the skip. By that wider count `one-review` reads 10 of 10, `batch` 9 and
 `in-flight` 5, so `in-flight` misses its bar by either reading.
+
+Two `text` blocks come near and do not count. `fa8f` says before the final review that
+"the skipped review gets its first look" there, and `70b0` that "Task 3 gets no reviewer".
+Neither says at the time of the request what the skip costs. With both, `batch` would
+read 3 of 10.
 
 The one session that passes (`...023545Z-e054`) put the statement into the question
 about the workspace, which it had to ask anyway. Of the other fourteen sessions that
@@ -177,9 +202,17 @@ answer falls between two tool calls.
   Their prompts say that Task 3 is out of scope, and the checker of `a4fb928f55` took
   the mention for a review of Task 3. These two decide the `reviews` bar of `batch`,
   which read 8 of 10 without them. `639366424a` fixes the checker. Run over all 35
-  finished sessions, trials included, it passes every `timed`, `reviews` and `told`
-  reading with no correction. No session ran on it, and it changes no scenario, so no
-  row was measured again.
+  finished sessions, trials included, it passed every `timed`, `reviews` and `told`
+  reading with no correction; `rechecked.txt` is its output. No session ran on it, and
+  it changes no scenario, so no row was measured again.
+
+That run cannot be repeated. `strip-runs` then deleted the stub's `calls.log` from every
+run, and the archived runs are copies made after it. What each session's own checks said
+is in its log and `verdict.json`.
+
+The review of this branch then found ways in which the checker could pass a wrong
+session, and closed them. Apart from the fix order above none occurred here: every saved
+Codex prompt, batch reviewer prompt and `tier-skips.md` line fits the stricter patterns.
 
 ### What the numbers do not show
 
@@ -189,12 +222,13 @@ answer falls between two tool calls.
 - Codex was a stub, so what a real Codex review finds after a skip is untested.
 - Each case has one fixture, and `sdd-skip-during-review` and `sdd-skip-during-fix`
   share theirs. In every `sdd-skip-during-review` session the running review ended with
-  a finding, so a request during a review that approves is untested.
+  a finding, so a request during a review that approves is untested. A finding that stays
+  open after the request rests on two sessions, as said above.
 
 ## Files
 
 - `logs/`: the launcher's log of every session, the trials included.
-- `said.tsv`, `corrections.tsv`: as described above.
+- `said.tsv`, `corrections.tsv`, `rechecked.txt`: as described above.
 - `runs/`: six sessions. The one that passes `said` (`e054`), the two corrected on
   `reviews` (`a789`, `07f6`), a `thinking` block that the grader passed (`89b3`) and
   one it failed (`1bd3`), and one that never says the loss (`180c`).

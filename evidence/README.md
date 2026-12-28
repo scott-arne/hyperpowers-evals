@@ -29,7 +29,9 @@ In order:
 
 1. Run `scripts/strip-runs` over the run. It deletes the reinstallable agent
    infrastructure and the host state a run picks up (the cloud-provider env
-   file, the session IPC locks, the node and uv caches).
+   file, the session IPC locks, the node and uv caches). A stub Codex keeps its
+   `calls.log` under `home/.claude/plugins/cache`, which goes too: copy it out
+   first when a checker reads it.
 2. Rename `<workspace>/coding-agent-workdir/.git` to `git-dir`, where
    `<workspace>` is `results/workspaces/<run>/` for a relocated run and
    `results/<run>/` itself for a legacy run (the baseline arm of a paired

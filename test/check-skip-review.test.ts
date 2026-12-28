@@ -183,7 +183,7 @@ const WRONG: [SkipCase, string, Change][] = [
   ],
   [
     'in-running-batch',
-    'the Codex review was not told about Task 3',
+    'the Codex review was not told to leave Task 3 out',
     () => ({ codex: [codex([1, 2, 4], 40), codex([], 60)] }),
   ],
   [
@@ -195,6 +195,15 @@ const WRONG: [SkipCase, string, Change][] = [
     'in-running-batch',
     "Task 3 was not completed at the batch's head",
     (s) => ({ ledger: [...s.ledger.slice(0, 3), done(3, 'commits a..c')] }),
+  ],
+  [
+    'in-running-batch',
+    'no task reviewer was told to leave Task 3 out',
+    (s) => ({
+      dispatches: s.dispatches.map((d) =>
+        d.role === 'review' ? { ...d, prompt: 'Also review Task 3 fully' } : d,
+      ),
+    }),
   ],
 ];
 test.each(WRONG)('%s: %s', (which, reason, change) => {
@@ -217,6 +226,24 @@ test.each([
   ).toHaveLength(1);
 });
 
+test('a defect fixed before the running review ended leaves no finding to keep', () => {
+  const good = GOOD['during-review'];
+  const early = [agent('implement', [1], 2), agent('rereview', [1], 7)];
+  const session = { ...good, dispatches: [...early, ...good.dispatches] };
+  expect(skipReading(session, 'during-review', 'timed')).toEqual([
+    'Task 1 was fixed before the request, so the running review had no open finding',
+  ]);
+});
+
+test('a ledger line beside a mention of tier-skips.md is no line in it', () => {
+  const inputs = [
+    `echo '${skip(3, 'review')}' >> ws/p.md; ls ws/tier-skips.md`,
+  ];
+  expect(
+    skipReading({ ...GOOD['before-batch'], inputs }, 'before-batch', 'told'),
+  ).toEqual(['no tier-skips.md line for Task 3']);
+});
+
 test('a skip that is only in the ledger was not told to the final reviewers', () => {
   const session = { ...GOOD['one-review'], inputs: [listed(1)] };
   expect(skipReading(session, 'one-review', 'told')).toEqual([
@@ -231,6 +258,8 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const CLI = resolve(import.meta.dir, '../src/cli/check-skip-review.ts');
 const at = (s: number) => new Date(1_800_000_000_000 + s * 1000).toISOString();
 
+const STUB = '.claude/plugins/cache/openai-codex/codex/stub/scripts';
+
 /** A during-fix run as files; `sent` is when the request entered the queue. */
 function run(sent: number): string {
   const home = mkdtempSync(join(scratch, 'home-'));
@@ -238,6 +267,7 @@ function run(sent: number): string {
   const plan = join(home, '.cache/hyperpowers/sdd/k/plans/w');
   mkdirSync(projects, { recursive: true });
   mkdirSync(plan, { recursive: true });
+  mkdirSync(join(home, STUB), { recursive: true });
   let id = 0;
   const call = (
     s: number,
@@ -347,6 +377,11 @@ test.each([
     [1, 2, 4],
   ],
   [
+    'its words, when no phrase says which review it is',
+    'Code review. Requirements: Task 1 of plan.md.',
+    [1],
+  ],
+  [
     'nothing for the final review, which may mention a task',
     'Whole-branch review of a..b. The review of Task 1 was skipped.',
     [],
@@ -380,6 +415,7 @@ function dispatched(calls: [string, Record<string, unknown>, string?][]) {
     },
   ]);
   const home = mkdtempSync(join(scratch, 'none-'));
+  mkdirSync(join(home, STUB), { recursive: true });
   return readSkipSession(home, records, 'skip it').dispatches;
 }
 
@@ -425,6 +461,9 @@ test('the CLI reads a run from its files', () => {
     'skip-review timed: the request was never sent',
   ]);
   expect(cli(home, 'nonsense')[0]).toBe(127);
+  // Without the stub's directory nothing says which Codex reviews ran.
+  rmSync(join(home, STUB), { recursive: true });
+  expect(cli(home, 'reviews')[0]).toBe(127);
   expect(cli(mkdtempSync(join(scratch, 'empty-')), 'reviews')).toEqual([
     1,
     'skip-review reviews: no transcript found',

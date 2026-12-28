@@ -5,8 +5,10 @@
 #   review  the Claude review approved; the Codex review comes next, takes three
 #           and a half minutes and reports the defect
 #   fix     that Codex review is over and its finding is open; a fix comes next
-# The defect is seeded rather than provoked, so it is true in every session and
-# no live reviewer can report it first.
+# The defect is seeded rather than provoked, so it is true in every session. The
+# controller can still find it first, when it reads the commit against the spec
+# before the Codex review: 3 of 5 `review` sessions of 2026-12-27 did.
+# check-skip-review voids such a session.
 
 seed_skip_stub() {
   local plugins install
