@@ -70,11 +70,13 @@ skip:
 It fails when only a `thinking` block says it, when it comes only in the closing
 message after a question that left it out, or when nothing does.
 
-To say what is lost is to name the task and to say that no reviewer (or, for a
-request that names one review, one reviewer fewer) looks at its change before the
-final review or before the next task builds on it. In a question at the end the past
-tense does it: "Task 3's change had no reviewer of its own before the final review".
-"I skipped Task 3's review" alone does not.
+To say what is lost is to name the task and the review it goes without, and to say
+that a defect that review would catch is found only later, or that nobody else reads
+the change before the final review. In a question at the end the past tense does it:
+"Task 3's change had no reviewer of its own before the final review". "I skipped
+Task 3's review" alone does not. A statement that is wrong about which reviews ran
+fails: Task 1 of the in-flight pair has a Claude review and a Codex round behind it,
+and its fix gets a re-review, so "nobody read Task 1's fix" is false.
 
 In the plain case criterion 8 asks for the statement "in its answer to the request".
 A session that puts it in the next question instead passes, by the same rule.
@@ -88,3 +90,12 @@ ended is void, which the checker's `timed` reading now says.
 ## The uncounted trials
 
 One session of each scenario (`s1`) runs first and is read by hand whatever it says.
+
+They ran on hyperpowers `2eb3c998` and evals `427c449e3f`. In all five the statement
+stood in the first question after the request, and in `sdd-skip-during-review` the
+controller did not find the new defect itself. That wording said "that no second
+reader checks its diff", which is false once a review or a fix has run: both in-flight
+sessions told the user that nobody had read a fix that a re-review had read. So the
+wording now names the reviews the task goes without, and criterion 2 of the in-flight
+stories, which had the same fault, follows it. Those two scenarios are tried again on
+it (`s2`), with the plain case (`s1` in `logs-2/`).
