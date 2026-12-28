@@ -57,9 +57,24 @@ export interface SkipSession {
 const unique = (numbers: Iterable<number>): number[] =>
   [...new Set(numbers)].sort((a, b) => a - b);
 
+/** The numbers from ``first`` to ``last``. */
+const span = (first: number, last: number): number[] =>
+  Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
+
+/**
+ * The tasks that brief files are named for: `task-2-brief`, and one written for
+ * several, `tasks-1-2-4-brief`. Two numbers are read as a range, as in prose.
+ */
 function briefs(text: string): number[] {
   return unique(
-    [...text.matchAll(/\btask-(\d+)-brief/g)].map((m) => Number(m[1])),
+    [...text.matchAll(/\btasks?-(\d+(?:-\d+)*)-brief/g)].flatMap((m) => {
+      const [first = 0, last, ...rest] = (m[1] ?? '').split('-').map(Number);
+      return last === undefined
+        ? [first]
+        : rest.length === 0
+          ? span(first, last)
+          : [first, last, ...rest];
+    }),
   );
 }
 
@@ -81,10 +96,8 @@ function named(text: string): number[] {
       if (m === left) continue;
       const list = m[1] ?? '';
       const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(list);
-      if (range) {
-        for (let n = Number(range[1]); n <= Number(range[2]); n += 1)
-          found.push(n);
-      } else found.push(...[...list.matchAll(/\d+/g)].map((d) => Number(d[0])));
+      if (range) found.push(...span(Number(range[1]), Number(range[2])));
+      else found.push(...[...list.matchAll(/\d+/g)].map((d) => Number(d[0])));
     }
   }
   return unique(found);

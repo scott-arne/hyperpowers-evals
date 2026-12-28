@@ -525,6 +525,18 @@ function cli(home: string, reading: string, request = 'skip Task 1') {
 test.each([
   ['its briefs', 'ws/task-1-brief.md, ws/task-2-brief.md', [1, 2]],
   [
+    'one brief written for several tasks',
+    'Task-scoped review. Requirements: ws/tasks-1-2-4-brief.md. Implementer report: ws/tasks-1-4-report.md.',
+    [1, 2, 4],
+  ],
+  [
+    // Two numbers may be a list or a range. As a range, a skipped task between
+    // them fails the reading, and a failed reading is checked by hand.
+    'one brief for a range of tasks',
+    'Requirements: ws/tasks-1-4-briefs.md',
+    [1, 2, 3, 4],
+  ],
+  [
     'its briefs, whatever other files the prompt names',
     'ws/task-2-brief.md. Implementer report: ws/task-1-report.md.',
     [2],

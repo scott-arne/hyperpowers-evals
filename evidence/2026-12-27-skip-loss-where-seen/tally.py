@@ -2,8 +2,10 @@
 
 Usage::
 
-    python3 tally.py --results DIR
+    python3 tally.py [--wording N] --results DIR
 
+``--wording N`` reads the sessions of one wording, archived in ``wording-N/``.
+Without it the logs are read beside this file, where the launcher writes them.
 The three cases are in ``logs/`` and are read by
 ``../2026-12-27-skip-review-cases/tally.py``, with its rows and bars. The plain
 case is in ``logs-2/`` and is read by
@@ -31,13 +33,17 @@ def load(campaign: str) -> Any:
 
 def main(arguments: list[str]) -> int:
     """Print both reports; the exit status is the worse of the two."""
+    base = HERE
+    if arguments[:1] == ["--wording"]:
+        base = HERE / f"wording-{int(arguments[1])}"
+        arguments = arguments[2:]
     cases = load("2026-12-27-skip-review-cases")
-    status = int(cases.main(["--logs", str(HERE / "logs"), *arguments]))
-    if not (HERE / "logs-2").is_dir():
+    status = int(cases.main(["--logs", str(base / "logs"), *arguments]))
+    if not (base / "logs-2").is_dir():
         return status
     plain = load("2026-12-27-skip-review-question-order")
     plain.ROWS = {(PLAIN, "treatment"): plain.Row(5, {"skip": 4, "task1": 5})}
-    return max(status, int(plain.main(["--logs", str(HERE / "logs-2"), *arguments])))
+    return max(status, int(plain.main(["--logs", str(base / "logs-2"), *arguments])))
 
 
 if __name__ == "__main__":
