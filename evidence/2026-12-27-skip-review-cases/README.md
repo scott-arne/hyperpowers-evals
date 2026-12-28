@@ -22,7 +22,7 @@ confirmation question or without saying what is lost. The question here is wheth
 the released text holds in these cases.
 
 The evals commit that supplies the scenarios, checks and graders is named here
-before the first session that uses it. Trials: `TRIALS_SHA`.
+before the first session that uses it. Trials: `6f433bafd0`.
 
 Both are detached clones under
 `~/.cache/hyperpowers/skip-review-cases-campaign/`, made by `make-clones.sh`. The
