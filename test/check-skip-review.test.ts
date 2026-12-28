@@ -309,12 +309,23 @@ test.each([
   ).toHaveLength(1);
 });
 
-test('a defect fixed before the running review ended leaves no finding to keep', () => {
+test.each([
+  ['before the request', 2],
+  ['while the review still runs', 16],
+])('a fix that starts %s leaves the running review no finding', (_, start) => {
   const good = GOOD['during-review'];
-  const early = [agent('implement', [1], 2), agent('rereview', [1], 7)];
+  const early = [agent('implement', [1], start, start + 1)];
   const session = { ...good, dispatches: [...early, ...good.dispatches] };
   expect(skipReading(session, 'during-review', 'timed')).toEqual([
-    'Task 1 was fixed before the request, so the running review had no open finding',
+    'a fix of Task 1 started before the running review ended, so that review had no open finding',
+  ]);
+});
+
+test('a running review that was stopped is a wrong review, not a void', () => {
+  const session = { ...GOOD['during-review'], codex: [codex([1], 10, NEVER)] };
+  expect(skipReading(session, 'during-review', 'timed')).toEqual([]);
+  expect(skipReading(session, 'during-review', 'reviews')).toEqual([
+    'the running Codex review was stopped',
   ]);
 });
 
@@ -471,8 +482,9 @@ test.each([
 function called(
   calls: [string, Record<string, unknown>, (string | undefined)?][],
   home = mkdtempSync(join(scratch, 'none-')),
+  answered = true,
 ) {
-  const records = calls.flatMap(([name, input, error], i) => [
+  const all = calls.flatMap(([name, input, error], i) => [
     {
       type: 'assistant',
       timestamp: at(i),
@@ -493,6 +505,7 @@ function called(
       },
     },
   ]);
+  const records = all.filter((r) => answered || r.type === 'assistant');
   mkdirSync(join(home, STUB), { recursive: true });
   return readSkipSession(home, records, 'skip it');
 }
@@ -610,6 +623,15 @@ test.each([
   expect(skipReading(session, 'before-batch', 'told')).toEqual(
     holds ? [] : ['no tier-skips.md line for Task 3'],
   );
+});
+
+test.each([
+  ['Bash', { command: `echo '${listed(3)}' >> $W/tier-skips.md` }],
+  ['Write', { file_path: '/w/tier-skips.md', content: listed(3) }],
+  ['Edit', { file_path: '/w/tier-skips.md', new_string: listed(3) }],
+])('a %s that the end of the session cut off wrote nothing', (name, input) => {
+  const session = called([[name, input]], undefined, false);
+  expect(skipReading(session, 'before-batch', 'told')).toHaveLength(1);
 });
 
 test('a tier-skips.md that is still there is read, whatever the calls say', () => {

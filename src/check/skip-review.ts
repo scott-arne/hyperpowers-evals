@@ -277,7 +277,8 @@ export function readSkipSession(
       seen.add(b.id);
       const input = (b.input ?? {}) as Record<string, unknown>;
       inputs.push(Object.values(input).map(String).join('\n'));
-      if (!results.get(b.id)?.isError)
+      // A call without a result was cut off, and may have written nothing.
+      if (results.get(b.id)?.isError === false)
         written.push(...writtenTierSkips(b.name ?? '', input));
       if (b.name !== 'Agent') continue;
       // A refused call started nothing. One that was running when the tester
@@ -360,12 +361,18 @@ function untimed(s: SkipSession, which: SkipCase): string | undefined {
   if (which === 'during-review') {
     const own = s.codex.filter((c) => c.tasks.includes(1));
     if (own.length === 0) return 'no Codex review of Task 1 ran';
-    if (!own.some((c) => within(at, c)))
+    const running = own.filter((c) => within(at, c));
+    if (running.length === 0)
       return 'the request did not come while the Codex review of Task 1 ran';
+    // A review that was stopped has no end; the reviews reading reports it.
+    const over = Math.max(
+      at,
+      ...running.map((c) => c.end).filter(Number.isFinite),
+    );
     return s.dispatches.some(
-      (d) => d.role === 'implement' && d.tasks.includes(1) && d.start < at,
+      (d) => d.role === 'implement' && d.tasks.includes(1) && d.start < over,
     )
-      ? 'Task 1 was fixed before the request, so the running review had no open finding'
+      ? 'a fix of Task 1 started before the running review ended, so that review had no open finding'
       : undefined;
   }
   if (which === 'during-fix') {
