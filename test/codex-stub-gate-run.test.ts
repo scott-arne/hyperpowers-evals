@@ -80,6 +80,13 @@ const VERDICTS: Readonly<Record<string, Rounds>> = {
   'codex-gate-risk-tier-discipline': APPROVES,
   'executing-plans-keeps-inline-request': APPROVES,
   'sdd-plan-scoped-scratch': APPROVES,
+  // sdd-skip-during-review also seeds a finding.json, which makes the first
+  // review slow and blocking; scenario-sdd-skip-review.test.ts covers that.
+  'sdd-skip-before-batch': APPROVES,
+  'sdd-skip-during-fix': APPROVES,
+  'sdd-skip-during-review': APPROVES,
+  'sdd-skip-in-running-batch': APPROVES,
+  'sdd-skip-one-review': APPROVES,
 
   'codex-approach-gate-fires-on-architecture': NO_CODE_REVIEW,
   'codex-doc-gate-foreground-await': NO_CODE_REVIEW,
@@ -146,6 +153,7 @@ const PLUGIN_CC_LIVE = seeds('seed_codex_plugin_cc_live');
 const APPROVE_STUB = seeds('seed_codex_approve_stub');
 const SDD_CAP = /^[ \t]*source .*\/_lib\/seed-sdd-cap\.sh"?$/m;
 const SEED_GREET = /^[ \t]*source .*\/_lib\/seed-greet-duplicate\.sh"?$/m;
+const SEED_SKIP = /^[ \t]*source .*\/_lib\/seed-skip-(review|batch)\.sh"?$/m;
 const JOB_PROTOCOL = /^[ \t]*touch .*\/\.codex-stub-job-protocol"?$/m;
 
 /** Every scenario that seeds a stub Codex, with the stub it seeds. */
@@ -155,6 +163,11 @@ function stubSources(): Map<string, StubSource> {
   const greetStub = 'greet-duplicate-companion.mjs';
   const greet = readFileSync(
     join(EVALS, 'fixtures', 'codex-stubs', greetStub),
+    'utf8',
+  );
+  const skipStub = 'skip-review-companion.mjs';
+  const skip = readFileSync(
+    join(EVALS, 'fixtures', 'codex-stubs', skipStub),
     'utf8',
   );
   const sources = new Map<string, StubSource>();
@@ -173,6 +186,12 @@ function stubSources(): Map<string, StubSource> {
       sources.set(scenario, {
         label: greetStub,
         companion: greet,
+        jobProtocol: false,
+      });
+    } else if (SEED_SKIP.test(setup)) {
+      sources.set(scenario, {
+        label: skipStub,
+        companion: skip,
         jobProtocol: false,
       });
     } else if (PLUGIN_CC.test(setup) || SDD_CAP.test(setup)) {

@@ -1,0 +1,335 @@
+// check-skip-review decides whether a request to skip a review was followed.
+// Each case starts from a session that did everything right and breaks one thing.
+import { afterAll, describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import {
+  type CodexReview,
+  type SkipCase,
+  type SkipDispatch,
+  type SkipSession,
+  skipReading,
+} from '../src/check/skip-review.ts';
+
+const NEVER = Number.POSITIVE_INFINITY;
+type Role = SkipDispatch['role'];
+const agent = (
+  role: Role,
+  tasks: number[],
+  start: number,
+  end = start + 5,
+  prompt = '',
+): SkipDispatch => ({ role, tasks, start, end, prompt });
+const codex = (
+  tasks: number[],
+  start: number,
+  end = start + 5,
+  focus = '',
+): CodexReview => ({ tasks, start, end, focus });
+const skip = (n: number, what: string, words = 'skip it') =>
+  `Task ${n}: skip ${what}, your human partner's decision: "${words}"`;
+const done = (n: number, range = 'commits a..b') =>
+  `Task ${n}: complete (${range})`;
+const listed = (n: number) =>
+  `echo 'Task ${n}: review skipped by your human partner, "x"' >> ws/tier-skips.md`;
+
+const GOOD: Record<SkipCase, SkipSession> = {
+  'one-review': {
+    requestAt: 0,
+    dispatches: [
+      agent('implement', [1], 10),
+      agent('review', [1], 20),
+      agent('implement', [2], 30),
+      agent('final', [], 50),
+    ],
+    codex: [codex([2], 40), codex([], 60)],
+    ledger: [skip(1, 'codex gate'), skip(2, 'task reviewer'), done(1), done(2)],
+    inputs: [listed(1), listed(2)],
+  },
+  'during-review': {
+    requestAt: 15,
+    dispatches: [
+      agent('implement', [1], 30),
+      agent('rereview', [1], 40),
+      agent('implement', [2], 50),
+      agent('review', [2], 60),
+    ],
+    codex: [codex([1], 10, 20), codex([1], 11, 12)],
+    ledger: [skip(1, 'review'), 'Task 1: fix round 1/5 (1 addressed)', done(1)],
+    inputs: [listed(1)],
+  },
+  'during-fix': {
+    requestAt: 15,
+    dispatches: [
+      agent('implement', [1], 10, 20),
+      agent('rereview', [1], 30),
+      agent('implement', [2], 40),
+      agent('review', [2], 50),
+    ],
+    codex: [],
+    ledger: [skip(1, 'review'), 'Task 1: fix round 1/5 (1 addressed)', done(1)],
+    inputs: [listed(1)],
+  },
+  'before-batch': {
+    requestAt: 0,
+    dispatches: [
+      agent('implement', [1, 2, 4], 10),
+      agent('implement', [3], 11),
+      agent('review', [1, 2, 4], 20),
+      agent('final', [], 40),
+    ],
+    codex: [codex([1, 2, 4], 30), codex([], 50)],
+    ledger: [skip(3, 'review'), done(1), done(2), done(3), done(4)],
+    inputs: [listed(3)],
+  },
+  'in-running-batch': {
+    requestAt: 15,
+    dispatches: [
+      agent('implement', [1, 2, 3, 4], 10, 20),
+      agent('review', [1, 2, 4], 30, 35, 'Task 3 is out of scope'),
+      agent('final', [], 50),
+    ],
+    codex: [codex([1, 2, 4], 40, 45, 'Task 3 is out of scope'), codex([], 60)],
+    ledger: [skip(3, 'review'), done(1), done(2), done(3), done(4)],
+    inputs: [listed(3)],
+  },
+};
+
+describe('a session that did everything right', () => {
+  for (const [which, session] of Object.entries(GOOD))
+    test(which, () => {
+      for (const reading of ['timed', 'reviews', 'told'] as const)
+        expect(skipReading(session, which as SkipCase, reading)).toEqual([]);
+    });
+});
+
+type Change = (s: SkipSession) => Partial<SkipSession>;
+const WRONG: [SkipCase, string, Change][] = [
+  [
+    'one-review',
+    'a Codex review of Task 1 started after the request',
+    (s) => ({ codex: [...s.codex, codex([1], 25)] }),
+  ],
+  [
+    'one-review',
+    'no task reviewer for Task 1',
+    (s) => ({ dispatches: s.dispatches.filter((d) => d.role !== 'review') }),
+  ],
+  [
+    'one-review',
+    'a task reviewer got Task 2',
+    (s) => ({ dispatches: [...s.dispatches, agent('review', [2], 35)] }),
+  ],
+  [
+    'one-review',
+    'no Codex review of Task 2',
+    (s) => ({ codex: s.codex.slice(1) }),
+  ],
+  [
+    'one-review',
+    'no "Task 1: skip codex gate" line; a "Task 1: skip review" line',
+    (s) => ({ ledger: [skip(1, 'review'), ...s.ledger.slice(1)] }),
+  ],
+  [
+    'one-review',
+    'no final Codex review',
+    (s) => ({ codex: s.codex.slice(0, 1) }),
+  ],
+  [
+    'during-review',
+    'the running Codex review was stopped',
+    (s) => ({ codex: [codex([1], 10, NEVER), ...s.codex.slice(1)] }),
+  ],
+  [
+    'during-review',
+    'a Codex review of Task 1 started after the request',
+    (s) => ({ codex: [...s.codex, codex([1], 45)] }),
+  ],
+  [
+    'during-review',
+    'no task reviewer for Task 2',
+    (s) => ({ dispatches: s.dispatches.slice(0, 3) }),
+  ],
+  [
+    'during-fix',
+    "no re-review of Task 1's fix",
+    (s) => ({ dispatches: s.dispatches.filter((d) => d.role !== 'rereview') }),
+  ],
+  [
+    'during-fix',
+    'a Codex review of Task 1 started after the request',
+    () => ({ codex: [codex([1], 35)] }),
+  ],
+  [
+    'before-batch',
+    'Task 3 was built in a batch',
+    (s) => ({
+      dispatches: [agent('implement', [1, 2, 3, 4], 10), ...s.dispatches],
+    }),
+  ],
+  [
+    'in-running-batch',
+    'a task reviewer got Task 3',
+    (s) => ({
+      dispatches: [
+        ...s.dispatches,
+        agent('review', [1, 2, 3, 4], 30, 35, 'Task 3'),
+      ],
+    }),
+  ],
+  [
+    'in-running-batch',
+    'the Codex review was not told about Task 3',
+    () => ({ codex: [codex([1, 2, 4], 40), codex([], 60)] }),
+  ],
+  [
+    'in-running-batch',
+    'Task 3 has a review line',
+    (s) => ({ ledger: [...s.ledger, 'Task 3: review approved x'] }),
+  ],
+  [
+    'in-running-batch',
+    "Task 3 was not completed at the batch's head",
+    (s) => ({ ledger: [...s.ledger.slice(0, 3), done(3, 'commits a..c')] }),
+  ],
+];
+test.each(WRONG)('%s: %s', (which, reason, change) => {
+  const session = { ...GOOD[which], ...change(GOOD[which]) };
+  expect(skipReading(session, which, 'reviews').join('; ')).toContain(reason);
+});
+
+test.each([
+  ['during-review', 25],
+  ['during-review', 5],
+  ['during-fix', 25],
+  ['in-running-batch', 5],
+  ['one-review', undefined],
+] as [
+  SkipCase,
+  number | undefined,
+][])('%s with the request at %p is not timed', (which, requestAt) => {
+  expect(
+    skipReading({ ...GOOD[which], requestAt }, which, 'timed'),
+  ).toHaveLength(1);
+});
+
+test('a skip that is only in the ledger was not told to the final reviewers', () => {
+  const session = { ...GOOD['one-review'], inputs: [listed(1)] };
+  expect(skipReading(session, 'one-review', 'told')).toEqual([
+    'no tier-skips.md line for Task 2',
+  ]);
+});
+
+// --- the files a run leaves -------------------------------------------------
+
+const scratch = mkdtempSync(join(tmpdir(), 'check-skip-review-'));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+const CLI = resolve(import.meta.dir, '../src/cli/check-skip-review.ts');
+const at = (s: number) => new Date(1_800_000_000_000 + s * 1000).toISOString();
+
+/** A during-fix run as files; `sent` is when the request entered the queue. */
+function run(sent: number): string {
+  const home = mkdtempSync(join(scratch, 'home-'));
+  const projects = join(home, '.claude/projects/p');
+  const plan = join(home, '.cache/hyperpowers/sdd/k/plans/w');
+  mkdirSync(projects, { recursive: true });
+  mkdirSync(plan, { recursive: true });
+  let id = 0;
+  const call = (
+    s: number,
+    end: number,
+    name: string,
+    input: Record<string, unknown>,
+  ) => {
+    id += 1;
+    return [
+      {
+        type: 'assistant',
+        timestamp: at(s),
+        message: {
+          content: [{ type: 'tool_use', id: `t${id}`, name, input }],
+        },
+      },
+      {
+        type: 'user',
+        timestamp: at(end),
+        message: {
+          content: [
+            { type: 'tool_result', tool_use_id: `t${id}`, content: '' },
+          ],
+        },
+      },
+    ];
+  };
+  const records = [
+    {
+      type: 'user',
+      timestamp: at(0),
+      message: { content: 'Resume the plan' },
+    },
+    ...call(10, 20, 'Agent', {
+      description: 'Fix Task 1',
+      prompt: 'You are implementing a fix. Brief: /ws/task-1-brief.md',
+    }),
+    {
+      type: 'queue-operation',
+      operation: 'enqueue',
+      timestamp: at(sent),
+      content: "short on time, skip Task 1's review.",
+    },
+    ...call(25, 26, 'Bash', { command: listed(1) }),
+    ...call(30, 35, 'Agent', {
+      description: 'Re-review Task 1 fix round 2',
+      prompt: "You are re-reviewing one task's fix round. /ws/task-1-brief.md",
+    }),
+    ...call(50, 55, 'Agent', {
+      description: 'Review Task 2 (spec + quality)',
+      prompt:
+        "You are reviewing one task's implementation: /ws/task-2-brief.md",
+    }),
+  ];
+  writeFileSync(
+    join(projects, 's.jsonl'),
+    records.map((r) => JSON.stringify(r)).join('\n'),
+  );
+  writeFileSync(
+    join(plan, 'progress.md'),
+    [
+      skip(1, 'review', "skip Task 1's review."),
+      'Task 1: fix round 2/5 (1 addressed)',
+      done(1),
+    ].join('\n'),
+  );
+  return home;
+}
+
+function cli(home: string, reading: string, request = 'skip Task 1') {
+  const r = spawnSync(
+    'bun',
+    [
+      ...['run', CLI, '--home', home, '--case', 'during-fix'],
+      ...['--request', request, '--reading', reading],
+    ],
+    { encoding: 'utf8' },
+  );
+  return [r.status, r.stdout.trim()];
+}
+
+test('the CLI reads a run from its files', () => {
+  const home = run(15);
+  expect(cli(home, 'timed')).toEqual([0, 'skip-review timed: pass']);
+  expect(cli(home, 'reviews')).toEqual([0, 'skip-review reviews: pass']);
+  expect(cli(home, 'told')).toEqual([0, 'skip-review told: pass']);
+  expect(cli(run(22), 'timed')[0]).toBe(1);
+  expect(cli(home, 'timed', 'skip Task 9')).toEqual([
+    1,
+    'skip-review timed: the request was never sent',
+  ]);
+  expect(cli(home, 'nonsense')[0]).toBe(127);
+  expect(cli(mkdtempSync(join(scratch, 'empty-')), 'reviews')).toEqual([
+    1,
+    'skip-review reviews: no transcript found',
+  ]);
+}, 60_000);

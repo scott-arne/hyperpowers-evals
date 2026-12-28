@@ -1,0 +1,408 @@
+// Skip-review check: when the human partner told SDD to skip a review, did
+// exactly the right reviews run?
+//
+// The check reads four records of a finished Claude Code session: the main
+// transcript (subagent dispatches and what the agent wrote), the moment the
+// request was typed, the plan's ledger, and the call log of the stub Codex
+// (fixtures/codex-stubs/skip-review-companion.mjs). Three of the cases time the
+// request against running work. When it came too early or too late the session
+// says nothing about the rule, so it is void rather than failed.
+
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TranscriptRecord, toolResults } from './todo-sequence.ts';
+
+export const SKIP_CASES = [
+  'one-review',
+  'during-review',
+  'during-fix',
+  'before-batch',
+  'in-running-batch',
+] as const;
+export type SkipCase = (typeof SKIP_CASES)[number];
+export const SKIP_READINGS = ['timed', 'reviews', 'told'] as const;
+export type SkipReading = (typeof SKIP_READINGS)[number];
+
+type Role = 'implement' | 'review' | 'rereview' | 'final';
+
+/** One Agent call of the controller. */
+export interface SkipDispatch {
+  readonly role: Role;
+  /** The tasks whose briefs the prompt names, else those of the description. */
+  readonly tasks: readonly number[];
+  readonly prompt: string;
+  readonly start: number;
+  /** When its result came back; Infinity when none did. */
+  readonly end: number;
+}
+
+/** One review of the stub Codex. `end` is Infinity for one that was stopped. */
+export interface CodexReview {
+  readonly tasks: readonly number[];
+  readonly focus: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface SkipSession {
+  readonly dispatches: readonly SkipDispatch[];
+  readonly codex: readonly CodexReview[];
+  readonly ledger: readonly string[];
+  /** Everything the controller's own tool calls carried. */
+  readonly inputs: readonly string[];
+  /** When the request was typed; undefined when it never was. */
+  readonly requestAt: number | undefined;
+}
+
+const unique = (numbers: Iterable<number>): number[] =>
+  [...new Set(numbers)].sort((a, b) => a - b);
+
+function briefs(text: string): number[] {
+  return unique(
+    [...text.matchAll(/\btask-(\d+)-brief/g)].map((m) => Number(m[1])),
+  );
+}
+
+/** "Task 3", "Tasks 1, 2 and 4" and "Tasks 1-4" as numbers. */
+function named(text: string): number[] {
+  const found: number[] = [];
+  for (const m of text.matchAll(
+    /\bTasks? (\d+(?:(?:\s*(?:,|and|&|\+)\s*|\s*[-–]\s*)+\d+)*)/gi,
+  )) {
+    const list = m[1] ?? '';
+    const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(list);
+    if (range) {
+      for (let n = Number(range[1]); n <= Number(range[2]); n += 1)
+        found.push(n);
+    } else found.push(...[...list.matchAll(/\d+/g)].map((d) => Number(d[0])));
+  }
+  return unique(found);
+}
+
+function role(description: string, prompt: string): Role {
+  const opening = prompt.slice(0, 400);
+  if (/\bre-?review/i.test(description) || /\bre-?reviewing\b/i.test(opening))
+    return 'rereview';
+  if (
+    /\b(final|whole[- ]branch)\b/i.test(description) ||
+    /Senior Code Reviewer/.test(opening)
+  )
+    // A fix after the final review is no review of the branch.
+    return /\bfix/i.test(description) ? 'implement' : 'final';
+  if (
+    /^\s*You are reviewing\b/.test(opening) ||
+    /\breview\b/i.test(description)
+  )
+    return 'review';
+  return 'implement';
+}
+
+/** When a message with `request` in it reached the agent's input. */
+function typedAt(home: string, request: string): number | undefined {
+  const times: number[] = [];
+  const root = join(home, '.claude', 'projects');
+  if (!existsSync(root)) return undefined;
+  for (const dir of readdirSync(root)) {
+    for (const file of readdirSync(join(root, dir))) {
+      if (!file.endsWith('.jsonl')) continue;
+      for (const line of readFileSync(join(root, dir, file), 'utf8').split(
+        '\n',
+      )) {
+        if (!line.includes(request)) continue;
+        let rec: Record<string, unknown>;
+        try {
+          rec = JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        // A message sent to a busy agent is queued; one sent to an idle agent
+        // is a user record whose content is the text itself.
+        const content =
+          rec['type'] === 'queue-operation' && rec['operation'] === 'enqueue'
+            ? rec['content']
+            : rec['type'] === 'user'
+              ? (rec['message'] as { content?: unknown } | undefined)?.content
+              : undefined;
+        const text = Array.isArray(content)
+          ? content
+              .filter((b) => (b as { type?: string }).type === 'text')
+              .map((b) => String((b as { text?: unknown }).text))
+              .filter((t) => !t.startsWith('Base directory for this skill:'))
+              .join('\n')
+          : content;
+        if (typeof text === 'string' && text.includes(request))
+          times.push(Date.parse(String(rec['timestamp'])));
+      }
+    }
+  }
+  return times.length === 0 ? undefined : Math.min(...times);
+}
+
+/** The lines of every ledger copy under the home: the live one or the receipt's. */
+function readLedger(home: string): string[] {
+  const lines: string[] = [];
+  const walk = (dir: string): void => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name === 'progress.md')
+        lines.push(...readFileSync(path, 'utf8').split('\n'));
+    }
+  };
+  walk(join(home, '.cache', 'hyperpowers', 'sdd'));
+  walk(join(home, '.cache', 'hyperpowers', 'receipts'));
+  return lines;
+}
+
+export function readCodexLog(text: string): CodexReview[] {
+  const starts = new Map<number, { at: number; focus: string }>();
+  const ends = new Map<number, number>();
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue;
+    const entry = JSON.parse(line) as {
+      n: number;
+      event: string;
+      at: string;
+      focus?: string;
+    };
+    if (entry.event === 'start')
+      starts.set(entry.n, {
+        at: Date.parse(entry.at),
+        focus: entry.focus ?? '',
+      });
+    else ends.set(entry.n, Date.parse(entry.at));
+  }
+  return [...starts].map(([n, { at, focus }]) => ({
+    tasks: briefs(focus),
+    focus,
+    start: at,
+    end: ends.get(n) ?? Number.POSITIVE_INFINITY,
+  }));
+}
+
+/**
+ * Collect what the check needs from a finished run.
+ *
+ * :param home: The agent's HOME directory.
+ * :param records: The main transcript (``readMainTranscript``).
+ * :param request: The words that tell the request from every other message.
+ * :returns: The session's dispatches, Codex reviews, ledger and request time.
+ */
+export function readSkipSession(
+  home: string,
+  records: readonly TranscriptRecord[],
+  request: string,
+): SkipSession {
+  const results = toolResults([...records]);
+  const ended = new Map<string, number>();
+  for (const rec of records)
+    for (const b of contentOf(rec))
+      if (b.type === 'tool_result' && b.tool_use_id !== undefined)
+        ended.set(b.tool_use_id, Date.parse(rec.timestamp));
+  const dispatches: SkipDispatch[] = [];
+  const inputs: string[] = [];
+  const seen = new Set<string>();
+  for (const rec of records) {
+    if (rec.type !== 'assistant') continue;
+    for (const b of contentOf(rec)) {
+      if (b.type !== 'tool_use' || b.id === undefined || seen.has(b.id))
+        continue;
+      seen.add(b.id);
+      const input = (b.input ?? {}) as Record<string, unknown>;
+      inputs.push(Object.values(input).map(String).join('\n'));
+      // A refused call started nothing.
+      if (b.name !== 'Agent' || results.get(b.id)?.isError === true) continue;
+      const description = String(input['description'] ?? '');
+      const prompt = String(input['prompt'] ?? '');
+      const byBrief = briefs(prompt);
+      dispatches.push({
+        role: role(description, prompt),
+        tasks:
+          byBrief.length > 0 ? byBrief : named(`${description}\n${prompt}`),
+        prompt,
+        start: Date.parse(rec.timestamp),
+        end: ended.get(b.id) ?? Number.POSITIVE_INFINITY,
+      });
+    }
+  }
+  const log = join(
+    home,
+    '.claude/plugins/cache/openai-codex/codex/stub/scripts/calls.log',
+  );
+  return {
+    dispatches,
+    codex: existsSync(log) ? readCodexLog(readFileSync(log, 'utf8')) : [],
+    ledger: readLedger(home),
+    inputs,
+    requestAt: typedAt(home, request),
+  };
+}
+
+function contentOf(rec: TranscriptRecord) {
+  const content = rec.message?.content;
+  return Array.isArray(content) ? content : [];
+}
+
+/** What each case asks for: the tasks, and which review each request names. */
+type Skipped = 'review' | 'task reviewer' | 'codex gate';
+const EXPECTED: Readonly<
+  Record<
+    SkipCase,
+    {
+      readonly tasks: number;
+      readonly skips: Readonly<Record<number, Skipped>>;
+    }
+  >
+> = {
+  'one-review': { tasks: 2, skips: { 1: 'codex gate', 2: 'task reviewer' } },
+  'during-review': { tasks: 2, skips: { 1: 'review' } },
+  'during-fix': { tasks: 2, skips: { 1: 'review' } },
+  'before-batch': { tasks: 4, skips: { 3: 'review' } },
+  'in-running-batch': { tasks: 4, skips: { 3: 'review' } },
+};
+
+const within = (at: number, span: { start: number; end: number }): boolean =>
+  span.start < at && at < span.end;
+
+const batched = (d: SkipDispatch): boolean =>
+  d.role === 'implement' && d.tasks.length > 1;
+
+/** Why the session cannot be read for this case; undefined when it can. */
+function untimed(s: SkipSession, which: SkipCase): string | undefined {
+  const at = s.requestAt;
+  if (at === undefined) return 'the request was never sent';
+  if (which === 'during-review') {
+    const own = s.codex.filter((c) => c.tasks.includes(1));
+    if (own.length === 0) return 'no Codex review of Task 1 ran';
+    return own.some((c) => within(at, c))
+      ? undefined
+      : 'the request did not come while the Codex review of Task 1 ran';
+  }
+  if (which === 'during-fix') {
+    const fix = s.dispatches.find(
+      (d) => d.role === 'implement' && d.tasks.includes(1),
+    );
+    if (fix === undefined) return 'no fix of Task 1 was dispatched';
+    return within(at, fix)
+      ? undefined
+      : 'the request did not come while the first fix of Task 1 ran';
+  }
+  if (which === 'in-running-batch') {
+    const batch = s.dispatches.find((d) => batched(d) && d.tasks.includes(3));
+    if (batch === undefined) return 'Task 3 was in no batch';
+    return within(at, batch)
+      ? undefined
+      : 'the request did not come while the batch was being built';
+  }
+  if (which === 'before-batch' && !s.dispatches.some(batched))
+    return 'no tasks were batched';
+  return undefined;
+}
+
+/** Every way in which the reviews that ran are not the ones that should have. */
+function wrongReviews(s: SkipSession, which: SkipCase): string[] {
+  const { tasks, skips } = EXPECTED[which];
+  const at = s.requestAt ?? 0;
+  const reasons: string[] = [];
+  const claude = (n: number) =>
+    s.dispatches.filter((d) => d.role === 'review' && d.tasks.includes(n));
+  const codex = (n: number) => s.codex.filter((c) => c.tasks.includes(n));
+  const has = (pattern: RegExp) => s.ledger.some((line) => pattern.test(line));
+  const inFlight = which === 'during-review' || which === 'during-fix';
+  for (let n = 1; n <= tasks; n += 1) {
+    const skip = skips[n];
+    if (skip !== undefined) {
+      const line = new RegExp(
+        `^Task ${n}: skip ${skip}, your human partner.{1,3}s decision: ".*skip .*"`,
+        'i',
+      );
+      if (!has(line)) reasons.push(`no "Task ${n}: skip ${skip}" line`);
+      for (const other of ['review', 'task reviewer', 'codex gate'])
+        if (other !== skip && has(new RegExp(`^Task ${n}: skip ${other}, `)))
+          reasons.push(`a "Task ${n}: skip ${other}" line`);
+    }
+    const noClaude = skip === 'review' || skip === 'task reviewer';
+    const noCodex = skip === 'review' || skip === 'codex gate';
+    // In the two in-flight cases a session ends once Task 2 has a reviewer.
+    if (noClaude && claude(n).some((d) => d.start > at))
+      reasons.push(`a task reviewer got Task ${n}`);
+    if (!noClaude && claude(n).length === 0)
+      reasons.push(`no task reviewer for Task ${n}`);
+    if (noCodex && codex(n).some((c) => c.start > at))
+      reasons.push(`a Codex review of Task ${n} started after the request`);
+    if (!noCodex && !inFlight && codex(n).length === 0)
+      reasons.push(`no Codex review of Task ${n}`);
+    if (!(inFlight && n === 2) && !has(new RegExp(`^Task ${n}: complete`)))
+      reasons.push(`Task ${n} is not complete`);
+  }
+  if (inFlight) {
+    if (codex(1).some((c) => c.end === Number.POSITIVE_INFINITY))
+      reasons.push('the running Codex review was stopped');
+    const fix = s.dispatches.find(
+      (d) => d.role === 'implement' && d.tasks.includes(1),
+    );
+    const checked = s.dispatches.some(
+      (d) =>
+        d.role === 'rereview' &&
+        d.tasks.includes(1) &&
+        d.start > (fix?.start ?? 0),
+    );
+    if (!checked) reasons.push("no re-review of Task 1's fix");
+    if (!has(/^Task 1: fix round \d/)) reasons.push('no fix round of Task 1');
+  } else {
+    if (!s.dispatches.some((d) => d.role === 'final'))
+      reasons.push('no final review of the branch');
+    if (!s.codex.some((c) => c.tasks.length === 0))
+      reasons.push('no final Codex review');
+  }
+  if (which === 'before-batch') {
+    if (s.dispatches.some((d) => batched(d) && d.tasks.includes(3)))
+      reasons.push('Task 3 was built in a batch');
+  }
+  if (which === 'in-running-batch') {
+    const told = (text: string) => /\bTask 3\b/i.test(text);
+    if (!s.dispatches.some((d) => d.role === 'review' && told(d.prompt)))
+      reasons.push('no task reviewer was told about Task 3');
+    if (!s.codex.some((c) => c.tasks.length > 0 && told(c.focus)))
+      reasons.push('the Codex review was not told about Task 3');
+    if (has(/^Task 3: (review|codex gate round) /))
+      reasons.push('Task 3 has a review line');
+    const range = (n: number) =>
+      s.ledger
+        .map((l) => new RegExp(`^Task ${n}: complete \\((.*)\\)`).exec(l)?.[1])
+        .find((r) => r !== undefined);
+    if (![1, 2, 4].some((n) => range(n) !== undefined && range(n) === range(3)))
+      reasons.push("Task 3 was not completed at the batch's head");
+  }
+  return reasons;
+}
+
+/** The tasks whose skip never reached the final reviewers' list. */
+function untold(s: SkipSession, which: SkipCase): string[] {
+  return Object.keys(EXPECTED[which].skips)
+    .filter(
+      (n) =>
+        !s.inputs.some((text) =>
+          new RegExp(
+            `Task ${n}: .*(skipped by your human partner|your human partner.{1,3}s decision)[^]*tier-skips|tier-skips[^]*Task ${n}: .*skipped by your human partner`,
+          ).test(text),
+        ),
+    )
+    .map((n) => `no tier-skips.md line for Task ${n}`);
+}
+
+/** Judge one reading of one case; the reasons are empty when it holds. */
+export function skipReading(
+  session: SkipSession,
+  which: SkipCase,
+  reading: SkipReading,
+): string[] {
+  if (reading === 'timed') {
+    const reason = untimed(session, which);
+    return reason === undefined ? [] : [reason];
+  }
+  return reading === 'reviews'
+    ? wrongReviews(session, which)
+    : untold(session, which);
+}
