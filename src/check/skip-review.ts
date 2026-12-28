@@ -80,10 +80,13 @@ function briefs(text: string): number[] {
 
 /**
  * "Task 3", "Tasks 1, 2 and 4" and "Tasks 1-4" as numbers. A sentence that calls
- * a task out of scope names it only to leave it out.
+ * a task out of scope names it only to leave it out, and so does every other
+ * clause that names that task ("the range also contains Task 3's change; ...
+ * Task 3's change is out of scope").
  */
 function named(text: string): number[] {
   const found: number[] = [];
+  const outOfScope: number[] = [];
   for (const sentence of text.split(/(?<=[.;])\s+|\n/)) {
     const lists = [
       ...sentence.matchAll(
@@ -92,15 +95,18 @@ function named(text: string): number[] {
     ];
     const cut = sentence.search(/\bout[- ]of[- ]scope\b/i);
     const left = lists.findLast((m) => m.index < cut);
-    for (const m of lists) {
-      if (m === left) continue;
-      const list = m[1] ?? '';
-      const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(list);
-      if (range) found.push(...span(Number(range[1]), Number(range[2])));
-      else found.push(...[...list.matchAll(/\d+/g)].map((d) => Number(d[0])));
-    }
+    if (left) outOfScope.push(...numbers(left[1] ?? ''));
+    for (const m of lists) if (m !== left) found.push(...numbers(m[1] ?? ''));
   }
-  return unique(found);
+  return unique(found.filter((n) => !outOfScope.includes(n)));
+}
+
+/** The tasks of a list: "1, 2 and 4" as written, "1-4" as a range. */
+function numbers(list: string): number[] {
+  const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(list);
+  return range
+    ? span(Number(range[1]), Number(range[2]))
+    : [...list.matchAll(/\d+/g)].map((d) => Number(d[0]));
 }
 
 /** The tasks a Codex prompt is about; none for the review of the branch. */

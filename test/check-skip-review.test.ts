@@ -562,6 +562,16 @@ test.each([
     [1, 2, 4],
   ],
   [
+    'its words, without a task called out of scope in another clause',
+    "Task-scoped review of a batch covering Tasks 1, 2 and 4. Scope note: the range also contains Task 3's change to src/clients/search.js (commit 75e406a); the human partner skipped Task 3's review, so that file's change is out of scope for this review.",
+    [1, 2, 4],
+  ],
+  [
+    'its words, without a range of tasks called out of scope',
+    'Task-scoped review of Tasks 1-4; Tasks 2-3 are out of scope.',
+    [1, 4],
+  ],
+  [
     'its words, when no phrase says which review it is',
     'Code review. Requirements: Task 1 of plan.md.',
     [1],
