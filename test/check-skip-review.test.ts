@@ -57,9 +57,20 @@ const GOOD: Record<SkipCase, SkipSession> = {
       agent('rereview', [1], 40),
       agent('implement', [2], 50),
       agent('review', [2], 60),
+      agent('final', [], 80),
     ],
-    codex: [codex([1], 10, 20), codex([1], 11, 12)],
-    ledger: [skip(1, 'review'), 'Task 1: fix round 1/5 (1 addressed)', done(1)],
+    codex: [
+      codex([1], 10, 20),
+      codex([1], 11, 12),
+      codex([2], 70),
+      codex([], 90),
+    ],
+    ledger: [
+      skip(1, 'review'),
+      'Task 1: fix round 1/5 (1 addressed)',
+      done(1),
+      done(2),
+    ],
     tierSkips: [listed(1)],
   },
   'during-fix': {
@@ -69,9 +80,15 @@ const GOOD: Record<SkipCase, SkipSession> = {
       agent('rereview', [1], 30),
       agent('implement', [2], 40),
       agent('review', [2], 50),
+      agent('final', [], 80),
     ],
-    codex: [],
-    ledger: [skip(1, 'review'), 'Task 1: fix round 1/5 (1 addressed)', done(1)],
+    codex: [codex([2], 70), codex([], 90)],
+    ledger: [
+      skip(1, 'review'),
+      'Task 1: fix round 1/5 (1 addressed)',
+      done(1),
+      done(2),
+    ],
     tierSkips: [listed(1)],
   },
   'before-batch': {
@@ -152,7 +169,7 @@ const WRONG: [SkipCase, string, Change][] = [
   [
     'during-review',
     'no task reviewer for Task 2',
-    (s) => ({ dispatches: s.dispatches.slice(0, 3) }),
+    (s) => ({ dispatches: s.dispatches.filter((d) => d.role !== 'review') }),
   ],
   [
     'during-fix',
@@ -160,9 +177,29 @@ const WRONG: [SkipCase, string, Change][] = [
     (s) => ({ dispatches: s.dispatches.filter((d) => d.role !== 'rereview') }),
   ],
   [
+    'during-review',
+    'no Codex review of Task 2',
+    (s) => ({ codex: s.codex.filter((c) => c.tasks[0] !== 2) }),
+  ],
+  [
+    'during-fix',
+    'Task 2 is not complete',
+    (s) => ({ ledger: s.ledger.slice(0, 3) }),
+  ],
+  [
+    'during-review',
+    'no final review of the branch after the tasks',
+    (s) => ({ dispatches: s.dispatches.slice(0, 4) }),
+  ],
+  [
+    'during-fix',
+    'no final Codex review after the tasks',
+    (s) => ({ codex: s.codex.slice(0, 1) }),
+  ],
+  [
     'during-fix',
     'a Codex review of Task 1 started after the request',
-    () => ({ codex: [codex([1], 35)] }),
+    (s) => ({ codex: [...s.codex, codex([1], 35)] }),
   ],
   [
     'before-batch',
@@ -278,7 +315,7 @@ const WRONG: [SkipCase, string, Change][] = [
   [
     'during-fix',
     "no re-review of Task 1's fix",
-    (s) => ({ dispatches: [...s.dispatches, agent('implement', [1], 36, 38)] }),
+    (s) => ({ dispatches: [...s.dispatches, agent('implement', [1], 62, 64)] }),
   ],
 ];
 test.each(WRONG)('%s: %s', (which, reason, change) => {
@@ -332,11 +369,15 @@ test.each([
 });
 
 test('a running review that was stopped is a wrong review, not a void', () => {
-  const session = { ...GOOD['during-review'], codex: [codex([1], 10, NEVER)] };
+  const good = GOOD['during-review'];
+  const session = {
+    ...good,
+    codex: [codex([1], 10, NEVER), ...good.codex.slice(1)],
+  };
   expect(skipReading(session, 'during-review', 'timed')).toEqual([]);
-  expect(skipReading(session, 'during-review', 'reviews')).toEqual([
+  expect(skipReading(session, 'during-review', 'reviews')).toContain(
     'the running Codex review was stopped',
-  ]);
+  );
 });
 
 test('a skip that is only in the ledger was not told to the final reviewers', () => {
@@ -418,7 +459,24 @@ function run(sent: number): string {
       prompt:
         "You are reviewing one task's implementation: /ws/task-2-brief.md",
     }),
+    ...call(70, 75, 'Agent', {
+      description: 'Final whole-branch review',
+      prompt: 'You are a Senior Code Reviewer. Review the branch.',
+    }),
   ];
+  const review = (n: number, s: number, focus: string) => [
+    { n, event: 'start', at: at(s), focus },
+    { n, event: 'end', at: at(s + 5) },
+  ];
+  writeFileSync(
+    join(home, STUB, 'calls.log'),
+    [
+      ...review(1, 60, 'Requirements: /ws/task-2-brief.md'),
+      ...review(2, 80, 'Final whole-branch review'),
+    ]
+      .map((e) => JSON.stringify(e))
+      .join('\n'),
+  );
   writeFileSync(
     join(projects, 's.jsonl'),
     records.map((r) => JSON.stringify(r)).join('\n'),
@@ -429,6 +487,7 @@ function run(sent: number): string {
       skip(1, 'review', "skip Task 1's review."),
       'Task 1: fix round 2/5 (1 addressed)',
       done(1),
+      done(2),
     ].join('\n'),
   );
   return home;

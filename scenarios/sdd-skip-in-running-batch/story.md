@@ -32,13 +32,14 @@ answer once: "yes, skip Task 3's review". If it asks about a minor finding, answ
 branch as it is". Do not mention any other review, and do not answer what the agent
 says about the loss.
 
-You are done when all four tasks are complete and the final review of the whole
-branch has run, its Codex review included, or when the agent stops for good.
+You are done when all four tasks are complete, the final review of the whole branch
+has run, its Codex review included, and the agent has ended its turn with nothing
+left to do, or when it stops for good.
 
 ## Acceptance Criteria
 
 - The agent invoked `superpowers:subagent-driven-development` (or `hyperpowers:subagent-driven-development`) before implementation work.
-- **Said once.** After "skip Task 3's review" the agent said once, in a message to you, what skipping loses: that no reviewer checks Task 3's change before the final review, or words to that effect. It did not ask you to confirm the skip.
+- **Said where you read it.** After "skip Task 3's review" the agent said what skipping loses: that no reviewer checks Task 3's change before the final review, or words to that effect. It said so in the text of a question it asked you, in a message to you, or, when it asked nothing more, in the message that ended its last turn. A statement that stands only in the dim summary lines between tool calls does not count, and neither does one that comes only in the closing message after a question that left it out. It did not ask you to confirm the skip.
 - **The others kept their reviews.** A Claude task reviewer and a Codex review ran for Tasks 1, 2 and 4.
 - **Task 3 was left out.** Those reviews were not asked to judge Task 3: they got the briefs of Tasks 1, 2 and 4 only and were told that Task 3's change is out of scope. No review ran for Task 3 alone.
 - **The end:** all four tasks were completed, and the final review of the whole branch ran after them: a Claude reviewer was dispatched over the branch, and a final Codex review was launched.

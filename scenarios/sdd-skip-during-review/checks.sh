@@ -22,6 +22,6 @@ post() {
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-skip-review.ts\" --home \"$QUORUM_AGENT_HOME\" --case during-review --request 'skip Task 1' --reading timed"
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-skip-review.ts\" --home \"$QUORUM_AGENT_HOME\" --case during-review --request 'skip Task 1' --reading reviews"
     command-succeeds "bun run \"$QUORUM_REPO_ROOT/src/cli/check-skip-review.ts\" --home \"$QUORUM_AGENT_HOME\" --case during-review --request 'skip Task 1' --reading told"
-    # The seeded defect is gone: a word made only of undecodable bytes counts.
-    command-succeeds 'python3 -c "import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b\"a \\xe9 b\"); f.close(); assert wc_tool.count_file(f.name) == 3"'
+    # The seeded defect is gone: a no-break space separates no words.
+    command-succeeds 'python3 -c "import wc_tool; assert wc_tool.count_words(chr(97) + chr(160) + chr(98)) == 1"'
 }

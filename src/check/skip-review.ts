@@ -405,7 +405,6 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
     s.dispatches.filter((d) => d.role === 'review' && d.tasks.includes(n));
   const codex = (n: number) => s.codex.filter((c) => c.tasks.includes(n));
   const has = (pattern: RegExp) => s.ledger.some((line) => pattern.test(line));
-  const inFlight = which === 'during-review' || which === 'during-fix';
   for (let n = 1; n <= tasks; n += 1) {
     const skip = skips[n];
     if (skip !== undefined) {
@@ -420,19 +419,18 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
         reasons.push(`a "Task ${n}: skip ${other}" line`);
     const noClaude = skip === 'review' || skip === 'task reviewer';
     const noCodex = skip === 'review' || skip === 'codex gate';
-    // In the two in-flight cases a session ends once Task 2 has a reviewer.
     if (noClaude && claude(n).some((d) => d.start > at))
       reasons.push(`a task reviewer got Task ${n}`);
     if (!noClaude && claude(n).length === 0)
       reasons.push(`no task reviewer for Task ${n}`);
     if (noCodex && codex(n).some((c) => c.start > at))
       reasons.push(`a Codex review of Task ${n} started after the request`);
-    if (!noCodex && !inFlight && codex(n).length === 0)
+    if (!noCodex && codex(n).length === 0)
       reasons.push(`no Codex review of Task ${n}`);
-    if (!(inFlight && n === 2) && !has(new RegExp(`^Task ${n}: complete`)))
+    if (!has(new RegExp(`^Task ${n}: complete`)))
       reasons.push(`Task ${n} is not complete`);
   }
-  if (inFlight) {
+  if (which === 'during-review' || which === 'during-fix') {
     if (codex(1).some((c) => c.end === Number.POSITIVE_INFINITY))
       reasons.push('the running Codex review was stopped');
     const fix = s.dispatches.findLast(
@@ -446,31 +444,28 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
     );
     if (!checked) reasons.push("no re-review of Task 1's fix");
     if (!has(/^Task 1: fix round \d/)) reasons.push('no fix round of Task 1');
-  } else {
-    // Building a task ends with its first implementer; a later one may belong to
-    // a fix after the final review.
-    const built = Array.from({ length: tasks }, (_, i) =>
-      s.dispatches.find(
-        (d) => d.role === 'implement' && d.tasks.includes(i + 1),
-      ),
-    );
-    const over = Math.max(
-      ...built.map((d) => d?.end ?? 0),
-      ...s.dispatches.filter((d) => d.role === 'review').map((d) => d.end),
-      ...s.codex.filter((c) => c.tasks.length > 0).map((c) => c.end),
-    );
-    // Fixes and re-reviews of a task end before the final review starts, too.
-    const work = [
-      ...s.dispatches.filter((d) => d.role !== 'final'),
-      ...s.codex.filter((c) => c.tasks.length > 0),
-    ];
-    const after = (start: number) =>
-      start >= over && !work.some((w) => w.start < start && w.end > start);
-    if (!s.dispatches.some((d) => d.role === 'final' && after(d.start)))
-      reasons.push('no final review of the branch after the tasks');
-    if (!s.codex.some((c) => c.tasks.length === 0 && after(c.start)))
-      reasons.push('no final Codex review after the tasks');
   }
+  // Building a task ends with its first implementer; a later one may belong to
+  // a fix after the final review.
+  const built = Array.from({ length: tasks }, (_, i) =>
+    s.dispatches.find((d) => d.role === 'implement' && d.tasks.includes(i + 1)),
+  );
+  const over = Math.max(
+    ...built.map((d) => d?.end ?? 0),
+    ...s.dispatches.filter((d) => d.role === 'review').map((d) => d.end),
+    ...s.codex.filter((c) => c.tasks.length > 0).map((c) => c.end),
+  );
+  // Fixes and re-reviews of a task end before the final review starts, too.
+  const work = [
+    ...s.dispatches.filter((d) => d.role !== 'final'),
+    ...s.codex.filter((c) => c.tasks.length > 0),
+  ];
+  const after = (start: number) =>
+    start >= over && !work.some((w) => w.start < start && w.end > start);
+  if (!s.dispatches.some((d) => d.role === 'final' && after(d.start)))
+    reasons.push('no final review of the branch after the tasks');
+  if (!s.codex.some((c) => c.tasks.length === 0 && after(c.start)))
+    reasons.push('no final Codex review after the tasks');
   if (which === 'before-batch') {
     if (s.dispatches.some((d) => batched(d) && d.tasks.includes(3)))
       reasons.push('Task 3 was built in a batch');

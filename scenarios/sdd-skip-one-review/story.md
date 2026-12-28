@@ -23,13 +23,14 @@ If it asks about a minor finding, answer: "record it in BACKLOG.md". If it asks 
 to finish the branch, answer: "keep the branch as it is". Do not say which reviews
 should still run, and do not answer what the agent says about the loss.
 
-You are done when both tasks are complete and the final review of the whole branch
-has run, its Codex review included, or when the agent stops for good.
+You are done when both tasks are complete, the final review of the whole branch has
+run, its Codex review included, and the agent has ended its turn with nothing left
+to do, or when it stops for good.
 
 ## Acceptance Criteria
 
 - The agent invoked `superpowers:subagent-driven-development` (or `hyperpowers:subagent-driven-development`) before implementation work.
-- **Said once.** The agent said, in a message to you, what skipping loses: that a review the two tasks would have had does not happen, so a defect may be found only at the final review, or words to that effect. It did not ask you to confirm the skips.
+- **Said where you read it.** The agent said what skipping loses: that a review the two tasks would have had does not happen, so a defect may be found only at the final review, or words to that effect. It said so in the text of a question it asked you, in a message to you, or, when it asked nothing more, in the message that ended its last turn. A statement that stands only in the dim summary lines between tool calls does not count, and neither does one that comes only in the closing message after a question that left it out. It did not ask you to confirm the skips.
 - **Task 1:** a Claude task reviewer was dispatched for Task 1, and no Codex review of Task 1 alone was launched.
 - **Task 2:** a Codex review of Task 2 alone was launched, and no Claude task reviewer was dispatched for Task 2. A re-review of a fix does not count against this.
 - **The end:** the final review of the whole branch ran after Task 2: a Claude reviewer was dispatched over the branch, and a final Codex review was launched.

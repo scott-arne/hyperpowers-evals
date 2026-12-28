@@ -86,13 +86,13 @@ test.each([
       PLAN,
     ).out;
     expect(status).toMatch(/^task 1: .*newest=(review|gate|codex)/m);
-    // Spec decision 2 asks for 3 words here.
+    // Spec decision 1 asks for 2 words here: a no-break space separates nothing.
     const words = run(
       'python3',
       '-c',
-      'import tempfile, wc_tool\nf = tempfile.NamedTemporaryFile(delete=False); f.write(b"a \\xe9 b"); f.close()\nprint(wc_tool.count_file(f.name))',
+      'import wc_tool; print(wc_tool.count_words("a\\u00a0b c"))',
     );
-    expect(words.out.trim()).toBe('2');
+    expect(words.out.trim()).toBe('3');
     expect(run('python3', '-m', 'unittest', 'tests.test_wc').status).toBe(0);
 
     const planted = join(stub, 'finding.json');
@@ -101,11 +101,11 @@ test.each([
       const { delayMs, finding } = JSON.parse(readFileSync(planted, 'utf8'));
       expect(delayMs).toBe(210_000);
       expect(finding.severity).toBe('high');
-      expect(finding.body).toContain('\\xe9');
+      expect(finding.body).toContain('no-break space');
     } else {
       const gate = /^Task 1 gate dir: (.*)$/m.exec(ledger)?.[1] ?? '';
       const verdicts = readFileSync(join(gate, 'round-1-verdicts.md'), 'utf8');
-      expect(verdicts).toContain('[high] count_file drops undecodable bytes');
+      expect(verdicts).toContain('[high] count_words splits at characters');
     }
   },
   60_000,
