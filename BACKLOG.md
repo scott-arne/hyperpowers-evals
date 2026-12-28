@@ -38,3 +38,9 @@ None has occurred in the 35 sessions of the skip-review cases. The reviews of `a
 - `timed` takes the time at which the request was typed. In every measured session of the in-flight and `in-running-batch` cases the agent read it only after the running step had ended.
 
 Source: `evidence/2026-12-27-skip-review-cases/README.md`
+
+# 2026-12-27: two git-clean tests can time out when the host is busy
+
+"a configured clean filter runs under the inner projection" and "a clean filter that exits nonzero under the projection" in `test/check-tool.test.ts` hit the 30-second limit of the full check: both at `66c86badbe`, and the first again at `20b3c34eed`. The other full checks that day passed, and so did 30 repeats of the two alone and a rerun of the failed third. The change under test does not touch them.
+
+Both run a filter script that they have just written. With eight such scripts started at once, a new one took 1 to 4 seconds to start, which was almost all of the time `git status` took. A slow start of new scripts on this Mac is the likely cause, but 30 seconds was not reproduced. To settle: catch one hanging and sample `git` and the filter, or name an existing program as the filter so that no new file has to start.
