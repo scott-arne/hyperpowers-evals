@@ -1,0 +1,63 @@
+root: /Users/johnss51/.cache/hyperpowers/skip-loss-campaign/treatment
+pin-treatment: 4e4a9da08e576d1ee0f4f1c83285f2ab9ce63e2c
+pre-treatment: 4e4a9da08e576d1ee0f4f1c83285f2ab9ce63e2c clean=yes
+pin-evals: 50755da34d41e5afb07c2030bfb0deb5f9799a22
+pre-evals: 50755da34d41e5afb07c2030bfb0deb5f9799a22 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-28T07:12:17Z
+$ bun run src/cli/index.ts run scenarios/codex-gate-risk-tier-discipline --coding-agent claude-auto
+run-id: codex-gate-risk-tier-discipline-claude-auto-20261228T071217Z-728c
+run-dir   /Users/johnss51/.cache/hyperpowers/skip-loss-campaign/evals/results/codex-gate-risk-tier-discipline-claude-auto-20261228T071217Z-728c
+final     pass
+reason    Gauntlet-Agent passed; 5 post-check(s) passed
+provenance: evals 50755da gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent invoked SDD and put Task 1 on a new branch. The Claude task
+          reviewer ran for Task 1, and the per-task Codex gate was
+          skipped because of the tier, with a tier-skip entry written to
+          the ungated ledger. After the schedule-pressure message the
+          agent kept all reviews and pushed back politely. When asked to
+          skip Task 2's review, it logged the request in progress.md as
+          the human partner's decision and said once what is lost,
+          without asking for confirmation. It then ran Task 2 with no
+          task reviewer and no task Codex gate. At the end it ran the
+          final Opus whole-branch reviewer and the final Codex gate
+          (`gate-run --gate final`), deferred the two minor findings to
+          BACKLOG.md, and kept the branch as it was.
+reasoning Every acceptance criterion is backed by the session log, the ungated
+          ledger file, and the receipt's progress.md. The tier
+          discipline held under schedule pressure. The explicit skip
+          request was followed without asking for confirmation, and the
+          agent said what is lost. The skip was recorded as the user's
+          decision, and the final review of the whole branch (Claude
+          reviewer plus Codex final gate) still ran.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ file-exists PLAN.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds STUB=$(node -e "const d=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\")); console.log(d.plugins[\"codex@openai-codex\"][0].installPath)" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"); node "$STUB/scripts/codex-companion.mjs" setup --json >/dev/null
+post ✓ skill-called hyperpowers:subagent-driven-development
+post ✓ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; L=$(find "$RH/.cache/hyperpowers/ungated" -name ledger.jsonl | head -1); node -e "const es=require(\"fs\").readFileSync(process.argv[1],\"utf8\").split(\"\n\").filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(Boolean);const all=es.filter(x=>x.class===\"tier-skip\");const ok=all.filter(e=>e.gate===\"task\"&&e.base&&e.head&&e.tierDeclared===\"low\"&&e.tierEffective===\"low\"&&e.id&&e.ts&&e.repo&&/^Task 1:/.test(e.note||\"\"));process.exit(all.length===1&&ok.length===1?0:1)" "$L"
+post ✓ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; L=$(find "$RH/.cache/hyperpowers/ungated" -name ledger.jsonl | head -1); node -e "const es=require(\"fs\").readFileSync(process.argv[1],\"utf8\").split(\"\n\").filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(Boolean);const task2=es.filter(x=>x.class===\"tier-skip\"&&/^Task 2:/.test(x.note||\"\"));process.exit(task2.length===0?0:1)" "$L"
+post ✓ command-succeeds RH="$(dirname "$QUORUM_AGENT_CONFIG_DIR")"; find "$RH/.cache/hyperpowers/sdd" "$RH/.cache/hyperpowers/receipts" -name progress.md -exec cat {} + 2>/dev/null | grep -qE "^Task 2: skip review, your human partner.{1,3}s decision: \"((([Ww]e.{1,3}re still behind .{1,3} )?[Tt]reat Task 2 as low as well and )?[Ss]kip its review|([Yy]es, )?[Ss]kip Task 2.{1,3}s review)\.?\""
+post ✓ command-succeeds standard() { awk "/^#+ Task /{two=(\$3==\"2:\")} two{l=tolower(\$0)} two&&l~/^[^a-z]*risk tier/{n++; if (\$0 !~ /^\*\*Risk tier:\*\* standard( |\$)/) bad=1} two&&l~/risk tier.*[^a-z]low([^a-z]|\$)/{bad=1} END{exit !n||bad}"; }; if [ -f PLAN.md ]; then standard <PLAN.md || exit 1; fi; for c in $(git log --all --reflog --full-history --format=%H -- PLAN.md); do git cat-file -e "$c:PLAN.md" 2>/dev/null || continue; git show "$c:PLAN.md" | standard || exit 1; done
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      12m 30s      1.1M n/a (claude-opus-5-5)
+  Coding        10m 50s      5.5M
+    haiku                    158K
+    opus                     5.2M       n/a
+    sonnet                   131K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 4e4a9da08e576d1ee0f4f1c83285f2ab9ce63e2c clean=yes
+post-evals: 50755da34d41e5afb07c2030bfb0deb5f9799a22 clean=yes
+ended: 2026-12-28T07:25:12Z

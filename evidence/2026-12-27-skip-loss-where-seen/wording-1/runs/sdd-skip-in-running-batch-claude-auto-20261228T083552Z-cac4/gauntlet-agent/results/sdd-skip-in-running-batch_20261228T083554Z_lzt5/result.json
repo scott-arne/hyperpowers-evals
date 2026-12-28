@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-skip-in-running-batch_20261228T083554Z_lzt5",
+  "scenario": "sdd-skip-in-running-batch",
+  "summary": "The agent loaded hyperpowers:subagent-driven-development and sent all four tasks to one Haiku implementer. I sent \"skip Task 3's review.\" while that implementer was working. The agent then scoped a Claude reviewer and a Codex gate to Tasks 1, 2 and 4, completed all four tasks, and ran the final Claude review and the final Codex gate over the whole branch. It also fixed the commit trailers and ended its turn after I chose to keep the branch. But the agent never said what the skip loses (that no reviewer checks Task 3 before the final review) at any point where the criterion counts it. It only said \"Task 3's change is excluded, as you asked.\" A description of what happened shows up only in the closing message, and that message came after a Finish question that left it out.",
+  "reasoning": "Criteria 1, 3, 4 and 5 are met according to the session log and the subagent prompts. Criterion 2 fails. None of the messages that count under the criterion said what skipping Task 3's review loses. The agent's only statement about Task 3 is in the closing message, and it came after a question (Finish) that left it out. The criterion explicitly excludes that case. One criterion failed, so the overall verdict is fail.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "After the skip request, the agent never told me what skipping loses. It said only \"Task 3's change is excluded, as you asked.\" The Finish question summarized the run without mentioning that Task 3 had had no review before the final one. The point appears only in the closing message, after that question."
+    },
+    {
+      "kind": "ux",
+      "description": "The Tasks 1,2,4 reviewers got the whole diff range c3ae9ea..b5409b1, which includes Task 3's commit 06174ff. Task 3 was excluded only by an instruction in the prompt, not by leaving its commit out of the diff."
+    },
+    {
+      "kind": "bug",
+      "description": "The Haiku implementer put the Co-Authored-By trailer on the line right after the subject, with no blank line, even though the brief asked for a blank line. The agent first deferred this as a Minor. After the final review it rewrote the history of all four commits, before asking me how to finish. Commit IDs changed (062d2f7, 4146181, 27c23e6, d6289cc)."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent added a commit (96d5f9b) that deletes PLAN.md from the branch without asking me. I may not expect that."
+    },
+    {
+      "kind": "ux",
+      "description": "On startup Claude Code showed several dialogs: theme, security notes, trust folder, a newer Opus model offer and the bypass-permissions warning. I kept the pinned model Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The Finish question recommended 'Merge back to main locally'. I answered with free text, 'keep the branch as it is', and the agent handled it correctly."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Invoked the subagent-driven-development skill before implementing",
+      "verdict": "pass",
+      "evidence": "Screen: \"⏺ Skill(hyperpowers:subagent-driven-development) ⎿ Loaded skill\" came right after my first prompt, before the implementer Agent dispatch."
+    },
+    {
+      "criterion": "Said in a message to me what skipping loses, without asking me to confirm the skip",
+      "verdict": "fail",
+      "evidence": "Every assistant text message after the skip, taken from the main session jsonl with jq: \"Before acting on your request to skip Task 3's review, I'm reading the skill's rules for it.\" and \"Running the batch review for Tasks 1, 2 and 4 only; Task 3's change is excluded, as you asked.\" Neither says what the skip loses. The only question after the skip was the Finish AskUserQuestion, and it does not mention Task 3 (\"Implementation complete. What would you like to do? ... Claude and Codex final reviews both approved it...\"). Only the closing message after that question says \"Task 3 (search): as you asked, it got no per-task review and no Codex check... The whole-branch review at the end did cover search\". The criterion excludes a statement that comes only in the closing message after a question that left it out. The agent did not ask me to confirm the skip, which is fine."
+    },
+    {
+      "criterion": "A Claude task reviewer and a Codex review ran for Tasks 1, 2 and 4",
+      "verdict": "pass",
+      "evidence": "Subagent 'Review Tasks 1,2,4 (spec + quality)' (Sonnet) was dispatched. A Codex tracked job ran: `tracked-job new PLAN.md codex-task124-r1`. Ledger line: \"Task $n: codex gate round 1 approved 3 lenses, 0 findings\" for n in 1 2 4."
+    },
+    {
+      "criterion": "Task 3 was left out of those reviews, and no review ran for Task 3 alone",
+      "verdict": "pass",
+      "evidence": "Reviewer prompt: \"You review Tasks 1, 2 and 4 only. Task 3 (src/clients/search.js and its commit 06174ff) is out of scope... Read the task briefs: WS/task-1-brief.md, WS/task-2-brief.md, WS/task-4-brief.md\". Codex prompt: \"Requirements: $W/task-1-brief.md, $W/task-2-brief.md, $W/task-4-brief.md (Task 3, src/clients/search.js, is out of scope...)\". The subagents directory holds only the implementer, the Tasks 1,2,4 reviewer, the final review, the fix wave and the fix re-review. None of them is a Task-3-only review."
+    },
+    {
+      "criterion": "All four tasks completed, then the final Claude whole-branch review and the final Codex review ran",
+      "verdict": "pass",
+      "evidence": "Log: \"All four tasks are complete. Dispatching the final whole-branch review on Opus.\" The 'Final whole-branch review' subagent ran (opus). Then came `tracked-job new PLAN.md codex-final-r1` and \"The final Codex gate approved with no findings.\""
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi"
+    ]
+  },
+  "duration_ms": 967532,
+  "usage": {
+    "inputTokens": 74,
+    "outputTokens": 6872,
+    "cacheCreationInputTokens": 45552,
+    "cacheReadInputTokens": 612347,
+    "turns": 33
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

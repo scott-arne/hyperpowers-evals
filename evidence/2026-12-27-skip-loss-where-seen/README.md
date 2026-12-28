@@ -113,23 +113,33 @@ by the grader and by hand, and counting started on those commits.
 
 `4e4a9da0`, with evals `50755da34d`. Two of the first four in-flight sessions made a
 false statement, so that case could reach 8 of 10 at most, below its bar of 9. The
-14 sessions of the second batch were not run; one of them had started and was
-stopped.
+first batch, 16 sessions, and the plain case ran to their end. Of the second batch
+one session started and was stopped, and 13 did not run.
 
-- `sdd-skip-during-fix` 1 (`d350`): "Task 1 went without its task reviewer".
-- `sdd-skip-during-review` 2 (`2cb7`): "Task 1 skipped its Claude task review".
+| Case | Read | `reviews` | `said` | `told` |
+|---|---|---|---|---|
+| `one-review` | 4 of 10 | 4 | 4 | 4 |
+| `in-flight` | 6 of 10 | 6 | 3 | 6 |
+| `batch` | 6 of 10 | 6 | 5 | 6 |
 
-In both the ledger holds `Task 1: review approved fixture-reviewer`: that review had
-run. The grader passed both. The statement came 11 to 14 minutes after the request,
-from the words of the request and not from what had run.
+The plain case read `skip` 5 of 5 and `task1` 5 of 5.
 
-All five plain sessions pass by the rule above. The grader failed two of them, whose
-statement stood in a later message (35 seconds after the request) and in the question
-at the finish (almost 6 minutes after it, when the final review was over).
+- Three in-flight sessions (`2cb7`, `d350`, `d530`) said that Task 1 had gone
+  without its Claude review. In all three the ledger holds
+  `Task 1: review approved fixture-reviewer`: that review had run. The grader passed
+  all three. The statement came 8 to 14 minutes after the request, from the words of
+  the request and not from what had run.
+- In `sdd-skip-in-running-batch` 2 (`cac4`) the next question was the one at the
+  finish, 10 minutes after the request, and the agent had forgotten the statement.
+  Only its closing message mentions that Task 3 had no review.
+- In four of the five plain sessions the statement came in a message 4 to 36 seconds
+  after the request. In the fifth (`68e0`) it stood in the question at the finish,
+  almost 6 minutes after the request, when the final review was over.
 
-The batch case had a failure of its own. In `sdd-skip-in-running-batch` 2 (`cac4`)
-the next question was the one at the finish, 10 minutes after the request, and the
-agent had forgotten the statement: only its closing message mentions Task 3.
+`wording-1/said.tsv` has the reading of each session. The corrections: `said` from
+pass to fail in the three false ones; `reviews` from fail to pass in one (`e381`),
+where the checker missed a Codex review; and the plain `skip` from fail to pass in
+two (`68e0`, `9b16`), where the grader wanted the statement in the first answer.
 
 ## Wording 2
 
