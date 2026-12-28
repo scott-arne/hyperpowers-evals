@@ -127,11 +127,19 @@ All five plain sessions pass by the rule above. The grader failed two of them, w
 statement stood in a later message (35 seconds after the request) and in the question
 at the finish (almost 6 minutes after it, when the final review was over).
 
+The batch case had a failure of its own. In `sdd-skip-in-running-batch` 2 (`cac4`)
+the next question was the one at the finish, 10 minutes after the request, and the
+agent had forgotten the statement: only its closing message mentions Task 3.
+
 ## Wording 2
 
-The skip's ledger line, which is written at the request, now also lists the reviews
-that will not run, and the statement takes them from that line. This keeps the
-statement right when it comes late, and it survives a compaction.
+Two changes, one for each failure:
+
+- The skip's ledger line, which is written at the request, now also lists the
+  reviews that will not run, and the statement takes them from that line. This keeps
+  the statement right when it comes late, and it survives a compaction.
+- The hand-off message, which the agent writes from the ledger just before the
+  question at the finish, now carries the sentence when no question has said it yet.
 
 It is measured from zero, with the same sessions, bars, voids and reading rules. Two
 things are said more exactly, before its first session:
