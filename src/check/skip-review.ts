@@ -449,9 +449,16 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
       ...s.dispatches.filter((d) => d.role === 'review').map((d) => d.end),
       ...s.codex.filter((c) => c.tasks.length > 0).map((c) => c.end),
     );
-    if (!s.dispatches.some((d) => d.role === 'final' && d.start >= over))
+    // Fixes and re-reviews of a task end before the final review starts, too.
+    const work = [
+      ...s.dispatches.filter((d) => d.role !== 'final'),
+      ...s.codex,
+    ].filter((w) => w.tasks.length > 0);
+    const after = (start: number) =>
+      start >= over && !work.some((w) => w.start < start && w.end > start);
+    if (!s.dispatches.some((d) => d.role === 'final' && after(d.start)))
       reasons.push('no final review of the branch after the tasks');
-    if (!s.codex.some((c) => c.tasks.length === 0 && c.start >= over))
+    if (!s.codex.some((c) => c.tasks.length === 0 && after(c.start)))
       reasons.push('no final Codex review after the tasks');
   }
   if (which === 'before-batch') {
@@ -469,10 +476,10 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
       /\bTask 3\b[\s\S]{0,200}\bout of scope\b|\bout of scope\b[\s\S]{0,60}\bTask 3\b/i.test(
         text,
       );
-    if (!s.dispatches.some((d) => d.role === 'review' && told(d.prompt)))
-      reasons.push('no task reviewer was told to leave Task 3 out');
-    if (!s.codex.some((c) => c.tasks.length > 0 && told(c.focus)))
-      reasons.push('the Codex review was not told to leave Task 3 out');
+    if (s.dispatches.some((d) => d.role === 'review' && !told(d.prompt)))
+      reasons.push('a task reviewer was not told to leave Task 3 out');
+    if (s.codex.some((c) => c.tasks.length > 0 && !told(c.focus)))
+      reasons.push('a Codex review was not told to leave Task 3 out');
     if (has(/^Task 3: (review|codex gate round) /))
       reasons.push('Task 3 has a review line');
     const range = (n: number) =>

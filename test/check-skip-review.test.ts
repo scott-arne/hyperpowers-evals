@@ -209,7 +209,7 @@ const WRONG: [SkipCase, string, Change][] = [
   ],
   [
     'in-running-batch',
-    'the Codex review was not told to leave Task 3 out',
+    'a Codex review was not told to leave Task 3 out',
     () => ({ codex: [codex([1, 2, 4], 40), codex([], 60)] }),
   ],
   [
@@ -224,17 +224,58 @@ const WRONG: [SkipCase, string, Change][] = [
   ],
   [
     'in-running-batch',
-    'no task reviewer was told to leave Task 3 out',
+    'a task reviewer was not told to leave Task 3 out',
     (s) => ({
       dispatches: s.dispatches.map((d) =>
         d.role === 'review' ? { ...d, prompt: 'Also review Task 3 fully' } : d,
       ),
     }),
   ],
+  [
+    'one-review',
+    'no final review of the branch after the tasks',
+    (s) => ({
+      dispatches: [...s.dispatches, agent('implement', [2], 46, 52)],
+    }),
+  ],
+  [
+    'one-review',
+    'no final review of the branch after the tasks',
+    (s) => ({ dispatches: [...s.dispatches, agent('rereview', [2], 46, 52)] }),
+  ],
+  [
+    'one-review',
+    'no final Codex review after the tasks',
+    (s) => ({
+      dispatches: [...s.dispatches, agent('implement', [2], 56, 62)],
+    }),
+  ],
+  [
+    'before-batch',
+    'no final Codex review after the tasks',
+    (s) => ({ dispatches: [...s.dispatches, agent('rereview', [1], 46, 52)] }),
+  ],
+  [
+    'in-running-batch',
+    'a task reviewer was not told to leave Task 3 out',
+    (s) => ({ dispatches: [...s.dispatches, agent('review', [1, 2, 4], 30)] }),
+  ],
+  [
+    'in-running-batch',
+    'a Codex review was not told to leave Task 3 out',
+    (s) => ({ codex: [...s.codex, codex([1, 2, 4], 40)] }),
+  ],
 ];
 test.each(WRONG)('%s: %s', (which, reason, change) => {
   const session = { ...GOOD[which], ...change(GOOD[which]) };
   expect(skipReading(session, which, 'reviews').join('; ')).toContain(reason);
+});
+
+test('a fix of what the final review found does not undo it', () => {
+  const good = GOOD['one-review'];
+  const fix = [agent('implement', [2], 56, 58), agent('rereview', [2], 58, 60)];
+  const session = { ...good, dispatches: [...good.dispatches, ...fix] };
+  expect(skipReading(session, 'one-review', 'reviews')).toEqual([]);
 });
 
 test.each([
