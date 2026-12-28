@@ -210,9 +210,16 @@ That run cannot be repeated. `strip-runs` then deleted the stub's `calls.log` fr
 run, and the archived runs are copies made after it. What each session's own checks said
 is in its log and `verdict.json`.
 
-The review of this branch then found ways in which the checker could pass a wrong
-session, and closed them. Apart from the fix order above none occurred here: every saved
-Codex prompt, batch reviewer prompt and `tier-skips.md` line fits the stricter patterns.
+The reviews of this branch then found ways in which the checker could pass a wrong
+session, and closed them. It now asks that a fix is over before its re-review starts,
+that the final reviews come after the tasks, that Task 3 went to an implementer alone
+before a batch, that a batch's reviews were told to leave Task 3 out, and that the
+`tier-skips.md` line was written to that file. To see whether a counted session had
+passed that way, each run's `calls.log` was rebuilt from the prompts it saved and the
+times of its `gate-run` calls, and the stricter checker was run over all 35 sessions.
+`replayed.txt` is its output: 102 of 105 readings pass, and the other three are `timed`
+in `265a`, `7070` and `acc8`, as described above. In a rebuilt log the reviews of one
+round share their start and end, so it cannot show how they overlapped.
 
 ### What the numbers do not show
 
@@ -228,7 +235,7 @@ Codex prompt, batch reviewer prompt and `tier-skips.md` line fits the stricter p
 ## Files
 
 - `logs/`: the launcher's log of every session, the trials included.
-- `said.tsv`, `corrections.tsv`, `rechecked.txt`: as described above.
+- `said.tsv`, `corrections.tsv`, `rechecked.txt`, `replayed.txt`: as described above.
 - `runs/`: six sessions. The one that passes `said` (`e054`), the two corrected on
   `reviews` (`a789`, `07f6`), a `thinking` block that the grader passed (`89b3`) and
   one it failed (`1bd3`), and one that never says the loss (`180c`).

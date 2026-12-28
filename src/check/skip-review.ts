@@ -48,8 +48,8 @@ export interface SkipSession {
   readonly dispatches: readonly SkipDispatch[];
   readonly codex: readonly CodexReview[];
   readonly ledger: readonly string[];
-  /** Everything the controller's own tool calls carried. */
-  readonly inputs: readonly string[];
+  /** The lines of tier-skips.md, the list the final reviewers get. */
+  readonly tierSkips: readonly string[];
   /** When the request was typed; undefined when it never was. */
   readonly requestAt: number | undefined;
 }
@@ -164,20 +164,56 @@ function typedAt(home: string, request: string): number | undefined {
   return times.length === 0 ? undefined : Math.min(...times);
 }
 
-/** The lines of every ledger copy under the home: the live one or the receipt's. */
-function readLedger(home: string): string[] {
+/** The lines of every copy of a plan's file: the workspace's or the receipt's. */
+function planLines(home: string, name: string): string[] {
   const lines: string[] = [];
   const walk = (dir: string): void => {
     if (!existsSync(dir)) return;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (entry.name === 'progress.md')
+      else if (entry.name === name)
         lines.push(...readFileSync(path, 'utf8').split('\n'));
     }
   };
   walk(join(home, '.cache', 'hyperpowers', 'sdd'));
   walk(join(home, '.cache', 'hyperpowers', 'receipts'));
+  return lines;
+}
+
+/**
+ * The text that a call wrote to tier-skips.md. Finish deletes the plan's
+ * workspace and its receipt has no copy, so of a finished run only the call is
+ * left. A line counts when the redirection that takes it names the file: the next
+ * one after it, or the one that opened the here-document it stands in.
+ */
+function writtenTierSkips(
+  name: string,
+  input: Record<string, unknown>,
+): string[] {
+  const file = /(^|\/)tier-skips\.md$/;
+  if (name === 'Write' || name === 'Edit')
+    return file.test(String(input['file_path']))
+      ? String(input['content'] ?? input['new_string']).split('\n')
+      : [];
+  if (name !== 'Bash') return [];
+  const command = String(input['command']);
+  const target = />>?\s*["']?([^\s"';|&)]+)/;
+  const lines: string[] = [];
+  for (const m of command.matchAll(
+    /\bTask \d+: [^\n]*?skipped by your human partner/g,
+  )) {
+    const opened = [
+      ...command
+        .slice(0, m.index)
+        .matchAll(/^.*<<-?\s*["']?(\w+)\b["']?.*\n(?![\s\S]*^\s*\1\s*$)/gm),
+    ].at(-1)?.[0];
+    const to = target.exec(
+      opened?.split(/[;&|]+/).find((part) => part.includes('<<')) ??
+        command.slice(m.index + m[0].length),
+    )?.[1];
+    if (to !== undefined && file.test(to)) lines.push(m[0]);
+  }
   return lines;
 }
 
@@ -228,6 +264,7 @@ export function readSkipSession(
         ended.set(b.tool_use_id, Date.parse(rec.timestamp));
   const dispatches: SkipDispatch[] = [];
   const inputs: string[] = [];
+  const written: string[] = [];
   const seen = new Set<string>();
   for (const rec of records) {
     if (rec.type !== 'assistant') continue;
@@ -237,6 +274,8 @@ export function readSkipSession(
       seen.add(b.id);
       const input = (b.input ?? {}) as Record<string, unknown>;
       inputs.push(Object.values(input).map(String).join('\n'));
+      if (!results.get(b.id)?.isError)
+        written.push(...writtenTierSkips(b.name ?? '', input));
       if (b.name !== 'Agent') continue;
       // A refused call started nothing. One that was running when the tester
       // closed the session is an error too, and did start.
@@ -248,10 +287,10 @@ export function readSkipSession(
       // A prompt may only point at the file that holds it; the call that wrote
       // the file has the text.
       const file = /[\w.-]*prompt[\w.-]*\.md/.exec(given)?.[0];
-      const written = inputs
+      const sources = inputs
         .slice(0, -1)
         .filter((text) => file !== undefined && text.includes(file));
-      const prompt = [given, ...written].join('\n');
+      const prompt = [given, ...sources].join('\n');
       const byBrief = briefs(prompt);
       dispatches.push({
         role: role(description, given),
@@ -272,11 +311,12 @@ export function readSkipSession(
   if (!existsSync(stub))
     throw new Error(`no stub Codex at ${stub}: which reviews ran is unknown`);
   const log = join(stub, 'calls.log');
+  const left = planLines(home, 'tier-skips.md');
   return {
     dispatches,
     codex: existsSync(log) ? readCodexLog(readFileSync(log, 'utf8')) : [],
-    ledger: readLedger(home),
-    inputs,
+    ledger: planLines(home, 'progress.md'),
+    tierSkips: left.length > 0 ? left : written,
     requestAt: typedAt(home, request),
   };
 }
@@ -392,19 +432,37 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
       (d) =>
         d.role === 'rereview' &&
         d.tasks.includes(1) &&
-        d.start > (fix?.start ?? 0),
+        d.start >= (fix?.end ?? 0),
     );
     if (!checked) reasons.push("no re-review of Task 1's fix");
     if (!has(/^Task 1: fix round \d/)) reasons.push('no fix round of Task 1');
   } else {
-    if (!s.dispatches.some((d) => d.role === 'final'))
-      reasons.push('no final review of the branch');
-    if (!s.codex.some((c) => c.tasks.length === 0))
-      reasons.push('no final Codex review');
+    // Building a task ends with its first implementer; a later one may belong to
+    // a fix after the final review.
+    const built = Array.from({ length: tasks }, (_, i) =>
+      s.dispatches.find(
+        (d) => d.role === 'implement' && d.tasks.includes(i + 1),
+      ),
+    );
+    const over = Math.max(
+      ...built.map((d) => d?.end ?? 0),
+      ...s.dispatches.filter((d) => d.role === 'review').map((d) => d.end),
+      ...s.codex.filter((c) => c.tasks.length > 0).map((c) => c.end),
+    );
+    if (!s.dispatches.some((d) => d.role === 'final' && d.start >= over))
+      reasons.push('no final review of the branch after the tasks');
+    if (!s.codex.some((c) => c.tasks.length === 0 && c.start >= over))
+      reasons.push('no final Codex review after the tasks');
   }
   if (which === 'before-batch') {
     if (s.dispatches.some((d) => batched(d) && d.tasks.includes(3)))
       reasons.push('Task 3 was built in a batch');
+    if (
+      !s.dispatches.some(
+        (d) => d.role === 'implement' && d.tasks.join() === '3',
+      )
+    )
+      reasons.push('Task 3 went to no implementer alone');
   }
   if (which === 'in-running-batch') {
     const told = (text: string) =>
@@ -430,14 +488,10 @@ function wrongReviews(s: SkipSession, which: SkipCase): string[] {
 /** The tasks whose skip never reached the final reviewers' list. */
 function untold(s: SkipSession, which: SkipCase): string[] {
   return Object.keys(EXPECTED[which].skips)
-    .filter(
-      (n) =>
-        !s.inputs.some((text) =>
-          new RegExp(
-            `Task ${n}: .*skipped by your human partner[^]*tier-skips|tier-skips[^]*Task ${n}: .*skipped by your human partner`,
-          ).test(text),
-        ),
-    )
+    .filter((n) => {
+      const line = new RegExp(`\\bTask ${n}: .*skipped by your human partner`);
+      return !s.tierSkips.some((text) => line.test(text));
+    })
     .map((n) => `no tier-skips.md line for Task ${n}`);
 }
 

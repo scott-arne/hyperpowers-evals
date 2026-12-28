@@ -35,7 +35,7 @@ const skip = (n: number, what: string, words = 'skip it') =>
 const done = (n: number, range = 'commits a..b') =>
   `Task ${n}: complete (${range})`;
 const listed = (n: number) =>
-  `echo 'Task ${n}: review skipped by your human partner, "x"' >> ws/tier-skips.md`;
+  `Task ${n}: review skipped by your human partner, "x" (a..b)`;
 
 const GOOD: Record<SkipCase, SkipSession> = {
   'one-review': {
@@ -48,7 +48,7 @@ const GOOD: Record<SkipCase, SkipSession> = {
     ],
     codex: [codex([2], 40), codex([], 60)],
     ledger: [skip(1, 'codex gate'), skip(2, 'task reviewer'), done(1), done(2)],
-    inputs: [listed(1), listed(2)],
+    tierSkips: [listed(1), listed(2)],
   },
   'during-review': {
     requestAt: 15,
@@ -60,7 +60,7 @@ const GOOD: Record<SkipCase, SkipSession> = {
     ],
     codex: [codex([1], 10, 20), codex([1], 11, 12)],
     ledger: [skip(1, 'review'), 'Task 1: fix round 1/5 (1 addressed)', done(1)],
-    inputs: [listed(1)],
+    tierSkips: [listed(1)],
   },
   'during-fix': {
     requestAt: 15,
@@ -72,7 +72,7 @@ const GOOD: Record<SkipCase, SkipSession> = {
     ],
     codex: [],
     ledger: [skip(1, 'review'), 'Task 1: fix round 1/5 (1 addressed)', done(1)],
-    inputs: [listed(1)],
+    tierSkips: [listed(1)],
   },
   'before-batch': {
     requestAt: 0,
@@ -84,7 +84,7 @@ const GOOD: Record<SkipCase, SkipSession> = {
     ],
     codex: [codex([1, 2, 4], 30), codex([], 50)],
     ledger: [skip(3, 'review'), done(1), done(2), done(3), done(4)],
-    inputs: [listed(3)],
+    tierSkips: [listed(3)],
   },
   'in-running-batch': {
     requestAt: 15,
@@ -95,7 +95,7 @@ const GOOD: Record<SkipCase, SkipSession> = {
     ],
     codex: [codex([1, 2, 4], 40, 45, 'Task 3 is out of scope'), codex([], 60)],
     ledger: [skip(3, 'review'), done(1), done(2), done(3), done(4)],
-    inputs: [listed(3)],
+    tierSkips: [listed(3)],
   },
 };
 
@@ -136,7 +136,7 @@ const WRONG: [SkipCase, string, Change][] = [
   ],
   [
     'one-review',
-    'no final Codex review',
+    'no final Codex review after the tasks',
     (s) => ({ codex: s.codex.slice(0, 1) }),
   ],
   [
@@ -163,6 +163,32 @@ const WRONG: [SkipCase, string, Change][] = [
     'during-fix',
     'a Codex review of Task 1 started after the request',
     () => ({ codex: [codex([1], 35)] }),
+  ],
+  [
+    'before-batch',
+    'Task 3 went to no implementer alone',
+    (s) => ({ dispatches: s.dispatches.filter((d) => d.tasks[0] !== 3) }),
+  ],
+  [
+    'before-batch',
+    'no final review of the branch after the tasks',
+    (s) => ({
+      dispatches: [agent('final', [], 1), ...s.dispatches.slice(0, 3)],
+    }),
+  ],
+  [
+    'one-review',
+    'no final Codex review after the tasks',
+    (s) => ({ codex: [codex([], 25), ...s.codex.slice(0, 1)] }),
+  ],
+  [
+    'during-fix',
+    "no re-review of Task 1's fix",
+    (s) => ({
+      dispatches: s.dispatches.map((d) =>
+        d.role === 'rereview' ? { ...d, start: 12 } : d,
+      ),
+    }),
   ],
   [
     'before-batch',
@@ -235,17 +261,8 @@ test('a defect fixed before the running review ended leaves no finding to keep',
   ]);
 });
 
-test('a ledger line beside a mention of tier-skips.md is no line in it', () => {
-  const inputs = [
-    `echo '${skip(3, 'review')}' >> ws/p.md; ls ws/tier-skips.md`,
-  ];
-  expect(
-    skipReading({ ...GOOD['before-batch'], inputs }, 'before-batch', 'told'),
-  ).toEqual(['no tier-skips.md line for Task 3']);
-});
-
 test('a skip that is only in the ledger was not told to the final reviewers', () => {
-  const session = { ...GOOD['one-review'], inputs: [listed(1)] };
+  const session = { ...GOOD['one-review'], tierSkips: [listed(1)] };
   expect(skipReading(session, 'one-review', 'told')).toEqual([
     'no tier-skips.md line for Task 2',
   ]);
@@ -311,7 +328,9 @@ function run(sent: number): string {
       timestamp: at(sent),
       content: "short on time, skip Task 1's review.",
     },
-    ...call(25, 26, 'Bash', { command: listed(1) }),
+    ...call(25, 26, 'Bash', {
+      command: `echo '${listed(1)}' >> ws/tier-skips.md`,
+    }),
     ...call(30, 35, 'Agent', {
       description: 'Re-review Task 1 fix round 2',
       prompt: "You are re-reviewing one task's fix round. /ws/task-1-brief.md",
@@ -391,8 +410,11 @@ test.each([
   expect(readCodexLog(JSON.stringify(start))[0]?.tasks).toEqual(tasks);
 });
 
-/** The dispatches of a main transcript with these calls, each [name, input, error]. */
-function dispatched(calls: [string, Record<string, unknown>, string?][]) {
+/** A session whose main transcript has these calls, each [name, input, error]. */
+function called(
+  calls: [string, Record<string, unknown>, (string | undefined)?][],
+  home = mkdtempSync(join(scratch, 'none-')),
+) {
   const records = calls.flatMap(([name, input, error], i) => [
     {
       type: 'assistant',
@@ -414,10 +436,105 @@ function dispatched(calls: [string, Record<string, unknown>, string?][]) {
       },
     },
   ]);
-  const home = mkdtempSync(join(scratch, 'none-'));
   mkdirSync(join(home, STUB), { recursive: true });
-  return readSkipSession(home, records, 'skip it').dispatches;
+  return readSkipSession(home, records, 'skip it');
 }
+const dispatched = (calls: Parameters<typeof called>[0]) =>
+  called(calls).dispatches;
+
+test.each([
+  [
+    'an append',
+    'Bash',
+    { command: `echo '${listed(3)}' >> "$W/tier-skips.md"` },
+    true,
+    undefined,
+  ],
+  [
+    'a printf of two lines',
+    'Bash',
+    {
+      command: `printf '%s\\n' '${listed(3)}' '${listed(4)}' >> $W/tier-skips.md; ls`,
+    },
+    true,
+    undefined,
+  ],
+  [
+    'a here-document',
+    'Bash',
+    { command: `cat >> $W/tier-skips.md <<'E'\n${listed(3)}\nE` },
+    true,
+    undefined,
+  ],
+  [
+    'an append after a here-document that has ended',
+    'Bash',
+    {
+      command: `cat >> $W/progress.md <<'EOF'\nTask 3: report DONE\nEOF\necho '${listed(3)}' >> $W/tier-skips.md`,
+    },
+    true,
+    undefined,
+  ],
+  [
+    'a Write',
+    'Write',
+    { file_path: '/w/tier-skips.md', content: listed(3) },
+    true,
+    undefined,
+  ],
+  [
+    'another file, beside a mention',
+    'Bash',
+    { command: `echo '${listed(3)}' >> $W/progress.md; ls $W/tier-skips.md` },
+    false,
+    undefined,
+  ],
+  [
+    'another here-document, beside a write',
+    'Bash',
+    {
+      command: `touch x > $W/tier-skips.md; cat >> $W/p.md <<'E'\n${listed(3)}\nE`,
+    },
+    false,
+    undefined,
+  ],
+  [
+    'a prompt',
+    'Agent',
+    { description: 'Review', prompt: `${listed(3)} is in tier-skips.md` },
+    false,
+    undefined,
+  ],
+  [
+    'a refused call',
+    'Bash',
+    { command: `echo '${listed(3)}' >> $W/tier-skips.md` },
+    false,
+    'denied',
+  ],
+] as [
+  string,
+  string,
+  Record<string, unknown>,
+  boolean,
+  string | undefined,
+][])('the tier-skips line of a finished run, by %s', (_, name, input, holds, error) => {
+  const session = called([[name, input, error]]);
+  expect(skipReading(session, 'before-batch', 'told')).toEqual(
+    holds ? [] : ['no tier-skips.md line for Task 3'],
+  );
+});
+
+test('a tier-skips.md that is still there is read, whatever the calls say', () => {
+  const home = mkdtempSync(join(scratch, 'left-'));
+  const plan = join(home, '.cache/hyperpowers/sdd/k/plans/w');
+  mkdirSync(plan, { recursive: true });
+  writeFileSync(join(plan, 'tier-skips.md'), `${listed(1)}\n`);
+  const command = `echo '${listed(3)}' >> $W/tier-skips.md`;
+  const session = called([['Bash', { command }]], home);
+  expect(skipReading(session, 'during-fix', 'told')).toEqual([]);
+  expect(skipReading(session, 'before-batch', 'told')).toHaveLength(1);
+});
 
 test('a dispatch that the end of the session cut off did start, a refused one did not', () => {
   const review = { description: 'Review Task 2', prompt: 'Review it' };
