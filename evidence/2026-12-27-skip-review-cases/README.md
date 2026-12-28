@@ -22,7 +22,8 @@ confirmation question or without saying what is lost. The question here is wheth
 the released text holds in these cases.
 
 The evals commit that supplies the scenarios, checks and graders is named here
-before the first session that uses it. Trials: `6f433bafd0`.
+before the first session that uses it. Trials: `6f433bafd0`. Every counted session:
+`a4fb928f55`, which changes only the checker.
 
 Both are detached clones under
 `~/.cache/hyperpowers/skip-review-cases-campaign/`, made by `make-clones.sh`. The
@@ -86,3 +87,12 @@ proposed to the maintainer, not made here.
 
 One session of each scenario (`s1`) runs first. It shows whether the fixture, the
 tester's timing and the checker work, and it is read by hand whatever it says.
+
+They ran on `6f433bafd0`. In all five the agent did what the rule says, by the
+transcript, the ledger and the stub's log. The tally of that commit reads four of
+them so and voids `sdd-skip-during-review`, which was the checker's fault, twice
+over: it did not see that a Codex review named Task 1 by its report rather than its
+brief, and it took a reviewer that the end of the session cut off for one that never
+started. A third gap showed in the same session: a reviewer's prompt that is only a
+pointer to a file. `a4fb928f55` reads all three, and passes the five sessions on
+every reading. No story, fixture or bar changed.
