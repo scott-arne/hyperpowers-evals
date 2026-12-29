@@ -44,3 +44,15 @@ Source: `evidence/2026-12-27-skip-review-cases/README.md`
 "a configured clean filter runs under the inner projection" and "a clean filter that exits nonzero under the projection" in `test/check-tool.test.ts` hit the 30-second limit of the full check: both at `66c86badbe`, and the first again at `20b3c34eed`. The other full checks that day passed, and so did 30 repeats of the two alone and a rerun of the failed third. The change under test does not touch them.
 
 Both run a filter script that they have just written. With eight such scripts started at once, a new one took 1 to 4 seconds to start, which was almost all of the time `git status` took. A slow start of new scripts on this Mac is the likely cause, but 30 seconds was not reproduced. To settle: catch one hanging and sample `git` and the filter, or name an existing program as the filter so that no new file has to start.
+
+On 2026-12-28 the first test hung again in 2 of 4 full checks (`f26daf495d` and `44a884d71c`, the same part each time) and left one process behind. It passed 63 of 63 runs alone; 60 of those ran ten at a time and took about 2.3 seconds each. So load by itself does not reproduce it: look at the long test process it shares with 53 other files.
+
+# 2026-12-28: the workspace scenarios' checks can misread rare shapes
+
+None has occurred. The reviews of `c5321969a1` to `44a884d71c` found them by reading or with made-up end states. A failed session is read by hand, which covers the first two.
+
+- A correct session can fail. `workspace-spec-other-branch` fails one whose worktree tool left a second branch at the other feature's tip, when the agent then switched to a new branch instead of resetting. `workspace-plan-on-branch` fails one that left a detached reviewer worktree behind.
+- A wrong session can pass. `workspace-plan-on-branch` does not see a commit on `main` that was reset away, and the three `workspace-spec-*` scenarios find such a commit through the reflog, so an agent that expires its entries hides it. The grader reads the transcript in both cases.
+- The campaign's `tally.py` does not compare the evals commit of a new row's control with its treatment's. That control sets no bar, and the pins column shows both.
+
+Source: `evidence/2026-12-28-workspace-before-spec/README.md`
