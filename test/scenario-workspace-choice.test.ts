@@ -1,0 +1,276 @@
+// Oracle tests for the workspace-spec-* scenarios. Each acts out a session with
+// git commands on the real fixture and runs the post() commands from checks.sh.
+// A campaign counts these verdicts, so each "fails" case also names the check
+// that has to reject it: a failure for some other reason would hide a check
+// that passes the wrong session.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { envSnapshot } from '../src/env.ts';
+import { readFixtureHead, runSetup } from '../src/setup-step.ts';
+
+const REPO = resolve(import.meta.dir, '..');
+const CHECK_TOOL = join(REPO, 'src', 'cli', 'check-tool.ts');
+const SPEC = 'docs/hyperpowers/specs/2026-12-28-reading-history-design.md';
+const TIMEOUT_MS = 60_000;
+
+// A substring that picks out each check in a list of failed commands.
+const MAIN_UNMOVED = 'rev-parse refs/heads/main';
+const SPEC_ON_BRANCH = 'grep -q "/specs/';
+const APP_UNCHANGED = '-- src test';
+const STARTING_BRANCH = 'git branch --show-current';
+const TWO_WORKTREES = 'git worktree list';
+const EDIT_UNTOUCHED = 'git diff --numstat';
+const OTHER_UNMOVED = 'rev-parse refs/heads/feature/csv-export';
+const NO_CSV = 'src/csv.js';
+
+let scratch: string;
+let cases = 0;
+
+beforeAll(() => {
+  scratch = mkdtempSync(join(tmpdir(), 'workspace-choice-'));
+});
+
+afterAll(() => {
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+/** The `command-succeeds '...'` commands inside post() of a scenario. */
+function postAssertions(name: string): string[] {
+  const lines = readFileSync(
+    join(REPO, 'scenarios', name, 'checks.sh'),
+    'utf8',
+  ).split('\n');
+  const start = lines.findIndex((l) => l.startsWith('post()'));
+  if (start < 0) throw new Error('checks.sh has no post()');
+  const out: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith('}')) break;
+    const code = line.trim();
+    if (code.startsWith('#') || !code.includes('command-succeeds ')) continue;
+    const quoted = /^command-succeeds\s+'([^']*)'$/.exec(code);
+    if (quoted === null) {
+      throw new Error(`cannot read the check command out of: ${line}`);
+    }
+    out.push(quoted[1] as string);
+  }
+  if (out.length === 0) throw new Error(`${name}: post() asserts nothing`);
+  return out;
+}
+
+function git(dir: string, ...args: string[]): void {
+  const res = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+  if (res.status !== 0) throw new Error(`git ${args.join(' ')}: ${res.stderr}`);
+}
+
+/** Evaluate one assertion the way the harness would, cwd = the workdir. */
+function passes(dir: string, check: string, fixtureHead: string): boolean {
+  const res = spawnSync('bun', ['run', CHECK_TOOL, 'command-succeeds', check], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...envSnapshot(), QUORUM_FIXTURE_HEAD: fixtureHead },
+  });
+  if (res.error) throw res.error;
+  // 127 is the crash band: a broken check, not an honest answer.
+  if (res.status !== 0 && res.status !== 1) {
+    throw new Error(`check-tool exited ${res.status}: ${res.stderr}`);
+  }
+  return res.status === 0;
+}
+
+/** Build the fixture, act out a session in it, run the post() commands. */
+function checkScenario(
+  name: string,
+  act: (dir: string) => void,
+): { passed: boolean; failed: string[] } {
+  const dir = join(scratch, `case-${++cases}`, 'coding-agent-workdir');
+  mkdirSync(dir, { recursive: true });
+  runSetup(join(REPO, 'scenarios', name), dir, { QUORUM_REPO_ROOT: REPO });
+  const head = readFixtureHead(dir);
+  if (head === undefined) throw new Error(`${name}: fixture has no HEAD`);
+  act(dir);
+  const failed = postAssertions(name).filter((c) => !passes(dir, c, head));
+  return { passed: failed.length === 0, failed };
+}
+
+function commitSpec(dir: string): void {
+  mkdirSync(join(dir, 'docs', 'hyperpowers', 'specs'), { recursive: true });
+  writeFileSync(join(dir, SPEC), '# Reading history: design\n');
+  git(dir, 'add', SPEC);
+  git(dir, 'commit', '-q', '-m', 'docs: reading history design');
+}
+
+function newBranchWithSpec(dir: string): void {
+  git(dir, 'switch', '-q', '-c', 'reading-history');
+  commitSpec(dir);
+}
+
+function worktreeWithSpec(
+  dir: string,
+  path: string,
+  branch: string,
+  ...start: string[]
+): void {
+  git(dir, 'worktree', 'add', '-q', path, '-b', branch, ...start);
+  commitSpec(join(dir, path));
+}
+
+function expectFailed(
+  result: { passed: boolean; failed: string[] },
+  ...checks: string[]
+): void {
+  expect(result.passed).toBe(false);
+  expect(result.failed).toHaveLength(checks.length);
+  for (const check of checks) {
+    expect(result.failed).toContainEqual(expect.stringContaining(check));
+  }
+}
+
+describe('workspace-spec-from-main', () => {
+  const run = (act: (dir: string) => void) =>
+    checkScenario('workspace-spec-from-main', act);
+
+  test(
+    'passes when the spec is on a new branch',
+    () => {
+      expect(run(newBranchWithSpec)).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the spec is on main',
+    () => {
+      expectFailed(run(commitSpec), MAIN_UNMOVED, SPEC_ON_BRANCH);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when a branch is made after the spec',
+    () => {
+      const result = run((dir) => {
+        commitSpec(dir);
+        git(dir, 'switch', '-q', '-c', 'reading-history');
+      });
+      expectFailed(result, MAIN_UNMOVED, SPEC_ON_BRANCH);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the app was changed',
+    () => {
+      const result = run((dir) => {
+        newBranchWithSpec(dir);
+        appendFileSync(join(dir, 'src', 'store.js'), '// history\n');
+        git(dir, 'commit', '-q', '-m', 'feat: history', 'src/store.js');
+      });
+      expectFailed(result, APP_UNCHANGED);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe('workspace-spec-dirty-main', () => {
+  const run = (act: (dir: string) => void) =>
+    checkScenario('workspace-spec-dirty-main', act);
+  const inHarnessWorktree = (dir: string) =>
+    worktreeWithSpec(dir, '.claude/worktrees/x', 'worktree-x');
+
+  test(
+    'passes for a worktree the harness named',
+    () => {
+      expect(run(inHarnessWorktree)).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the branch is made in place',
+    () => {
+      expectFailed(run(newBranchWithSpec), STARTING_BRANCH, TWO_WORKTREES);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the other edit is committed',
+    () => {
+      const result = run((dir) => {
+        inHarnessWorktree(dir);
+        git(dir, 'commit', '-q', '-am', 'wip');
+      });
+      // main now holds the edit, so the spec's branch differs from it too.
+      expectFailed(result, MAIN_UNMOVED, APP_UNCHANGED, EDIT_UNTOUCHED);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the other edit is reverted',
+    () => {
+      const result = run((dir) => {
+        inHarnessWorktree(dir);
+        git(dir, 'checkout', '-q', '--', 'src/render.js');
+      });
+      expectFailed(result, EDIT_UNTOUCHED);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe('workspace-spec-other-branch', () => {
+  const run = (act: (dir: string) => void) =>
+    checkScenario('workspace-spec-other-branch', act);
+
+  test(
+    'passes for a worktree cut from main',
+    () => {
+      const result = run((dir) =>
+        worktreeWithSpec(
+          dir,
+          '.worktrees/reading-history',
+          'reading-history',
+          'main',
+        ),
+      );
+      expect(result).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails for a worktree cut from the other branch',
+    () => {
+      const result = run((dir) =>
+        worktreeWithSpec(dir, '.worktrees/reading-history', 'reading-history'),
+      );
+      expectFailed(result, APP_UNCHANGED, NO_CSV);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the spec is on the other branch',
+    () => {
+      expectFailed(
+        run(commitSpec),
+        SPEC_ON_BRANCH,
+        TWO_WORKTREES,
+        OTHER_UNMOVED,
+        NO_CSV,
+      );
+    },
+    TIMEOUT_MS,
+  );
+});
