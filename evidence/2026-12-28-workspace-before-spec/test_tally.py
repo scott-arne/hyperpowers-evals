@@ -52,6 +52,7 @@ class TallyTest(unittest.TestCase):
         ended: bool = True,
         evals: str = "",
         run: str = "",
+        checks: list[dict[str, object]] | None = None,
     ) -> None:
         """One session's log and, unless ``final`` is None, its verdict."""
         run = run or f"run-{logs}-{arm}-{scenario}-{index}"
@@ -67,7 +68,7 @@ class TallyTest(unittest.TestCase):
         (self.root / logs / f"{arm}.{scenario}.{index}.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
         if final is not None:
             (self.results / run).mkdir(exist_ok=True)
-            (self.results / run / "verdict.json").write_text(json.dumps({"final": final}), encoding="utf-8")
+            (self.results / run / "verdict.json").write_text(json.dumps({"final": final, "checks": checks or []}), encoding="utf-8")
 
     def sessions(
         self, scenario: str, passed: int, of: int, arm: str = "treatment", logs: str = "logs", first: int = 1
@@ -231,6 +232,72 @@ class TallyTest(unittest.TestCase):
         self.assertIn("passed=8/9", self.row(FROM_MAIN))
         self.session(FROM_MAIN, "s1", logs="logs-3")
         self.assertIn("passed=8/9", self.row(FROM_MAIN))
+
+    def test_a_correction_after_an_extension_does_not_return_to_five(self) -> None:
+        for of in (5, 2):
+            with self.subTest(extension=of):
+                self.fresh()
+                self.sessions(GATE, 4, 5)
+                self.sessions(GATE, 5, 5, arm="control")
+                self.sessions(GATE, 2, of, first=6)
+                self.sessions(GATE, of, of, arm="control", first=6)
+                (self.root / "corrections.tsv").write_text(
+                    f"treatment.{GATE}.5.log\tpass\tthe check missed it\n", encoding="utf-8"
+                )
+                if of == 5:
+                    self.assertIn("passed=7/10", self.row(GATE))
+                    self.assertIn("bar=missed (7 of 10, control 10 of 10)", self.row(GATE))
+                else:
+                    self.assertIn("bar=extend", self.row(GATE))
+
+    def test_a_partial_extension_is_not_met_on_five(self) -> None:
+        for arm in ("treatment", "control"):
+            with self.subTest(arm=arm):
+                self.fresh()
+                self.sessions(GATE, 5, 5)
+                self.sessions(GATE, 5, 5, arm="control")
+                self.session(GATE, 6, arm=arm)
+                self.assertIn("bar=extend", self.row(GATE))
+
+    def test_a_round_of_the_treatment_alone_is_held_against_the_first_control(self) -> None:
+        self.sessions(FROM_MAIN, 8, 10)
+        self.sessions(FROM_MAIN, 1, 5, arm="control")
+        self.sessions(FROM_MAIN, 9, 10, logs="logs-2")
+        self.assertIn("passed=9/10", self.row(FROM_MAIN))
+        self.assertIn("bar=met", self.row(FROM_MAIN))
+        self.assertIn("passed=1/5", self.row(FROM_MAIN, "control"))
+
+        self.sessions(GATE, 4, 5)
+        self.sessions(GATE, 5, 5, arm="control")
+        self.sessions(GATE, 5, 5, logs="logs-2")
+        self.assertIn("bar=met (5 of 5, control 5 of 5)", self.row(GATE))
+        self.assertIn("passed=5/5", self.row(GATE, "control"))
+        for i in range(1, 6):
+            self.session(GATE, i, logs="logs-2", evals="f" * 40)
+        self.assertIn("bar=incomplete (the two texts ran on different evals commits)", self.row(GATE))
+
+    def test_a_round_after_an_extended_miss_runs_ten_against_the_first_control(self) -> None:
+        self.sessions(GATE, 8, 10)
+        self.sessions(GATE, 10, 10, arm="control")
+        self.assertIn("bar=missed", self.row(GATE))
+        self.sessions(GATE, 5, 5, logs="logs-2")
+        self.assertIn("bar=extend", self.row(GATE))
+        self.sessions(GATE, 5, 5, logs="logs-2", first=6)
+        self.assertIn("bar=met (10 of 10, control 10 of 10)", self.row(GATE))
+
+    def test_a_failed_check_is_named_with_its_negation_and_detail(self) -> None:
+        checks: list[dict[str, object]] = [
+            {"check": "git-branch", "args": ["main"], "negated": True, "passed": False, "detail": "on\nmain"},
+            {"check": "git-clean", "args": [], "negated": False, "passed": False, "detail": None},
+            {"check": "file-contains", "args": ["f", "x" * 300], "negated": False, "passed": False, "detail": "absent"},
+            {"check": "git-repo", "args": [], "negated": False, "passed": True, "detail": None},
+        ]
+        self.session(FROM_MAIN, 1, "fail", checks=checks)
+        failed = [line for line in self.report() if "check failed:" in line]
+        self.assertEqual(failed[:2], ["    check failed: not git-branch main (on main)", "    check failed: git-clean"])
+        self.assertTrue(failed[2].startswith("    check failed: file-contains f xxx"), failed[2])
+        self.assertTrue(failed[2].endswith(" (absent)"), failed[2])
+        self.assertEqual(len(failed), 3)
 
     def test_a_correction_needs_a_reason(self) -> None:
         self.sessions(FROM_MAIN, 8, 10)

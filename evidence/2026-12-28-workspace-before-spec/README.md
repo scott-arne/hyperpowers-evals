@@ -48,7 +48,9 @@ A row needs ten valid treatment sessions before it is read.
 the treatment than on the control.
 
 1. Sessions 1 to 5 run on both texts. A row whose treatment is no lower after
-   five is met and needs no extension.
+   five is met and needs no extension. Once either text has a counted session
+   from 6 to 10, the first five no longer decide, even if a correction later
+   makes them level.
 2. A row whose treatment is lower is extended: sessions 6 to 10 run on both
    texts, and the row is judged on the pooled ten, where the treatment must be
    no lower than the control. A row still lower is a miss. `tally.py` prints
@@ -63,6 +65,11 @@ row, and of every other row the changed sentences can reach, against the same
 bars. The re-measure is launched with `ROUND=2` and logs to `logs-2/`. A row
 measured there counts from there and nowhere else, and every other row stands. A
 second miss of a row is brought to the human partner with the readings.
+
+A later round replaces one text's sessions of a row, not both. A re-measure runs
+the treatment again, and the control stands while its text and the evals commit
+are unchanged. An existing row that missed was extended, so its control has ten
+sessions and the re-measure runs all ten on the treatment.
 
 A fix to a scenario or tool after counting starts means a new evals commit,
 named above before it is used, and every row the fix can reach is measured again
@@ -82,6 +89,11 @@ each text and scenario. A row stays `bar=incomplete` while a planned index has
 not run, so a replacement only ever stands for a void session. A fourth
 replacement leaves the row incomplete. Every void is read by hand, and its cause
 is recorded under Results.
+
+An `indeterminate` session can hide a real failure, because quorum returns it
+when the grader ends in `investigate`, even with failed post-checks. A void whose
+post-checks failed is named under Results with what it did, and is raised with
+the row's reading, not only replaced.
 
 Indices `s1` to `s9` are uncounted sessions: `tally.py` lists them and no row
 reads them. A number past what a row reads (6 or more on a new row's control, 11

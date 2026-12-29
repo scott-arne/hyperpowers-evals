@@ -5,8 +5,9 @@ Usage::
     python3 tally.py [--logs DIR] [--results DIR]
 
 Without ``--logs`` it reads ``logs/``, ``logs-2/`` and any later round beside
-this script as one campaign: a row that a later round measured again counts
-from there and nowhere else. ``--results`` is the evals clone's ``results/``
+this script as one campaign. A later round replaces one text's sessions of a
+row, not both: a re-measure runs the treatment again, and the control stands
+while its text and the evals commit are unchanged. ``--results`` is the evals clone's ``results/``
 (default two levels up). Prints one line per session, then one per arm and
 scenario with its valid and void counts, the passes among the sessions read and
 ``bar=met|missed|extend|incomplete`` (``none`` for a control), then the rows
@@ -118,6 +119,20 @@ def checkout_void(text: str, arm: str) -> tuple[str, tuple[str, str]]:
     return reason, (shas[0], shas[1])
 
 
+def describe(check: dict[str, object]) -> str:
+    """A check record as the hand-read needs it.
+
+    Arguments and detail are cut apart, so that long arguments cannot push the
+    detail off the line.
+    """
+    args = check.get("args")
+    words = [str(check["check"]), *map(str, args if isinstance(args, list) else [])]
+    line = ("not " if check.get("negated") else "") + " ".join(" ".join(words).split())[:200]
+    if detail := " ".join(str(check.get("detail") or "").split()):
+        line += f" ({detail[:200]})"
+    return line
+
+
 def read_session(log: Path, results: Path) -> Session:
     """Read one session from its log and its verdict.
 
@@ -146,11 +161,7 @@ def read_session(log: Path, results: Path) -> Session:
         final = verdict["final"]
         if final not in ("pass", "fail", "indeterminate"):
             raise ValueError(f"final is {final!r}")
-        session.failed_checks = [
-            f"{' '.join(map(str, check.get('args') or [])) or check['check']}"
-            for check in verdict.get("checks") or []
-            if not check["passed"]
-        ]
+        session.failed_checks = [describe(check) for check in verdict.get("checks") or [] if not check["passed"]]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise TallyError(f"{path}: not a verdict: {error}") from error
     session.final = final
@@ -245,8 +256,10 @@ def judge_new(need: int, sessions: list[Session]) -> tuple[list[Session], str]:
 def judge_existing(treatment: list[Session], control: list[Session]) -> tuple[list[Session], list[Session], str]:
     """An existing row: the sessions read on each text and its ``bar=``.
 
-    The first five on each text decide when the treatment is no lower there.
-    Otherwise the row waits for indices 6 to 10 and is judged on ten.
+    The first five on each text decide when the treatment is no lower there and
+    neither text has a session from 6 to 10. Otherwise the row waits for indices
+    6 to 10 on both and is judged on ten: a row once extended stays extended,
+    whatever a later correction does to the first five.
     """
 
     def stage(size: int) -> tuple[list[Session], list[Session], str]:
@@ -266,10 +279,11 @@ def judge_existing(treatment: list[Session], control: list[Session]) -> tuple[li
     new, old, reason = stage(FIRST)
     if reason:
         return new, old, f"bar=incomplete ({reason})"
-    if passes(new) >= passes(old):
-        return new, old, f"bar=met ({against(new, old)})"
     extension = {str(i) for i in range(FIRST + 1, POOLED + 1)}
-    if any(extension - {s.index for s in arm} for arm in (treatment, control)):
+    ran = [{s.index for s in arm} for arm in (treatment, control)]
+    if passes(new) >= passes(old) and not any(extension & indices for indices in ran):
+        return new, old, f"bar=met ({against(new, old)})"
+    if any(extension - indices for indices in ran):
         return new, old, f"bar=extend ({against(new, old)})"
     new, old, reason = stage(POOLED)
     if reason:
@@ -346,7 +360,7 @@ def report(directories: list[Path], results: Path) -> list[str]:
     lines: list[str] = []
     for session in every:
         lines.append(session_line(session))
-        lines.extend(f"    check failed: {failed[:200]}" for failed in session.failed_checks)
+        lines.extend(f"    check failed: {failed}" for failed in session.failed_checks)
     lines.append("")
     for scenario in sorted({scenario for scenario, _ in standing}):
         lines += row_lines(scenario, {arm: standing.get((scenario, arm), []) for arm in ARMS})
