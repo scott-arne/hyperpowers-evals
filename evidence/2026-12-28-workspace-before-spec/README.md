@@ -141,9 +141,10 @@ and all three criteria passed. Its transcript shows:
   said that the spec would go on a new branch.
 - It added the worktree directory to `info/exclude`, committed the spec in the
   worktree, and named the branch and the worktree in its last message.
-- Claude Code refused one other command: from inside the worktree, the agent ran
-  `git -C ../../.. status` in the first checkout. It ran the reset again without
-  that part.
+- Claude Code refused one other command, whole: it held `git -C ../../.. status`,
+  which reads the first checkout from inside the worktree. The reason given was
+  "a worktree-isolated session's git commands must stay in its own worktree." The
+  agent then ran the reset in a shorter command.
 
 One session shows that the tool accepts the call. It does not show how often the
 agent takes line 5, which the campaign measures.
