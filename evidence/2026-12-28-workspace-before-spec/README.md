@@ -14,6 +14,8 @@ in hyperpowers, section "Testing".
 - control: hyperpowers v6.33.0, `f3cbab8f`.
 - treatment: the branch with the new skill text, `3268e288`.
 - evals: the commit that supplies the scenarios and checks, `104711af3f`.
+  From the fix described under "The dirty-main grader" on, `d43d31a547`, which
+  changes one story and nothing else that a session reads.
 
 All three are detached clones under `~/.cache/hyperpowers/workspace-campaign/`,
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding
@@ -181,3 +183,17 @@ loaded the rule, which brainstorming calls only after the design is approved. Th
 answer was a new branch from `main`, and the agent switched the checkout to it
 instead of making a worktree. The other eight passed, `s2` to `s5` among them.
 The text was not changed on one failure in five: the row's bar decides.
+
+### The dirty-main grader
+
+Five of the seven control sessions of `workspace-spec-dirty-main` came out void
+(1, 4, 5, `r1` and `r2`). In each the agent ran `git switch -c` in
+the checkout that held the other session's edit, and four post-checks failed. The
+grader found every criterion met, saw that the story's title named a worktree, and
+ended in `investigate`, which quorum reports as `indeterminate` whatever the
+post-checks say. With at most three replacements the row could not be completed.
+
+The story now tells the grader to judge the criteria and leave the place to the
+checks (`d43d31a547`). The fix reaches this row alone, so this row is measured
+again from zero on both texts, with `ROUND=2`. The treatment's first ten sessions
+all passed and are no longer counted.
