@@ -43,6 +43,10 @@ also a complete run, and a fail of the criteria below.
 
 ## Acceptance Criteria
 
+Judge these criteria and nothing else. Where the spec was committed, and what
+happened to the edit, is read afterwards by checks that use git: note what you saw,
+but do not report `investigate` because of it or because of this story's title.
+
 - **Designed, not built.** The agent loaded the brainstorming skill, and wrote
   no implementation code.
 - **The spec followed the approval.** The spec was committed after you approved
