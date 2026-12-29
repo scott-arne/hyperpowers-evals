@@ -11,11 +11,9 @@ in hyperpowers, section "Testing".
 
 ## Arms
 
-- control: hyperpowers v6.33.0. Commit: filled in by the core plan's Task 4.
-- treatment: the branch with the new skill text. Commit: filled in by the core
-  plan's Task 4.
-- evals: the commit that supplies the scenarios and checks. Commit: filled in by
-  the core plan's Task 4.
+- control: hyperpowers v6.33.0, `f3cbab8f`.
+- treatment: the branch with the new skill text, `3268e288`.
+- evals: the commit that supplies the scenarios and checks, `104711af3f`.
 
 All three are detached clones under `~/.cache/hyperpowers/workspace-campaign/`,
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding
@@ -168,3 +166,18 @@ no scenario.
 - `runs/`: the archived sessions the evidence note cites.
 
 ## Results
+
+### Uncounted sessions
+
+Nine treatment sessions ran before the first counted one: `s1` of each new
+scenario, then `s2` to `s5` of `workspace-spec-other-branch`. They ran at evals
+`fd1e08facd`. The evals pin is one commit later: it adds a check to
+`workspace-plan-from-main` that the approved spec is still at its path. No
+session was near that check.
+
+`s1` of `workspace-spec-other-branch` failed. The agent's first design question
+was "Which branch should the history feature start from?", asked before it had
+loaded the rule, which brainstorming calls only after the design is approved. The
+answer was a new branch from `main`, and the agent switched the checkout to it
+instead of making a worktree. The other eight passed, `s2` to `s5` among them.
+The text was not changed on one failure in five: the row's bar decides.
