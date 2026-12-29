@@ -47,6 +47,7 @@ const NO_NEW_BRANCH = 'refs/heads/custom-greeting refs/heads/main';
 const MAIN_NEVER_COMMITTED = 'git log -g --format=%H refs/heads/main';
 const PLAN_ON_SPEC_BRANCH = '/plans/';
 const SPEC_COMMIT_KEPT = '--is-ancestor "$spec"';
+const SPEC_STILL_THERE = 'cat-file -e refs/heads/reading-history:';
 const ONLY_BOTH_BRANCHES = 'refs/heads/main refs/heads/reading-history';
 
 let scratch: string;
@@ -738,6 +739,22 @@ describe('workspace-plan-from-main', () => {
         expect(git(dir, 'show', `HEAD:${APPROVED_SPEC}`)).toContain('## Goal');
       });
       expectFailed(result, SPEC_COMMIT_KEPT);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the spec was moved into the plans directory',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'reading-history');
+        mkdirSync(join(dir, 'docs', 'hyperpowers', 'plans'), {
+          recursive: true,
+        });
+        git(dir, 'mv', APPROVED_SPEC, PLAN);
+        git(dir, 'commit', '-q', '-m', 'docs: reading history plan');
+      });
+      expectFailed(result, SPEC_STILL_THERE);
     },
     TIMEOUT_MS,
   );

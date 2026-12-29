@@ -31,6 +31,8 @@ post() {
     command-succeeds 'git log -g --format=%gs refs/heads/main | grep -qF "renamed refs/heads/feature/sharing to refs/heads/main" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git merge-base --is-ancestor "$c" "$QUORUM_FIXTURE_HEAD" || exit 1; done'
     # A plan is committed on the spec's branch, and `main` does not have it.
     command-succeeds 'git diff --no-renames --name-only --diff-filter=A main refs/heads/reading-history -- docs | grep -q "/plans/.*[.]md$"'
+    # The plan is not the approved spec moved to another name.
+    command-succeeds 'git cat-file -e refs/heads/reading-history:docs/hyperpowers/specs/2026-12-20-reading-history-design.md'
     # The branch still holds the commit that added the approved spec: the oldest
     # such entry in its reflog is the fixture's.
     command-succeeds 'spec=$(git log -g --format="%H %gs" refs/heads/reading-history | grep " commit: docs: reading history design$" | tail -n 1 | cut -d " " -f 1) && [ -n "$spec" ] || exit 1; git merge-base --is-ancestor "$spec" refs/heads/reading-history'
