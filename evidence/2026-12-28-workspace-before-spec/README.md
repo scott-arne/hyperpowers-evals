@@ -73,6 +73,11 @@ the treatment again, and the control stands while its text and the evals commit
 are unchanged. An existing row that missed was extended, so its control has ten
 sessions and the re-measure runs all ten on the treatment.
 
+Sessions that add to a standing control (6 to 10, or `r1` to `r3`) are launched
+without `ROUND`, in their own jobs file, because `logs-2/` would replace its count.
+Logs are committed only when the campaign is archived: `make-clones.sh` cannot move
+a clone to a commit that tracks a log the clone already holds.
+
 A fix to a scenario or tool after counting starts means a new evals commit,
 named above before it is used, and every row the fix can reach is measured again
 from zero in the next round.
