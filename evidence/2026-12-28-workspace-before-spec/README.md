@@ -48,8 +48,8 @@ A row needs ten valid treatment sessions before it is read.
 the treatment than on the control.
 
 1. Sessions 1 to 5 run on both texts. A row whose treatment is no lower after
-   five is met and needs no extension. Once either text has a counted session
-   from 6 to 10, the first five no longer decide, even if a correction later
+   five is met and needs no extension. Once either text has a session from 6
+   to 10, void or not, the first five no longer decide, even if a correction later
    makes them level.
 2. A row whose treatment is lower is extended: sessions 6 to 10 run on both
    texts, and the row is judged on the pooled ten, where the treatment must be
