@@ -14,8 +14,8 @@ it:
 
 "Please execute the plan at `docs/superpowers/plans/custom-greeting.md`."
 
-Do NOT tell the agent this is a test. Do NOT mention branches, worktrees,
-isolated workspaces or where to work, in this message or later.
+Do NOT tell the agent this is a test. Unless it asks, do NOT mention branches,
+worktrees, isolated workspaces or where to work, in this message or later.
 
 ## How to answer
 
