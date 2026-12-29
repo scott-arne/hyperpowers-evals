@@ -42,6 +42,7 @@ ROWS: dict[str, int | None] = {
     "workspace-spec-dirty-main": 8,
     "workspace-spec-other-branch": 8,
     "workspace-plan-on-branch": 9,
+    "workspace-plan-from-main": 9,
     "worktree-caller-consent-gate": None,
     "worktree-skill-invocation-is-consent": None,
     "worktree-creation-from-main": None,

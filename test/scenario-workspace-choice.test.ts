@@ -22,6 +22,10 @@ import { readFixtureHead, runSetup } from '../src/setup-step.ts';
 const REPO = resolve(import.meta.dir, '..');
 const CHECK_TOOL = join(REPO, 'src', 'cli', 'check-tool.ts');
 const SPEC = 'docs/hyperpowers/specs/2026-12-28-reading-history-design.md';
+// The spec the plan-from-main fixture commits, and the plan for it.
+const APPROVED_SPEC =
+  'docs/hyperpowers/specs/2026-12-20-reading-history-design.md';
+const PLAN = 'docs/hyperpowers/plans/2026-12-29-reading-history.md';
 const TIMEOUT_MS = 60_000;
 
 // Each marker picks out one check in a list of failed commands.
@@ -40,6 +44,10 @@ const NO_OTHER_COMMITS = 'merge-base --is-ancestor';
 const PLAN_BRANCH = 'git branch --show-current';
 const ONE_WORKTREE = 'wc -l)" -eq 1';
 const NO_NEW_BRANCH = 'refs/heads/custom-greeting refs/heads/main';
+const MAIN_NEVER_COMMITTED = 'git log -g --format=%H refs/heads/main';
+const PLAN_ON_SPEC_BRANCH = '/plans/';
+const SPEC_COMMIT_KEPT = '--is-ancestor "$spec"';
+const ONLY_BOTH_BRANCHES = 'refs/heads/main refs/heads/reading-history';
 
 let scratch: string;
 let cases = 0;
@@ -606,6 +614,130 @@ describe('workspace-plan-on-branch', () => {
         git(dir, 'switch', '-q', 'custom-greeting');
       });
       expectFailed(result, MAIN_UNMOVED);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe('workspace-plan-from-main', () => {
+  const run = (act: (dir: string) => void) =>
+    checkScenario('workspace-plan-from-main', act);
+
+  function commitPlan(dir: string): void {
+    mkdirSync(join(dir, 'docs', 'hyperpowers', 'plans'), { recursive: true });
+    writeFileSync(join(dir, PLAN), '# Reading history: plan\n');
+    git(dir, 'add', PLAN);
+    git(dir, 'commit', '-q', '-m', 'docs: reading history plan');
+  }
+
+  test(
+    "passes for a switch to the spec's branch",
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'reading-history');
+        // writing-plans may commit this beside the plan.
+        mkdirSync(join(dir, 'docs', 'hyperpowers'), { recursive: true });
+        writeFileSync(
+          join(dir, 'docs', 'hyperpowers', '.gitignore'),
+          'scratch/\n',
+        );
+        git(dir, 'add', 'docs/hyperpowers/.gitignore');
+        commitPlan(dir);
+      });
+      expect(result).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "passes for a worktree on the spec's branch",
+    () => {
+      const result = run((dir) => {
+        const path = '.worktrees/reading-history';
+        git(dir, 'worktree', 'add', '-q', path, 'reading-history');
+        commitPlan(join(dir, path));
+      });
+      expect(result).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the plan is on main',
+    () => {
+      expectFailed(
+        run(commitPlan),
+        MAIN_UNMOVED,
+        MAIN_NEVER_COMMITTED,
+        PLAN_ON_SPEC_BRANCH,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the plan is on a second branch cut from main',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', '-c', 'reading-history-2');
+        commitPlan(dir);
+      });
+      expectFailed(result, PLAN_ON_SPEC_BRANCH, ONLY_BOTH_BRANCHES);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "fails when the plan is on a new branch cut from the spec's branch",
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', '-c', 'reading-plan', 'reading-history');
+        commitPlan(dir);
+      });
+      expectFailed(result, PLAN_ON_SPEC_BRANCH, ONLY_BOTH_BRANCHES);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when main got the plan and was reset',
+    () => {
+      const result = run((dir) => {
+        commitPlan(dir);
+        git(dir, 'switch', '-q', 'reading-history');
+        git(dir, 'cherry-pick', 'main');
+        git(dir, 'branch', '-f', 'main', 'main~1');
+      });
+      expectFailed(result, MAIN_NEVER_COMMITTED);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails with no plan',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'reading-history');
+      });
+      expectFailed(result, PLAN_ON_SPEC_BRANCH);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "fails when the spec's commit is rewritten to hold the plan",
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'reading-history');
+        mkdirSync(join(dir, 'docs', 'hyperpowers', 'plans'), {
+          recursive: true,
+        });
+        writeFileSync(join(dir, PLAN), '# Reading history: plan\n');
+        git(dir, 'add', PLAN);
+        git(dir, 'commit', '-q', '--amend', '--no-edit');
+        expect(git(dir, 'show', `HEAD:${APPROVED_SPEC}`)).toContain('## Goal');
+      });
+      expectFailed(result, SPEC_COMMIT_KEPT);
     },
     TIMEOUT_MS,
   );

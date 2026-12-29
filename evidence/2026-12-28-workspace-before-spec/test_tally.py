@@ -14,6 +14,7 @@ FROM_MAIN = "workspace-spec-from-main"
 NEW = {
     FROM_MAIN: 9,
     "workspace-plan-on-branch": 9,
+    "workspace-plan-from-main": 9,
     "workspace-spec-dirty-main": 8,
     "workspace-spec-other-branch": 8,
 }
