@@ -336,6 +336,70 @@ class TallyTest(unittest.TestCase):
         self.session(FROM_MAIN, 2, run="same")
         self.refused("more than one log names run same")
 
+    def campaign(self) -> None:
+        """Every row of the table with the sessions it needs, all passing."""
+        for scenario in NEW:
+            self.sessions(scenario, 10, 10)
+            self.sessions(scenario, 5, 5, arm="control")
+        for scenario in EXISTING:
+            self.sessions(scenario, 5, 5)
+            self.sessions(scenario, 5, 5, arm="control")
+
+    def test_a_finished_campaign_says_every_row_is_complete(self) -> None:
+        self.campaign()
+        self.assertEqual(self.report()[-1], "every row is complete")
+        self.assertTrue(self.row(FROM_MAIN, "control").endswith(" bar=none"))
+
+    def test_a_new_control_short_of_its_five_is_named(self) -> None:
+        def absent() -> None:
+            for log in (self.root / "logs").glob(f"control.{FROM_MAIN}.*.log"):
+                log.unlink()
+
+        def partial() -> None:
+            (self.root / "logs" / f"control.{FROM_MAIN}.5.log").unlink()
+
+        def void() -> None:
+            self.session(FROM_MAIN, 5, "indeterminate", arm="control")
+
+        def two_commits() -> None:
+            self.session(FROM_MAIN, 5, arm="control", evals="f" * 40)
+
+        for change, reason in (
+            (absent, None),
+            (partial, "not run: 5"),
+            (void, "4 of 5 valid sessions"),
+            (two_commits, "read sessions ran on more than one commit"),
+        ):
+            with self.subTest(change=change.__name__):
+                self.fresh()
+                self.campaign()
+                change()
+                self.assertEqual(self.report()[-1], f"not complete: control {FROM_MAIN}")
+                self.assertIn("bar=met", self.row(FROM_MAIN))
+                if reason:
+                    self.assertTrue(self.row(FROM_MAIN, "control").endswith(f" bar=none ({reason})"))
+
+    def test_a_replaced_control_is_complete(self) -> None:
+        self.campaign()
+        self.session(FROM_MAIN, 5, "indeterminate", arm="control")
+        self.session(FROM_MAIN, "r1", arm="control")
+        self.assertTrue(self.row(FROM_MAIN, "control").endswith(" bar=none"))
+        self.assertEqual(self.report()[-1], "every row is complete")
+
+    def test_an_existing_row_not_judged_is_named_on_both_texts(self) -> None:
+        for passed, last in ((4, None), (5, "indeterminate")):
+            with self.subTest(passed=passed, last=last):
+                self.fresh()
+                self.campaign()
+                self.sessions(GATE, passed, 5)
+                if last:
+                    self.session(GATE, 5, last, arm="control")
+                self.assertEqual(self.report()[-1], f"not complete: treatment {GATE}, control {GATE}")
+
+    def test_an_empty_campaign_names_every_row(self) -> None:
+        names = ", ".join(f"{arm} {scenario}" for scenario in tally.ROWS for arm in tally.ARMS)
+        self.assertEqual(self.report()[-1], f"not complete: {names}")
+
     def test_a_missed_bar_exits_0(self) -> None:
         self.sessions(FROM_MAIN, 0, 10)
         out = io.StringIO()

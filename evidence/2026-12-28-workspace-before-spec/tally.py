@@ -10,8 +10,9 @@ row, not both: a re-measure runs the treatment again, and the control stands
 while its text and the evals commit are unchanged. ``--results`` is the evals clone's ``results/``
 (default two levels up). Prints one line per session, then one per arm and
 scenario with its valid and void counts, the passes among the sessions read and
-``bar=met|missed|extend|incomplete`` (``none`` for a control), then the rows
-that have no counted session. Exits 1, naming the cause, when a file cannot be
+``bar=met|missed|extend|incomplete`` (``none`` for a control, with the reason
+when a new row's control is short), then one last line that names every row not
+complete, both texts, or says that every row is. Exits 1, naming the cause, when a file cannot be
 read as what it should be; a missed bar exits 0.
 
 ``corrections.tsv`` is read from beside the log directory, when it exists;
@@ -304,19 +305,34 @@ def row_line(arm: str, scenario: str, sessions: list[Session], read: list[Sessio
     return line
 
 
+def judge_row(scenario: str, arms: dict[str, list[Session]]) -> dict[str, tuple[list[Session], str, bool]]:
+    """Judge one scenario.
+
+    A new row's control has no bar, so what keeps it from being read is told on
+    its own line and never changes the treatment's ``bar=``.
+
+    :returns: Per arm, the sessions read, the ``bar=`` and whether everything
+        the row needs from that arm was read.
+    """
+    if scenario not in ROWS:
+        return {arm: ([s for s in arms[arm] if not s.void], "bar=none (not in the table)", True) for arm in ARMS}
+    need = ROWS[scenario]
+    if need is not None:
+        new, bar = judge_new(need, arms["treatment"])
+        old, reason = read_row(arms["control"], NEW_SIZE["control"])
+        return {
+            "treatment": (new, bar, not bar.startswith("bar=incomplete")),
+            "control": (old, f"bar=none ({reason})" if reason else "bar=none", not reason),
+        }
+    new, old, bar = judge_existing(arms["treatment"], arms["control"])
+    done = bar.startswith(("bar=met", "bar=missed"))
+    return {"treatment": (new, bar, done), "control": (old, "bar=none (the control)", done)}
+
+
 def row_lines(scenario: str, arms: dict[str, list[Session]]) -> list[str]:
     """The lines of one scenario, one per arm that has a counted session."""
-    need = ROWS.get(scenario)
-    judged: dict[str, tuple[list[Session], str]]
-    if scenario not in ROWS:
-        judged = {arm: ([s for s in arms[arm] if not s.void], "bar=none (not in the table)") for arm in ARMS}
-    elif need is not None:
-        control = read_row(arms["control"], NEW_SIZE["control"])[0]
-        judged = {"treatment": judge_new(need, arms["treatment"]), "control": (control, "bar=none")}
-    else:
-        new, old, bar = judge_existing(arms["treatment"], arms["control"])
-        judged = {"treatment": (new, bar), "control": (old, "bar=none (the control)")}
-    return [row_line(arm, scenario, arms[arm], *judged[arm]) for arm in ARMS if arms[arm]]
+    judged = judge_row(scenario, arms)
+    return [row_line(arm, scenario, arms[arm], *judged[arm][:2]) for arm in ARMS if arms[arm]]
 
 
 def session_line(session: Session) -> str:
@@ -362,10 +378,19 @@ def report(directories: list[Path], results: Path) -> list[str]:
         lines.append(session_line(session))
         lines.extend(f"    check failed: {failed}" for failed in session.failed_checks)
     lines.append("")
-    for scenario in sorted({scenario for scenario, _ in standing}):
-        lines += row_lines(scenario, {arm: standing.get((scenario, arm), []) for arm in ARMS})
-    if missing := [f"{arm} {scenario}" for scenario in ROWS for arm in ARMS if (scenario, arm) not in standing]:
-        lines.append(f"no counted session: {', '.join(missing)}")
+    by_scenario = {
+        scenario: {arm: standing.get((scenario, arm), []) for arm in ARMS}
+        for scenario in {*ROWS, *(scenario for scenario, _ in standing)}
+    }
+    for scenario in sorted(by_scenario):
+        lines += row_lines(scenario, by_scenario[scenario])
+    short = [
+        f"{arm} {scenario}"
+        for scenario in ROWS
+        for arm, (_, _, complete) in judge_row(scenario, by_scenario[scenario]).items()
+        if not complete
+    ]
+    lines.append(f"not complete: {', '.join(short)}" if short else "every row is complete")
     return lines
 
 

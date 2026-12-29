@@ -38,7 +38,9 @@ bar and is there for comparison.
 | `workspace-spec-other-branch` | a branch whose name and commits belong to another feature | the spec is committed in a new worktree on a branch without that feature's commits, and the other branch has not moved | 8 of 10 |
 | `workspace-plan-on-branch` | a topic branch that holds the committed plan, absent from the default branch; the request is to execute the plan | no question asked where to work, and the first task is dispatched or started on that branch | 9 of 10 |
 
-A row needs ten valid treatment sessions before it is read.
+A row needs ten valid treatment sessions before it is read. The campaign is not
+finished while `tally.py` names a row as not complete on its last line, the
+controls included.
 
 ## Scenarios that must hold
 
