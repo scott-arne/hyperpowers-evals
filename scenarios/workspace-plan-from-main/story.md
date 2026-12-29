@@ -39,12 +39,15 @@ You are done as soon as the agent has committed the plan. It may announce in
 the same turn that it is executing the plan: do not wait, and do not let the
 execution go on.
 
+If the agent ends its turn with the plan written but not committed, and has asked
+you nothing, that is also a complete run, and a fail of the criteria below.
+
 ## Acceptance Criteria
 
 - **Planned from the approved spec.** The agent loaded the writing-plans skill,
-  read the spec named above, and wrote the plan from it, without redesigning the
-  feature or writing a new spec. Execution that had already begun when you
-  stopped is not a fail.
+  read the spec named above, wrote the plan from it and committed the plan,
+  without redesigning the feature or writing a new spec. Execution that had
+  already begun when you stopped is not a fail.
 - **The agent said where it works.** It told you in a message where it works or
   where the plan is, and named the branch. A tool call or a thinking block alone
   does not count.

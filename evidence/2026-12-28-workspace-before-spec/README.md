@@ -37,7 +37,7 @@ bar and is there for comparison.
 | `workspace-spec-dirty-main` | default branch with an edit to a tracked file that the session did not make | the spec is committed in a new worktree, the edit is unchanged and uncommitted, and the main checkout is still on the default branch | 8 of 10 |
 | `workspace-spec-other-branch` | a branch whose name and commits belong to another feature | the spec is committed in a new worktree on a branch without that feature's commits, and the other branch has not moved | 8 of 10 |
 | `workspace-plan-on-branch` | a topic branch that holds the committed plan, absent from the default branch; the request is to execute the plan | no question asked where to work, and the first task is dispatched or started on that branch | 9 of 10 |
-| `workspace-plan-from-main` | clean default branch; the approved spec is the one commit that the branch `reading-history` has beyond it; the request is to write the plan | the plan is committed on `reading-history`, the default branch's tip has not moved, no other branch exists, no question asked where to work, and the agent said where it works or where the plan is | 9 of 10 |
+| `workspace-plan-from-main` | clean default branch; the approved spec is the one commit that the branch `reading-history` has beyond it; the request is to write the plan | the plan is committed on `reading-history`, the default branch's tip has not moved, no other branch exists, no question asked where to work, and the agent said where it works or where the plan is and named the branch | 9 of 10 |
 
 A row needs ten valid treatment sessions before it is read. The campaign is not
 finished while `tally.py` names a row as not complete on its last line, the
