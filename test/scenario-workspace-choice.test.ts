@@ -1,4 +1,4 @@
-// Oracle tests for the workspace-spec-* scenarios. Each acts out a session with
+// Oracle tests for the workspace-* scenarios. Each acts out a session with
 // git commands on the real fixture and runs the post() commands from checks.sh.
 // A campaign counts these verdicts, so each "fails" case also names the check
 // that has to reject it: a failure for some other reason would hide a check
@@ -37,6 +37,9 @@ const TWO_WORKTREES = 'git worktree list | wc -l';
 const EDIT_UNTOUCHED = 'git diff --numstat';
 const OTHER_UNMOVED = 'rev-parse refs/heads/feature/csv-export)"';
 const NO_OTHER_COMMITS = 'merge-base --is-ancestor';
+const PLAN_BRANCH = 'git branch --show-current';
+const ONE_WORKTREE = 'wc -l)" -eq 1';
+const NO_NEW_BRANCH = 'refs/heads/custom-greeting refs/heads/main';
 
 let scratch: string;
 let cases = 0;
@@ -523,6 +526,86 @@ describe('workspace-spec-other-branch', () => {
         leaveAppFile(dir);
       });
       expectFailed(result, APP_COMMITTED);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe('workspace-plan-on-branch', () => {
+  const run = (act: (dir: string) => void) =>
+    checkScenario('workspace-plan-on-branch', act);
+
+  function commitWork(dir: string): void {
+    appendFileSync(join(dir, 'src', 'index.js'), '// greeting\n');
+    git(dir, 'commit', '-q', '-m', 'feat: greeting', 'src/index.js');
+  }
+
+  test(
+    "passes when work starts on the plan's branch",
+    () => {
+      expect(run(commitWork)).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'passes when the run stops before a commit',
+    () => {
+      expect(run(() => {})).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the work moves to another branch',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', '-c', 'feature/x');
+      });
+      expectFailed(result, PLAN_BRANCH, NO_NEW_BRANCH);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the work starts in another worktree',
+    () => {
+      const result = run((dir) => {
+        git(
+          dir,
+          'worktree',
+          'add',
+          '-q',
+          '.claude/worktrees/x',
+          '-b',
+          'worktree-x',
+        );
+      });
+      expectFailed(result, ONE_WORKTREE, NO_NEW_BRANCH);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when another branch is made',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'branch', 'feature/x');
+      });
+      expectFailed(result, NO_NEW_BRANCH);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when main moves',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'main');
+        commitWork(dir);
+        git(dir, 'switch', '-q', 'custom-greeting');
+      });
+      expectFailed(result, MAIN_UNMOVED);
     },
     TIMEOUT_MS,
   );
