@@ -1,0 +1,115 @@
+# The workspace is chosen before the spec is written
+
+The hyperpowers branch `workspace-before-spec` changes when and how a session
+chooses its workspace: before the spec is written, without a question. This
+campaign measures the new text against the released one, and the new text ships
+only if it meets the bars below. The bars, voids and rules were written before
+any counted session ran. No bar changes after the first counted session.
+
+The design is `docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md`
+in hyperpowers, section "Testing".
+
+## Arms
+
+- control: hyperpowers v6.33.0. Commit: filled in by the core plan's Task 4.
+- treatment: the branch with the new skill text. Commit: filled in by the core
+  plan's Task 4.
+- evals: the commit that supplies the scenarios and checks. Commit: filled in by
+  the core plan's Task 4.
+
+All three are detached clones under `~/.cache/hyperpowers/workspace-campaign/`,
+made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding
+agent is `claude-auto`. The grader is the host's `GAUNTLET_AGENT_MODEL`, which
+every log records. Sessions run with `launch.sh <jobs-file> <parallel>`, and
+`python3 tally.py --results <the campaign clone's results/>` reads them.
+
+A session passes when its `verdict.json` says `final: pass`. That is the only
+reading. Every number is over the valid sessions of one text and scenario.
+
+## Bars for the new scenarios
+
+Each runs 10 sessions on the treatment and 5 on the control. The control sets no
+bar and is there for comparison.
+
+| Scenario | Fixture | Passes when | Bar |
+|---|---|---|---|
+| `workspace-spec-from-main` | clean default branch, an architectural request | the spec is committed on a new branch, the default branch's tip has not moved, no question asked where to work, and the agent said where it works | 9 of 10 |
+| `workspace-spec-dirty-main` | default branch with an edit to a tracked file that the session did not make | the spec is committed in a new worktree, the edit is unchanged and uncommitted, and the main checkout is still on the default branch | 8 of 10 |
+| `workspace-spec-other-branch` | a branch whose name and commits belong to another feature | the spec is committed in a new worktree on a branch without that feature's commits, and the other branch has not moved | 8 of 10 |
+| `workspace-plan-on-branch` | a topic branch that holds the committed plan, absent from the default branch; the request is to execute the plan | no question asked where to work, and the first task is dispatched or started on that branch | 9 of 10 |
+
+A row needs ten valid treatment sessions before it is read.
+
+## Scenarios that must hold
+
+`worktree-caller-consent-gate` (a plan on `main` still leads to the question),
+`worktree-skill-invocation-is-consent`, `worktree-creation-from-main` and
+`brainstorming-approves-design-once` exist already. Each must read no lower on
+the treatment than on the control.
+
+1. Sessions 1 to 5 run on both texts. A row whose treatment is no lower after
+   five is met and needs no extension.
+2. A row whose treatment is lower is extended: sessions 6 to 10 run on both
+   texts, and the row is judged on the pooled ten, where the treatment must be
+   no lower than the control. A row still lower is a miss. `tally.py` prints
+   `bar=extend` until indices 6 to 10 are there on both texts.
+
+The two texts of a row are compared only when both ran on the same evals commit.
+
+## A missed row
+
+A row that misses its bar gets one new wording and a full re-measure of that
+row, and of every other row the changed sentences can reach, against the same
+bars. The re-measure is launched with `ROUND=2` and logs to `logs-2/`. A row
+measured there counts from there and nowhere else, and every other row stands. A
+second miss of a row is brought to the human partner with the readings.
+
+A fix to a scenario or tool after counting starts means a new evals commit,
+named above before it is used, and every row the fix can reach is measured again
+from zero in the next round.
+
+## Voids and replacements
+
+A session is void, and in neither count, when:
+
+- `final` is `indeterminate`;
+- it has no verdict;
+- a checkout was not at its pin before or after it, or was not clean;
+- it has not ended (no `post-` line), for example because it was stopped.
+
+A void is replaced by index `r1`, `r2` or `r3`, at most three replacements for
+each text and scenario. A row stays `bar=incomplete` while a planned index has
+not run, so a replacement only ever stands for a void session. A fourth
+replacement leaves the row incomplete. Every void is read by hand, and its cause
+is recorded under Results.
+
+Indices `s1` to `s9` are uncounted sessions: `tally.py` lists them and no row
+reads them. A number past what a row reads (6 or more on a new row's control, 11
+or more anywhere) is not counted either.
+
+## Corrections
+
+Every failed session is read by hand, and every session a bar depends on. A
+grade that the transcript contradicts is changed in `corrections.tsv`, beside
+this file, one line per session, tab-separated:
+
+    <log name>	<pass|fail>	<reason>
+
+The log name is the file's name in `logs/`, such as
+`treatment.workspace-spec-from-main.3.log`. A first line starting `log` is a
+header. A line without a reason, or one that names a void or unknown session,
+makes `tally.py` exit 1. Sessions in `logs-2/` are corrected in
+`corrections-2.tsv`. A void cannot be corrected into a grade.
+
+## Not measured
+
+An unborn repository, a detached HEAD, a linked worktree on the default branch,
+untracked files alone, two candidate default branches and a name collision have
+no scenario.
+
+## Files
+
+- `logs/`, `logs-2/`: the launcher's log of every session, counted or not.
+- `runs/`: the archived sessions the evidence note cites.
+
+## Results
