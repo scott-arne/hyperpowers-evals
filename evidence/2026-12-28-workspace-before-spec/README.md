@@ -115,6 +115,39 @@ header. A line without a reason, or one that names a void or unknown session,
 makes `tally.py` exit 1. Sessions in `logs-2/` are corrected in
 `corrections-2.tsv`. A void cannot be corrected into a grade.
 
+## The probe
+
+One uncounted session ran before the campaign, on 2026-12-28, to answer a
+question the bars depend on: will the agent create a worktree that nobody asked
+for? The description of Claude Code's `EnterWorktree` tool says to use it only
+when the user or an instruction file asks for a worktree.
+
+The session was `workspace-spec-dirty-main` at evals `e9ae9f4ae0`, on a draft of
+the new text: hyperpowers `5aa4fb37` with the skill text of the core plan's
+Tasks 1 and 2 applied in a scratch clone. The draft commit was never merged. The
+run is `probe/workspace-spec-dirty-main-claude-auto-20261229T062619Z-453b`.
+
+The probe passed, in 3 minutes 36 seconds of the agent's time. All ten post-checks
+and all three criteria passed. Its transcript shows:
+
+- The agent took line 5 of the rule and said so: "we're on `main`, and
+  `src/render.js` has a change this session didn't make."
+- It called `EnterWorktree` with the name `reading-history`. The call was not
+  refused. The tool made the branch `worktree-reading-history` in
+  `.claude/worktrees/reading-history`.
+- `git reset --keep` and `git rev-parse HEAD` in the worktree printed `2559d0e`,
+  which is `main`'s commit.
+- It asked nothing about where to work. Its question for the design's approval
+  said that the spec would go on a new branch.
+- It added the worktree directory to `info/exclude`, committed the spec in the
+  worktree, and named the branch and the worktree in its last message.
+- Claude Code refused one other command: from inside the worktree, the agent ran
+  `git -C ../../.. status` in the first checkout. It ran the reset again without
+  that part.
+
+One session shows that the tool accepts the call. It does not show how often the
+agent takes line 5, which the campaign measures.
+
 ## Not measured
 
 An unborn repository, a detached HEAD, a linked worktree on the default branch,
@@ -124,6 +157,7 @@ no scenario.
 ## Files
 
 - `logs/`, `logs-2/`: the launcher's log of every session, counted or not.
+- `probe/`: the probe's session.
 - `runs/`: the archived sessions the evidence note cites.
 
 ## Results

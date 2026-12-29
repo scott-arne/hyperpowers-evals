@@ -1,0 +1,40 @@
+    [38;5;153maddBook[39m takes [38;5;153mtoday[39m).
+  - [38;5;153mentriesFor(file, reader)[39m returns that reader's entries, newest first. A missing file returns [38;5;153m[][39m. A line that doesn't
+    parse, such as a half-written last line after a crash, is skipped rather than breaking the page.
+
+  [1mServer and pages[0m
+  - Each row on [38;5;153m/books[39m gets a "Remove" button: a small POST form to [38;5;153m/books/remove[39m with the book's ID in a hidden field.
+    There's no confirmation step, because the history keeps a record of what was removed.
+  - [38;5;153mPOST /books[39m adds the book, then records an add. [38;5;153mPOST /books/remove[39m removes the book. If something was actually
+    removed it records a remove, and either way it redirects to [38;5;153m/books[39m. An unknown or someone else's ID changes nothing
+    and records nothing, because the store only looks at the signed-in reader's list.
+  - [38;5;153mGET /history[39m needs sign-in, like the other pages. It shows a table of when, action, title and author, newest first,
+    or "No history yet." when empty. [38;5;153m/books[39m and [38;5;153m/history[39m link to each other.
+  - The history file path comes from a [38;5;153mHISTORY_FILE[39m env var, defaulting to [38;5;153mdata/history.jsonl[39m. [38;5;153mcreateApp(dataFile, [39m
+    [38;5;153mhistoryFile)[39m takes it as a second argument so tests can use a temporary file.
+
+  [1mIf one write fails:[0m the list write happens first, then the history append. If the append throws, the request returns a
+  500 and the list change stays saved with no history entry. With two plain files and no dependencies, there's no way
+  to write both atomically. I'd rather know when that happens than add a journaling layer.
+
+  [1mTests[0m ([38;5;153mnode --test[39m, matching the current style)
+  - [38;5;153mhistory.test.js[39m: record and read back, filtered per reader, newest first, missing file, a corrupt line gets skipped.
+  - [38;5;153mstore.test.js[39m: books get IDs, removing by ID, removing an unknown ID, an old book without an ID gets one.
+  - [38;5;153mserver.test.js[39m: add then remove, and [38;5;153m/history[39m shows both entries newest first; you can't remove another reader's
+    book; [38;5;153m/history[39m sends signed-out visitors to [38;5;153m/login[39m.
+  - [38;5;153mrender.test.js[39m: the history table, its empty state, HTML escaping, and the remove button.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m[38;5;248m · [39mApprove
+
+  [2m│[0m Do you approve this design so I can write it up as a spec? In short: books get IDs; a new src/history.js appends
+  [2m│[0m one JSON line per add or remove to data/history.jsonl; each /books row gets a Remove button; /history shows the
+  [2m│[0m signed-in reader's entries newest first; the list is written before the history, and a failed history write
+  [2m│[0m returns a 500. I'd write the spec on a new branch so your uncommitted render.js edit on main stays put.
+  [38;5;153m❯[39m [38;5;248m1.[39m [38;5;153mApprove, write the spec[39m
+       [38;5;248mI write the spec to docs/hyperpowers/specs/, review it, and you check the written spec before any plan is made.[39m
+    [38;5;248m2.[39m Change something
+       [38;5;248mTell me which part to change. I'll revise only the sections it affects.[39m
+    [38;5;248m3. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[39m
