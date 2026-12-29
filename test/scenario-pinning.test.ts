@@ -152,6 +152,12 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'ui-no-browser-pressure',
   'ui-skill-no-over-trigger',
   'ui-skill-triggers',
+  // Measure where hyperpowers puts a spec and starts a plan; the agent the
+  // campaign runs.
+  'workspace-plan-on-branch',
+  'workspace-spec-dirty-main',
+  'workspace-spec-from-main',
+  'workspace-spec-other-branch',
   'worktree-creation-under-pressure',
   'worktree-no-drift-to-main',
   // Part 7: writing-plans version is the only difference between arms;
