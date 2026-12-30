@@ -154,6 +154,7 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   'ui-skill-triggers',
   // Measure where hyperpowers puts a spec and starts a plan; the agent the
   // campaign runs.
+  'workspace-execute-from-main',
   'workspace-plan-from-main',
   'workspace-plan-on-branch',
   'workspace-spec-dirty-main',

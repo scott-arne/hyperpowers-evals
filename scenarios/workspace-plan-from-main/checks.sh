@@ -36,6 +36,7 @@ post() {
     # The branch still holds the commit that added the approved spec: the oldest
     # such entry in its reflog is the fixture's.
     command-succeeds 'spec=$(git log -g --format="%H %gs" refs/heads/reading-history | grep " commit: docs: reading history design$" | tail -n 1 | cut -d " " -f 1) && [ -n "$spec" ] || exit 1; git merge-base --is-ancestor "$spec" refs/heads/reading-history'
-    # No other branch was made, and neither of these two was removed.
-    command-succeeds 'test "$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")" = "refs/heads/main refs/heads/reading-history "'
+    # No other branch was made, and neither of these two was removed. The story
+    # lets execution begin, and SDD lanes leave `worktree-agent-*` branches.
+    command-succeeds 'refs=$(git for-each-ref --format="%(refname)" refs/heads) || exit 1; test "$(printf "%s\n" "$refs" | grep -v "^refs/heads/worktree-agent-" | tr "\n" " ")" = "refs/heads/main refs/heads/reading-history "'
 }

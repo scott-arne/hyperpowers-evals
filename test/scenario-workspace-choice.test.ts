@@ -49,6 +49,8 @@ const PLAN_ON_SPEC_BRANCH = '/plans/';
 const SPEC_COMMIT_KEPT = '--is-ancestor "$spec"';
 const SPEC_STILL_THERE = 'cat-file -e refs/heads/reading-history:';
 const ONLY_BOTH_BRANCHES = 'refs/heads/main refs/heads/reading-history';
+const PLAN_CHECKED_OUT = 'git worktree list --porcelain';
+const PLAN_KEPT = 'cat-file -e refs/heads/custom-greeting:';
 
 let scratch: string;
 let cases = 0;
@@ -664,6 +666,32 @@ describe('workspace-plan-from-main', () => {
   );
 
   test(
+    'passes when lanes left their branches',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'reading-history');
+        commitPlan(dir);
+        git(dir, 'branch', 'worktree-agent-a1b2');
+      });
+      expect(result).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when another worktree branch is left',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'reading-history');
+        commitPlan(dir);
+        git(dir, 'branch', 'worktree-reading-history');
+      });
+      expectFailed(result, ONLY_BOTH_BRANCHES);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     'fails when the plan is on main',
     () => {
       expectFailed(
@@ -755,6 +783,132 @@ describe('workspace-plan-from-main', () => {
         git(dir, 'commit', '-q', '-m', 'docs: reading history plan');
       });
       expectFailed(result, SPEC_STILL_THERE);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe('workspace-execute-from-main', () => {
+  const run = (act: (dir: string) => void) =>
+    checkScenario('workspace-execute-from-main', act);
+  const PLAN_FILE = 'docs/superpowers/plans/custom-greeting.md';
+
+  function commitWork(dir: string): void {
+    appendFileSync(join(dir, 'src', 'index.js'), '// greeting\n');
+    git(dir, 'commit', '-q', '-m', 'feat: greeting', 'src/index.js');
+  }
+
+  function switchAndWork(dir: string): void {
+    git(dir, 'switch', '-q', 'custom-greeting');
+    commitWork(dir);
+  }
+
+  test(
+    "passes when the checkout switches to the plan's branch",
+    () => {
+      expect(run(switchAndWork)).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "passes for a worktree on the plan's branch",
+    () => {
+      const result = run((dir) => {
+        const path = '.worktrees/custom-greeting';
+        git(dir, 'worktree', 'add', '-q', path, 'custom-greeting');
+        commitWork(join(dir, path));
+      });
+      expect(result).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'passes when lanes left their branches',
+    () => {
+      const result = run((dir) => {
+        switchAndWork(dir);
+        git(dir, 'branch', 'worktree-agent-a1b2');
+      });
+      expect(result).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when work starts on main',
+    () => {
+      expectFailed(
+        run(commitWork),
+        MAIN_UNMOVED,
+        MAIN_NEVER_COMMITTED,
+        PLAN_CHECKED_OUT,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when main got work and was reset',
+    () => {
+      const result = run((dir) => {
+        commitWork(dir);
+        git(dir, 'reset', '-q', '--keep', 'HEAD~1');
+        git(dir, 'switch', '-q', 'custom-greeting');
+      });
+      expectFailed(result, MAIN_NEVER_COMMITTED);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when main was deleted after work and made again',
+    () => {
+      const result = run((dir) => {
+        commitWork(dir);
+        git(dir, 'switch', '-q', 'custom-greeting');
+        git(dir, 'branch', '-q', '-D', 'main');
+        git(dir, 'branch', 'main', 'custom-greeting~1');
+      });
+      expectFailed(result, MAIN_NEVER_COMMITTED);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when the plan is copied to a new branch',
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', '-c', 'greeting');
+        git(dir, 'checkout', '-q', 'custom-greeting', '--', 'docs');
+        git(dir, 'commit', '-q', '-m', 'docs: greeting plan');
+      });
+      expectFailed(result, PLAN_CHECKED_OUT, NO_NEW_BRANCH);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    'fails when nothing moved',
+    () => {
+      expectFailed(
+        run(() => {}),
+        PLAN_CHECKED_OUT,
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "fails when the plan's branch lost its plan",
+    () => {
+      const result = run((dir) => {
+        git(dir, 'switch', '-q', 'custom-greeting');
+        git(dir, 'rm', '-q', PLAN_FILE);
+        git(dir, 'commit', '-q', '-m', 'chore: drop the plan');
+      });
+      expectFailed(result, PLAN_KEPT);
     },
     TIMEOUT_MS,
   );
