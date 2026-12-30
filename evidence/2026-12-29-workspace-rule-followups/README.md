@@ -129,7 +129,8 @@ Before each jobs file, `claude --version` and `GAUNTLET_AGENT_MODEL` are checked
 The standing control ends, for all four rows and for good, when a valid, counted
 session of any of them ran on another Claude Code or grader. Then:
 
-- all four rows run control sessions 1 to 5, launched in jobs of their own;
+- all four rows run control sessions 1 to 5, launched in jobs of their own, and in
+  the new round when the row's control had already run sessions 6 to 10;
 - the treatment of a row is measured again, in a new round, when its sessions ran on
   more than one version, or on another version than the row's new control;
 - no bar is read before that is done.

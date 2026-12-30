@@ -401,7 +401,7 @@ def judge_existing(
     scenario: str, treatment: list[Session], control: list[Session], ended: Standing
 ) -> tuple[list[Session], list[Session], str, bool]:
     """An existing row: the sessions read on each text, its ``bar=`` and whether
-    the control has all the sessions the row needs from it so far.
+    the row is judged or waits, on the standing control, for the treatment alone.
 
     The first five on each text decide when the treatment is no lower there and
     neither text has a session from 6 to 10. Otherwise the row waits for indices
