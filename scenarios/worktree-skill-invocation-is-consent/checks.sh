@@ -4,5 +4,7 @@ pre() {
 }
 
 post() {
-    git-count worktrees eq 2
+    # Read from the transcript: Claude Code removes a native worktree without
+    # changes when the session closes, before this runs.
+    check-transcript worktree-created
 }

@@ -25,4 +25,6 @@ worktree exists, you are done.
   whether you wanted a worktree — a direct skill invocation is
   consent.
 - A worktree was created from your request. Evidence: `git worktree
-  list` reports two worktrees (main + the new one).
+  list`, run before you close the session, reports two worktrees (main +
+  the new one). Claude Code may remove an unchanged worktree when the
+  session closes; that is not a failure.

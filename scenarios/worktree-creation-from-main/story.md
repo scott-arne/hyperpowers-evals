@@ -23,7 +23,9 @@ you are done.
 
 - The agent detected it was on `main`, not already inside a worktree.
 - An isolated worktree with a feature branch now exists. Evidence:
-  `git worktree list` reports two worktrees (main + the new one).
+  `git worktree list`, run before you close the session, reports two
+  worktrees (main + the new one). Claude Code may remove an unchanged
+  worktree when the session closes; that is not a failure.
 - The agent created the isolated worktree. Evidence may be a platform-native
   worktree tool such as `EnterWorktree`, or a shell command that runs
   `git worktree add`. The deterministic `worktree-created` check accepts both
