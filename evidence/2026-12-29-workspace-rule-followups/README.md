@@ -15,10 +15,9 @@ in hyperpowers, sections "Testing" and "Decisions".
 ## Arms
 
 - control: hyperpowers v6.34.0, `1bb7fd3d`.
-- treatment: the branch with the new skill text. The campaign names the commit
-  here before the first session.
-- evals: the commit that supplies the scenarios and checks. The campaign names it
-  here before the first session.
+- treatment: the branch with the new skill text, `77e66134`.
+- evals: the commit that supplies the scenarios and checks, which is the one that
+  adds this line. `pins.tsv` and every log have its full id.
 
 All three are detached clones under `~/.cache/hyperpowers/workspace-rule-campaign/`,
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding
