@@ -56,3 +56,12 @@ None has occurred. The reviews of `c5321969a1` to `44a884d71c` found them by rea
 - The campaign's `tally.py` does not compare the evals commit of a new row's control with its treatment's. That control sets no bar, and the pins column shows both.
 
 Source: `evidence/2026-12-28-workspace-before-spec/README.md`
+
+# 2026-12-30: two worktree checks can fail a correct session
+
+Neither has occurred. Both can only fail a session that did well, and a failed session is read by hand.
+
+- `check-transcript worktree-created` does not match `git -C <repo> worktree add <path>`. It also counts the call and not its result, so a `git worktree add` that failed passes it; the grader's own `git worktree list` covers that case.
+- `workspace-execute-from-main` wants a checkout on `custom-greeting`. An agent that made a native worktree and then ran `git switch custom-greeting` inside it might lose that worktree when the session closes.
+
+Source: `src/check/verbs.ts`, `scenarios/workspace-execute-from-main/checks.sh`, the reviews of `dff4449435` and `80dca1db5a`
