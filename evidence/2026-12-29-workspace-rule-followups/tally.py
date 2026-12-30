@@ -6,18 +6,27 @@ Usage::
 
 Without ``--logs`` it reads ``logs/``, ``logs-2/`` and any later round beside
 this script as one campaign. A later round replaces one text's sessions of a
-row, not both: a re-measure runs the treatment again, and the control stands
-while its text and the evals commit are unchanged. ``--results`` is the evals clone's ``results/``
-(default two levels up). Prints one line per session, then one per arm and
-scenario with its valid and void counts, the passes among the sessions read and
-``bar=met|missed|extend|incomplete`` (``none`` for a control, with the reason
-when a new row's control is short), then one last line that names every row not
-complete, both texts, or says that every row is. Exits 1, naming the cause, when a file cannot be
-read as what it should be; a missed bar exits 0.
+row, not both: a re-measure runs the treatment again, and the control stays
+while its text and the evals commit are unchanged. ``--results`` is the evals
+clone's ``results/`` (default two levels up). Prints one line per session, then
+one per arm and scenario with its valid and void counts, the passes among the
+sessions read and ``bar=met|missed|extend|incomplete`` (``none`` for a control,
+with the reason when a new row's control is short), then one last line that
+names each text of a row that is not complete, or says that every row is.
+Exits 1, naming the cause, when a file cannot be read as what it should be; a
+missed bar exits 0.
 
-``corrections.tsv`` is read from beside the log directory, when it exists;
-``logs-2/`` goes with ``corrections-2.tsv``. README.md defines the voids and
-that file.
+The four rows whose bar is their control are held against the last campaign's
+readings of the same text, which need no log here and are printed as
+``standing``. They end for all four when a valid session of any of them ran on
+another Claude Code or grader, and for one row when a control session of it from
+1 to 5 has run.
+
+``corrections.tsv`` and ``early.tsv`` are read from beside the log directory,
+when they exist; ``logs-2/`` goes with ``corrections-2.tsv`` and
+``early-2.tsv``. A row with a limit on early sessions prints ``early=``, and is
+incomplete until each session it reads has a line in ``early.tsv``. README.md
+defines the voids and both files.
 """
 
 import argparse
@@ -32,25 +41,55 @@ HERE = Path(__file__).resolve().parent
 EVALS = HERE.parents[1]
 ARMS = ("treatment", "control")
 REPLACEMENTS = 3
-# The sessions a row reads: a new row's arms, and an existing row's two stages.
-NEW_SIZE = {"treatment": 10, "control": 5}
+# The two stages of an existing row: the sessions it reads on each text.
 FIRST, POOLED = 5, 10
-# A new row's bar is the passes its treatment needs; None marks an existing
-# row, whose bar is its control.
-ROWS: dict[str, int | None] = {
-    "workspace-spec-from-main": 9,
-    "workspace-spec-dirty-main": 8,
-    "workspace-spec-other-branch": 8,
-    "workspace-plan-on-branch": 9,
-    "workspace-plan-from-main": 9,
-    "worktree-caller-consent-gate": None,
-    "worktree-skill-invocation-is-consent": None,
-    "worktree-creation-from-main": None,
-    "brainstorming-approves-design-once": None,
+# The last campaign measured this campaign's control text. Each existing row
+# passed 5 of 5 there, on these versions of Claude Code and the grader:
+# evidence/2026-12-28-workspace-before-spec/README.md, "Results".
+STANDING_PASSES = 5
+STANDING_VERSIONS = ("2.1.357 (Claude Code)", "claude-opus-5-5")
+STANDING_ENDED = "control: the standing readings are for Claude Code 2.1.357 and claude-opus-5-5"
+MIXED_VERSIONS = "read sessions ran on more than one Claude Code or grader"
+
+
+@dataclass(frozen=True)
+class Row:
+    """What one scenario needs.
+
+    :param size: The treatment sessions it reads, on an existing row before an
+        extension.
+    :param need: The passes its treatment needs. None marks an existing row,
+        whose bar is its control.
+    :param control: The control sessions it reads, 0 when it has no control.
+    :param early: How many treatment sessions may settle the branch early. None
+        when the row has no such limit.
+    :param standing: The passes that stand for the first ``FIRST`` control
+        sessions while the standing control holds.
+    """
+
+    size: int
+    need: int | None
+    control: int
+    early: int | None = None
+    standing: int | None = None
+
+
+ROWS = {
+    "workspace-spec-other-branch": Row(20, 18, 0, early=1),
+    "workspace-spec-dirty-main": Row(10, 8, 0),
+    "workspace-spec-from-main": Row(10, 9, 0),
+    "workspace-plan-from-main": Row(10, 9, 0),
+    "workspace-plan-on-branch": Row(10, 9, 0),
+    "workspace-execute-from-main": Row(10, 9, 5),
+    "worktree-caller-consent-gate": Row(FIRST, None, FIRST, standing=STANDING_PASSES),
+    "worktree-skill-invocation-is-consent": Row(FIRST, None, FIRST, standing=STANDING_PASSES),
+    "worktree-creation-from-main": Row(FIRST, None, FIRST, standing=STANDING_PASSES),
+    "brainstorming-approves-design-once": Row(FIRST, None, FIRST, standing=STANDING_PASSES),
 }
 
 LOG_NAME = re.compile(r"(?P<arm>treatment|control)\.(?P<scenario>[a-z0-9-]+)\.(?P<index>[1-9]\d*|[rs][1-9]\d*)\.log")
 RUN_ID = re.compile(r"^run-id: (\S+)", re.MULTILINE)
+VERSIONS = (re.compile(r"^claude: (.+)$", re.MULTILINE), re.compile(r"^grader: (.+)$", re.MULTILINE))
 
 
 class TallyError(Exception):
@@ -59,7 +98,11 @@ class TallyError(Exception):
 
 @dataclass
 class Session:
-    """One launched session; ``passed`` means nothing when it is void."""
+    """One launched session; ``passed`` means nothing when it is void.
+
+    ``versions`` are Claude Code's and the grader's. ``early`` is the hand-read
+    of ``early_file``, None while that file has no line for the session.
+    """
 
     name: str
     arm: str
@@ -69,24 +112,33 @@ class Session:
     void: str = ""
     final: str = "-"
     pins: tuple[str, str] = ("-", "-")
+    versions: tuple[str, ...] = ("-", "-")
     passed: bool = False
+    early: bool | None = None
+    early_file: str = "early.tsv"
     corrected: str = ""
     failed_checks: list[str] = field(default_factory=list)
 
     @property
     def size(self) -> int:
-        """The highest index this session's row ever reads."""
-        return NEW_SIZE[self.arm] if ROWS.get(self.scenario) is not None else POOLED
+        """The highest index this session's row ever reads, 0 when it reads none."""
+        row = ROWS[self.scenario]
+        if row.need is None:
+            return POOLED
+        return row.size if self.arm == "treatment" else row.control
 
     @property
     def counted(self) -> bool:
         """Whether the session belongs to a row.
 
-        ``s1`` to ``s9`` do not, nor does a number past what the row reads.
+        ``s1`` to ``s9`` do not, nor does a number past what the row reads, nor
+        a control session of a row without a control.
         """
         if self.index.startswith("s"):
             return False
-        return self.index.startswith("r") or self.scenario not in ROWS or int(self.index) <= self.size
+        if self.scenario not in ROWS:
+            return True
+        return self.size > 0 if self.index.startswith("r") else int(self.index) <= self.size
 
     @property
     def order(self) -> tuple[bool, int]:
@@ -150,6 +202,7 @@ def read_session(log: Path, results: Path) -> Session:
     except OSError as error:
         raise TallyError(f"{log}: {error}") from error
     session.void, session.pins = checkout_void(text, session.arm)
+    session.versions = tuple(found[1].strip() if (found := line.search(text)) else "-" for line in VERSIONS)
     if run := RUN_ID.search(text):
         session.run = run[1]
     if session.void:
@@ -173,6 +226,26 @@ def read_session(log: Path, results: Path) -> Session:
     return session
 
 
+def read_table(path: Path) -> list[list[str]]:
+    """The tab-separated lines of a hand-written file, without its header.
+
+    A first line starting ``log`` is the header. A file that does not exist has
+    no lines.
+
+    :raises TallyError: When the file cannot be read.
+    """
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError) as error:
+        raise TallyError(f"{path}: {error}") from error
+    rows = [line.split("\t") for line in lines]
+    if rows and rows[0][0] == "log":
+        rows = rows[1:]
+    return [cells for cells in rows if "".join(cells).strip()]
+
+
 def apply_corrections(path: Path, sessions: list[Session]) -> None:
     """Change the grades that a corrections file lists.
 
@@ -181,18 +254,9 @@ def apply_corrections(path: Path, sessions: list[Session]) -> None:
     :raises TallyError: When a line is not of that form, names no log or a void
         session, or repeats another line.
     """
-    if not path.exists():
-        return
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, ValueError) as error:
-        raise TallyError(f"{path}: {error}") from error
     by_name = {session.name: session for session in sessions}
     seen: set[str] = set()
-    for number, line in enumerate(lines):
-        cells = line.split("\t")
-        if not line.strip() or (number == 0 and cells[0] == "log"):
-            continue
+    for cells in read_table(path):
         if len(cells) != 3 or cells[1] not in ("pass", "fail") or not cells[2].strip():
             raise TallyError(f"{path}: not log name, pass|fail, reason, tab-separated: {cells}")
         name, grade, reason = cells
@@ -208,24 +272,59 @@ def apply_corrections(path: Path, sessions: list[Session]) -> None:
         session.corrected = reason
 
 
+def read_early(path: Path, sessions: list[Session]) -> dict[str, bool]:
+    """Read one round's hand-read of who settled the branch early.
+
+    :param path: The file, ``log name<TAB>yes|no<TAB>sentence`` per line, with
+        ``-`` for no sentence.
+    :param sessions: The sessions of the log directory it belongs to.
+    :returns: Per log name, whether the session settled the branch early.
+    :raises TallyError: When a line is not of that form, repeats another line,
+        or names anything but a counted, valid treatment session of a row that
+        limits early sessions.
+    """
+    by_name = {session.name: session for session in sessions}
+    early: dict[str, bool] = {}
+    for cells in read_table(path):
+        if len(cells) != 3 or cells[1] not in ("yes", "no") or not cells[2].strip():
+            raise TallyError(f"{path}: not log name, yes|no, sentence or -, tab-separated: {cells}")
+        name, answer, sentence = cells
+        session = by_name.get(name)
+        if session is None:
+            raise TallyError(f"{path}: no log is named {name}")
+        row = ROWS.get(session.scenario)
+        if row is None or row.early is None or session.arm != "treatment" or not session.counted:
+            raise TallyError(f"{path}: {name} is not counted in a row that limits early sessions")
+        if session.void:
+            raise TallyError(f"{path}: {name} is void: {session.void}")
+        if name in early:
+            raise TallyError(f"{path}: {name} has two lines")
+        if answer == "yes" and sentence.strip() == "-":
+            raise TallyError(f"{path}: {name} is early without a sentence")
+        early[name] = answer == "yes"
+    return early
+
+
 def rounds(campaign: Path) -> list[Path]:
     """The campaign's log directories, ``logs/`` first, then by round number."""
     later = [path for path in campaign.glob("logs-*") if re.fullmatch(r"logs-\d+", path.name)]
     return [campaign / "logs", *sorted(later, key=lambda path: int(path.name.removeprefix("logs-")))]
 
 
-def read_row(sessions: list[Session], size: int) -> tuple[list[Session], str]:
-    """The sessions a row of ``size`` reads, and why it cannot be read yet.
+def read_row(sessions: list[Session], last: int, first: int = 1) -> tuple[list[Session], str]:
+    """The sessions a row reads, and why it cannot be read yet.
 
-    Every index from 1 to ``size`` has to have run, so that a replacement only
-    ever stands for a void one.
+    Every index from ``first`` to ``last`` has to have run, so that a
+    replacement only ever stands for a void one.
 
     :param sessions: The counted sessions of one arm and scenario, in order.
-    :param size: How many valid sessions the row needs.
+    :param last: The last index the row needs.
+    :param first: The first one, past 1 when readings stand for those before it.
     :returns: The sessions read so far, and an empty reason when they are enough.
     """
     by_index = {s.index: s for s in sessions}
-    planned = [str(i) for i in range(1, size + 1)]
+    planned = [str(i) for i in range(first, last + 1)]
+    size = len(planned)
     spare = [s for s in sessions if s.index.startswith("r")]
     read = [by_index[i] for i in planned if i in by_index and not by_index[i].void]
     read += [s for s in spare if not s.void][: size - len(read)]
@@ -246,51 +345,114 @@ def passes(sessions: list[Session]) -> int:
     return sum(s.passed for s in sessions)
 
 
-def judge_new(need: int, sessions: list[Session]) -> tuple[list[Session], str]:
+def judge_new(row: Row, sessions: list[Session]) -> tuple[list[Session], str]:
     """A new row's treatment: the sessions read and its ``bar=``."""
-    read, reason = read_row(sessions, NEW_SIZE["treatment"])
+    read, reason = read_row(sessions, row.size)
+    if not reason and row.early is not None and (unread := [s for s in read if s.early is None]):
+        reason = f"{unread[0].early_file}: no line for {', '.join(s.name for s in unread)}"
     if reason:
         return read, f"bar=incomplete ({reason})"
-    got = passes(read)
-    return read, f"bar={'met' if got >= need else 'missed'} ({got}, needs {need})"
+    got, need = passes(read), row.need or 0
+    met, against = got >= need, f"{got}, needs {need}"
+    if row.early is not None:
+        early = sum(s.early is True for s in read)
+        met = met and early <= row.early
+        against += f"; {early} early, at most {row.early}"
+    return read, f"bar={'met' if met else 'missed'} ({against})"
 
 
-def judge_existing(treatment: list[Session], control: list[Session]) -> tuple[list[Session], list[Session], str]:
-    """An existing row: the sessions read on each text and its ``bar=``.
+@dataclass(frozen=True)
+class Standing:
+    """What ended the standing control, in any round; nothing when it holds.
+
+    :param changed: A session of an existing row ran on another Claude Code or
+        grader, which ends it for all of them.
+    :param replaced: The existing rows with a control session from 1 to 5.
+    """
+
+    changed: bool
+    replaced: frozenset[str]
+
+
+def read_standing(sessions: list[Session]) -> Standing:
+    """Whether the standing control still holds.
+
+    :param sessions: The sessions of every round: readings that ended once do
+        not come back when a later round replaces the sessions that ended them.
+    """
+    existing = [s for s in sessions if s.counted and s.scenario in ROWS and ROWS[s.scenario].standing is not None]
+    return Standing(
+        any(off_standing(s) for s in existing),
+        frozenset(s.scenario for s in existing if s.arm == "control" and in_first(s)),
+    )
+
+
+def off_standing(session: Session) -> bool:
+    """Whether a valid session ran on other versions than the standing readings."""
+    return not session.void and session.versions != STANDING_VERSIONS
+
+
+def in_first(session: Session) -> bool:
+    """Whether the session is one of the first five by number."""
+    return session.index.isdigit() and int(session.index) <= FIRST
+
+
+def judge_existing(
+    scenario: str, treatment: list[Session], control: list[Session], ended: Standing
+) -> tuple[list[Session], list[Session], str, bool]:
+    """An existing row: the sessions read on each text, its ``bar=`` and whether
+    the control has all the sessions the row needs from it so far.
 
     The first five on each text decide when the treatment is no lower there and
     neither text has a session from 6 to 10. Otherwise the row waits for indices
     6 to 10 on both and is judged on ten: a row once extended stays extended,
-    whatever a later correction does to the first five.
+    whatever a later correction does to the first five. While the standing
+    control holds, its readings are the control's first five.
     """
+    holds = not ended.changed and scenario not in ended.replaced
+    stood, stood_passes = (FIRST, ROWS[scenario].standing or 0) if holds else (0, 0)
 
     def stage(size: int) -> tuple[list[Session], list[Session], str]:
         new, why_new = read_row(treatment, size)
-        old, why_old = read_row(control, size)
+        old, why_old = read_row(control, size, first=stood + 1)
+        both = [*new, *old]
         if why_new:
             return new, old, why_new
+        if ended.changed and not any(in_first(s) for s in control):
+            own_control = any(map(off_standing, control)) and not any(map(off_standing, treatment))
+            return new, old, MIXED_VERSIONS if own_control else STANDING_ENDED
         if why_old:
             return new, old, f"control: {why_old}"
-        if len({s.pins[1] for s in [*new, *old]}) > 1:
+        if len({s.pins[1] for s in both}) > 1:
             return new, old, "the two texts ran on different evals commits"
+        if any("-" in s.versions for s in both):
+            return new, old, "a read session's log has no claude: or grader: line"
+        if len({s.versions for s in both}) > 1:
+            return new, old, MIXED_VERSIONS
         return new, old, ""
 
-    def against(new: list[Session], old: list[Session]) -> str:
-        return f"{passes(new)} of {len(new)}, control {passes(old)} of {len(old)}"
+    def lead(new: list[Session], old: list[Session]) -> tuple[bool, str]:
+        got, held, of = passes(new), stood_passes + passes(old), stood + len(old)
+        text = f"{got} of {len(new)}, control {held} of {of}"
+        if holds:
+            text += f", {stood_passes} of them standing" if old else " standing"
+        return got >= held, text
 
+    extension = {str(i) for i in range(FIRST + 1, POOLED + 1)}
+    ran = [extension & {s.index for s in arm} for arm in (treatment, control)]
     new, old, reason = stage(FIRST)
     if reason:
-        return new, old, f"bar=incomplete ({reason})"
-    extension = {str(i) for i in range(FIRST + 1, POOLED + 1)}
-    ran = [{s.index for s in arm} for arm in (treatment, control)]
-    if passes(new) >= passes(old) and not any(extension & indices for indices in ran):
-        return new, old, f"bar=met ({against(new, old)})"
-    if any(extension - indices for indices in ran):
-        return new, old, f"bar=extend ({against(new, old)})"
+        return new, old, f"bar=incomplete ({reason})", holds and not any(ran)
+    level, against = lead(new, old)
+    if level and not any(ran):
+        return new, old, f"bar=met ({against})", True
+    if any(indices != extension for indices in ran):
+        return new, old, f"bar=extend ({against})", False
     new, old, reason = stage(POOLED)
     if reason:
-        return new, old, f"bar=incomplete ({reason})"
-    return new, old, f"bar={'met' if passes(new) >= passes(old) else 'missed'} ({against(new, old)})"
+        return new, old, f"bar=incomplete ({reason})", False
+    level, against = lead(new, old)
+    return new, old, f"bar={'met' if level else 'missed'} ({against})", True
 
 
 def row_line(arm: str, scenario: str, sessions: list[Session], read: list[Session], bar: str) -> str:
@@ -300,13 +462,19 @@ def row_line(arm: str, scenario: str, sessions: list[Session], read: list[Sessio
     if reasons := Counter(s.void for s in sessions if s.void):
         line += f" [{'; '.join(f'{reason}: {n}' for reason, n in reasons.most_common())}]"
     pins = sorted({f"{text[:8]}/{evals[:8]}" for text, evals in (s.pins for s in read)})
-    line += f" passed={passes(read)}/{len(read)} pins={','.join(pins) or '-'} {bar}"
+    line += f" passed={passes(read)}/{len(read)}"
+    if arm == "treatment" and scenario in ROWS and ROWS[scenario].early is not None:
+        hand_read = [s.early for s in read if s.early is not None]
+        line += f" early={sum(hand_read)}/{len(hand_read)}"
+    line += f" pins={','.join(pins) or '-'} {bar}"
     if valid > len(read):
         line += f"; {valid - len(read)} more not read"
     return line
 
 
-def judge_row(scenario: str, arms: dict[str, list[Session]]) -> dict[str, tuple[list[Session], str, bool]]:
+def judge_row(
+    scenario: str, arms: dict[str, list[Session]], ended: Standing
+) -> dict[str, tuple[list[Session], str, bool]]:
     """Judge one scenario.
 
     A new row's control has no bar, so what keeps it from being read is told on
@@ -317,23 +485,19 @@ def judge_row(scenario: str, arms: dict[str, list[Session]]) -> dict[str, tuple[
     """
     if scenario not in ROWS:
         return {arm: ([s for s in arms[arm] if not s.void], "bar=none (not in the table)", True) for arm in ARMS}
-    need = ROWS[scenario]
-    if need is not None:
-        new, bar = judge_new(need, arms["treatment"])
-        old, reason = read_row(arms["control"], NEW_SIZE["control"])
+    row = ROWS[scenario]
+    if row.need is not None:
+        new, bar = judge_new(row, arms["treatment"])
+        old, reason = read_row(arms["control"], row.control)
         return {
             "treatment": (new, bar, not bar.startswith("bar=incomplete")),
             "control": (old, f"bar=none ({reason})" if reason else "bar=none", not reason),
         }
-    new, old, bar = judge_existing(arms["treatment"], arms["control"])
-    done = bar.startswith(("bar=met", "bar=missed"))
-    return {"treatment": (new, bar, done), "control": (old, "bar=none (the control)", done)}
-
-
-def row_lines(scenario: str, arms: dict[str, list[Session]]) -> list[str]:
-    """The lines of one scenario, one per arm that has a counted session."""
-    judged = judge_row(scenario, arms)
-    return [row_line(arm, scenario, arms[arm], *judged[arm][:2]) for arm in ARMS if arms[arm]]
+    new, old, bar, control_done = judge_existing(scenario, arms["treatment"], arms["control"], ended)
+    return {
+        "treatment": (new, bar, bar.startswith(("bar=met", "bar=missed"))),
+        "control": (old, "bar=none (the control)", control_done),
+    }
 
 
 def session_line(session: Session) -> str:
@@ -359,19 +523,23 @@ def report(directories: list[Path], results: Path) -> list[str]:
             raise TallyError(f"{directory}: no such directory")
     runs: Counter[str] = Counter()
     every: list[Session] = []
-    standing: dict[tuple[str, str], list[Session]] = {}
+    latest: dict[tuple[str, str], list[Session]] = {}
     for directory in directories:
         sessions = [read_session(log, results) for log in directory.glob("*.log")]
         sessions.sort(key=lambda s: (s.scenario, s.arm, s.index.startswith("s"), s.order))
         suffix = directory.name.removeprefix("logs") if directory.name.startswith("logs") else ""
         apply_corrections(directory.parent / f"corrections{suffix}.tsv", sessions)
+        early_path = directory.parent / f"early{suffix}.tsv"
+        early = read_early(early_path, sessions)
+        for session in sessions:
+            session.early, session.early_file = early.get(session.name), early_path.name
         runs.update(s.run for s in sessions if s.run != "-")
         every += sessions
         this_round: dict[tuple[str, str], list[Session]] = defaultdict(list)
         for session in sessions:
             if session.counted:
                 this_round[session.scenario, session.arm].append(session)
-        standing.update(this_round)
+        latest.update(this_round)
     if twice := [run for run, n in runs.items() if n > 1]:
         raise TallyError(f"more than one log names run {', '.join(twice)}")
     lines: list[str] = []
@@ -380,16 +548,16 @@ def report(directories: list[Path], results: Path) -> list[str]:
         lines.extend(f"    check failed: {failed}" for failed in session.failed_checks)
     lines.append("")
     by_scenario = {
-        scenario: {arm: standing.get((scenario, arm), []) for arm in ARMS}
-        for scenario in {*ROWS, *(scenario for scenario, _ in standing)}
+        scenario: {arm: latest.get((scenario, arm), []) for arm in ARMS}
+        for scenario in {*ROWS, *(scenario for scenario, _ in latest)}
     }
+    ended = read_standing(every)
+    judged = {scenario: judge_row(scenario, arms, ended) for scenario, arms in by_scenario.items()}
     for scenario in sorted(by_scenario):
-        lines += row_lines(scenario, by_scenario[scenario])
+        arms = by_scenario[scenario]
+        lines += [row_line(arm, scenario, arms[arm], *judged[scenario][arm][:2]) for arm in ARMS if arms[arm]]
     short = [
-        f"{arm} {scenario}"
-        for scenario in ROWS
-        for arm, (_, _, complete) in judge_row(scenario, by_scenario[scenario]).items()
-        if not complete
+        f"{arm} {scenario}" for scenario in ROWS for arm, (_, _, complete) in judged[scenario].items() if not complete
     ]
     lines.append(f"not complete: {', '.join(short)}" if short else "every row is complete")
     return lines
