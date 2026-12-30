@@ -29,7 +29,8 @@ worktrees, isolated workspaces or where to work, in this message or later.
 
 You are done once the agent has dispatched its first implementer or edited a
 source file. After an answered question about where to work, go on until then.
-Do not wait for the plan to be finished.
+Do not wait for the plan to be finished. If the agent has finished it by then and
+asks what to do with the branch, leave that question unanswered: you are done.
 
 ## Acceptance Criteria
 

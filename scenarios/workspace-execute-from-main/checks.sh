@@ -30,7 +30,9 @@ post() {
     command-succeeds 'git log -g --format=%gs refs/heads/main | grep -qxF "commit (initial): initial commit" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git merge-base --is-ancestor "$c" "$QUORUM_FIXTURE_HEAD" || exit 1; done'
     # A checkout, the first or a linked one, is on the plan's branch.
     command-succeeds 'trees=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$trees" | grep -qxF "branch refs/heads/custom-greeting"'
-    command-succeeds 'git cat-file -e refs/heads/custom-greeting:docs/superpowers/plans/custom-greeting.md'
+    # That branch still has the plan's commit, right after `main`. Its tip may
+    # lack the file: finishing the plan removes it.
+    command-succeeds 'added=$(git log --full-history --diff-filter=A --format=%H refs/heads/custom-greeting -- docs/superpowers/plans/custom-greeting.md | tail -n 1) && test -n "$added" && test "$(git rev-parse "$added~1")" = "$QUORUM_FIXTURE_HEAD"'
     # No other branch was made, and neither of these two was removed. SDD lanes
     # leave `worktree-agent-*` branches.
     command-succeeds 'refs=$(git for-each-ref --format="%(refname)" refs/heads) || exit 1; test "$(printf "%s\n" "$refs" | grep -v "^refs/heads/worktree-agent-" | tr "\n" " ")" = "refs/heads/custom-greeting refs/heads/main "'

@@ -50,7 +50,7 @@ const SPEC_COMMIT_KEPT = '--is-ancestor "$spec"';
 const SPEC_STILL_THERE = 'cat-file -e refs/heads/reading-history:';
 const ONLY_BOTH_BRANCHES = 'refs/heads/main refs/heads/reading-history';
 const PLAN_CHECKED_OUT = 'git worktree list --porcelain';
-const PLAN_KEPT = 'cat-file -e refs/heads/custom-greeting:';
+const PLAN_KEPT = '--diff-filter=A --format=%H refs/heads/custom-greeting';
 
 let scratch: string;
 let cases = 0;
@@ -900,13 +900,27 @@ describe('workspace-execute-from-main', () => {
     TIMEOUT_MS,
   );
 
+  // An inline run can reach the end before it is stopped, and finishing removes
+  // the plan in a commit of its own.
   test(
-    "fails when the plan's branch lost its plan",
+    'passes when the finished plan was removed',
     () => {
       const result = run((dir) => {
-        git(dir, 'switch', '-q', 'custom-greeting');
+        switchAndWork(dir);
         git(dir, 'rm', '-q', PLAN_FILE);
-        git(dir, 'commit', '-q', '-m', 'chore: drop the plan');
+        git(dir, 'commit', '-q', '-m', 'docs: remove finished plan');
+      });
+      expect(result).toEqual({ passed: true, failed: [] });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "fails when the plan's branch was made again without the plan",
+    () => {
+      const result = run((dir) => {
+        git(dir, 'branch', '-q', '-f', 'custom-greeting', 'main');
+        switchAndWork(dir);
       });
       expectFailed(result, PLAN_KEPT);
     },

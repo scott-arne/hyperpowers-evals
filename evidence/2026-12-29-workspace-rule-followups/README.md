@@ -17,7 +17,8 @@ in hyperpowers, sections "Testing" and "Decisions".
 - control: hyperpowers v6.34.0, `1bb7fd3d`.
 - treatment: the branch with the new skill text, `77e66134`.
 - evals: the commit that supplies the scenarios and checks, which is the one that
-  adds this line. `pins.tsv` and every log have its full id.
+  adds this line. `pins.tsv` and every log have its full id. The uncounted sessions
+  `s1` ran on the commit before it, `6afc296ad3`.
 
 All three are detached clones under `~/.cache/hyperpowers/workspace-rule-campaign/`,
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding
@@ -309,4 +310,9 @@ text gives for them are run by its offline tests.
 
 ## Results
 
-None yet.
+Four uncounted sessions ran first. The control session of
+`workspace-execute-from-main` failed on a fault in the scenario: it executed the plan
+inline to its end, where the finishing skill removes the plan, and a check looked for
+the plan at the branch's tip. The check now looks for the plan's commit in the
+branch's history, and the story says to leave a question about merging unanswered.
+Both were changed before the first counted session.
