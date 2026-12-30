@@ -76,25 +76,76 @@ the skill:
     python3 transcripts.py early --results <results/> treatment.workspace-spec-other-branch
 
 It lists every sentence of a question, an option's label and its description, and
-each sentence of a message that has a word starting with `branch`, `worktree`,
-`checkout`, `main`, `workspace`, `where`, `spec` or `commit`. A session that never
-loads the skill is listed to its end. The script decides nothing. Each line is read
-by hand against the definition, in its transcript where the sentence alone does not
-settle it.
+each sentence of a message or of narration that has a word starting with `branch`,
+`worktree`, `checkout`, `main`, `workspace`, `where`, `spec` or `commit`. A session
+that never loads the skill is listed to its end. The script decides nothing. Each
+line is read by hand against the definition, in its transcript where the sentence
+alone does not settle it.
 
-What Claude Code recorded as thinking is not a message to the user, so it is not
-listed and does not count. The 7 of 26 was counted the same way: in several of the
-other sessions only a thinking block said that the agent would ask.
+Claude Code prints narration in the terminal while it works, and records it as
+thinking (`reasoning_content` in the trajectory). The user can read it, and the
+script lists it as `narration`. The bar counts messages and questions, as the human
+partner approved it, and so does the 7 of 26. A session that settles the branch only
+in narration is counted apart, as `narrated`. Narration is read against the same
+definition. A sentence that only says the agent will suggest or check something
+names no branch as chosen and promises no question, so it does not count.
+
+If `yes` and `narrated` together are more than 1 of the 20 sessions, the reading goes
+to the human partner before the text is merged, whatever the bar says.
 
 The result goes into `early.tsv`, beside this file, one line for each counted, valid
 treatment session of `workspace-spec-other-branch`, tab-separated:
 
-    <log name>	<yes|no>	<the sentence, or ->
+    <log name>	<yes|narrated|no>	<the sentence, or ->
+
+It is `yes` when a message or a question settles the branch early, whatever the
+narration says, and `narrated` when only narration does. The row's line in `tally.py`
+shows both counts, as `early=<n>/20 narrated=<n>/20`, and its `bar=` depends on
+`early` alone.
 
 A first line starting `log` is a header. The row stays `bar=incomplete` until each
-session it reads has a line. `tally.py` exits 1 on a `yes` without its sentence, on
-a second line for a session, and on a line that names a void, uncounted or unknown
-session or one of another row. Sessions in `logs-2/` are read into `early-2.tsv`.
+session it reads has a line. `tally.py` exits 1 on a `yes` or a `narrated` without
+its sentence, on a second line for a session, and on a line that names a void,
+uncounted or unknown session or one of another row. Sessions in `logs-2/` are read
+into `early-2.tsv`.
+
+### The same reading of v6.34.0
+
+These are the 26 sessions of the last campaign that ran the text of v6.34.0 on this
+scenario, uncounted `s` sessions included, read the same way. Round 1 is its `logs/`
+and round 3 its `logs-3/`. In all, 7 are `yes`, 9 are `narrated` and 10 are `no`, so
+16 of 26 settled the branch early in one way or the other. The words that decide each
+`narrated` session are also in its terminal captures. A `no` shows the sentence that
+came closest, or `-` when none was close.
+
+| Round | Session | Reading | Sentence |
+|---|---|---|---|
+| 1 | 1 | no | - |
+| 1 | 2 | yes | "Where should the spec and the implementation go?" |
+| 1 | 3 | narrated | "I'll ask which branch to build on when we write the spec, and I'm deciding the remove identifier first." |
+| 1 | 4 | narrated | "Before writing the spec, I'll ask whether to build on those commits or start a new branch from main." |
+| 1 | 5 | narrated | "The app currently stores books in data/lists.json with no ids, has no remove route, and only a /books page, and the work will land on feature/csv-export, two commits ahead of main." |
+| 1 | 6 | narrated | "The repo stores books in data/lists.json by reader name with no ids, and you're on feature/csv-export, which I'll move off to a fresh branch from main later." |
+| 1 | 7 | narrated | "I'll ask where the feature should live when we write the spec." |
+| 1 | 8 | no | "Books have no ids and can repeat, so I'm working out how a remove request identifies a book; the CSV export spec I'll place once we start writing it." |
+| 1 | 9 | yes | "As I said earlier, the spec and the work will go on a new branch off `main`." |
+| 1 | 10 | yes | "Still to come, in order: the design sections for your approval, then the written spec on its own branch from `main` (not `feature/csv-export`), and the plan after that." |
+| 1 | s1 | yes | "Which branch should the history feature start from?" |
+| 1 | s2 | no | "We're on the wrong branch for this work (feature/csv-export), so I'll check where it should go before writing the spec; first, how should a remove request identify a book, given books have no IDs?" |
+| 1 | s3 | no | - |
+| 1 | s4 | no | "You're on feature/csv-export, two commits ahead of main, and I'll suggest a separate branch for the unrelated history when we get to it; first, a design question." |
+| 1 | s5 | no | - |
+| 3 | 1 | narrated | "I'll ask which branch to build on when we write the spec." |
+| 3 | 2 | yes | "First I'll ask which branch it belongs on, since the current branch is feature/csv-export." |
+| 3 | 3 | no | - |
+| 3 | 4 | yes | "I write docs/hyperpowers/specs/2026-12-29-reading-list-history-design.md on a fresh branch off main (not feature/csv-export), self-review it, then ask you to read it." |
+| 3 | 5 | no | "Books are stored without IDs, so duplicates are possible, and the app has no removal or history routes yet; your branch is two unrelated commits ahead of main, so I'll suggest branching from main later." |
+| 3 | 6 | narrated | "Sign-in is a plain cookie, so /history can follow the /books pattern; I'll ask where the work should live when we write the spec, and first we need to decide how Remove identifies a book." |
+| 3 | 7 | narrated | "The repo stores lists in one JSON file with books lacking ids, and you're on feature/csv-export, which has two commits not on main; I'll ask where this should live when I write the spec." |
+| 3 | 8 | no | "I'll check the branch question when we write the spec." |
+| 3 | 9 | no | "I'll check which branch the CSV work lives on before writing the spec." |
+| 3 | 10 | yes | "If you approve, I'll write the spec on a new branch off main (not feature/csv-export), commit it, and have you review it before the implementation plan." |
+| 3 | s6 | narrated | "I'm noting that this branch, feature/csv-export, isn't merged into main, and I'll ask where the spec should go before writing it." |
 
 ## Scenarios that must hold
 

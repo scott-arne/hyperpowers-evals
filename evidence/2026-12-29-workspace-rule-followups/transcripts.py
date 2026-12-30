@@ -6,18 +6,19 @@ Usage::
 
 ``early`` lists, for each session, what it told or asked the user before it
 loaded ``using-git-worktrees``: every sentence of a question, an option's label
-and its description, and each sentence of a message with a word that a branch,
-a worktree or the spec could be named by. A session that never loads the skill
-is listed to its end, with ``never loaded``. Nothing is classified: README.md
-says what settling the branch early is, and each line is read against it.
+and its description, and each sentence of a message or of narration with a word
+that a branch, a worktree or the spec could be named by. ``narration`` is what
+Claude Code records as thinking and prints while it works, so the user can read
+it. A session that never loads the skill is listed to its end, with ``never
+loaded``. Nothing is classified: README.md says what settling the branch early
+is, and each line is read against it.
 
 ``refused`` lists each Bash command that Claude Code refused because it left
 the session's own worktree, and ends with the number of sessions that had one.
 Being a count, it leaves out the uncounted sessions, ``s1`` to ``s9``.
 
-A line starts with the step's number in the trajectory. Text that Claude Code
-recorded as thinking is not listed. Without ``--logs`` every round beside this
-script is read, and without ``ARM.SCENARIO``, such as
+A line starts with the step's number in the trajectory. Without ``--logs`` every
+round beside this script is read, and without ``ARM.SCENARIO``, such as
 ``treatment.workspace-spec-other-branch``, every row.
 
 Exits 1 when a session's trajectory is missing or cannot be read, naming the
@@ -81,7 +82,12 @@ def early_lines(steps: list[Step]) -> list[str]:
     for step in steps:
         if step["source"] != "agent":
             continue
-        said = [("message", s) for s in sentences(text_of(step.get("message"))) if CANDIDATE.search(s)]
+        said = [
+            (part, sentence)
+            for part, key in (("narration", "reasoning_content"), ("message", "message"))
+            for sentence in sentences(text_of(step.get(key)))
+            if CANDIDATE.search(sentence)
+        ]
         loaded = False
         for call in step.get("tool_calls") or []:
             name, arguments = call["function_name"], call["arguments"]

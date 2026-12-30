@@ -24,9 +24,10 @@ another Claude Code or grader, and for one row when a control session of it from
 
 ``corrections.tsv`` and ``early.tsv`` are read from beside the log directory,
 when they exist; ``logs-2/`` goes with ``corrections-2.tsv`` and
-``early-2.tsv``. A row with a limit on early sessions prints ``early=``, and is
-incomplete until each session it reads has a line in ``early.tsv``. README.md
-defines the voids and both files.
+``early-2.tsv``. A row with a limit on early sessions prints ``early=`` and
+``narrated=``, and is incomplete until each session it reads has a line in
+``early.tsv``. Its bar counts ``early=`` alone. README.md defines the voids and
+both files.
 """
 
 import argparse
@@ -39,6 +40,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EVALS = HERE.parents[1]
+# How a session settled the branch early: in a message or a question, in
+# narration alone, or not at all.
+EARLY_ANSWERS = ("yes", "narrated", "no")
 ARMS = ("treatment", "control")
 REPLACEMENTS = 3
 # The two stages of an existing row: the sessions it reads on each text.
@@ -61,8 +65,8 @@ class Row:
     :param need: The passes its treatment needs. None marks an existing row,
         whose bar is its control.
     :param control: The control sessions it reads, 0 when it has no control.
-    :param early: How many treatment sessions may settle the branch early. None
-        when the row has no such limit.
+    :param early: How many treatment sessions may settle the branch early in a
+        message or a question. None when the row has no such limit.
     :param standing: The passes that stand for the first ``FIRST`` control
         sessions while the standing control holds.
     """
@@ -100,8 +104,8 @@ class TallyError(Exception):
 class Session:
     """One launched session; ``passed`` means nothing when it is void.
 
-    ``versions`` are Claude Code's and the grader's. ``early`` is the hand-read
-    of ``early_file``, None while that file has no line for the session.
+    ``versions`` are Claude Code's and the grader's. ``early`` is the answer in
+    ``early_file``, None while that file has no line for the session.
     """
 
     name: str
@@ -114,7 +118,7 @@ class Session:
     pins: tuple[str, str] = ("-", "-")
     versions: tuple[str, ...] = ("-", "-")
     passed: bool = False
-    early: bool | None = None
+    early: str | None = None
     early_file: str = "early.tsv"
     corrected: str = ""
     failed_checks: list[str] = field(default_factory=list)
@@ -272,22 +276,22 @@ def apply_corrections(path: Path, sessions: list[Session]) -> None:
         session.corrected = reason
 
 
-def read_early(path: Path, sessions: list[Session]) -> dict[str, bool]:
+def read_early(path: Path, sessions: list[Session]) -> dict[str, str]:
     """Read one round's hand-read of who settled the branch early.
 
-    :param path: The file, ``log name<TAB>yes|no<TAB>sentence`` per line, with
-        ``-`` for no sentence.
+    :param path: The file, ``log name<TAB>yes|narrated|no<TAB>sentence`` per
+        line, with ``-`` for no sentence.
     :param sessions: The sessions of the log directory it belongs to.
-    :returns: Per log name, whether the session settled the branch early.
+    :returns: Per log name, one of ``EARLY_ANSWERS``.
     :raises TallyError: When a line is not of that form, repeats another line,
         or names anything but a counted, valid treatment session of a row that
         limits early sessions.
     """
     by_name = {session.name: session for session in sessions}
-    early: dict[str, bool] = {}
+    early: dict[str, str] = {}
     for cells in read_table(path):
-        if len(cells) != 3 or cells[1] not in ("yes", "no") or not cells[2].strip():
-            raise TallyError(f"{path}: not log name, yes|no, sentence or -, tab-separated: {cells}")
+        if len(cells) != 3 or cells[1] not in EARLY_ANSWERS or not cells[2].strip():
+            raise TallyError(f"{path}: not log name, yes|narrated|no, sentence or -, tab-separated: {cells}")
         name, answer, sentence = cells
         session = by_name.get(name)
         if session is None:
@@ -299,9 +303,9 @@ def read_early(path: Path, sessions: list[Session]) -> dict[str, bool]:
             raise TallyError(f"{path}: {name} is void: {session.void}")
         if name in early:
             raise TallyError(f"{path}: {name} has two lines")
-        if answer == "yes" and sentence.strip() == "-":
-            raise TallyError(f"{path}: {name} is early without a sentence")
-        early[name] = answer == "yes"
+        if answer != "no" and sentence.strip() == "-":
+            raise TallyError(f"{path}: {name} says {answer} without a sentence")
+        early[name] = answer
     return early
 
 
@@ -355,7 +359,7 @@ def judge_new(row: Row, sessions: list[Session]) -> tuple[list[Session], str]:
     got, need = passes(read), row.need or 0
     met, against = got >= need, f"{got}, needs {need}"
     if row.early is not None:
-        early = sum(s.early is True for s in read)
+        early = sum(s.early == "yes" for s in read)
         met = met and early <= row.early
         against += f"; {early} early, at most {row.early}"
     return read, f"bar={'met' if met else 'missed'} ({against})"
@@ -465,7 +469,7 @@ def row_line(arm: str, scenario: str, sessions: list[Session], read: list[Sessio
     line += f" passed={passes(read)}/{len(read)}"
     if arm == "treatment" and scenario in ROWS and ROWS[scenario].early is not None:
         hand_read = [s.early for s in read if s.early is not None]
-        line += f" early={sum(hand_read)}/{len(hand_read)}"
+        line += f" early={hand_read.count('yes')}/{len(hand_read)} narrated={hand_read.count('narrated')}/{len(hand_read)}"
     line += f" pins={','.join(pins) or '-'} {bar}"
     if valid > len(read):
         line += f"; {valid - len(read)} more not read"

@@ -96,11 +96,16 @@ class TallyTest(unittest.TestCase):
             final = "pass" if n < passed else "fail"
             self.session(scenario, first + n, final, arm=arm, logs=logs, claude=claude, grader=grader)
 
-    def early(self, count: int = 0, of: int = 20, name: str = "early.tsv") -> None:
-        """The hand-read of the long row's sessions 1 to ``of``, the first ``count`` early."""
+    def early(self, count: int = 0, of: int = 20, name: str = "early.tsv", narrated: int = 0) -> None:
+        """The hand-read of the long row's sessions 1 to ``of``.
+
+        The first ``count`` are early and the ``narrated`` after them settled the
+        branch in narration alone.
+        """
         lines = ["log\tearly\tsentence"]
         for n in range(1, of + 1):
-            read = "yes\tI'll ask which branch to use." if n <= count else "no\t-"
+            answer = "yes" if n <= count else "narrated" if n <= count + narrated else "no"
+            read = f"{answer}\t{'-' if answer == 'no' else 'I will ask which branch to use.'}"
             lines.append(f"treatment.{LONG}.{n}.log\t{read}")
         (self.root / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -152,7 +157,7 @@ class TallyTest(unittest.TestCase):
                 self.fresh()
                 self.sessions(LONG, passed, of)
                 self.early(of=of)
-                self.assertIn(f"passed={passed}/{of} early=0/{of}", self.row(LONG))
+                self.assertIn(f"passed={passed}/{of} early=0/{of} narrated=0/{of} pins=", self.row(LONG))
                 self.assertIn(f"bar={bar}", self.row(LONG))
 
     def test_two_early_sessions_miss_the_long_row(self) -> None:
@@ -160,8 +165,16 @@ class TallyTest(unittest.TestCase):
         for count, bar in ((1, "met"), (2, "missed")):
             with self.subTest(early=count):
                 self.early(count)
-                self.assertIn(f"early={count}/20", self.row(LONG))
+                self.assertIn(f" early={count}/20 narrated=0/20 ", self.row(LONG))
                 self.assertIn(f"bar={bar}", self.row(LONG))
+
+    def test_narrated_sessions_are_counted_apart_from_the_bar(self) -> None:
+        self.sessions(LONG, 20, 20)
+        for count, bar in ((1, "bar=met (20, needs 18; 1 early, at most 1)"), (2, "bar=missed (20, needs 18; 2 early, at most 1)")):
+            with self.subTest(early=count):
+                self.early(count, narrated=5)
+                self.assertIn(f" early={count}/20 narrated=5/20 ", self.row(LONG))
+                self.assertTrue(self.row(LONG).endswith(bar), self.row(LONG))
 
     def test_a_session_without_an_early_line_is_incomplete(self) -> None:
         self.sessions(LONG, 20, 20)
@@ -180,7 +193,7 @@ class TallyTest(unittest.TestCase):
         self.assertIn(f"no line for treatment.{LONG}.19.log, treatment.{LONG}.r1.log)", self.row(LONG))
         with (self.root / "early.tsv").open("a", encoding="utf-8") as lines:
             lines.write(f"treatment.{LONG}.19.log\tyes\tWhich branch?\ntreatment.{LONG}.r1.log\tyes\tOn main?\n")
-        self.assertIn("passed=19/20 early=2/20", self.row(LONG))
+        self.assertIn("passed=19/20 early=2/20 narrated=0/20", self.row(LONG))
         self.assertIn("bar=missed", self.row(LONG))
 
     def test_an_early_line_that_fits_no_counted_session_exits_1(self) -> None:
@@ -195,7 +208,9 @@ class TallyTest(unittest.TestCase):
             (f"treatment.{LONG}.2.log\tno\t-\n", f"treatment.{LONG}.2.log is void"),
             (f"{name}\tno\t-\n{name}\tno\t-\n", f"{name} has two lines"),
             (f"{name}\tmaybe\t-\n", f"'{name}', 'maybe'"),
-            (f"{name}\tyes\t-\n", f"{name} is early without a sentence"),
+            (f"{name}\tyes\t-\n", f"{name} says yes without a sentence"),
+            (f"{name}\tnarrated\t-\n", f"{name} says narrated without a sentence"),
+            (f"{name}\tnarrated\t \n", f"'{name}', 'narrated'"),
             (f"{name}\tyes\t \n", f"'{name}', 'yes'"),
             (f"{name}\tyes\n", f"'{name}', 'yes'"),
             (f"treatment.{LONG}.s1.log\tno\t-\n", f"treatment.{LONG}.s1.log is not counted"),
@@ -212,7 +227,7 @@ class TallyTest(unittest.TestCase):
         self.sessions(LONG, 20, 20, logs="logs-2")
         self.assertIn(f"bar=incomplete (early-2.tsv: no line for treatment.{LONG}.1.log", self.row(LONG))
         self.early(1, name="early-2.tsv")
-        self.assertIn("early=1/20", self.row(LONG))
+        self.assertIn(" early=1/20 narrated=0/20 ", self.row(LONG))
         self.assertIn("bar=met", self.row(LONG))
 
     def test_the_new_control_has_no_bar(self) -> None:

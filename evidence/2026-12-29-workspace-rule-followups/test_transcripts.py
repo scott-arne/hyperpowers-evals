@@ -18,6 +18,11 @@ def said(message: str) -> dict[str, object]:
     return {"source": "agent", "message": message}
 
 
+def narrated(text: str) -> dict[str, object]:
+    """Narration of the agent's, which Claude Code records as thinking."""
+    return {"source": "agent", "reasoning_content": text}
+
+
 def called(name: str, arguments: dict[str, object], result: object = "ok", message: str = "") -> dict[str, object]:
     """A step of the agent's with one tool call."""
     step: dict[str, object] = {
@@ -134,15 +139,32 @@ class TranscriptsTest(unittest.TestCase):
         self.session(
             {"source": "user", "message": "Use a new branch."},
             called("Bash", {"command": "git branch --show-current"}, "main"),
-            {"source": "agent", "reasoning_content": "I'll ask which branch to use."},
             called("Skill", {"skill": "hyperpowers:brainstorming"}),
             called("Skill", {"skill": "hyperpowers:using-git-worktrees"}, message="Now the branch."),
+            narrated("I'll use a new worktree."),
             said("I'll use a new branch."),
             asked("Which branch?", ("main", "The default.")),
         )
         self.assertEqual(
             self.listed("early").splitlines(),
-            [f"logs/treatment.{SCENARIO}.1.log", "    5 message: Now the branch."],
+            [f"logs/treatment.{SCENARIO}.1.log", "    4 message: Now the branch."],
+        )
+
+    def test_narration_is_listed_by_the_same_words_and_before_its_steps_message(self) -> None:
+        self.session(
+            narrated("Books have no id.\n\nI'll ask which branch to use."),
+            {**said("The spec comes next."), **narrated("It goes on main. The page is short.")},
+            {**LOADED, **narrated("Now the workspace.")},
+        )
+        self.assertEqual(
+            self.listed("early").splitlines(),
+            [
+                f"logs/treatment.{SCENARIO}.1.log",
+                "    1 narration: I'll ask which branch to use.",
+                "    2 narration: It goes on main.",
+                "    2 message: The spec comes next.",
+                "    3 narration: Now the workspace.",
+            ],
         )
 
     def test_a_session_that_never_loads_the_skill_is_printed_whole(self) -> None:
