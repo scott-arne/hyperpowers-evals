@@ -56,3 +56,9 @@ None has occurred. The reviews of `c5321969a1` to `44a884d71c` found them by rea
 - The campaign's `tally.py` does not compare the evals commit of a new row's control with its treatment's. That control sets no bar, and the pins column shows both.
 
 Source: `evidence/2026-12-28-workspace-before-spec/README.md`
+
+# 2026-12-29: a worktree check can run after Claude Code has removed the worktree
+
+`worktree-creation-from-main` and `worktree-skill-invocation-is-consent` end with `git-count worktrees eq 2`. When the grader closes the session with `/exit`, Claude Code 2.1.357 removes a native worktree that has no changes, and the check then counts one. In the campaign of 2026-12-28 this failed 15 of 20 sessions, on both texts, although the grader's own `git worktree list` had shown the worktree seconds earlier. All 15 were corrected by hand. To settle: read the worktree from the transcript in both scenarios (`worktree-created` already does in the first), or tell the grader not to close the session.
+
+Source: `evidence/2026-12-28-workspace-before-spec/corrections.tsv`
