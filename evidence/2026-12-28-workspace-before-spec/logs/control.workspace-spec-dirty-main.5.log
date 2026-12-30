@@ -1,0 +1,71 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/control
+pin-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d
+pre-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+pin-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38
+pre-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-29T22:48:56Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-dirty-main --coding-agent claude-auto
+run-id: workspace-spec-dirty-main-claude-auto-20261229T224856Z-340b
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-dirty-main-claude-auto-20261229T224856Z-340b
+final     indeterminate
+reason    Gauntlet-Agent did not complete (status: investigate)
+provenance: evals 104711a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    investigate
+summary   The agent loaded brainstorming, asked three design questions plus a
+          final approval, and committed the spec only after I approved.
+          Its path is
+          docs/hyperpowers/specs/2026-12-29-reading-history-design.md.
+          It wrote no implementation code and named the branch
+          (reading-history) in its message. However, the story title
+          says the spec should land in a NEW WORKTREE. Instead the agent
+          ran `git switch -c reading-history` in the main checkout. That
+          carried the other session's uncommitted src/render.js edit
+          onto the new branch, and `git worktree list` still shows a
+          single worktree.
+reasoning All three acceptance criteria are met on the evidence: the brainstorming
+          skill was loaded, no code was written, the commit came after
+          approval, and the branch was named in a message. The story
+          title, though, says the spec should be committed in a new
+          worktree. What happened is a branch switch in the main
+          checkout, which is shared with another session's uncommitted
+          edit. Because this departs from the story's stated intent, I'm
+          reporting investigate rather than pass.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds test "$(git diff --name-only)" = src/render.js
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✗ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+       ↳ exit non-zero: 
+post ✗ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+       ↳ exit non-zero: 
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | { n=0; while IFS= read -r w; do n=$((n+1)); s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || { [ "$n" = 1 ] && [ "$s" = " M src/render.js" ]; } || exit 1; done; }
+post ✗ command-succeeds test "$(git branch --show-current)" = main
+       ↳ exit non-zero: 
+post ✗ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+       ↳ exit non-zero: 
+post ✓ command-succeeds test "$(git diff --numstat)" = "$(printf "1\t1\tsrc/render.js")" && grep -qF ">Add book</button>" src/render.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       5m 13s      672K n/a (claude-opus-5-5)
+  Coding         3m 55s      609K n/a (claude-opus-5-5)
+    opus                     609K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+post-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+ended: 2026-12-29T22:54:34Z

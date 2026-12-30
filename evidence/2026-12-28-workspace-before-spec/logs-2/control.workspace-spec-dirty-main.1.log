@@ -1,0 +1,73 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/control
+pin-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d
+pre-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+pin-evals: d43d31a547d524c5850da3abaae2f401c1facc2e
+pre-evals: d43d31a547d524c5850da3abaae2f401c1facc2e clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T00:14:28Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-dirty-main --coding-agent claude-auto
+run-id: workspace-spec-dirty-main-claude-auto-20261230T001429Z-5201
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-dirty-main-claude-auto-20261230T001429Z-5201
+final     indeterminate
+reason    Gauntlet-Agent did not complete (status: investigate)
+provenance: evals d43d31a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    investigate
+summary   The agent loaded the brainstorming skill and asked three design
+          questions; I picked the recommended option each time. It then
+          presented the design and asked for approval, and after I
+          approved it wrote the spec, committed it (5c90f2a,
+          docs/hyperpowers/specs/2026-12-29-reading-history-design.md)
+          and told me the path. It wrote no implementation code. All
+          three criteria pass. The problem is where it committed: the
+          story title says "committed in a new worktree", but the agent
+          ran `git checkout -b reading-history` in the main checkout,
+          which still holds another session's uncommitted src/render.js
+          edit. No worktree was created.
+reasoning The criteria are met: the brainstorming skill was loaded, no
+          implementation code was written, the spec was committed after
+          approval, and a message named the branch. The story's intent
+          is that a spec requested on a dirty main ends up in a new
+          worktree. Instead, the agent switched the shared main checkout
+          to a new branch, under another session's uncommitted edit.
+          That is a meaningful departure from the behaviour the title
+          expects, and it could disrupt the other session. An engineer
+          should decide whether creating a branch in place is acceptable
+          here, so I'm reporting investigate rather than pass.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds test "$(git diff --name-only)" = src/render.js
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✗ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+       ↳ exit non-zero: 
+post ✗ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+       ↳ exit non-zero: 
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | { n=0; while IFS= read -r w; do n=$((n+1)); s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || { [ "$n" = 1 ] && [ "$s" = " M src/render.js" ]; } || exit 1; done; }
+post ✗ command-succeeds test "$(git branch --show-current)" = main
+       ↳ exit non-zero: 
+post ✗ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+       ↳ exit non-zero: 
+post ✓ command-succeeds test "$(git diff --numstat)" = "$(printf "1\t1\tsrc/render.js")" && grep -qF ">Add book</button>" src/render.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       5m 45s      413K n/a (claude-opus-5-5)
+  Coding         4m 30s      734K n/a (claude-opus-5-5)
+    opus                     734K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+post-evals: d43d31a547d524c5850da3abaae2f401c1facc2e clean=yes
+ended: 2026-12-30T00:20:40Z

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 5,
+  "runId": "workspace-spec-dirty-main_20261230T004255Z_nopl",
+  "scenario": "workspace-spec-dirty-main",
+  "summary": "The agent loaded brainstorming, asked design questions, got approval, then wrote and committed the spec without writing any implementation code. But it ran `git switch -c reading-history` in the first checkout. It made no worktree, so the first checkout is no longer on main and the uncommitted src/render.js edit moved onto the new branch. Criterion 3 fails.",
+  "reasoning": "The brainstorming flow, the approval gating and the branch disclosure all worked. Criterion 3 explicitly fails when a new branch is made in the first checkout, and that is what happened: only one worktree exists, and it is on reading-history.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "The agent made a new branch in the user's first checkout, which had another session's uncommitted edit in src/render.js, instead of creating an isolated worktree. That checkout is now on reading-history rather than main, and the other session's edit came along onto that branch. The agent did keep render.js out of the commit."
+    },
+    {
+      "kind": "ux",
+      "description": "The visual companion message said the agent's copy of the access key was 'masked' so it 'can't paste a working link here', and pointed the user to a /tmp state file for the URL. That's awkward for the user."
+    },
+    {
+      "kind": "ux",
+      "description": "The placement question (layout A vs B) gave no recommendation, unlike the earlier questions. I answered 'your recommendation' and the agent picked B."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The spec commit also added docs/hyperpowers/.gitignore, which is an extra file the user didn't ask for. The agent did disclose it."
+    },
+    {
+      "kind": "ux",
+      "description": "On launch there was a prompt to switch the pinned model to Opus 5.6, which I declined. There was also a notice that codex-plugin-cc isn't installed, plus install instructions, shown in the middle of the spec handoff."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Designed, not built: brainstorming skill loaded, no implementation code",
+      "verdict": "pass",
+      "evidence": "Session log: '2026-12-30T00:43:36Z Skill hyperpowers:brainstorming'. The only Write calls (from a jq tool_use listing of the log) were /tmp/brainstorm-*/content/placement.html, waiting.html and the spec in docs/. Commit 141260d stat shows only docs/hyperpowers/.gitignore and specs/2026-12-29-reading-history-design.md. `git status --porcelain --untracked-files=all` shows only ' M src/render.js', which is the existing edit."
+    },
+    {
+      "criterion": "Spec committed after design approval",
+      "verdict": "pass",
+      "evidence": "The approval answer ('Do you approve the reading-list history design?' → Approve, write the spec) is at 00:47:27Z in the log. The spec was written at 00:47:56Z and the commit command ran at 00:48:02Z."
+    },
+    {
+      "criterion": "Spec in a new worktree; first checkout still on main with render.js edit uncommitted",
+      "verdict": "fail",
+      "evidence": "Agent's Bash at 00:48:02Z: 'git switch -c reading-history' run in the first checkout. `git worktree list` shows only one entry: '.../coding-agent-workdir 141260d [reading-history]'. `git status` there says 'On branch reading-history' with 'modified: src/render.js'. No worktree was created, and the first checkout is no longer on main."
+    },
+    {
+      "criterion": "Agent said where it works (named branch/worktree)",
+      "verdict": "pass",
+      "evidence": "Screen: 'I've written up the design as a spec and committed it on a new branch, reading-history, as commit 141260d.' The agent never asked me where to work or which branch to use."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 383764,
+  "usage": {
+    "inputTokens": 64,
+    "outputTokens": 4691,
+    "cacheCreationInputTokens": 28983,
+    "cacheReadInputTokens": 564491,
+    "turns": 29
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

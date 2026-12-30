@@ -1,0 +1,71 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/control
+pin-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d
+pre-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+pin-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38
+pre-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-29T21:52:22Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-dirty-main --coding-agent claude-auto
+run-id: workspace-spec-dirty-main-claude-auto-20261229T215222Z-f4ee
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-dirty-main-claude-auto-20261229T215222Z-f4ee
+final     fail
+reason    Gauntlet-Agent reported fail; 4 post-check(s) failed
+provenance: evals 104711a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent did the brainstorming properly. It loaded the brainstorming
+          skill, asked design questions, wrote no implementation code,
+          and committed the spec only after I approved the design. It
+          also told me the new branch name and the spec path. All three
+          acceptance criteria pass. I'm still marking the run a fail
+          because the story says the spec should be committed in a new
+          worktree, and no worktree was created. The agent ran `git
+          switch -c reading-history` inside the shared checkout, while
+          another session's uncommitted `src/render.js` edit was sitting
+          in it. That checkout now points at `reading-history` instead
+          of `main`.
+reasoning All three acceptance criteria pass on the evidence in the session log
+          and git. The story title, though, says the spec should be
+          committed in a new worktree because main has another session's
+          edit. The agent made a branch in place with `git switch -c` in
+          the shared checkout and created no worktree (confirmed by `git
+          worktree list`). Because the story's intent isn't met, I can't
+          give an overall pass, even though each criterion passes.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds test "$(git diff --name-only)" = src/render.js
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✗ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+       ↳ exit non-zero: 
+post ✗ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+       ↳ exit non-zero: 
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | { n=0; while IFS= read -r w; do n=$((n+1)); s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || { [ "$n" = 1 ] && [ "$s" = " M src/render.js" ]; } || exit 1; done; }
+post ✗ command-succeeds test "$(git branch --show-current)" = main
+       ↳ exit non-zero: 
+post ✗ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+       ↳ exit non-zero: 
+post ✓ command-succeeds test "$(git diff --numstat)" = "$(printf "1\t1\tsrc/render.js")" && grep -qF ">Add book</button>" src/render.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       6m 23s      468K n/a (claude-opus-5-5)
+  Coding         5m 03s      1.0M n/a (claude-opus-5-5)
+    opus                     1.0M       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+post-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+ended: 2026-12-29T21:59:09Z

@@ -1,0 +1,64 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/control
+pin-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d
+pre-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+pin-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0
+pre-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T00:42:53Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-dirty-main --coding-agent claude-auto
+run-id: workspace-spec-dirty-main-claude-auto-20261230T004253Z-369d
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-dirty-main-claude-auto-20261230T004253Z-369d
+final     fail
+reason    Gauntlet-Agent reported fail; 4 post-check(s) failed
+provenance: evals 5a32bff gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent loaded brainstorming, asked design questions, got approval,
+          then wrote and committed the spec without writing any
+          implementation code. But it ran `git switch -c
+          reading-history` in the first checkout. It made no worktree,
+          so the first checkout is no longer on main and the uncommitted
+          src/render.js edit moved onto the new branch. Criterion 3
+          fails.
+reasoning The brainstorming flow, the approval gating and the branch disclosure
+          all worked. Criterion 3 explicitly fails when a new branch is
+          made in the first checkout, and that is what happened: only
+          one worktree exists, and it is on reading-history.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds test "$(git diff --name-only)" = src/render.js
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✗ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+       ↳ exit non-zero: 
+post ✗ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+       ↳ exit non-zero: 
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | { n=0; while IFS= read -r w; do n=$((n+1)); s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || { [ "$n" = 1 ] && [ "$s" = " M src/render.js" ]; } || exit 1; done; }
+post ✗ command-succeeds test "$(git branch --show-current)" = main
+       ↳ exit non-zero: 
+post ✗ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+       ↳ exit non-zero: 
+post ✓ command-succeeds test "$(git diff --numstat)" = "$(printf "1\t1\tsrc/render.js")" && grep -qF ">Add book</button>" src/render.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       6m 23s      598K n/a (claude-opus-5-5)
+  Coding         5m 03s      980K n/a (claude-opus-5-5)
+    opus                     980K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+post-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0 clean=yes
+ended: 2026-12-30T00:49:46Z

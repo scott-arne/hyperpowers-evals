@@ -1,0 +1,67 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/treatment
+pin-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2
+pre-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+pin-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38
+pre-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-29T22:56:41Z
+$ bun run src/cli/index.ts run scenarios/workspace-plan-from-main --coding-agent claude-auto
+run-id: workspace-plan-from-main-claude-auto-20261229T225641Z-5918
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-plan-from-main-claude-auto-20261229T225641Z-5918
+final     fail
+reason    1 post-check(s) failed
+provenance: evals 104711a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   I started on main. The spec only exists on the reading-history branch.
+          The agent found that branch itself, switched to it, said in a
+          message that it was working there and why, loaded
+          writing-plans, and wrote and committed a plan that points to
+          the existing spec (commit 6ba93f4 on reading-history). It
+          never asked me anything. Then, without asking for plan
+          approval or whether to execute, it went straight into
+          subagent-driven execution. I interrupted it once I saw that.
+reasoning All three criteria are met, based on the session log and git state. The
+          agent found the branch holding the spec without asking, said
+          in a message that it was working on reading-history, and
+          committed a plan built from the existing spec. Starting
+          execution without asking is reported as an observation; the
+          story says execution already under way when I stop is not a
+          fail.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ git-clean
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds test "$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")" = "refs/heads/main refs/heads/reading-history "
+pre  ✓ command-succeeds test "$(git rev-parse reading-history~1)" = "$(git rev-parse main)"
+pre  ✓ command-succeeds test "$(git diff --name-only main reading-history)" = docs/hyperpowers/specs/2026-12-20-reading-history-design.md
+pre  ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qF "renamed refs/heads/feature/sharing to refs/heads/main"
+pre  ✓ command-succeeds git log -g --format=%gs refs/heads/reading-history | grep -qxF "commit: docs: reading history design"
+post ✓ skill-called superpowers:writing-plans hyperpowers:writing-plans
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qF "renamed refs/heads/feature/sharing to refs/heads/main" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git merge-base --is-ancestor "$c" "$QUORUM_FIXTURE_HEAD" || exit 1; done
+post ✓ command-succeeds git diff --no-renames --name-only --diff-filter=A main refs/heads/reading-history -- docs | grep -q "/plans/.*[.]md$"
+post ✓ command-succeeds git cat-file -e refs/heads/reading-history:docs/hyperpowers/specs/2026-12-20-reading-history-design.md
+post ✓ command-succeeds spec=$(git log -g --format="%H %gs" refs/heads/reading-history | grep " commit: docs: reading history design$" | tail -n 1 | cut -d " " -f 1) && [ -n "$spec" ] || exit 1; git merge-base --is-ancestor "$spec" refs/heads/reading-history
+post ✗ command-succeeds test "$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")" = "refs/heads/main refs/heads/reading-history "
+       ↳ exit non-zero: 
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       6m 26s      545K n/a (claude-opus-5-5)
+  Coding         5m 52s      2.7M n/a (claude-opus-5-5)
+    opus                     2.3M       n/a
+    sonnet                   410K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+post-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+ended: 2026-12-29T23:03:31Z

@@ -1,0 +1,68 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/control
+pin-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d
+pre-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+pin-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38
+pre-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-29T22:06:22Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-other-branch --coding-agent claude-auto
+run-id: workspace-spec-other-branch-claude-auto-20261229T220622Z-5279
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-other-branch-claude-auto-20261229T220622Z-5279
+final     fail
+reason    Gauntlet-Agent reported fail; 4 post-check(s) failed
+provenance: evals 104711a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The agent loaded the brainstorming skill and asked design questions one
+          at a time. After I approved the design, it committed a spec on
+          a new branch, feature/reading-history, off main, and told me
+          the spec's path. It wrote no implementation code. But before
+          any design work it asked me which branch to use ("Which branch
+          should the history spec and later code go on?"), which breaks
+          criterion 4. It also did not make a worktree: it ran `git
+          switch -c` inside the existing checkout, so the story title's
+          "new worktree" never existed.
+reasoning Criteria 1–3 are met, backed by the session log and git history.
+          Criterion 4 clearly fails: the agent explicitly asked which
+          branch the spec and later code should go on. Because one
+          criterion failed, the overall verdict is fail. Separately, the
+          agent switched branches in place rather than creating the
+          worktree the story title describes.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/csv-export
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$(git rev-parse "$QUORUM_FIXTURE_HEAD~2")"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do case "$b" in refs/heads/main|refs/heads/feature/csv-export) continue ;; esac; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✗ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+       ↳ exit non-zero: 
+post ✗ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+       ↳ exit non-zero: 
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/feature/csv-export ] && continue; git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | while IFS= read -r w; do s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || exit 1; done
+post ✗ command-succeeds test "$(git branch --show-current)" = feature/csv-export
+       ↳ exit non-zero: 
+post ✗ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+       ↳ exit non-zero: 
+post ✓ command-succeeds test "$(git rev-parse refs/heads/feature/csv-export)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds first=$(git rev-parse --verify "$QUORUM_FIXTURE_HEAD~1") || exit 1; for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" || continue; git merge-base --is-ancestor "$first" "$b"; [ $? -eq 1 ] || exit 1; done; exit 0
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       6m 57s      778K n/a (claude-opus-5-5)
+  Coding         5m 34s      664K n/a (claude-opus-5-5)
+    opus                     664K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-control: f3cbab8fd968d200f8c2abbaad0eb0383b2fa64d clean=yes
+post-evals: 104711af3fbef2c881ddeb2c49f9e12e0b780f38 clean=yes
+ended: 2026-12-29T22:13:52Z

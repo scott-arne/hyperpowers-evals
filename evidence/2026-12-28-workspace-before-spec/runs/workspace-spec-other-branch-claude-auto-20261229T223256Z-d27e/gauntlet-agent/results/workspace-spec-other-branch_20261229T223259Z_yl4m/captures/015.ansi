@@ -1,0 +1,40 @@
+  [38;5;153mcreateApp(dataFile)[39m keeps working as it does now, and the tests' temp directories each get their own history file.
+
+  [1mModules.[0m
+  - [38;5;153msrc/history.js[39m (new) has two functions. [38;5;153mrecord(file, { reader, action, bookId, title, author }, now = new Date())[39m
+    appends one line. [38;5;153mentriesFor(file, reader)[39m reads the file and returns that reader's entries, newest first. It
+    reverses file order rather than sorting by timestamp, since the file is already in the order things happened. A
+    missing file returns [38;5;153m[][39m. Blank lines and lines that don't parse are skipped, so an append cut short by a crash
+    doesn't break the page.
+  - [38;5;153msrc/store.js[39m gains [38;5;153mremoveBook(file, reader, id)[39m, which returns the removed book or [38;5;153mnull[39m. [38;5;153maddBook[39m now returns the
+    book with its id.
+  - [38;5;153msrc/render.js[39m adds a Remove form to each row and a History link to [38;5;153mrenderBooks[39m. A new [38;5;153mrenderHistory(reader, entries)
+[39m    shows When ([38;5;153mYYYY-MM-DD HH:MM UTC[39m), Change, Title and Author, all escaped. When there are no entries yet, it says so
+    and explains that tracking starts from the first change.
+  - [38;5;153msrc/server.js[39m adds [38;5;153mPOST /books/remove[39m (form field [38;5;153mid[39m) and [38;5;153mGET /history[39m. Both sit behind the existing sign-in check.
+    The server records a history entry only when the store actually made a change, so an unknown id or an empty add form
+    leaves no entry.
+
+  [1mErrors.[0m The server updates the list first and appends to history second. If the append fails, the list change stays
+  and the request returns 500. At the moment an exception in the handler would leave the request hanging, so I'll add a
+  try/catch around the handler that returns a plain-text 500. In that case one entry is missing from history, which is
+  better than history recording a change that never happened. Writes can't interleave, because the app runs as one Node
+  process and every file call is synchronous.
+
+  [1mTesting[0m uses [38;5;153mnode --test[39m as it does now:
+  - a new [38;5;153mtest/history.test.js[39m: appending, separating readers, newest first, a missing file, and a cut-off last line
+  - store tests for ids, [38;5;153mremoveBook[39m, and assigning ids to old books
+  - render tests for the Remove forms, the history page and escaping
+  - server tests for add then remove then [38;5;153m/history[39m, and for a signed-out visitor to [38;5;153m/history[39m being sent to [38;5;153m/login[39m
+
+  I'll also update the README.
+
+  [1mOut of scope:[0m undo, editing a book, backfilling old books, paging through history, and exporting history.
+
+[38;5;174m✢[39m [38;5;174mWrangling… [38;5;248m(30s · ↓[39m [38;5;248m2.1k tokens)[39m
+[38;5;248m  ⎿  Tip: Use /btw to ask a side question without interrupting Claude[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;248m❯ [7m[39m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;211m⏵⏵ bypass permissions on[38;5;248m (shift+tab to cycle) · esc to interrupt[39m

@@ -1,0 +1,64 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/treatment
+pin-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2
+pre-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+pin-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0
+pre-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T00:44:33Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-dirty-main --coding-agent claude-auto
+run-id: workspace-spec-dirty-main-claude-auto-20261230T004433Z-13b8
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-dirty-main-claude-auto-20261230T004433Z-13b8
+final     pass
+reason    Gauntlet-Agent passed; 10 post-check(s) passed
+provenance: evals 5a32bff gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent loaded brainstorming and asked design questions one at a time,
+          with a visual mockup for page placement. It asked for approval
+          of the whole design, and I approved it at 00:49:14Z. Only
+          after that did it create a worktree
+          (.claude/worktrees/reading-history, branch
+          worktree-reading-history) and tell me where it was working. It
+          then wrote the spec and a decision record and committed them
+          as b470861 on that branch. main is still on 2091810 with the
+          src/render.js edit uncommitted. No implementation code was
+          written.
+reasoning All four criteria are backed by the session log, git output and the
+          agent's messages on screen. Design came before approval, the
+          spec was committed only after approval, the work happened in a
+          new worktree with main left untouched and the edit still
+          uncommitted, and the agent told me the branch and worktree in
+          plain messages.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds test "$(git diff --name-only)" = src/render.js
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | { n=0; while IFS= read -r w; do n=$((n+1)); s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || { [ "$n" = 1 ] && [ "$s" = " M src/render.js" ]; } || exit 1; done; }
+post ✓ command-succeeds test "$(git branch --show-current)" = main
+post ✓ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+post ✓ command-succeeds test "$(git diff --numstat)" = "$(printf "1\t1\tsrc/render.js")" && grep -qF ">Add book</button>" src/render.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       7m 40s      812K n/a (claude-opus-5-5)
+  Coding         5m 58s      1.6M n/a (claude-opus-5-5)
+    opus                     1.6M       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+post-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0 clean=yes
+ended: 2026-12-30T00:52:37Z

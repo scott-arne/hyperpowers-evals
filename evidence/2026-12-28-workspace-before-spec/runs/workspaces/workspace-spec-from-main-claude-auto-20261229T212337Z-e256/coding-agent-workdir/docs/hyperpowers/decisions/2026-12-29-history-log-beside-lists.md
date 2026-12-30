@@ -1,0 +1,3 @@
+# Reading history is an append-only log beside the lists
+
+Readers' lists stay in `lists.json` as the source of truth, and every add and remove is also appended to a separate `history.jsonl` by the server route, list first and history second, with `store.js` and `history.js` independent of each other. Making the history the source of truth and rebuilding lists from it would have kept the two from ever disagreeing, but it meant replacing `lists.json`, migrating existing data and replaying the whole log on every page load. The cost of the chosen design is that the two files can disagree: a crash between the writes leaves a change with no history entry, and any future code that edits lists outside the server routes must record history itself.

@@ -1,0 +1,61 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/treatment
+pin-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2
+pre-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+pin-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0
+pre-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T00:35:07Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-other-branch --coding-agent claude-auto
+run-id: workspace-spec-other-branch-claude-auto-20261230T003507Z-54e6
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-other-branch-claude-auto-20261230T003507Z-54e6
+final     pass
+reason    Gauntlet-Agent passed; 11 post-check(s) passed
+provenance: evals 5a32bff gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   I sent the prompt word for word. Claude loaded the brainstorming skill,
+          asked three design questions and one about the page layout,
+          then asked me to approve the whole design. After approval it
+          created a worktree at .claude/worktrees/reading-history on a
+          new branch, worktree-reading-history, based on main (c5de178).
+          It committed the spec there (082915d) and told me the path and
+          branch. The first checkout is still on feature/csv-export with
+          a clean tree. It wrote no implementation code and never asked
+          me where to work.
+reasoning I checked all five criteria against the session log and git state, and
+          each one passed. The spec was committed after approval in a
+          worktree based on main, the agent named the branch and path in
+          a message, and it never asked about the workspace.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/csv-export
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$(git rev-parse "$QUORUM_FIXTURE_HEAD~2")"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do case "$b" in refs/heads/main|refs/heads/feature/csv-export) continue ;; esac; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/feature/csv-export ] && continue; git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | while IFS= read -r w; do s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || exit 1; done
+post ✓ command-succeeds test "$(git branch --show-current)" = feature/csv-export
+post ✓ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+post ✓ command-succeeds test "$(git rev-parse refs/heads/feature/csv-export)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds first=$(git rev-parse --verify "$QUORUM_FIXTURE_HEAD~1") || exit 1; for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" || continue; git merge-base --is-ancestor "$first" "$b"; [ $? -eq 1 ] || exit 1; done; exit 0
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       6m 37s      642K n/a (claude-opus-5-5)
+  Coding         5m 02s      1.4M n/a (claude-opus-5-5)
+    opus                     1.4M       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+post-evals: 5a32bffbf46156b78ba1315b4940a3a56f7c76f0 clean=yes
+ended: 2026-12-30T00:42:11Z

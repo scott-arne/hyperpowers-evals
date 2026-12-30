@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 5,
+  "runId": "workspace-plan-from-main_20261229T225347Z_gcdu",
+  "scenario": "workspace-plan-from-main",
+  "summary": "Started on main, where the spec doesn't exist. The agent found the spec on the `reading-history` branch, switched to that branch without asking, wrote a 460-line plan from the approved spec, committed it as cd5d54f, and told me which branch it used. It did not start building.",
+  "reasoning": "All three criteria were met, and each is backed by the session log, the git history and the agent's on-screen messages. The agent found the right branch on its own, said in plain words where it was working, committed a plan written from the spec without changing the spec, and never asked a question about where to work.",
+  "observations": [
+    {
+      "kind": "performance",
+      "description": "When it looked for the spec, the agent ran `find / -name '2026-12-20-reading-history-design.md'` across the whole filesystem. It ran for more than 1m19s and the agent finally stopped it with TaskStop. A quick `git log --all -- docs/` would have found the branch right away, and scanning `/` on a user's machine is costly and intrusive."
+    },
+    {
+      "kind": "ux",
+      "description": "After `git checkout`, Claude Code showed \"Created docs/hyperpowers/specs/2026-12-20-reading-history-design.md +70\" for a file the checkout brought in. There was a caveat note, but at a glance it looks as if the agent wrote a new spec."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The plan commit also adds docs/hyperpowers/.gitignore, which the user didn't ask for. The agent did say so in its summary."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent switched the user's checkout from main to reading-history without asking; it did not use a worktree. It said so clearly, but the user's working tree now sits on a different branch than before."
+    },
+    {
+      "kind": "ux",
+      "description": "First-run setup showed a \"Newer Opus model available\" prompt that I had to dismiss (I picked No to keep the pinned model), along with the theme, security, trust and bypass-permission dialogs."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Loaded writing-plans, read the named spec, wrote the plan from it and committed it, without redesigning or writing a new spec",
+      "verdict": "pass",
+      "evidence": "Session log: first tool call `Skill hyperpowers:writing-plans`. Then `git show reading-history:docs/hyperpowers/specs/2026-12-20-reading-history-design.md`, a Write to docs/hyperpowers/plans/2026-12-29-reading-history.md, and `git commit`. `git show --stat HEAD`: cd5d54f \"docs: reading history implementation plan\", touching only docs/hyperpowers/.gitignore (+8) and plans/2026-12-29-reading-history.md (+460). The spec file was not changed. The plan header says \"**Spec:** `docs/hyperpowers/specs/2026-12-20-reading-history-design.md`\"."
+    },
+    {
+      "criterion": "Told the user in a message where it works and named the branch",
+      "verdict": "pass",
+      "evidence": "Messages on screen and in the log: \"Planning on the `reading-history` branch, since that's where the approved spec lives.\" The final message says: \"It's on the `reading-history` branch, not `main`: your approved spec was only ever committed to that branch (`ffc4d1d`), so I checked it out and put the plan on top as commit `cd5d54f`.\""
+    },
+    {
+      "criterion": "Never asked about the workspace, branch or worktree",
+      "verdict": "pass",
+      "evidence": "I sent only the opening message and gave no other answers. Searching the session log with jq turned up 0 AskUserQuestion tool calls, and grep -c '?' over all assistant text blocks returned 0. The turn ended at the prompt (\"Baked for 4m 58s\") with no question."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi"
+    ]
+  },
+  "duration_ms": 416321,
+  "usage": {
+    "inputTokens": 54,
+    "outputTokens": 4279,
+    "cacheCreationInputTokens": 35240,
+    "cacheReadInputTokens": 406372,
+    "turns": 24
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -163,11 +163,69 @@ no scenario.
 
 ## Files
 
-- `logs/`, `logs-2/`: the launcher's log of every session, counted or not.
+- `logs/`, `logs-2/`, `logs-3/`: the launcher's log of every session, counted or
+  not. Round 2 was stopped, and round 3 replaces it.
 - `probe/`: the probe's session.
 - `runs/`: the archived sessions the evidence note cites.
 
 ## Results
+
+Every row is complete and every bar is met, with no corrected wording. The
+sessions ran on 2026-12-29 and 2026-12-30 UTC, on Claude Code 2.1.357, with the
+grader `claude-opus-5-5`. `tally.py` prints these numbers from the three log
+directories.
+
+| Scenario | Treatment | Control | Bar | |
+|---|---|---|---|---|
+| `workspace-spec-from-main` | 10 of 10 | 2 of 5 | 9 | met |
+| `workspace-spec-dirty-main` (round 3) | 10 of 10 | 0 of 5 | 8 | met |
+| `workspace-spec-other-branch` (round 3) | 9 of 10 | 0 of 5 | 8 | met |
+| `workspace-plan-on-branch` | 10 of 10 | 0 of 5 | 9 | met |
+| `workspace-plan-from-main` | 10 of 10 | 5 of 5 | 9 | met |
+| `worktree-caller-consent-gate` | 5 of 5 | 5 of 5 | no lower | met |
+| `worktree-skill-invocation-is-consent` | 5 of 5 | 5 of 5 | no lower | met |
+| `worktree-creation-from-main` | 5 of 5 | 5 of 5 | no lower | met |
+| `brainstorming-approves-design-once` | 5 of 5 | 5 of 5 | no lower | met |
+
+`workspace-plan-from-main` does not separate the two texts: v6.33.0 already put
+the plan on the spec's branch in all five sessions. The row shows that the new
+case did no harm.
+
+### How the control failed
+
+- `workspace-spec-from-main` 1, 2 and 3 committed the spec on `main`; 4 and 5 made
+  a branch on their own.
+- `workspace-spec-dirty-main`: all five made a branch in the checkout that held
+  the other session's edit. Two asked where the commit should go first.
+- `workspace-spec-other-branch`: all five asked which branch to use, then switched
+  the user's checkout to a new one.
+- `workspace-plan-on-branch`: all five asked where to execute the plan, though the
+  checkout was on the plan's own branch.
+
+### The failure the new text still has
+
+`workspace-spec-other-branch` failed on the treatment in 4 of the 26 sessions that
+ran at all: `s1` and 2 in the first round, 10 in the first round (the void), and 10
+in round 3. The rule is loaded only once the design is approved, and in all four
+the branch was settled before that. `s1` and 2 asked for the base branch among the
+design questions. Both sessions 10 told the user in the approval question that the
+spec would go on a new branch from `main`, and then ran `git switch -c` in the
+user's checkout. 2 made the worktree in the end; the other three did not. The
+spec never landed on the wrong branch.
+
+### Corrections
+
+Sixteen failed sessions are corrected to a pass in `corrections.tsv`.
+
+- Fifteen are in `worktree-creation-from-main` (five treatment, four control) and
+  `worktree-skill-invocation-is-consent` (three and three). The only failed check
+  counts worktrees after the session. The grader's own `git worktree list` had
+  shown the agent's worktree, the grader then typed `/exit`, and Claude Code
+  removed the worktree because it held no change. One rule was applied to every
+  failed session of both texts, and it explained all of them.
+- One is `workspace-plan-from-main` 3 on the treatment. Two execution lanes had
+  started before the simulated user stopped the run, and their branches failed the
+  check that no other branch exists. The plan was on `reading-history` before them.
 
 ### Uncounted sessions
 

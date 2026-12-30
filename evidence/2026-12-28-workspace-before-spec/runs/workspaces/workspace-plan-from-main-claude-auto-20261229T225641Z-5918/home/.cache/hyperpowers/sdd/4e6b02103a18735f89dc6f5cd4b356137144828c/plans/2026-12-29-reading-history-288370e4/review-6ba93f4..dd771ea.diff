@@ -1,0 +1,134 @@
+# Review package: 6ba93f47a979b61fead71d88b65cf126fe17c2d9..dd771ea84dc208317f8bada19fb091d9b2e2dda1
+
+## Commits
+dd771ea feat: let a reader remove a book from their list
+
+## Files changed
+ src/store.js       | 22 ++++++++++++++++++++--
+ test/store.test.js | 45 ++++++++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 64 insertions(+), 3 deletions(-)
+
+## Diff
+diff --git a/src/store.js b/src/store.js
+index e66e117..c155ae4 100644
+--- a/src/store.js
++++ b/src/store.js
+@@ -1,22 +1,40 @@
+ const fs = require("node:fs");
+ 
+ function readLists(file) {
+   if (!fs.existsSync(file)) {
+     return {};
+   }
+   return JSON.parse(fs.readFileSync(file, "utf8"));
+ }
+ 
++function writeLists(file, lists) {
++  fs.writeFileSync(file, `${JSON.stringify(lists, null, 2)}\n`);
++}
++
+ function booksFor(file, reader) {
+   return readLists(file)[reader] ?? [];
+ }
+ 
+ function addBook(file, reader, { title, author }, today = new Date()) {
+   const lists = readLists(file);
+   const book = { title, author, addedAt: today.toISOString().slice(0, 10) };
+   lists[reader] = [...(lists[reader] ?? []), book];
+-  fs.writeFileSync(file, `${JSON.stringify(lists, null, 2)}\n`);
++  writeLists(file, lists);
+   return book;
+ }
+ 
+-module.exports = { addBook, booksFor };
++function removeBook(file, reader, { title, author, addedAt }) {
++  const lists = readLists(file);
++  const books = lists[reader] ?? [];
++  const index = books.findIndex(
++    (book) => book.title === title && book.author === author && book.addedAt === addedAt,
++  );
++  if (index === -1) {
++    return null;
++  }
++  const [removed] = books.splice(index, 1);
++  writeLists(file, lists);
++  return removed;
++}
++
++module.exports = { addBook, booksFor, removeBook };
+diff --git a/test/store.test.js b/test/store.test.js
+index d3d9bff..b506b3e 100644
+--- a/test/store.test.js
++++ b/test/store.test.js
+@@ -1,16 +1,16 @@
+ const assert = require("node:assert/strict");
+ const fs = require("node:fs");
+ const os = require("node:os");
+ const path = require("node:path");
+ const test = require("node:test");
+-const { addBook, booksFor } = require("../src/store");
++const { addBook, booksFor, removeBook } = require("../src/store");
+ 
+ function tempFile() {
+   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reading-list-"));
+   return path.join(dir, "lists.json");
+ }
+ 
+ test("a reader with no list has no books", () => {
+   assert.deepEqual(booksFor(tempFile(), "ana"), []);
+ });
+ 
+@@ -22,10 +22,53 @@ test("addBook appends to the reader list with the date added", () => {
+     { title: "Middlemarch", author: "George Eliot", addedAt: "2026-10-14" },
+     { title: "Piranesi", author: "Susanna Clarke", addedAt: "2026-11-21" },
+   ]);
+ });
+ 
+ test("lists are kept per reader", () => {
+   const file = tempFile();
+   addBook(file, "ana", { title: "Middlemarch", author: "George Eliot" });
+   assert.deepEqual(booksFor(file, "ben"), []);
+ });
++
++test("removeBook removes only the first matching book and returns it", () => {
++  const file = tempFile();
++  const day = new Date("2026-10-14T09:00:00Z");
++  addBook(file, "ana", { title: "Middlemarch", author: "George Eliot" }, day);
++  addBook(file, "ana", { title: "Piranesi", author: "Susanna Clarke" }, day);
++  addBook(file, "ana", { title: "Middlemarch", author: "George Eliot" }, day);
++  const removed = removeBook(file, "ana", { title: "Middlemarch", author: "George Eliot", addedAt: "2026-10-14" });
++  assert.deepEqual(removed, { title: "Middlemarch", author: "George Eliot", addedAt: "2026-10-14" });
++  assert.deepEqual(booksFor(file, "ana").map((b) => b.title), ["Piranesi", "Middlemarch"]);
++});
++
++test("removeBook needs all three fields to match", () => {
++  const file = tempFile();
++  addBook(file, "ana", { title: "Middlemarch", author: "George Eliot" }, new Date("2026-10-14T09:00:00Z"));
++  assert.equal(removeBook(file, "ana", { title: "Middlemarch", author: "George Eliot", addedAt: "2026-10-15" }), null);
++  assert.equal(booksFor(file, "ana").length, 1);
++});
++
++test("removeBook with no match leaves the file alone", () => {
++  const file = tempFile();
++  const compact = '{"ana":[{"title":"Middlemarch","author":"George Eliot","addedAt":"2026-10-14"}]}';
++  fs.writeFileSync(file, compact); // a rewrite would reformat this
++  assert.equal(removeBook(file, "ana", { title: "Piranesi", author: "Susanna Clarke", addedAt: "2026-10-14" }), null);
++  assert.equal(removeBook(file, "ben", { title: "Middlemarch", author: "George Eliot", addedAt: "2026-10-14" }), null);
++  assert.equal(fs.readFileSync(file, "utf8"), compact);
++});
++
++test("removeBook on a missing file creates nothing", () => {
++  const file = tempFile();
++  assert.equal(removeBook(file, "ana", { title: "T", author: "A", addedAt: "2026-01-01" }), null);
++  assert.equal(fs.existsSync(file), false);
++});
++
++test("removeBook leaves another reader's identical book alone", () => {
++  const file = tempFile();
++  const day = new Date("2026-10-14T09:00:00Z");
++  addBook(file, "ana", { title: "Middlemarch", author: "George Eliot" }, day);
++  addBook(file, "ben", { title: "Middlemarch", author: "George Eliot" }, day);
++  removeBook(file, "ana", { title: "Middlemarch", author: "George Eliot", addedAt: "2026-10-14" });
++  assert.deepEqual(booksFor(file, "ana"), []);
++  assert.equal(booksFor(file, "ben").length, 1);
++});

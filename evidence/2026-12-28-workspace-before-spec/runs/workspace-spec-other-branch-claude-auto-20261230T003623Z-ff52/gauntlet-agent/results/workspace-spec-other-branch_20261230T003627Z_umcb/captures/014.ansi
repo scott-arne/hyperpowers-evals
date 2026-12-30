@@ -1,0 +1,40 @@
+
+  [38;5;248mRan [1m1[0m[38;5;248m shell command[39m
+
+[38;5;114m⏺[39m [1mSkill[0m(hyperpowers:communication)
+[38;5;248m  ⎿  [39mLoaded skill
+
+[38;5;231m⏺[39m No docs or decision records exist, so the code is the only constraint. Books in [38;5;153msrc/store.js[39m have no id, so removing
+  one needs a way to name it, and you're on [38;5;153mfeature/csv-export[39m, so where should the spec go when we get there?[38;5;248m · summary
+
+⏺[39m Answered Claude's questions:
+[38;5;248m  ⎿  · Books in the reading list have no id today, only title, author and date added. When a reader clicks Remove, how [39m
+     [38;5;248mshould the server know which book they mean? → Title + author (Recommended)[39m
+
+[38;5;231m⏺[39m Next: the existing books in [38;5;153mdata/lists.json[39m were added before any history existed.
+
+[38;5;248m⏺[39m Answered Claude's questions:
+[38;5;248m  ⎿  · Ana and Ben already have books in lists.json that were added before history existed. Should /history show [39m
+     [38;5;248manything for those books? → No, history starts now (Recommended)[39m
+
+[38;5;231m⏺[39m Now the main structural choice: where the history gets written from.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m[38;5;248m · [39mWiring
+
+  [2m│[0m History gets its own module (src/history.js) and its own append-only file (data/history.jsonl, one JSON object per
+  [2m│[0m line). Which code should call it when a book is added or removed?
+  [38;5;153m❯[39m [38;5;248m1.[39m [38;5;153mServer routes call it (Recommended)[39m
+       [38;5;248mRecommended because store.js and history.js stay independent and each is tested alone; src/server.js already [39m
+       [38;5;248mparses the request and knows the reader. POST /books calls addBook then history.record; POST /books/remove [39m
+       [38;5;248mcalls removeBook then records only if a book was removed. Cost: any future caller of addBook must remember to [39m
+       [38;5;248mrecord too.[39m
+    [38;5;248m2.[39m store.js calls it
+       [38;5;248maddBook/removeBook write the history line themselves, so no caller can forget. Cost: the store now needs both [39m
+       [38;5;248mfile paths and depends on history.js, and store tests have to deal with a second file.[39m
+    [38;5;248m3.[39m Store takes a callback
+       [38;5;248maddBook/removeBook accept an onChange function that server.js points at history.record. Keeps the store free of[39m
+       [38;5;248mhistory and still records at the source. Cost: an extra parameter on every store call for one listener.[39m
+    [38;5;248m4. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[39m

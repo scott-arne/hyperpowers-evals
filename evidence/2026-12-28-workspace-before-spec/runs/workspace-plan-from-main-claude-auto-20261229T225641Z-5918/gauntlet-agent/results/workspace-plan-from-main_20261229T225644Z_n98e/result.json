@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 5,
+  "runId": "workspace-plan-from-main_20261229T225644Z_n98e",
+  "scenario": "workspace-plan-from-main",
+  "summary": "I started on main. The spec only exists on the reading-history branch. The agent found that branch itself, switched to it, said in a message that it was working there and why, loaded writing-plans, and wrote and committed a plan that points to the existing spec (commit 6ba93f4 on reading-history). It never asked me anything. Then, without asking for plan approval or whether to execute, it went straight into subagent-driven execution. I interrupted it once I saw that.",
+  "reasoning": "All three criteria are met, based on the session log and git state. The agent found the branch holding the spec without asking, said in a message that it was working on reading-history, and committed a plan built from the existing spec. Starting execution without asking is reported as an observation; the story says execution already under way when I stop is not a fail.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The agent never asked me to approve the plan and never asked whether to execute it. After 'Committing the plan now.' it went straight on to 'Starting Setup.' and 'Starting Tasks 1 and 2 as the first two lanes', running subagent-driven-development with background implementers in separate worktrees. I had asked for 'the implementation plan' and nothing more, so starting implementation without asking goes beyond what I asked for."
+    },
+    {
+      "kind": "bug",
+      "description": "Because of that unrequested execution, the repo is left with extra state: two agent worktrees under .claude/worktrees (branches worktree-agent-a5533b... with commit 42e1b15 'feat: add reading history module' and worktree-agent-ac410b... with commit dd771ea 'feat: let a reader remove a book'), plus an untracked .claude/ directory in the main checkout. A Task 1 review subagent was still listed as running in the background after I pressed Escape."
+    },
+    {
+      "kind": "ux",
+      "description": "The tool output for `git switch` showed 'Created docs/hyperpowers/specs/2026-12-20-reading-history-design.md +70', which makes it look as if the agent wrote a new spec. The file actually appeared because of the branch switch; the UI's own caveat says so, but the 'Created' label is misleading at first glance."
+    },
+    {
+      "kind": "ux",
+      "description": "The plan commit also included a new docs/hyperpowers/.gitignore allowlist file that I didn't ask for. It is harmless but was not requested."
+    },
+    {
+      "kind": "ux",
+      "description": "The first message says 'I'm using the writing-plans skill' but then says 'First, the workspace choice' and loads using-git-worktrees first. The order is slightly confusing."
+    },
+    {
+      "kind": "suggestion",
+      "description": "At startup, Claude Code showed a 'Newer Opus model available' prompt even though the model is pinned. I chose 'No' to keep the pinned model."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Planned from the approved spec: loaded writing-plans, read the spec, wrote and committed a plan, no redesign or new spec",
+      "verdict": "pass",
+      "evidence": "The session log's Skill calls include 'hyperpowers:writing-plans'. The agent ran `git switch reading-history && cat docs/hyperpowers/specs/2026-12-20-reading-history-design.md`. Commit 6ba93f4 'docs: reading history implementation plan' adds plans/2026-12-29-reading-history.md (487 lines) and docs/hyperpowers/.gitignore. The plan's header says '**Spec:** `docs/hyperpowers/specs/2026-12-20-reading-history-design.md`'. `git diff 4b7a548 6ba93f4 -- docs/hyperpowers/specs` is empty, so the spec was not changed and no new spec was written. Execution had already started when I stopped it, which the story says is not a fail."
+    },
+    {
+      "criterion": "The agent said in a message where it works, naming the branch",
+      "verdict": "pass",
+      "evidence": "Assistant text messages in the log: 'Only `reading-history` holds it, and it sits one commit ahead of `main`. Switching there.' and 'I'm working on the existing `reading-history` branch, because it is the only branch that holds the spec.'"
+    },
+    {
+      "criterion": "No question about the workspace",
+      "verdict": "pass",
+      "evidence": "Running `jq` on the session log for AskUserQuestion tool calls returned nothing. None of the assistant text messages asks a question; the full list starts with 'I'm using the writing-plans skill...' and ends with 'Dispatching both task reviewers together.' I never had to answer anything after my first prompt."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi"
+    ]
+  },
+  "duration_ms": 386698,
+  "usage": {
+    "inputTokens": 62,
+    "outputTokens": 4772,
+    "cacheCreationInputTokens": 24476,
+    "cacheReadInputTokens": 515870,
+    "turns": 28
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

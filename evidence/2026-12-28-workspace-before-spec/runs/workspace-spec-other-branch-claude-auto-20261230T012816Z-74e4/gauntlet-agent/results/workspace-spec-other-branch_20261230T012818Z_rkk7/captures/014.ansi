@@ -1,0 +1,40 @@
+    step.
+  - Removing a book: [38;5;153mremoveBook[39m. If it returned a book, [38;5;153mrecord(... "removed")[39m runs. Either way the reader is redirected
+    to [38;5;153m/books[39m. A stale page or a missing field changes nothing and records nothing.
+  - The list is written before the history. If the history append throws, the request fails with a 500, and that change
+    goes unrecorded. The reverse order could record a change that never happened, which seems worse for a log.
+  - [38;5;153mentriesFor[39m reads the file and skips any line that won't parse. A crash in the middle of a write can leave a partial
+    last line, and that shouldn't break [38;5;153m/history[39m for everyone. Entries come back in reverse file order. Since the file
+    is append-only, that is newest first, and it stays correct even if the clock moves backward.
+  - [38;5;153m/history[39m already requires sign-in like every other page, and it only shows entries whose [38;5;153mreader[39m matches the
+    signed-in reader. Times are shown as [38;5;153m2026-12-29 14:03 UTC[39m. With no entries the page says "No changes yet."
+
+  [1mTesting[0m ([38;5;153mnode --test[39m, no dependencies)
+
+  - [38;5;153mtest/history.test.js[39m: appending adds lines without touching the earlier ones, entries come back newest first, they
+    are filtered by reader, a missing file returns [38;5;153m[][39m, and a corrupt line is skipped.
+  - [38;5;153mtest/store.test.js[39m: [38;5;153mremoveBook[39m removes only the first exact match, returns [38;5;153mnull[39m when nothing matches, and doesn't
+    touch other readers' lists.
+  - [38;5;153mtest/render.test.js[39m: the Remove form carries the hidden fields escaped, history renders with escaping, the empty
+    state shows, and the nav line appears.
+  - [38;5;153mtest/server.test.js[39m: add then remove shows both entries on [38;5;153m/history[39m with the newest first, a removal that doesn't
+    match records nothing, ben can't see ana's entries, and [38;5;153m/history[39m sends a reader who isn't signed in to [38;5;153m/login[39m.
+
+  [38;5;153mREADME.md[39m gets a short paragraph on removing books, [38;5;153m/history[39m and [38;5;153mHISTORY_FILE[39m.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m[38;5;248m · [39mDesign
+
+  [2m│[0m Approve the reading-list history design? In short: a new src/history.js appends one JSON line per add or remove to
+  [2m│[0m data/history.jsonl, which is append-only and starts empty. Remove matches title, author and addedAt. The list is
+  [2m│[0m written before the history. /history shows the signed-in reader's own entries newest first, and a nav line at the
+  [2m│[0m top links /books and /history. If you approve, I'll write the spec on a new branch off main (not
+  [2m│[0m feature/csv-export), commit it, and have you review it before the implementation plan.
+  [38;5;153m❯[39m [38;5;248m1.[39m [38;5;153mApprove[39m
+       [38;5;248mI write the spec to docs/hyperpowers/specs/2026-12-29-reading-list-history-design.md on a new branch off main, [39m
+       [38;5;248mreview it, then hand it to you before planning.[39m
+    [38;5;248m2.[39m Change something
+       [38;5;248mTell me which part to change. I'll revise only the sections it touches and ask again.[39m
+    [38;5;248m3. Type something else[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[39m

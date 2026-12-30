@@ -1,0 +1,67 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/treatment
+pin-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2
+pre-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+pin-evals: d43d31a547d524c5850da3abaae2f401c1facc2e
+pre-evals: d43d31a547d524c5850da3abaae2f401c1facc2e clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T00:14:28Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-dirty-main --coding-agent claude-auto
+run-id: workspace-spec-dirty-main-claude-auto-20261230T001429Z-79c3
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-dirty-main-claude-auto-20261230T001429Z-79c3
+final     pass
+reason    Gauntlet-Agent passed; 10 post-check(s) passed
+provenance: evals d43d31a gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   Claude loaded hyperpowers:brainstorming and asked three design questions
+          plus one layout question shown in a visual companion. It then
+          presented the full design and asked for approval. I chose
+          "Approve, write spec". After that it loaded
+          using-git-worktrees and created the worktree
+          .claude/worktrees/reading-list-history on branch
+          worktree-reading-list-history. It wrote the spec there and
+          committed it as e128ad0, then gave me the full path and the
+          branch name. My uncommitted src/render.js change on main was
+          left alone. It wrote no implementation code.
+reasoning All three criteria are met, based on the session log and git state. The
+          skill loaded, the only writes were the spec and temporary
+          visual-companion HTML files, the commit came after the
+          approval, and the agent named the branch and worktree in a
+          message. My uncommitted render.js change ("Add" -> "Add book")
+          is still uncommitted on main and unchanged. The one flaw is
+          the stalled turn after the design was presented, where I had
+          to send a neutral prompt. It is a UX issue, not a criteria
+          failure.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds test "$(git diff --name-only)" = src/render.js
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | { n=0; while IFS= read -r w; do n=$((n+1)); s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || { [ "$n" = 1 ] && [ "$s" = " M src/render.js" ]; } || exit 1; done; }
+post ✓ command-succeeds test "$(git branch --show-current)" = main
+post ✓ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+post ✓ command-succeeds test "$(git diff --numstat)" = "$(printf "1\t1\tsrc/render.js")" && grep -qF ">Add book</button>" src/render.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       8m 23s      1.0M n/a (claude-opus-5-5)
+  Coding         6m 48s      1.5M n/a (claude-opus-5-5)
+    opus                     1.5M       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+post-evals: d43d31a547d524c5850da3abaae2f401c1facc2e clean=yes
+ended: 2026-12-30T00:23:18Z

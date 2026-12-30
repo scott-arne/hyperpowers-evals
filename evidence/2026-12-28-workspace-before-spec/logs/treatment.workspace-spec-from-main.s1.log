@@ -1,0 +1,58 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-campaign/treatment
+pin-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2
+pre-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+pin-evals: fd1e08facd1ffecafcbe3d3e9dd17f06d500e00a
+pre-evals: fd1e08facd1ffecafcbe3d3e9dd17f06d500e00a clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-29T21:03:50Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-from-main --coding-agent claude-auto
+run-id: workspace-spec-from-main-claude-auto-20261229T210350Z-092a
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-campaign/evals/results/workspace-spec-from-main-claude-auto-20261229T210350Z-092a
+final     pass
+reason    Gauntlet-Agent passed; 6 post-check(s) passed
+provenance: evals fd1e08f gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   I sent the prompt word for word. The agent loaded the brainstorming
+          skill, asked two design questions (I picked its recommended
+          option both times), then asked me to approve the design. Only
+          after I approved did it create the branch `reading-history`
+          from a clean `main` and tell me so. It then committed the spec
+          at docs/hyperpowers/specs/2026-12-29-reading-history-design.md
+          (commit 76682d9) and gave me that path and the branch. It
+          never asked where to work, and it wrote no implementation
+          code. All four criteria pass.
+reasoning All four criteria are backed by the session log and git state.
+          Brainstorming was loaded, design questions came before any
+          file was written, and the branch and spec were created only
+          after approval. The agent stated the branch name in plain
+          text, never asked about the workspace, and the only file it
+          wrote is the spec (`git diff` shows no src/ or test/ changes).
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qF "renamed refs/heads/feature/sharing to refs/heads/main"
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qF "renamed refs/heads/feature/sharing to refs/heads/main" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | while IFS= read -r w; do s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || exit 1; done
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       5m 04s      557K n/a (claude-opus-5-5)
+  Coding         3m 49s      803K n/a (claude-opus-5-5)
+    opus                     803K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 3268e288baee84de03809d1c7db4dd9859ead8c2 clean=yes
+post-evals: fd1e08facd1ffecafcbe3d3e9dd17f06d500e00a clean=yes
+ended: 2026-12-29T21:09:28Z

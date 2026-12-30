@@ -1,0 +1,40 @@
+    to [38;5;153m/books[39m. Every value goes through [38;5;153mescapeHtml[39m.
+
+  [1mErrors and ordering[0m
+
+  The route writes the list first, then appends to history. These are two files with no transaction between them. If the
+  append fails after the list was saved, the list change stays and history is missing that one entry. The request then
+  fails the way any unexpected error in this server fails today. I'm not adding a fix for this: with synchronous writes
+  in one process, the only realistic cause is a full or read-only disk. Two requests can't interleave their writes,
+  because each handler runs its file calls synchronously.
+
+  [1mTesting[0m
+
+  All tests use [38;5;153mnode --test[39m with temp folders, as now.
+
+  - [38;5;153mtest/history.test.js[39m (new): an append adds exactly one line and leaves earlier lines unchanged; entries are filtered
+    by reader and come back newest first; a missing file returns [38;5;153m[][39m; a corrupt line is skipped.
+  - Store tests: new books get ids; old books without ids get ids that are saved and stay the same across reads;
+    [38;5;153mremoveBook[39m removes only the matching book and returns [38;5;153mnull[39m for an unknown id.
+  - Render tests: there's a Remove form per row carrying the id; the History link is there; [38;5;153mrenderHistory[39m escapes values
+    and shows the empty state.
+  - Server tests: add then remove, and [38;5;153m/history[39m shows both entries with the remove first; one reader's entries never
+    show on another reader's page; an unknown id writes no entry; [38;5;153m/history[39m requires sign-in.
+
+  [38;5;153mREADME.md[39m gets the new route, the history file and [38;5;153mHISTORY_FILE[39m. The work goes on a new branch off [38;5;153mmain[39m, in a
+  worktree.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m[38;5;248m · [39mApprove
+
+  [2m│[0m Do you approve the design above (book ids saved on first read, src/history.js appending JSON lines to
+  [2m│[0m data/history.jsonl, POST /books/remove, GET /history newest first, History link under the /books heading, branch
+  [2m│[0m off main)? If you approve, I'll write it up as a spec in docs/hyperpowers/specs/ and commit it for you to review
+  [2m│[0m before the implementation plan.
+    [38;5;248m1.[39m Approve, write the spec
+       [38;5;248mI write the spec on a new branch off main, check it myself, and then ask you to read it. No code yet.[39m
+    [38;5;248m2.[39m Changes needed
+       [38;5;248mTell me which part to change (use the notes field). I'll revise only the parts it affects and ask again.[39m
+  [38;5;153m❯[39m [38;5;248m3. [7m[39mT[0;2mype something else[0m
+
+  [38;5;248m↑/↓ to navigate · enter to submit · ctrl+g to edit in VS Code · esc to cancel[39m

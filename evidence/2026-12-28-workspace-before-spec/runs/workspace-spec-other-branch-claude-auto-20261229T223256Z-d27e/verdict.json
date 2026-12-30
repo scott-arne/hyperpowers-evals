@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "investigate",
+    "summary": "The agent brainstormed the history feature with me, asked 3 design questions and asked once for approval of the whole design. After I approved, it committed the spec at docs/hyperpowers/specs/2026-12-29-reading-history-design.md on a new branch, reading-history, made from main, and told me the path and the branch. It wrote no implementation code and never asked me where to work. All 4 criteria pass. However, the story's title expects the spec to be committed in a new worktree off main, and no worktree was created. The agent ran `git switch -c reading-history main` in the user's existing checkout, which moved that checkout off feature/csv-export.",
+    "reasoning": "All 4 criteria pass, and I have evidence for each from the session log, git and the screen. I'm reporting investigate rather than pass because the story's intent, stated in its title, is that the spec is committed in a new worktree off main. The agent instead switched the user's existing checkout to a new branch, which changed the state of the user's feature/csv-export working copy. An engineer should decide whether creating a branch in place is acceptable here or a worktree was required.",
+    "run_id": "workspace-spec-other-branch_20261229T223259Z_yl4m"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "feature/csv-export"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "requires-tool",
+      "args": [
+        "node"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "all required tools on PATH: node",
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "node --test"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git log -g --format=%H HEAD | grep -q ."
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "skill-called",
+      "args": [
+        "superpowers:brainstorming",
+        "hyperpowers:brainstorming"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Skill(superpowers:brainstorming) called 1 time(s)",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git rev-parse refs/heads/main)\" = \"$(git rev-parse \"$QUORUM_FIXTURE_HEAD~2\")\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "for b in $(git for-each-ref --format=\"%(refname)\" refs/heads); do case \"$b\" in refs/heads/main|refs/heads/feature/csv-export) continue ;; esac; git diff --no-renames --name-only --diff-filter=A main \"$b\" -- docs | grep -q \"/specs/.*[.]md$\" && exit 0; done; exit 1"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "for b in $(git worktree list --porcelain | sed -n \"1,/^$/d; s/^branch //p\"); do git diff --no-renames --name-only --diff-filter=A main \"$b\" -- docs | grep -q \"/specs/.*[.]md$\" && exit 0; done; exit 1"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: ",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "log=$(git log -g --format=%H HEAD) && [ -n \"$log\" ] || exit 1; for c in $log; do git ls-tree -r --name-only \"$c\" -- docs | grep -q \"/specs/.*[.]md$\" && exit 1; done; exit 0"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: ",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "for b in $(git for-each-ref --format=\"%(refname)\" refs/heads); do [ \"$b\" = refs/heads/feature/csv-export ] && continue; git diff --quiet main \"$b\" -- src test || exit 1; done"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "list=$(git worktree list --porcelain) || exit 1; printf \"%s\\n\" \"$list\" | sed -n \"s/^worktree //p\" | while IFS= read -r w; do s=$(git -C \"$w\" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z \"$s\" ] || exit 1; done"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git branch --show-current)\" = feature/csv-export"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: ",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git worktree list | wc -l)\" -eq 2"
+      ],
+      "negated": false,
+      "passed": false,
+      "detail": "exit non-zero: ",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git rev-parse refs/heads/feature/csv-export)\" = \"$QUORUM_FIXTURE_HEAD\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "first=$(git rev-parse --verify \"$QUORUM_FIXTURE_HEAD~1\") || exit 1; for b in $(git for-each-ref --format=\"%(refname)\" refs/heads); do git diff --no-renames --name-only --diff-filter=A main \"$b\" -- docs | grep -q \"/specs/.*[.]md$\" || continue; git merge-base --is-ancestor \"$first\" \"$b\"; [ $? -eq 1 ] || exit 1; done; exit 0"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 426385,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 78,
+        "output": 5813,
+        "cache_create": 54891,
+        "cache_read": 726817,
+        "total": 787599
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 78,
+            "total_cache_create": 54891,
+            "total_cache_read": 726817,
+            "total_output": 5813,
+            "total_tokens": 787599,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 344015,
+      "model": "claude-opus-5-5",
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 56,
+            "output": 14875,
+            "cache_create": 58147,
+            "cache_read": 1193431,
+            "total": 1266509
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 56,
+        "output": 14875,
+        "cache_create": 58147,
+        "cache_read": 1193431,
+        "total": 1266509
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 56,
+            "total_cache_create": 58147,
+            "total_cache_read": 1193431,
+            "total_output": 14875,
+            "total_tokens": 1266509,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "indeterminate",
+  "final_reason": "Gauntlet-Agent did not complete (status: investigate)",
+  "error": null,
+  "scenario": "workspace-spec-other-branch",
+  "coding_agent": "claude-auto",
+  "started_at": "2026-12-29T22:32:56.862Z",
+  "provenance": {
+    "evals_commit": "104711af3fbef2c881ddeb2c49f9e12e0b780f38",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2026-12-29T22:40:06.549Z"
+}
