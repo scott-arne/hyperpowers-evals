@@ -119,6 +119,7 @@ class TranscriptsTest(unittest.TestCase):
             "I write the spec first.",
             "Then I commit it.",
             "It starts from feature_branch.",
+            "I'll build this on `feature/csv-export`.",
         ):
             with self.subTest(sentence=sentence):
                 self.setUp()

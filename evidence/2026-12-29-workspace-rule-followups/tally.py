@@ -26,8 +26,8 @@ another Claude Code or grader, and for one row when a control session of it from
 when they exist; ``logs-2/`` goes with ``corrections-2.tsv`` and
 ``early-2.tsv``. A row with a limit on early sessions prints ``early=`` and
 ``narrated=``, and is incomplete until each session it reads has a line in
-``early.tsv``. Its bar counts ``early=`` alone. README.md defines the voids and
-both files.
+``early.tsv``. Its bar counts ``early=`` alone, and says so when the two
+counts together are over the limit. README.md defines the voids and both files.
 """
 
 import argparse
@@ -362,6 +362,8 @@ def judge_new(row: Row, sessions: list[Session]) -> tuple[list[Session], str]:
         early = sum(s.early == "yes" for s in read)
         met = met and early <= row.early
         against += f"; {early} early, at most {row.early}"
+        if early + sum(s.early == "narrated" for s in read) > row.early:
+            against += f"; early and narrated together over {row.early}: to the human partner"
     return read, f"bar={'met' if met else 'missed'} ({against})"
 
 

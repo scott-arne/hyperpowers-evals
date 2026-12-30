@@ -170,10 +170,16 @@ class TallyTest(unittest.TestCase):
 
     def test_narrated_sessions_are_counted_apart_from_the_bar(self) -> None:
         self.sessions(LONG, 20, 20)
-        for count, bar in ((1, "bar=met (20, needs 18; 1 early, at most 1)"), (2, "bar=missed (20, needs 18; 2 early, at most 1)")):
+        told = "; early and narrated together over 1: to the human partner"
+        for count, bar in ((1, f"bar=met (20, needs 18; 1 early, at most 1{told})"), (2, f"bar=missed (20, needs 18; 2 early, at most 1{told})")):
             with self.subTest(early=count):
                 self.early(count, narrated=5)
                 self.assertIn(f" early={count}/20 narrated=5/20 ", self.row(LONG))
+                self.assertTrue(self.row(LONG).endswith(bar), self.row(LONG))
+        for count, narrated in ((1, 0), (0, 1)):
+            with self.subTest(early=count, narrated=narrated):
+                self.early(count, narrated=narrated)
+                bar = f"bar=met (20, needs 18; {count} early, at most 1)"
                 self.assertTrue(self.row(LONG).endswith(bar), self.row(LONG))
 
     def test_a_session_without_an_early_line_is_incomplete(self) -> None:

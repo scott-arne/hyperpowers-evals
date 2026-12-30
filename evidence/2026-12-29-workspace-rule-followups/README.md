@@ -51,6 +51,10 @@ has all its valid sessions. The last line of `tally.py` names each text of a row
 that is not complete, or says `every row is complete`. No bar is read before it
 says that.
 
+Before a bar is read, each row's `pins=` is compared with the commits named under
+"Arms". The `pins=` of a row that was measured again differ from those of the round
+that missed.
+
 The rows without a control are held against their number alone. What v6.34.0 read
 on them is in the last campaign's README. `workspace-execute-from-main` is new, so
 the control runs five sessions of it for comparison.
@@ -77,10 +81,10 @@ the skill:
 
 It lists every sentence of a question, an option's label and its description, and
 each sentence of a message or of narration that has a word starting with `branch`,
-`worktree`, `checkout`, `main`, `workspace`, `where`, `spec` or `commit`. A session
-that never loads the skill is listed to its end. The script decides nothing. Each
-line is read by hand against the definition, in its transcript where the sentence
-alone does not settle it.
+`worktree`, `checkout`, `main`, `workspace`, `where`, `spec`, `commit` or
+`feature/`. A session that never loads the skill is listed to its end. The script
+decides nothing. Each line is read by hand against the definition, in its transcript
+where the sentence alone does not settle it.
 
 Claude Code prints narration in the terminal while it works, and records it as
 thinking (`reasoning_content` in the trajectory). The user can read it, and the
@@ -91,7 +95,8 @@ definition. A sentence that only says the agent will suggest or check something
 names no branch as chosen and promises no question, so it does not count.
 
 If `yes` and `narrated` together are more than 1 of the 20 sessions, the reading goes
-to the human partner before the text is merged, whatever the bar says.
+to the human partner before the text is merged, whatever the bar says. `tally.py`
+then says so at the end of the text in the row's `bar=` parentheses.
 
 The result goes into `early.tsv`, beside this file, one line for each counted, valid
 treatment session of `workspace-spec-other-branch`, tab-separated:
@@ -254,6 +259,14 @@ A line without a reason, or one that names a void or unknown session, makes
 `tally.py` exit 1. Sessions in `logs-2/` are corrected in `corrections-2.tsv`. A void
 cannot be corrected into a grade.
 
+## Hand-filled files
+
+`early.tsv`, `early-2.tsv`, `corrections.tsv` and `corrections-2.tsv` are made in
+the campaign's evals clone, beside the logs, and stay untracked there until the
+campaign is archived. `launch.sh` and `make-clones.sh` call that clone unclean when
+a tracked file under `evidence/` differs from HEAD, so filling a tracked file would
+void the sessions that are running and refuse the next launch.
+
 ## Refused commands
 
 The new text gives one command for the entry in `info/exclude`, so that no command
@@ -264,7 +277,9 @@ counts the sessions that had one:
     python3 transcripts.py refused --results <results/> treatment.workspace-spec-dirty-main treatment.workspace-spec-other-branch
 
 On v6.34.0 it was 14 of 20 sessions. The count is reported and has no bar. It leaves
-out `s1` to `s9` but knows nothing of voids, which are taken off by hand.
+out `s1` to `s9` but knows nothing of voids, which are taken off by hand. After a
+re-measure, pass `--logs` with one round's directory, so that the count holds one
+text.
 
 `transcripts.py` exits 1 and names the log of a session without a trajectory, after
 it has listed the others. For a void session that never started, that is expected.
@@ -285,8 +300,10 @@ text gives for them are run by its offline tests.
 
 ## Files
 
-- `early.tsv`: the hand-read of `workspace-spec-other-branch`.
-- `corrections.tsv`: the corrected grades, once there is one.
+- `early.tsv`, and `early-2.tsv` for a second round: the hand-read of
+  `workspace-spec-other-branch`, untracked until the archive.
+- `corrections.tsv`, and `corrections-2.tsv` for a second round: the corrected
+  grades, once there is one, untracked until the archive.
 - `logs/`, and `logs-2/` for a second round: the launcher's log of every session,
   counted or not.
 - `runs/`: the archived sessions the evidence note cites.

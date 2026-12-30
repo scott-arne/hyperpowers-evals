@@ -39,7 +39,7 @@ SKILL = "using-git-worktrees"
 REFUSED = "must stay in its own worktree"
 # Matched where a word starts, so that "branches" and "feature_branch" count. A
 # word too many costs one more line to read; a word missed is not seen again.
-CANDIDATE = re.compile(r"(?<![a-z])(?:branch|worktree|checkout|main|workspace|where|spec|commit)", re.IGNORECASE)
+CANDIDATE = re.compile(r"(?<![a-z])(?:branch|worktree|checkout|main|workspace|where|spec|commit|feature/)", re.IGNORECASE)
 # A blank line, a heading or a list item ends a sentence that has no full stop.
 BLOCK = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*#|>]|\d+\.)\s*)")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")
