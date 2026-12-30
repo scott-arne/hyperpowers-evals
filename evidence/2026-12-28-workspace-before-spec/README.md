@@ -242,6 +242,10 @@ answer was a new branch from `main`, and the agent switched the checkout to it
 instead of making a worktree. The other eight passed, `s2` to `s5` among them.
 The text was not changed on one failure in five: the row's bar decides.
 
+Three more ran later to try a changed story: `s1` and `s2` of
+`workspace-spec-dirty-main` on the control, both failed, and `s6` of
+`workspace-spec-other-branch` on the treatment, which passed.
+
 ### Two rows measured again
 
 `workspace-spec-dirty-main` and `workspace-spec-other-branch` want the spec in a
