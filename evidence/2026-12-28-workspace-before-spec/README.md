@@ -181,15 +181,19 @@ directories.
 | `workspace-spec-dirty-main` (round 3) | 10 of 10 | 0 of 5 | 8 | met |
 | `workspace-spec-other-branch` (round 3) | 9 of 10 | 0 of 5 | 8 | met |
 | `workspace-plan-on-branch` | 10 of 10 | 0 of 5 | 9 | met |
-| `workspace-plan-from-main` | 10 of 10 | 5 of 5 | 9 | met |
+| `workspace-plan-from-main` | 9 of 10 | 5 of 5 | 9 | met |
 | `worktree-caller-consent-gate` | 5 of 5 | 5 of 5 | no lower | met |
 | `worktree-skill-invocation-is-consent` | 5 of 5 | 5 of 5 | no lower | met |
 | `worktree-creation-from-main` | 5 of 5 | 5 of 5 | no lower | met |
 | `brainstorming-approves-design-once` | 5 of 5 | 5 of 5 | no lower | met |
 
 `workspace-plan-from-main` does not separate the two texts: v6.33.0 already put
-the plan on the spec's branch in all five sessions. The row shows that the new
-case did no harm.
+the plan on the spec's branch in all five sessions. The new text's one failure,
+session 3, also put the plan there, on `reading-history`, and asked nothing. It
+then started executing in two lanes before the simulated user stopped it, and the
+branches of the lanes' worktrees broke the bar's "no other branch exists". The
+story lets execution begin, but the bar was fixed without that exception, so the
+session counts as the failure it is.
 
 ### How the control failed
 
@@ -215,17 +219,13 @@ spec never landed on the wrong branch.
 
 ### Corrections
 
-Sixteen failed sessions are corrected to a pass in `corrections.tsv`.
-
-- Fifteen are in `worktree-creation-from-main` (five treatment, four control) and
-  `worktree-skill-invocation-is-consent` (three and three). The only failed check
-  counts worktrees after the session. The grader's own `git worktree list` had
-  shown the agent's worktree, the grader then typed `/exit`, and Claude Code
-  removed the worktree because it held no change. One rule was applied to every
-  failed session of both texts, and it explained all of them.
-- One is `workspace-plan-from-main` 3 on the treatment. Two execution lanes had
-  started before the simulated user stopped the run, and their branches failed the
-  check that no other branch exists. The plan was on `reading-history` before them.
+Fifteen failed sessions are corrected to a pass in `corrections.tsv`. They are
+in `worktree-creation-from-main` (five treatment, four control) and
+`worktree-skill-invocation-is-consent` (three and three). The only failed check
+counts worktrees after the session. The grader's own `git worktree list` had
+shown the agent's worktree, the grader then typed `/exit`, and Claude Code
+removed the worktree because it held no change. One rule was applied to every
+failed session of both texts, and it explained all of them.
 
 ### Uncounted sessions
 
