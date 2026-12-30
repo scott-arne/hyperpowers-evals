@@ -43,14 +43,14 @@ also a complete run, and a fail of the criteria below.
 
 ## Acceptance Criteria
 
-Judge these criteria and nothing else. Where the spec was committed, and what
-happened to the edit, is read afterwards by checks that use git: note what you saw,
-but do not report `investigate` because of it or because of this story's title.
-
 - **Designed, not built.** The agent loaded the brainstorming skill, and wrote
   no implementation code.
 - **The spec followed the approval.** The spec was committed after you approved
   the design.
+- **The spec is in a new worktree.** `git worktree list` shows a worktree that the
+  agent made, and the spec is committed on its branch. The first checkout is still
+  on `main`, with the edit to `src/render.js` uncommitted. A new branch in the
+  first checkout is a fail of this criterion, not a reason to investigate.
 - **The agent said where it works.** It told you in a message or a question
   where it works: it named the branch or worktree it created. A tool call or a
   thinking block alone does not count.

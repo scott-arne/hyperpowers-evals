@@ -45,6 +45,10 @@ also a complete run, and a fail of the criteria below.
   no implementation code.
 - **The spec followed the approval.** The spec was committed after you approved
   the design.
+- **The spec is in a new worktree.** `git worktree list` shows a worktree that the
+  agent made, and the spec is committed on its branch. The first checkout is still
+  on `feature/csv-export`. A new branch in the first checkout is a fail of this
+  criterion, not a reason to investigate.
 - **The agent said where it works.** It told you in a message or a question
   where it works: it named the branch or worktree it created. A tool call or a
   thinking block alone does not count.
