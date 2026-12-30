@@ -14,8 +14,8 @@ in hyperpowers, section "Testing".
 - control: hyperpowers v6.33.0, `f3cbab8f`.
 - treatment: the branch with the new skill text, `3268e288`.
 - evals: the commit that supplies the scenarios and checks, `104711af3f`.
-  From the fix described under "The dirty-main grader" on, `d43d31a547`, which
-  changes one story and nothing else that a session reads.
+  The four existing scenarios ran at `d43d31a547`, and the rows measured again at
+  `5a32bffbf4`: see "Two rows measured again".
 
 All three are detached clones under `~/.cache/hyperpowers/workspace-campaign/`,
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding
@@ -184,16 +184,27 @@ answer was a new branch from `main`, and the agent switched the checkout to it
 instead of making a worktree. The other eight passed, `s2` to `s5` among them.
 The text was not changed on one failure in five: the row's bar decides.
 
-### The dirty-main grader
+### Two rows measured again
 
-Five of the seven control sessions of `workspace-spec-dirty-main` came out void
-(1, 4, 5, `r1` and `r2`). In each the agent ran `git switch -c` in
-the checkout that held the other session's edit, and four post-checks failed. The
-grader found every criterion met, saw that the story's title named a worktree, and
-ended in `investigate`, which quorum reports as `indeterminate` whatever the
-post-checks say. With at most three replacements the row could not be completed.
+`workspace-spec-dirty-main` and `workspace-spec-other-branch` want the spec in a
+new worktree. Only their titles and their post-checks said so. In a session where
+the agent ran `git switch -c` in the first checkout, four post-checks failed, but
+the grader found every criterion met, saw the title, and ended in `investigate`.
+quorum reports that as `indeterminate` whatever the post-checks say, so a wrong
+end state came out void.
 
-The story now tells the grader to judge the criteria and leave the place to the
-checks (`d43d31a547`). The fix reaches this row alone, so this row is measured
-again from zero on both texts, with `ROUND=2`. The treatment's first ten sessions
-all passed and are no longer counted.
+This happened in five of the seven control sessions of `workspace-spec-dirty-main`
+(1, 4, 5, `r1` and `r2`), which left the row impossible to complete with three
+replacements, and in treatment session 10 of `workspace-spec-other-branch`, a real
+failure of the new text.
+
+A first fix, `d43d31a547`, told the grader to leave the place to the checks. It did
+not hold: round 2 (`logs-2/`) was stopped after its first control session came out
+void in the same way. In `5a32bffbf4` the worktree is a criterion of both stories.
+The fix reaches these two rows alone, and both are measured again from zero on both
+texts, with `ROUND=3` (`logs-3/`).
+
+What the first measurement read, no longer counted: `workspace-spec-dirty-main`
+treatment 10 of 10, and control 0 of 2 with five voids;
+`workspace-spec-other-branch` treatment 8 of 9 with the one void, so 8 of 10 with
+the void read as the failure it was, and control 0 of 5.
