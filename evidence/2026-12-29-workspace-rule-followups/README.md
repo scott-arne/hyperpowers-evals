@@ -16,9 +16,9 @@ in hyperpowers, sections "Testing" and "Decisions".
 
 - control: hyperpowers v6.34.0, `1bb7fd3d`.
 - treatment: the branch with the new skill text, `77e66134`.
-- evals: the commit that supplies the scenarios and checks, which is the one that
-  adds this line. `pins.tsv` and every log have its full id. The uncounted sessions
-  `s1` ran on the commit before it, `6afc296ad3`.
+- evals: the commit that supplies the scenarios and checks, `2c82c401e6`. Every log
+  has its full id. The uncounted sessions `s1` ran on the commit before it,
+  `6afc296ad3`.
 
 All three are detached clones under `~/.cache/hyperpowers/workspace-rule-campaign/`,
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding
@@ -330,8 +330,8 @@ standing control held.
 
 **The early settling.** None of the 20 sessions named a branch or a worktree to the
 user before it loaded the skill, in a message, a question or narration. A second scan
-of the raw trajectories for `branch`, `worktree`, `checkout` and `csv-export` found
-none either. On v6.34.0 it was 7 of 26 in messages and questions, and 16 of 26 with
+of the raw trajectories, over the same three, for `branch`, `worktree`, `checkout` and
+`csv-export` found none either. On v6.34.0 it was 7 of 26 in messages and questions, and 16 of 26 with
 narration.
 
 **Refused commands.** `transcripts.py refused` reads 0 of 30 sessions of the two rows
@@ -363,9 +363,11 @@ about merging unanswered. Both were changed before the first counted session.
 - All five sessions of `brainstorming-approves-design-once` in round 1. The network of
   the host failed at 2026-12-31T00:30Z. Sessions 1 to 3 lost the grader's connection
   (`ECONNRESET`) among the design questions, before the approval that the scenario
-  grades. Sessions 4 and 5 ended before Claude Code wrote a transcript (`ENOTFOUND`).
+  grades. `tally.py` shows a failed check for each of them, that a spec was committed:
+  none could be, because the design had not been approved. Sessions 4 and 5 ended before Claude Code wrote a transcript (`ENOTFOUND`).
   Three replacements cannot complete a row of five, so the row was measured again from
-  zero with `ROUND=2`, against the same bar. That was written here and committed
+  zero with `ROUND=2`, against the same bar. The rules above have no such case: it is
+  an exception, made because the row had no valid session. That was written here and committed
   (`1cdea62b55`) before the first session of the round. It replaces no reading,
   because round 1 has no valid session.
 
