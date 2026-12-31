@@ -124,6 +124,8 @@ class LaunchTest(CampaignTest):
             },
         )
         self.write_pins()
+        # Logs a test put there itself, as the outage records need.
+        self.recorded: set[Path] = set()
 
     def write_pins(self) -> None:
         """Write ``pins.tsv`` from ``self.pins``."""
@@ -148,7 +150,7 @@ class LaunchTest(CampaignTest):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(reason, result.stdout + result.stderr)
         self.assertEqual(self.called(), [])
-        self.assertEqual(list(self.logs.glob("*.log")) if self.logs.exists() else [], [])
+        self.assertEqual(set(self.evidence.glob("logs*/*.log")) - self.recorded, set())
 
 
 class Sessions(LaunchTest):
@@ -217,67 +219,135 @@ class Sessions(LaunchTest):
 
 
 class Outages(LaunchTest):
-    """The o sessions, which replace voids that outages.tsv records one by one."""
+    """What outages.tsv allows and what it stops."""
 
-    def record(self, *voids: tuple[str, str], name: str = "outages.tsv") -> None:
-        """Write the outages file, a header and then one line per ``(log name, outage)``."""
-        lines = ["log\toutage\tcause\tline"]
-        lines += [f"{log}\t{outage}\tAPI\toverloaded" for log, outage in voids]
-        (self.evidence / name).write_text("".join(line + "\n" for line in lines))
+    HEADER = "log\toutage\tcause\tline"
+    FIRST = "2026-12-31T00:30Z"
+    LATER = "2026-12-31T05:00Z"
+
+    def write_log(self, log: str, logs: str = "logs") -> None:
+        """Leave the log of an earlier session, named with or without its suffix."""
+        path = self.evidence / logs / f"{log.removesuffix('.log')}.log"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("an earlier session\n")
+        self.recorded.add(path)
+
+    def write_outages(self, *lines: str, name: str = "outages.tsv") -> None:
+        """Write the outages file, a header and then ``lines``."""
+        (self.evidence / name).write_text("".join(line + "\n" for line in (self.HEADER, *lines)))
+
+    def record(self, *voids: tuple[str, str], name: str = "outages.tsv", logs: str = "logs") -> None:
+        """Record one void per ``(log name, outage)`` of a session that left its log."""
+        for log, _ in voids:
+            self.write_log(log, logs)
+        self.write_outages(*(f"{log}\t{outage}\tAPI\toverloaded" for log, outage in voids), name=name)
 
     def test_an_outage_replacement_needs_its_line(self) -> None:
         reason = "outages.tsv has 0 outage voids of treatment.alpha, o1 needs 1"
         self.assert_refused(self.launch("treatment alpha o1"), reason)
         # Other rows, among them a scenario and an arm whose names only begin like this one's.
         self.record(
-            ("control.alpha.1.log", "2026-12-31T00:30Z"),
-            ("treatment.alpha-beta.1.log", "2026-12-31T00:30Z"),
-            ("treatment.alph.1", "2026-12-31T00:30Z"),
-            ("treatment.alpha.log", "2026-12-31T00:30Z"),
+            ("control.alpha.1.log", self.FIRST),
+            ("treatment.alpha-beta.1.log", self.FIRST),
+            ("treatment.alph.1", self.FIRST),
         )
         self.assert_refused(self.launch("treatment alpha o1"), reason)
 
     def test_an_outage_replacement_runs_once_its_void_is_recorded(self) -> None:
-        self.record(("treatment.alpha.3.log", "2026-12-31T00:30Z"))
+        self.record(("treatment.alpha.3.log", self.FIRST))
         result = self.launch("treatment alpha o1", "treatment alpha o2")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("outages.tsv has 1 outage voids of treatment.alpha, o2 needs 2", result.stdout)
         self.assertEqual(len(self.called()), 1)
-        self.assertEqual([path.name for path in self.logs.iterdir()], ["treatment.alpha.o1.log"])
-
-    def test_a_void_recorded_twice_counts_once(self) -> None:
-        self.record(("treatment.alpha.3.log", "2026-12-31T00:30Z"), ("treatment.alpha.3", "2026-12-31T00:30Z"))
-        self.assert_refused(self.launch("treatment alpha o2"), "has 1 outage voids")
+        self.assertTrue((self.logs / "treatment.alpha.o1.log").exists())
+        self.assertFalse((self.logs / "treatment.alpha.o2.log").exists())
 
     def test_one_outage_can_void_several_sessions(self) -> None:
-        # A replacement that was voided counts, and a name may leave the suffix out.
-        self.record(*((log, "2026-12-31T00:30Z") for log in ("treatment.alpha.1.log", "treatment.alpha.r1", "treatment.alpha.o1")))
+        # A name may leave the suffix out.
+        self.record(*((log, self.FIRST) for log in ("treatment.alpha.1.log", "treatment.alpha.2", "treatment.alpha.r1")))
         result = self.launch(*(f"treatment alpha o{i}" for i in (1, 2, 3)))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(len(self.called()), 3)
 
+    def test_a_voided_replacement_counts(self) -> None:
+        self.record(("treatment.alpha.1.log", self.FIRST), ("treatment.alpha.o1.log", self.FIRST))
+        result = self.launch("treatment alpha o2")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_the_last_replacement_index_runs(self) -> None:
-        self.record(*((f"control.alpha.{i}.log", "2026-12-31T00:30Z") for i in range(1, 10)))
+        self.record(*((f"control.alpha.{i}.log", self.FIRST) for i in range(1, 10)))
         result = self.launch("control alpha o9")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_a_second_outage_stops_the_row(self) -> None:
-        self.record(("treatment.alpha.1.log", "2026-12-31T00:30Z"), ("treatment.alpha.2.log", "2026-12-31T05:00Z"))
-        for index in ("o1", "o2", "o3"):
-            with self.subTest(index):
-                self.assert_refused(
-                    self.launch(f"treatment alpha {index}"),
-                    "a second outage hit treatment.alpha: ask the human partner",
-                )
-        self.assertEqual(self.launch("control alpha 1").returncode, 0)
+    def test_a_second_outage_stops_every_counted_session(self) -> None:
+        self.record(("treatment.alpha.1.log", self.FIRST), ("treatment.alpha.2.log", self.LATER))
+        for job in (
+            "treatment alpha 3",
+            "treatment alpha r1",
+            "treatment alpha o1",
+            "treatment alpha o3",
+            "control alpha 1",
+            "control alpha o1",
+        ):
+            with self.subTest(job):
+                self.assert_refused(self.launch(job), "a second outage hit treatment.alpha: ask the human partner")
+        # Sessions no bar counts show whether the cause is gone.
+        result = self.launch("treatment alpha s1", "control alpha s2")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.called()), 2)
+
+    def test_one_outage_in_each_of_two_rows_stops_nothing(self) -> None:
+        self.record(("treatment.alpha.1.log", self.FIRST), ("control.alpha.1.log", self.LATER))
+        result = self.launch("treatment alpha 2", "control alpha o1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_bad_line_refuses_every_counted_session(self) -> None:
+        for log in ("treatment.alpha.1", "treatment.alpha.2", "treatment.alpha.s1", "other.alpha.1", "treatment.alpha"):
+            self.write_log(log)
+        good = f"treatment.alpha.1.log\t{self.FIRST}\tAPI\toverloaded"
+        cells = "does not hold four non-empty cells"
+        session = "is not the log of a counted session"
+        start = "is not an outage start, YYYY-MM-DDTHH:MMZ"
+        for bad, what in (
+            ("", cells),
+            (f"treatment.alpha.2\t{self.FIRST}", cells),
+            (f"treatment.alpha.2\t{self.FIRST}\tAPI", cells),
+            (f"treatment.alpha.2\t{self.FIRST}\tAPI\t", cells),
+            (f"treatment.alpha.2\t{self.FIRST}\t \toverloaded", cells),
+            ("treatment.alpha.2\t\tAPI\toverloaded", cells),
+            (f"\t{self.FIRST}\tAPI\toverloaded", cells),
+            (f"treatment.alpha.2\t{self.FIRST}\tAPI\toverloaded\tmore", cells),
+            (f"treatment.alpha.s1\t{self.FIRST}\tAPI\toverloaded", session),
+            (f"other.alpha.1\t{self.FIRST}\tAPI\toverloaded", session),
+            (f"treatment.alpha\t{self.FIRST}\tAPI\toverloaded", session),
+            (self.HEADER, session),
+            ("treatment.alpha.2\t00:30\tAPI\toverloaded", start),
+            ("treatment.alpha.2\t2026-12-31T00:30:00Z\tAPI\toverloaded", start),
+            (f"treatment.alpha.3\t{self.FIRST}\tAPI\toverloaded", "there is no log treatment.alpha.3.log"),
+            (f"treatment.alpha.1\t{self.FIRST}\tAPI\toverloaded", "treatment.alpha.1 is listed twice"),
+        ):
+            with self.subTest(bad):
+                self.write_outages(good, bad)
+                result = self.launch("control alpha 1")
+                self.assert_refused(result, "outages.tsv line 3: ")
+                self.assertIn(what, result.stdout)
+        self.assertEqual(self.launch("control alpha s1").returncode, 0)
+
+    def test_outages_that_cannot_be_read_refuse_a_counted_session(self) -> None:
+        (self.evidence / "outages.tsv").mkdir()
+        self.assert_refused(self.launch("control alpha 1"), "cannot read outages.tsv")
+        self.assertEqual(self.launch("control alpha s1").returncode, 0)
+
+    def test_a_check_that_fails_refuses_the_session(self) -> None:
+        real = shutil.which("python3")
+        self.stub("python3", f'case "$*" in *outages.tsv*) exit 1 ;; esac\nexec "{real}" "$@"')
+        self.assert_refused(self.launch("control alpha 1"), "cannot check outages.tsv")
 
     def test_a_later_round_reads_its_own_outages(self) -> None:
-        self.record(("treatment.alpha.1.log", "2026-12-31T00:30Z"))
+        self.record(("treatment.alpha.1.log", self.FIRST))
         result = self.launch("treatment alpha o1", ROUND="2")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("outages-2.tsv has 0 outage voids of treatment.alpha, o1 needs 1", result.stdout)
-        self.assertEqual(self.called(), [])
-        self.record(("treatment.alpha.1.log", "2026-12-31T05:00Z"), name="outages-2.tsv")
+        self.assert_refused(result, "outages-2.tsv has 0 outage voids of treatment.alpha, o1 needs 1")
+        self.record(("treatment.alpha.1.log", self.LATER), name="outages-2.tsv", logs="logs-2")
         self.assertEqual(self.launch("treatment alpha o1", ROUND="2").returncode, 0)
         self.assertTrue((self.evidence / "logs-2" / "treatment.alpha.o1.log").exists())
 

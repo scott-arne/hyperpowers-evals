@@ -9,8 +9,12 @@
 # It is recorded in outages.tsv beside this script (outages-<n>.tsv under
 # ROUND=<n>), "<log name><TAB><outage><TAB><cause><TAB><the line that shows it>",
 # where <outage> is the outage's start in UTC, the same for every session one
-# failure voided. A row is one arm and scenario: its o<k> runs once k of its
-# sessions are recorded, and none of its o sessions runs once two outages are.
+# failure voided. A row is one arm and scenario, and its o<k> runs once k of its
+# sessions are recorded. A second outage in any row stops the campaign, so every
+# session but s1 to s9 is then refused; an s session still runs and can show that
+# the cause is gone. Those sessions are also refused when the file cannot be read
+# or has a line that is not four non-empty cells naming, once, a counted session
+# whose log exists: a bad record must not permit a session.
 #
 # Run the copy in the evals clone make-clones.sh made, outside the Bash
 # sandbox. The clones and pins.tsv are read from CAMPAIGN_DIR (default
@@ -22,7 +26,7 @@
 # (post-) it, and what quorum printed. tally.py voids a session
 # whose commits are not its pins. A session is refused, with the reason and
 # without a log, when either checkout is off pins.tsv or not clean, when its log
-# exists, or when an o session is not covered as above. A bad jobs file launches
+# exists, or when the outages do not allow it, as above. A bad jobs file launches
 # nothing.
 #
 # TERM or INT stops the sessions this launcher started and exits 143; their
@@ -65,21 +69,60 @@ check_clone() {
   fi
 }
 
-# Says why the replacement o<k> of the row <arm> <scenario> cannot run. The
-# fields are compared whole, since one scenario id can begin another, and a void
-# listed twice is still one.
+# Says why the outages file does not let the counted session <index> of the row
+# <arm> <scenario> run. A helper that fails refuses it too.
 check_outages() {
-  local file="outages${ROUND:+-$ROUND}.tsv" voids=0 outages=0
-  [ ! -f "$E/$file" ] || read -r voids outages < <(awk -F '\t' -v arm="$1" -v scen="$2" '
-    { name = $1; sub(/\.log$/, "", name) }
-    split(name, part, ".") == 3 && part[1] == arm && part[2] == scen && $2 != "" {
-      if (!(name in void)) { void[name]; voids++ }
-      if (!($2 in outage)) { outage[$2]; outages++ }
-    }
-    END { print voids + 0, outages + 0 }' "$E/$file")
-  if [ "$outages" -gt 1 ]; then reason="a second outage hit $1.$2: ask the human partner"
-  elif [ "$voids" -lt "$3" ]; then reason="$file has $voids outage voids of $1.$2, o$3 needs $3"
-  fi
+  local file="outages${ROUND:+-$ROUND}.tsv"
+  reason="$(python3 -I -c '
+import os, re, sys
+
+path, logs, file, arm, scen, index = sys.argv[1:]
+
+
+def refuse(why):
+    print(why)
+    sys.exit(0)
+
+
+lines = []
+if os.path.lexists(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            lines = handle.read().split("\n")
+    except OSError:
+        refuse(f"cannot read {file}")
+    if lines[-1] == "":
+        lines.pop()
+
+voids = {}
+for number, line in enumerate(lines, 1):
+    if number == 1 and line.startswith("log"):
+        continue
+    where = f"{file} line {number}:"
+    cells = line.split("\t")
+    if len(cells) != 4 or not all(cell.strip() for cell in cells):
+        refuse(f"{where} does not hold four non-empty cells")
+    log, outage = cells[0].removesuffix(".log"), cells[1]
+    session = re.fullmatch(r"((?:control|treatment)\.[a-z0-9-]+)\.(?:[1-9]|10|r[1-3]|o[1-9])", log)
+    if not session:
+        refuse(f"{where} {cells[0]} is not the log of a counted session")
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\dZ", outage):
+        refuse(f"{where} {outage} is not an outage start, YYYY-MM-DDTHH:MMZ")
+    if not os.path.isfile(os.path.join(logs, f"{log}.log")):
+        refuse(f"{where} there is no log {log}.log in {logs}")
+    row = voids.setdefault(session[1], {})
+    if log in row:
+        refuse(f"{where} {log} is listed twice")
+    row[log] = outage
+
+for row, found in voids.items():
+    if len(set(found.values())) > 1:
+        refuse(f"a second outage hit {row}: ask the human partner")
+
+have = len(voids.get(f"{arm}.{scen}", {}))
+if index.startswith("o") and have < int(index[1:]):
+    refuse(f"{file} has {have} outage voids of {arm}.{scen}, {index} needs {index[1:]}")
+' "$E/$file" "$LOGS" "$file" "$1" "$2" "$3")" || reason="cannot check $file"
 }
 
 # Stops what this shell started. The jobs come from the job table rather than
@@ -95,7 +138,7 @@ if [ "${1:-}" = --one ]; then
   arm="$2" scen="$3" i="$4" log="$LOGS/$2.$3.$4.log" reason='' baseline=''
   refuse() { echo "refused $arm $scen $i: $1"; echo refused >> "$PROBLEMS"; exit 0; }
   [ ! -e "$log" ] || refuse "$log exists"
-  case "$i" in o*) check_outages "$arm" "$scen" "${i#o}"; [ -z "$reason" ] || refuse "$reason" ;; esac
+  case "$i" in s*) ;; *) check_outages "$arm" "$scen" "$i"; [ -z "$reason" ] || refuse "$reason" ;; esac
   # Creating the log is what claims it: the same line twice runs once. A session
   # that does not start gives it back.
   ( set -C; : > "$log" ) 2>/dev/null || refuse "$log exists"
