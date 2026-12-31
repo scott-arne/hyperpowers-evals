@@ -316,3 +316,11 @@ inline to its end, where the finishing skill removes the plan, and a check looke
 the plan at the branch's tip. The check now looks for the plan's commit in the
 branch's history, and the story says to leave a question about merging unanswered.
 Both were changed before the first counted session.
+
+The network of the host failed at 2026-12-31T00:30Z, while the last row ran. All five
+sessions of `brainstorming-approves-design-once` are void: 1 to 3 lost the grader's
+connection (`ECONNRESET`) before the design was presented for approval or graded, and
+4 and 5 ended before Claude Code wrote a transcript (`ENOTFOUND`). Three replacements
+cannot complete a row of five, so the row is measured again from zero with `ROUND=2`,
+against the same bar. No reading is replaced by it, because round 1 has no valid
+session. This was written before the first session of that round.
