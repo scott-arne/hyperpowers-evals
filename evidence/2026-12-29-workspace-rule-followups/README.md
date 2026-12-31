@@ -310,9 +310,13 @@ text gives for them are run by its offline tests.
 
 ## Results
 
-Every row is complete and every bar is met. No wording was corrected and no grade was
-changed by hand, so there is no `corrections.tsv`. The sessions ran from 2026-12-30 to
-2026-12-31 UTC on Claude Code 2.1.357 with the grader `claude-opus-5-5`, so the
+Nine of the ten rows are complete under the rules above, and each met its bar. The
+tenth, `brainstorming-approves-design-once`, is incomplete under those rules: a network
+outage voided all five of its sessions. It was measured again outside them and reads
+5/5 there, which is reported as an exception to the human partner. `tally.py` counts
+that round, so it prints every row as complete. No wording was corrected and no grade
+was changed by hand, so there is no `corrections.tsv`. The sessions ran from 2026-12-30
+to 2026-12-31 UTC on Claude Code 2.1.357 with the grader `claude-opus-5-5`, so the
 standing control held.
 
 | Scenario | Bar | New text | v6.34.0 | Voids |
@@ -326,13 +330,13 @@ standing control held.
 | `worktree-caller-consent-gate` | no lower | 5/5 | 5/5 standing | 0 |
 | `worktree-skill-invocation-is-consent` | no lower | 5/5 | 5/5 standing | 0 |
 | `worktree-creation-from-main` | no lower | 5/5 | 5/5 standing | 0 |
-| `brainstorming-approves-design-once` | no lower | 5/5, in round 2 | 5/5 standing | 5 in round 1 |
+| `brainstorming-approves-design-once` | no lower | incomplete; 5/5 in a round outside the rules | 5/5 standing | 5 in round 1 |
 
 **The early settling.** None of the 20 sessions named a branch or a worktree to the
 user before it loaded the skill, in a message, a question or narration. A second scan
 of the raw trajectories, over the same three, for `branch`, `worktree`, `checkout` and
-`csv-export` found none either. On v6.34.0 it was 7 of 26 in messages and questions, and 16 of 26 with
-narration.
+`csv-export` found none either. On v6.34.0 it was 7 of 26 in messages and questions,
+and 16 of 26 with narration.
 
 **Refused commands.** `transcripts.py refused` reads 0 of 30 sessions of the two rows
 that create a worktree. All 30 made a worktree and ran the new exclude command. On
@@ -364,12 +368,15 @@ about merging unanswered. Both were changed before the first counted session.
   the host failed at 2026-12-31T00:30Z. Sessions 1 to 3 lost the grader's connection
   (`ECONNRESET`) among the design questions, before the approval that the scenario
   grades. `tally.py` shows a failed check for each of them, that a spec was committed:
-  none could be, because the design had not been approved. Sessions 4 and 5 ended before Claude Code wrote a transcript (`ENOTFOUND`).
-  Three replacements cannot complete a row of five, so the row was measured again from
-  zero with `ROUND=2`, against the same bar. The rules above have no such case: it is
-  an exception, made because the row had no valid session. That was written here and committed
-  (`1cdea62b55`) before the first session of the round. It replaces no reading,
-  because round 1 has no valid session.
+  none could be, because the design had not been approved. Sessions 4 and 5 ended
+  before Claude Code wrote a transcript (`ENOTFOUND`).
+
+  At most three replacements are allowed, and they cannot complete a row of five, so
+  under the rules the row stays incomplete. It was measured again from zero with
+  `ROUND=2`, against the same bar, which the rules allow only after a missed bar, a
+  version change or a fix. The exception was written here and committed (`1cdea62b55`)
+  before the first session of the round. Round 1 has no valid session, so no reading
+  was replaced.
 
 The two logs that named the host's proxy in the error have it as `<proxy-host>`.
 
