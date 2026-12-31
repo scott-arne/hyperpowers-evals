@@ -313,7 +313,7 @@ text gives for them are run by its offline tests.
 Nine of the ten rows are complete under the rules above, and each met its bar. The
 tenth, `brainstorming-approves-design-once`, is incomplete under those rules: a network
 outage voided all five of its sessions. It was measured again outside them and reads 5/5
-there, an exception that the human partner accepted on 2026-12-30, after the readings
+there, an exception that the human partner accepted at 2026-12-31T03:40Z, after the readings
 and before the hyperpowers branch was merged. `tally.py` counts that round, so it prints
 every row as complete. The rules read no bar until every row is complete, so the nine
 readings rest on the same exception. No wording was corrected and no grade was changed
