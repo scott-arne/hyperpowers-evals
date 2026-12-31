@@ -85,7 +85,7 @@ Source: `evidence/2026-12-29-workspace-rule-followups/README.md`, "Voids"
 
 # 2026-12-30: the campaign rules have no case for an outage that voids a whole row
 
-A void is replaced by `r1`, `r2` or `r3`, at most three for each text and scenario, and a row may be measured again from zero only after a missed bar, a version change or a fix. On 2026-12-31 (UTC) the host's network failed and voided all five sessions of `brainstorming-approves-design-once`. Three replacements cannot complete a row of five, so the row stays incomplete under the rules. It was measured again as an exception that the human partner has to accept, and because no bar is read before every row is complete, the other nine rows wait on the same exception.
+A void is replaced by `r1`, `r2` or `r3`, at most three for each text and scenario, and a row may be measured again from zero only after a missed bar, a version change or a fix. On 2026-12-31 (UTC) the host's network failed and voided all five sessions of `brainstorming-approves-design-once`. Three replacements cannot complete a row of five, so the row stays incomplete under the rules. It was measured again as an exception, which the human partner accepted on 2026-12-30. Because no bar is read before every row is complete, the other nine rows rest on the same exception.
 
 To settle, in the README of the next campaign and before its first counted session: when a row may start again from zero because of a cause outside the session, what has to be recorded first, and that no valid reading is replaced. `tally.py` counts a second round whatever its reason, so it cannot tell the two cases apart.
 
