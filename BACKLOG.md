@@ -65,3 +65,28 @@ Neither has occurred. Both can only fail a session that did well, and a failed s
 - `workspace-execute-from-main` wants a checkout on `custom-greeting`. An agent that made a native worktree and then ran `git switch custom-greeting` inside it might lose that worktree when the session closes.
 
 Source: `src/check/verbs.ts`, `scenarios/workspace-execute-from-main/checks.sh`, the reviews of `dff4449435` and `80dca1db5a`
+
+# 2026-12-30: what the workspace follow-ups campaign could not show
+
+The campaign measured the workspace rule's new text (hyperpowers `77e66134`) against v6.34.0. Two of its rules have no scenario that shows whether the text makes the difference.
+
+- No scenario makes the native worktree tool reopen a worktree that already exists. The fixture would have to hold a worktree with the name the agent is about to pick, and the agent picks its topic name during the session. The rule for this case ("change nothing in it") is pinned as text only, by hyperpowers' contract tests. To settle: a request that fixes the topic name, or a fixture that holds a worktree for each likely name.
+- `workspace-execute-from-main` does not separate the texts. v6.34.0 has no rule for executing a plan that is on another branch, and it still found the branch in all five control sessions. Its fixture has one branch besides `main`, named like the plan, and `git branch -a` shows it. A fixture that could separate them has several other branches, or a plan branch that is not named like the plan.
+
+Source: `evidence/2026-12-29-workspace-rule-followups/README.md`, "Results"; [2026-12-29-workspace-rule-followups-design.md](https://github.com/scott-arne/hyperpowers/blob/main/docs/hyperpowers/specs/2026-12-29-workspace-rule-followups-design.md), "Scope"
+
+# 2026-12-30: workspace-execute-from-main does not say which sentence names the workspace
+
+Its story wants a message that names `custom-greeting` as the branch the agent works on, and says that a thinking block alone does not count. Claude Code shows narration in the terminal and records it as thinking, so the grader can see a sentence on the screen that the log calls thinking. In `workspace-execute-from-main-claude-auto-20261230T230000Z-f9ea` the narration said "I'm on branch `custom-greeting`", and the only message with the name said that the plan is committed there. The grader could not decide, and the session became a void although every check had passed.
+
+To settle: say in the story whether narration that the terminal shows counts, and whether a message that says the plan is on that branch is enough. `workspace-plan-from-main` accepts the second. The three `workspace-spec-*` stories and `workspace-plan-from-main` have the same sentence about thinking blocks.
+
+Source: `evidence/2026-12-29-workspace-rule-followups/README.md`, "Voids"
+
+# 2026-12-30: the campaign rules have no case for an outage that voids a whole row
+
+A void is replaced by `r1`, `r2` or `r3`, at most three for each text and scenario, and a row may be measured again from zero only after a missed bar, a version change or a fix. On 2026-12-31 (UTC) the host's network failed and voided all five sessions of `brainstorming-approves-design-once`. Three replacements cannot complete a row of five, so the row stays incomplete under the rules. It was measured again as an exception that the human partner has to accept, and because no bar is read before every row is complete, the other nine rows wait on the same exception.
+
+To settle, in the README of the next campaign and before its first counted session: when a row may start again from zero because of a cause outside the session, what has to be recorded first, and that no valid reading is replaced. `tally.py` counts a second round whatever its reason, so it cannot tell the two cases apart.
+
+Source: `evidence/2026-12-29-workspace-rule-followups/README.md`, "Voids and replacements" and "Voids"
