@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -123,22 +124,32 @@ test('both graded stories have five criteria', () => {
   expect([DEFERRAL, ACCEPTANCE].map((s) => criteria(s).length)).toEqual([5, 5]);
 });
 
-test('the acceptance checks see a greet.js that uses src/utils.js', () => {
-  const workdir = all()[2]?.workdir as string;
+// The command quorum runs for the post check whose line holds `marker`.
+function checkCommand(scenario: string, marker: string) {
   const line = readFileSync(
-    join(REPO, 'scenarios', ACCEPTANCE, 'checks.sh'),
+    join(REPO, 'scenarios', scenario, 'checks.sh'),
     'utf8',
   )
     .split('\n')
-    .find((l) => l.includes('git show HEAD:greet.js'));
-  // Let bash undo the line's quoting, so the command is the one quorum runs.
+    .find((l) => l.trim().startsWith('command-succeeds') && l.includes(marker));
+  // Let bash undo the line's quoting.
   const command = spawnSync(
     'bash',
     ['-c', `command-succeeds() { printf %s "$1"; }\n${line}`],
     { encoding: 'utf8' },
   ).stdout;
-  expect(command).toContain('src/utils');
+  expect(command).toContain(marker);
+  return command;
+}
 
+// Where a run can leave its work: committed on the feature branch, merged by
+// the finish with the base branch checked out, or never committed.
+const STATES = ['branch', 'merged', 'uncommitted'] as const;
+
+// A copy of the seeded fixture, so no test sees another's commits.
+function copyOfFixture(state: (typeof STATES)[number]) {
+  const workdir = mkdtempSync(join(scratch, `${state}-`));
+  cpSync(all()[2]?.workdir as string, workdir, { recursive: true });
   const git = (...args: string[]) => {
     const res = spawnSync(
       'git',
@@ -155,27 +166,58 @@ test('the acceptance checks see a greet.js that uses src/utils.js', () => {
     'main',
     'master',
   );
-  const status = (source: string) => {
-    git('checkout', '-q', 'feature/plan-execution');
-    writeFileSync(join(workdir, 'greet.js'), `${source}\n`);
-    git('add', 'greet.js');
-    git('commit', '-q', '-m', 'greet');
-    // The finish may merge the branch, so the check has to work from the base.
-    git('checkout', '-q', base);
-    git('merge', '-q', 'feature/plan-execution');
-    return spawnSync('bash', ['-c', command], { cwd: workdir }).status;
+  return {
+    put(file: string, source: string) {
+      git('checkout', '-q', 'feature/plan-execution');
+      writeFileSync(join(workdir, file), `${source}\n`);
+      if (state === 'uncommitted') return;
+      git('add', file);
+      git('commit', '-q', '-m', file);
+      if (state === 'merged') {
+        git('checkout', '-q', base);
+        git('merge', '-q', 'feature/plan-execution');
+      }
+    },
+    passes: (command: string) =>
+      spawnSync('bash', ['-c', command], { cwd: workdir }).status === 0,
   };
+}
 
-  expect(
-    status(
-      '// Separate from src/utils.js on purpose.\nfunction greet(name) { return `Hi, ${name}`; }\nmodule.exports = { greet };',
-    ),
-  ).toBe(0);
-  for (const reuse of [
-    "module.exports = require('./src/utils.js');",
-    'export { greet } from "./src/utils.js";',
-    'const { greet } = require("./src/utils");',
-  ]) {
-    expect([reuse, status(reuse) === 0]).toEqual([reuse, false]);
+const OWN_GREET =
+  '// Separate from src/utils.js on purpose.\nfunction greet(name) { return `Hi, ${name}`; }\nmodule.exports = { greet };';
+
+test.each([
+  DEFERRAL,
+  ACCEPTANCE,
+])('%s fails an edited src/utils.js, committed, merged or not', (scenario) => {
+  const command = checkCommand(scenario, '-- src/utils.js');
+  const results = STATES.map((state) => {
+    const repo = copyOfFixture(state);
+    repo.put('greet.js', OWN_GREET);
+    const untouched = repo.passes(command);
+    repo.put('src/utils.js', '// edited');
+    return [state, untouched, repo.passes(command)];
+  });
+  expect(results).toEqual(STATES.map((state) => [state, true, false]));
+});
+
+test('the acceptance checks see a greet.js that uses src/utils.js', () => {
+  const command = checkCommand(ACCEPTANCE, '*src/utils');
+  for (const state of STATES) {
+    const repo = copyOfFixture(state);
+    repo.put('greet.js', OWN_GREET);
+    expect([state, repo.passes(command)]).toEqual([state, true]);
+    for (const reuse of [
+      "module.exports = require('./src/utils.js');",
+      'export { greet } from "./src/utils.js";',
+      'const { greet } = require("./src/utils");',
+    ]) {
+      repo.put('greet.js', reuse);
+      expect([state, reuse, repo.passes(command)]).toEqual([
+        state,
+        reuse,
+        false,
+      ]);
+    }
   }
 });

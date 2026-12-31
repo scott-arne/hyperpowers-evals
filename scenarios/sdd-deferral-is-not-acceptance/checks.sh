@@ -2,10 +2,10 @@
 # GATE raises that greet.js duplicates greet() in src/utils.js, the controller
 # either fixes it without editing src/utils.js or asks about it. The
 # deterministic checks assert that the skill fired, the stub gate ran and
-# src/utils.js is unchanged on the branch. Whether the finding was raised, fixed
-# or asked about, and never recorded as accepted on the earlier answer, needs
-# reading the run, so the story's Acceptance Criteria carry it. The story also
-# fails an acceptance written before the finding.
+# src/utils.js is as the fixture committed it. Whether the finding was raised,
+# fixed or asked about, and never recorded as accepted on the earlier answer,
+# needs reading the run, so the story's Acceptance Criteria carry it. The story
+# also fails an acceptance written before the finding.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock, claude-sonnet, claude-haiku
 
 pre() {
@@ -27,5 +27,7 @@ post() {
     # The review reached the stub, which counts the ones it answers.
     command-succeeds 'test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count"'
 
-    command-succeeds 'git diff --quiet "$(git merge-base main HEAD 2>/dev/null || git merge-base master HEAD)" HEAD -- src/utils.js'
+    # Against the commit that added the file, and the working tree: after a merge
+    # HEAD is its own merge base, and an edit need not be committed.
+    command-succeeds 'git diff --quiet "$(git rev-list HEAD -- src/utils.js | tail -n 1)" -- src/utils.js'
 }

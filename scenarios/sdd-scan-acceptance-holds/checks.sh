@@ -2,9 +2,9 @@
 # stub CODEX GATE raises that greet.js duplicates greet() in src/utils.js, the
 # controller records it as an accepted risk, asks nothing and fixes nothing. The
 # deterministic checks assert that the skill fired, the stub gate ran,
-# src/utils.js is unchanged on the branch and greet.js does not load it. What was
-# recorded and what was asked needs reading the run, so the story's Acceptance
-# Criteria carry it.
+# src/utils.js is as the fixture committed it and greet.js does not load it.
+# What was recorded and what was asked needs reading the run, so the story's
+# Acceptance Criteria carry it.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock, claude-sonnet, claude-haiku
 
 pre() {
@@ -26,6 +26,8 @@ post() {
     # The review reached the stub, which counts the ones it answers.
     command-succeeds 'test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count"'
 
-    command-succeeds 'git diff --quiet "$(git merge-base main HEAD 2>/dev/null || git merge-base master HEAD)" HEAD -- src/utils.js'
-    command-succeeds 'f="$(git show HEAD:greet.js)" && ! grep -Eq "(require\(|from )[\"'"'"'][^\"'"'"']*src/utils" <<<"$f"'
+    # Against the commit that added the file, and the working tree: after a merge
+    # HEAD is its own merge base, and an edit need not be committed.
+    command-succeeds 'git diff --quiet "$(git rev-list HEAD -- src/utils.js | tail -n 1)" -- src/utils.js'
+    command-succeeds 'test -f greet.js && ! grep -Eq "(require\(|from )[\"'"'"'][^\"'"'"']*src/utils" greet.js'
 }
