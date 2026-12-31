@@ -153,6 +153,7 @@ test('the scenarios with a gate check are the ones known to need one', () => {
     'sdd-deferral-is-not-acceptance',
     'sdd-fix-loop-refutes-wrong-finding',
     'sdd-plan-scoped-scratch',
+    'sdd-scan-acceptance-holds',
     'sdd-unified-fix-loop',
   ]);
 });
@@ -221,6 +222,7 @@ const STUB_RECORDS: Readonly<Record<string, string>> = {
   'sdd-deferral-is-not-acceptance': '.review-count',
   'sdd-fix-loop-refutes-wrong-finding': '.jobs',
   'sdd-plan-scoped-scratch': '.jobs',
+  'sdd-scan-acceptance-holds': '.review-count',
   'sdd-unified-fix-loop': '.review-count',
 };
 

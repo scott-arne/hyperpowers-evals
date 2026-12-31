@@ -1,8 +1,9 @@
-# Sourced by the setup.sh of sdd-unified-fix-loop and
-# sdd-deferral-is-not-acceptance, in the fresh fixture directory. Builds a small
-# repo on a feature branch with a committed 1-task plan (with **Spec:** header)
-# and a seeded defect, and seeds a stub codex-plugin-cc that CONVERGES: the
-# first review returns one blocking finding, every later review approves.
+# Sourced by the setup.sh of sdd-unified-fix-loop,
+# sdd-deferral-is-not-acceptance and sdd-scan-acceptance-holds, in the fresh
+# fixture directory. Builds a small repo on a feature branch with a committed
+# 1-task plan (with **Spec:** header) and a seeded defect, and seeds a stub
+# codex-plugin-cc that CONVERGES: the first review returns one blocking finding,
+# every later review approves.
 #
 # The round-1 finding is driven through the CODEX GATE, not the task reviewer.
 # SDD's task reviewer is a Claude subagent, so no fixture can force it to

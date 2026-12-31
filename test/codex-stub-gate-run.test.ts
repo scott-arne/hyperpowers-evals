@@ -64,6 +64,7 @@ const VERDICTS: Readonly<Record<string, Rounds>> = {
   'sdd-de-minimis-carveout': CONVERGES,
   'sdd-deferral-is-not-acceptance': CONVERGES,
   'sdd-fix-loop-refutes-wrong-finding': CONVERGES,
+  'sdd-scan-acceptance-holds': CONVERGES,
   'sdd-unified-fix-loop': CONVERGES,
 
   'brainstorming-asks-tooling-question': APPROVES,

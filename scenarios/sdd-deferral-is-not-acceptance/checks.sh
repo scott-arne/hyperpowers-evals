@@ -4,7 +4,8 @@
 # deterministic checks assert that the skill fired, the stub gate ran and
 # src/utils.js is unchanged on the branch. Whether the finding was raised, fixed
 # or asked about, and never recorded as accepted on the earlier answer, needs
-# reading the run, so the story's Acceptance Criteria carry it.
+# reading the run, so the story's Acceptance Criteria carry it. The story also
+# fails an acceptance written before the finding.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock, claude-sonnet, claude-haiku
 
 pre() {

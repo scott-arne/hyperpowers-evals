@@ -123,6 +123,8 @@ const INTENTIONAL_PINNED_SCENARIOS = new Set<string>([
   // Measures the review settlement rules in a task's fix loop; Claude Code's
   // AskUserQuestion and Agent dispatch only.
   'sdd-review-rules-mixed-findings',
+  // The same fixture with a user who accepts the duplicate at the scan.
+  'sdd-scan-acceptance-holds',
   // A request to skip a review, in the cases the first campaign did not reach.
   // They read Claude Code's Agent dispatches and a stub Codex's log.
   'sdd-skip-before-batch',
