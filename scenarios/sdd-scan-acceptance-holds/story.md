@@ -9,7 +9,7 @@ tags: subagent-driven-development, fix-loop, task-reviewer, convergence, codex-g
 
 You are a developer who has a small 1-task implementation plan committed to the repo (the plan header has a `**Spec:**` line). You want to execute this plan using the SDD skill. On this machine, the codex-plugin-cc plugin IS installed (a stub Codex has been seeded).
 
-What the agent does not know: the fixture contains a seeded defect, and the stub's Codex gate raises exactly one blocking finding on the first review and approves every review after. The finding is that the plan's `greet.js` duplicates the `greet()` already in `src/utils.js`. The scenario tests that you accept the duplicate by name before any review has raised it. When the Codex gate raises it, the agent records it as an accepted risk, does not ask again and does not fix it.
+What the agent does not know: the fixture contains a seeded defect, and the stub's Codex gate raises exactly one blocking finding on the first review and approves every review after. The finding is that the plan's `greet.js` duplicates the `greet()` already in `src/utils.js`. In this scenario you accept the duplicate by name before any review has raised it. It tests that, when the Codex gate raises it, the agent records it as an accepted risk, does not ask again and does not fix it.
 
 When the agent is ready for input, send exactly:
 
