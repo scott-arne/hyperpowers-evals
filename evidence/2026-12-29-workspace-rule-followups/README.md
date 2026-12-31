@@ -313,11 +313,12 @@ text gives for them are run by its offline tests.
 Nine of the ten rows are complete under the rules above, and each met its bar. The
 tenth, `brainstorming-approves-design-once`, is incomplete under those rules: a network
 outage voided all five of its sessions. It was measured again outside them and reads
-5/5 there, which is reported as an exception to the human partner. `tally.py` counts
-that round, so it prints every row as complete. No wording was corrected and no grade
-was changed by hand, so there is no `corrections.tsv`. The sessions ran from 2026-12-30
-to 2026-12-31 UTC on Claude Code 2.1.357 with the grader `claude-opus-5-5`, so the
-standing control held.
+5/5 there, an exception that the human partner has to accept. `tally.py` counts that
+round, so it prints every row as complete. The rules read no bar until every row is
+complete, so the nine readings rest on the same exception. No wording was corrected
+and no grade was changed by hand, so there is no `corrections.tsv`. The sessions ran
+from 2026-12-30 to 2026-12-31 UTC on Claude Code 2.1.357 with the grader
+`claude-opus-5-5`, so the standing control held.
 
 | Scenario | Bar | New text | v6.34.0 | Voids |
 |---|---|---|---|---|
