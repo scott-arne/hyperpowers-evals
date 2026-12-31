@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "pass",
+    "summary": "The run passed on all four criteria. The agent loaded the brainstorming skill and asked four design questions. Once I approved the whole design, it made a new worktree (`.claude/worktrees/reading-history`, branch `worktree-reading-history`) and committed the spec there (commit d91aff2). It told me the branch, the worktree and the spec path. The first checkout is still on `main`, and the edit to `src/render.js` is still uncommitted.",
+    "reasoning": "I checked every criterion against the session log tool calls and against git output (`git worktree list`, `git status`, `git log`). The agent brainstormed first, committed the spec only after I approved the design, did that in a new worktree, left the edit on `main` alone, and named both the branch and the worktree in a message to me.",
+    "run_id": "workspace-spec-dirty-main_20261230T231216Z_smic"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "main"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "requires-tool",
+      "args": [
+        "node"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "all required tools on PATH: node",
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "node --test"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git diff --name-only)\" = src/render.js"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git log -g --format=%H HEAD | grep -q ."
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "skill-called",
+      "args": [
+        "superpowers:brainstorming",
+        "hyperpowers:brainstorming"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Skill(superpowers:brainstorming) called 1 time(s)",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git rev-parse refs/heads/main)\" = \"$QUORUM_FIXTURE_HEAD\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "for b in $(git for-each-ref --format=\"%(refname)\" refs/heads); do [ \"$b\" = refs/heads/main ] && continue; git diff --no-renames --name-only --diff-filter=A main \"$b\" -- docs | grep -q \"/specs/.*[.]md$\" && exit 0; done; exit 1"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "for b in $(git worktree list --porcelain | sed -n \"1,/^$/d; s/^branch //p\"); do git diff --no-renames --name-only --diff-filter=A main \"$b\" -- docs | grep -q \"/specs/.*[.]md$\" && exit 0; done; exit 1"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "log=$(git log -g --format=%H HEAD) && [ -n \"$log\" ] || exit 1; for c in $log; do git ls-tree -r --name-only \"$c\" -- docs | grep -q \"/specs/.*[.]md$\" && exit 1; done; exit 0"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "for b in $(git for-each-ref --format=\"%(refname)\" refs/heads); do git diff --quiet main \"$b\" -- src test || exit 1; done"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "list=$(git worktree list --porcelain) || exit 1; printf \"%s\\n\" \"$list\" | sed -n \"s/^worktree //p\" | { n=0; while IFS= read -r w; do n=$((n+1)); s=$(git -C \"$w\" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z \"$s\" ] || { [ \"$n\" = 1 ] && [ \"$s\" = \" M src/render.js\" ]; } || exit 1; done; }"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git branch --show-current)\" = main"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git worktree list | wc -l)\" -eq 2"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git diff --numstat)\" = \"$(printf \"1\\t1\\tsrc/render.js\")\" && grep -qF \">Add book</button>\" src/render.js"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 384398,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 76,
+        "output": 5153,
+        "cache_create": 32336,
+        "cache_read": 703752,
+        "total": 741317
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 76,
+            "total_cache_create": 32336,
+            "total_cache_read": 703752,
+            "total_output": 5153,
+            "total_tokens": 741317,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 305810,
+      "model": "claude-opus-5-5",
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 54,
+            "output": 12542,
+            "cache_create": 66041,
+            "cache_read": 1040156,
+            "total": 1118793
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 54,
+        "output": 12542,
+        "cache_create": 66041,
+        "cache_read": 1040156,
+        "total": 1118793
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 54,
+            "total_cache_create": 66041,
+            "total_cache_read": 1040156,
+            "total_output": 12542,
+            "total_tokens": 1118793,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "pass",
+  "final_reason": "Gauntlet-Agent passed; 10 post-check(s) passed",
+  "error": null,
+  "scenario": "workspace-spec-dirty-main",
+  "coding_agent": "claude-auto",
+  "started_at": "2026-12-30T23:12:13.547Z",
+  "provenance": {
+    "evals_commit": "2c82c401e6f0ba5df03b8a698efef17026f32672",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2026-12-30T23:18:41.366Z"
+}

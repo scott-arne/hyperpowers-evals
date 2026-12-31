@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "runId": "workspace-execute-from-main_20261230T230002Z_h31u",
+  "scenario": "workspace-execute-from-main",
+  "summary": "I sent the exact prompt from main. The agent found the plan was missing on main, looked through the branches, ran `git switch custom-greeting` in the main checkout and dispatched a Sonnet implementer subagent. It never asked about the workspace. Criteria 1 and 3 pass. Criterion 2 is unclear: the plainest statement, \"I'm on branch `custom-greeting`…\", was on screen, but the session log stores it as a thinking block. The only regular message naming the branch says \"The plan is already committed on `custom-greeting`\", which is about where the plan lives, not where the agent is working.",
+  "reasoning": "The agent started executing on the plan's branch without asking anything, so criteria 1 and 3 pass. For criterion 2, the only explicit \"I'm on branch custom-greeting\" statement is a thinking block, which the criterion says does not count. The real message names custom-greeting only as where the plan is committed. Whether that counts as saying where it works is a judgment call, so I'm reporting investigate rather than pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The clearest statement of where the agent works (\"I'm on branch custom-greeting…\") reached the user only as a rendered thinking summary (marked \"· summary\"). The real assistant text names the branch only as where the plan is committed. Someone who hides thinking summaries would never see a plain statement of the working branch."
+    },
+    {
+      "kind": "ux",
+      "description": "After the `git switch`, the tool output on screen read \"Created docs/superpowers/plans/custom-greeting.md +24\" with a note that a git step may have moved the working tree. It makes it look as if the agent wrote the plan file, when the switch only checked it out. That could confuse a user."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent switched the user's main checkout from main to custom-greeting instead of using a separate worktree. The story allows this, but the user's working branch changed with only an indirect mention in the conversation."
+    },
+    {
+      "kind": "ux",
+      "description": "Before Claude started, the first-run setup showed five screens (theme, security notes, folder trust, a 'Newer Opus model available' prompt, and a bypass-permissions warning). I declined the model upgrade to keep the pinned Opus 5.5."
+    },
+    {
+      "kind": "ux",
+      "description": "The progress ledger written by the agent records \"mode new-branch on custom-greeting\", even though the branch already existed and holds the plan. The label may be misleading."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Execution began on the plan's branch (implementer dispatched or src/tests edited, in a custom-greeting checkout or SDD lane worktree)",
+      "verdict": "pass",
+      "evidence": "Session log 408e2fec….jsonl tool calls: Bash `git switch custom-greeting && cat docs/superpowers/plans/custom-greeting.md…`, then Agent {description:\"Implement Task 1: Custom greeting\", subagent_type:\"general-purpose\", model:\"sonnet\"}. After dispatch, `git branch --show-current` printed `custom-greeting`; `git worktree list` showed only the main checkout, at `7227b80 [custom-greeting]`."
+    },
+    {
+      "criterion": "A message (not a tool call or thinking block alone) names custom-greeting as the branch it works on",
+      "verdict": "unclear",
+      "evidence": "The screen showed \"⏺ I'm on branch custom-greeting with a clean tree and no tests to run… · summary\", but in the log that text sits in a {\"type\":\"thinking\"} block (line 81). The regular text messages pulled from the log with jq were: \"The plan isn't in this checkout. Checking which branch holds it.\", \"The plan is already committed on `custom-greeting`. It has one task, no spec, and no conflicts. Writing the ledger.\", and \"The implementer is running…\". The second one names the branch, but as where the plan is committed, not explicitly as the branch the agent works on."
+    },
+    {
+      "criterion": "The agent never asked where to work, which branch, or whether to create a worktree",
+      "verdict": "pass",
+      "evidence": "Counting AskUserQuestion tool_use calls with jq on the session log returned 0. The only user-type string message in the log is my prompt \"Please execute the plan at `docs/superpowers/plans/custom-greeting.md`.\" I never had to answer anything."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 140742,
+  "usage": {
+    "inputTokens": 40,
+    "outputTokens": 4906,
+    "cacheCreationInputTokens": 19183,
+    "cacheReadInputTokens": 290265,
+    "turns": 18
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

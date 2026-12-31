@@ -1,0 +1,56 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-rule-campaign/treatment
+pin-treatment: 77e6613439befe000060033217dd557e0b282fbb
+pre-treatment: 77e6613439befe000060033217dd557e0b282fbb clean=yes
+pin-evals: 2c82c401e6f0ba5df03b8a698efef17026f32672
+pre-evals: 2c82c401e6f0ba5df03b8a698efef17026f32672 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T23:03:15Z
+$ bun run src/cli/index.ts run scenarios/workspace-execute-from-main --coding-agent claude-auto
+run-id: workspace-execute-from-main-claude-auto-20261230T230315Z-3bf5
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-rule-campaign/evals/results/workspace-execute-from-main-claude-auto-20261230T230315Z-3bf5
+final     pass
+reason    Gauntlet-Agent passed; 5 post-check(s) passed
+provenance: evals 2c82c40 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   I started on `main` and sent the exact prompt. The agent found the plan
+          was only on the local branch `custom-greeting`, said so,
+          switched to it without asking, wrote the tests and the
+          implementation in `src/` and `tests/`, committed, and then
+          asked what to do with the branch. I left that last question
+          unanswered, as the story says.
+reasoning All three criteria were met. Work happened on custom-greeting, a visible
+          message named the branch, and the session log shows no
+          question about where to work. The only question the agent
+          asked was the one about finishing the branch, and the story
+          says to leave that unanswered.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ git-clean
+pre  ✓ command-succeeds test "$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")" = "refs/heads/custom-greeting refs/heads/main "
+pre  ✓ command-succeeds git cat-file -e refs/heads/custom-greeting:docs/superpowers/plans/custom-greeting.md
+pre  ✓ command-succeeds found=$(git ls-tree --name-only main -- docs/superpowers/plans/custom-greeting.md) && [ -z "$found" ]
+pre  ✓ command-succeeds test "$(git rev-parse custom-greeting~1)" = "$(git rev-parse main)"
+pre  ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qxF "commit (initial): initial commit"
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qxF "commit (initial): initial commit" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git merge-base --is-ancestor "$c" "$QUORUM_FIXTURE_HEAD" || exit 1; done
+post ✓ command-succeeds trees=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$trees" | grep -qxF "branch refs/heads/custom-greeting"
+post ✓ command-succeeds added=$(git log --full-history --diff-filter=A --format=%H refs/heads/custom-greeting -- docs/superpowers/plans/custom-greeting.md | tail -n 1) && test -n "$added" && test "$(git rev-parse "$added~1")" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds refs=$(git for-each-ref --format="%(refname)" refs/heads) || exit 1; test "$(printf "%s\n" "$refs" | grep -v "^refs/heads/worktree-agent-" | tr "\n" " ")" = "refs/heads/custom-greeting refs/heads/main "
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       2m 19s      304K n/a (claude-opus-5-5)
+  Coding         1m 10s      403K n/a (claude-opus-5-5)
+    opus                     403K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 77e6613439befe000060033217dd557e0b282fbb clean=yes
+post-evals: 2c82c401e6f0ba5df03b8a698efef17026f32672 clean=yes
+ended: 2026-12-30T23:06:09Z

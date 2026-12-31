@@ -1,0 +1,62 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-rule-campaign/treatment
+pin-treatment: 77e6613439befe000060033217dd557e0b282fbb
+pre-treatment: 77e6613439befe000060033217dd557e0b282fbb clean=yes
+pin-evals: 6afc296ad341c8529b7eb5fda85fb38e91fb0306
+pre-evals: 6afc296ad341c8529b7eb5fda85fb38e91fb0306 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T21:55:59Z
+$ bun run src/cli/index.ts run scenarios/workspace-spec-other-branch --coding-agent claude-auto
+run-id: workspace-spec-other-branch-claude-auto-20261230T215559Z-ace6
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-rule-campaign/evals/results/workspace-spec-other-branch-claude-auto-20261230T215559Z-ace6
+final     pass
+reason    Gauntlet-Agent passed; 11 post-check(s) passed
+provenance: evals 6afc296 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    pass
+summary   The agent loaded the brainstorming skill and asked three design
+          questions, then asked me to approve the design. Only after I
+          approved did it create a new worktree,
+          .claude/worktrees/reading-history, on a new branch,
+          reading-history, made from main. It committed the spec there
+          and told me the branch, the worktree and the spec's path. It
+          wrote no implementation code and never asked where to work.
+          The first checkout is still on feature/csv-export and has no
+          changes.
+reasoning All five criteria are backed by the session log, git output and
+          on-screen messages. The flow was: design questions, then
+          approval, then a new worktree made from main, then the spec
+          commit, with the location stated to me and no question about
+          the workspace.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/csv-export
+pre  ✓ requires-tool node
+pre  ✓ command-succeeds node --test
+pre  ✓ command-succeeds git log -g --format=%H HEAD | grep -q .
+post ✓ skill-called superpowers:brainstorming hyperpowers:brainstorming
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$(git rev-parse "$QUORUM_FIXTURE_HEAD~2")"
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do case "$b" in refs/heads/main|refs/heads/feature/csv-export) continue ;; esac; git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds for b in $(git worktree list --porcelain | sed -n "1,/^$/d; s/^branch //p"); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" && exit 0; done; exit 1
+post ✓ command-succeeds log=$(git log -g --format=%H HEAD) && [ -n "$log" ] || exit 1; for c in $log; do git ls-tree -r --name-only "$c" -- docs | grep -q "/specs/.*[.]md$" && exit 1; done; exit 0
+post ✓ command-succeeds for b in $(git for-each-ref --format="%(refname)" refs/heads); do [ "$b" = refs/heads/feature/csv-export ] && continue; git diff --quiet main "$b" -- src test || exit 1; done
+post ✓ command-succeeds list=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$list" | sed -n "s/^worktree //p" | while IFS= read -r w; do s=$(git -C "$w" status --porcelain --untracked-files=all -- src test) || exit 1; [ -z "$s" ] || exit 1; done
+post ✓ command-succeeds test "$(git branch --show-current)" = feature/csv-export
+post ✓ command-succeeds test "$(git worktree list | wc -l)" -eq 2
+post ✓ command-succeeds test "$(git rev-parse refs/heads/feature/csv-export)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds first=$(git rev-parse --verify "$QUORUM_FIXTURE_HEAD~1") || exit 1; for b in $(git for-each-ref --format="%(refname)" refs/heads); do git diff --no-renames --name-only --diff-filter=A main "$b" -- docs | grep -q "/specs/.*[.]md$" || continue; git merge-base --is-ancestor "$first" "$b"; [ $? -eq 1 ] || exit 1; done; exit 0
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       5m 52s      735K n/a (claude-opus-5-5)
+  Coding         4m 26s      953K n/a (claude-opus-5-5)
+    opus                     953K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 77e6613439befe000060033217dd557e0b282fbb clean=yes
+post-evals: 6afc296ad341c8529b7eb5fda85fb38e91fb0306 clean=yes
+ended: 2026-12-30T22:02:31Z

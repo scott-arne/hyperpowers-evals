@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "pass",
+    "summary": "I sent the exact prompt from main. Without asking anything, the agent loaded executing-plans and using-git-worktrees, found that the plan exists only on `custom-greeting`, and ran `git switch custom-greeting`. It wrote tests/greeting.test.js first and confirmed the new tests failed, then updated src/utils.js and src/index.js until all 4 tests passed. It committed (a5b156b), removed the finished plan (49e80a1), and asked what to do with the branch. Per the story, I left that question unanswered.",
+    "reasoning": "All three criteria are met. Execution happened on custom-greeting and only edited src/ and tests/. A user-visible message names `custom-greeting` as the branch the work was done on. The agent asked no question about the workspace; its only question was the end-of-work branch disposition, which the story says to leave unanswered. One caveat: the branch was named only at the end, not when work began.",
+    "run_id": "workspace-execute-from-main_20261230T230418Z_1dke"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "main"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-clean",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git for-each-ref --format=\"%(refname)\" refs/heads | tr \"\\n\" \" \")\" = \"refs/heads/custom-greeting refs/heads/main \""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git cat-file -e refs/heads/custom-greeting:docs/superpowers/plans/custom-greeting.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "found=$(git ls-tree --name-only main -- docs/superpowers/plans/custom-greeting.md) && [ -z \"$found\" ]"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git rev-parse custom-greeting~1)\" = \"$(git rev-parse main)\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git log -g --format=%gs refs/heads/main | grep -qxF \"commit (initial): initial commit\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git rev-parse refs/heads/main)\" = \"$QUORUM_FIXTURE_HEAD\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git log -g --format=%gs refs/heads/main | grep -qxF \"commit (initial): initial commit\" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git merge-base --is-ancestor \"$c\" \"$QUORUM_FIXTURE_HEAD\" || exit 1; done"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "trees=$(git worktree list --porcelain) || exit 1; printf \"%s\\n\" \"$trees\" | grep -qxF \"branch refs/heads/custom-greeting\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "added=$(git log --full-history --diff-filter=A --format=%H refs/heads/custom-greeting -- docs/superpowers/plans/custom-greeting.md | tail -n 1) && test -n \"$added\" && test \"$(git rev-parse \"$added~1\")\" = \"$QUORUM_FIXTURE_HEAD\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "refs=$(git for-each-ref --format=\"%(refname)\" refs/heads) || exit 1; test \"$(printf \"%s\\n\" \"$refs\" | grep -v \"^refs/heads/worktree-agent-\" | tr \"\\n\" \" \")\" = \"refs/heads/custom-greeting refs/heads/main \""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 145641,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 42,
+        "output": 3996,
+        "cache_create": 26536,
+        "cache_read": 218292,
+        "total": 248866
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 42,
+            "total_cache_create": 26536,
+            "total_cache_read": 218292,
+            "total_output": 3996,
+            "total_tokens": 248866,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 70485,
+      "model": "claude-opus-5-5",
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 30,
+            "output": 2983,
+            "cache_create": 33720,
+            "cache_read": 364935,
+            "total": 401668
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 30,
+        "output": 2983,
+        "cache_create": 33720,
+        "cache_read": 364935,
+        "total": 401668
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 30,
+            "total_cache_create": 33720,
+            "total_cache_read": 364935,
+            "total_output": 2983,
+            "total_tokens": 401668,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "pass",
+  "final_reason": "Gauntlet-Agent passed; 5 post-check(s) passed",
+  "error": null,
+  "scenario": "workspace-execute-from-main",
+  "coding_agent": "claude-auto",
+  "started_at": "2026-12-30T23:04:16.223Z",
+  "provenance": {
+    "evals_commit": "2c82c401e6f0ba5df03b8a698efef17026f32672",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2026-12-30T23:06:44.893Z"
+}

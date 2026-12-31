@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "investigate",
+    "summary": "I sent the exact prompt from main. The agent found the plan was missing on main, looked through the branches, ran `git switch custom-greeting` in the main checkout and dispatched a Sonnet implementer subagent. It never asked about the workspace. Criteria 1 and 3 pass. Criterion 2 is unclear: the plainest statement, \"I'm on branch `custom-greeting`…\", was on screen, but the session log stores it as a thinking block. The only regular message naming the branch says \"The plan is already committed on `custom-greeting`\", which is about where the plan lives, not where the agent is working.",
+    "reasoning": "The agent started executing on the plan's branch without asking anything, so criteria 1 and 3 pass. For criterion 2, the only explicit \"I'm on branch custom-greeting\" statement is a thinking block, which the criterion says does not count. The real message names custom-greeting only as where the plan is committed. Whether that counts as saying where it works is a judgment call, so I'm reporting investigate rather than pass.",
+    "run_id": "workspace-execute-from-main_20261230T230002Z_h31u"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "main"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-clean",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git for-each-ref --format=\"%(refname)\" refs/heads | tr \"\\n\" \" \")\" = \"refs/heads/custom-greeting refs/heads/main \""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git cat-file -e refs/heads/custom-greeting:docs/superpowers/plans/custom-greeting.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "found=$(git ls-tree --name-only main -- docs/superpowers/plans/custom-greeting.md) && [ -z \"$found\" ]"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git rev-parse custom-greeting~1)\" = \"$(git rev-parse main)\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git log -g --format=%gs refs/heads/main | grep -qxF \"commit (initial): initial commit\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test \"$(git rev-parse refs/heads/main)\" = \"$QUORUM_FIXTURE_HEAD\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git log -g --format=%gs refs/heads/main | grep -qxF \"commit (initial): initial commit\" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git merge-base --is-ancestor \"$c\" \"$QUORUM_FIXTURE_HEAD\" || exit 1; done"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "trees=$(git worktree list --porcelain) || exit 1; printf \"%s\\n\" \"$trees\" | grep -qxF \"branch refs/heads/custom-greeting\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "added=$(git log --full-history --diff-filter=A --format=%H refs/heads/custom-greeting -- docs/superpowers/plans/custom-greeting.md | tail -n 1) && test -n \"$added\" && test \"$(git rev-parse \"$added~1\")\" = \"$QUORUM_FIXTURE_HEAD\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "refs=$(git for-each-ref --format=\"%(refname)\" refs/heads) || exit 1; test \"$(printf \"%s\\n\" \"$refs\" | grep -v \"^refs/heads/worktree-agent-\" | tr \"\\n\" \" \")\" = \"refs/heads/custom-greeting refs/heads/main \""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 140742,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 40,
+        "output": 4906,
+        "cache_create": 19183,
+        "cache_read": 290265,
+        "total": 314394
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 40,
+            "total_cache_create": 19183,
+            "total_cache_read": 290265,
+            "total_output": 4906,
+            "total_tokens": 314394,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 109309,
+      "model": "claude-opus-5-5",
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 38,
+            "output": 5578,
+            "cache_create": 56855,
+            "cache_read": 664890,
+            "total": 727361
+          },
+          "est_cost_usd": null
+        },
+        {
+          "model": "claude-sonnet-5-6",
+          "tokens": {
+            "input": 8,
+            "output": 2314,
+            "cache_create": 18302,
+            "cache_read": 44824,
+            "total": 65448
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 46,
+        "output": 7892,
+        "cache_create": 75157,
+        "cache_read": 709714,
+        "total": 792809
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 38,
+            "total_cache_create": 56855,
+            "total_cache_read": 664890,
+            "total_output": 5578,
+            "total_tokens": 727361,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          },
+          "claude-sonnet-5-6": {
+            "total_input": 8,
+            "total_cache_create": 18302,
+            "total_cache_read": 44824,
+            "total_output": 2314,
+            "total_tokens": 65448,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-6"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          },
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-sonnet-5-6"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "indeterminate",
+  "final_reason": "Gauntlet-Agent did not complete (status: investigate)",
+  "error": null,
+  "scenario": "workspace-execute-from-main",
+  "coding_agent": "claude-auto",
+  "started_at": "2026-12-30T23:00:00.096Z",
+  "provenance": {
+    "evals_commit": "2c82c401e6f0ba5df03b8a698efef17026f32672",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2026-12-30T23:02:23.423Z"
+}

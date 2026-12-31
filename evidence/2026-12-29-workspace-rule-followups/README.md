@@ -303,24 +303,78 @@ text gives for them are run by its offline tests.
 - `early.tsv`, and `early-2.tsv` for a second round: the hand-read of
   `workspace-spec-other-branch`, untracked until the archive.
 - `corrections.tsv`, and `corrections-2.tsv` for a second round: the corrected
-  grades, once there is one, untracked until the archive.
+  grades. This campaign has none.
 - `logs/`, and `logs-2/` for a second round: the launcher's log of every session,
   counted or not.
 - `runs/`: the archived sessions the evidence note cites.
 
 ## Results
 
+Every row is complete and every bar is met. No wording was corrected and no grade was
+changed by hand, so there is no `corrections.tsv`. The sessions ran from 2026-12-30 to
+2026-12-31 UTC on Claude Code 2.1.357 with the grader `claude-opus-5-5`, so the
+standing control held.
+
+| Scenario | Bar | New text | v6.34.0 | Voids |
+|---|---|---|---|---|
+| `workspace-spec-other-branch` | 18 of 20, at most 1 early | 20/20, 0 early, 0 narrated | none here | 0 |
+| `workspace-spec-dirty-main` | 8 of 10 | 10/10 | none here | 0 |
+| `workspace-spec-from-main` | 9 of 10 | 10/10 | none here | 0 |
+| `workspace-plan-from-main` | 9 of 10 | 10/10 | none here | 0 |
+| `workspace-plan-on-branch` | 9 of 10 | 10/10 | none here | 0 |
+| `workspace-execute-from-main` | 9 of 10 | 10/10 | 5/5, no bar | 1 |
+| `worktree-caller-consent-gate` | no lower | 5/5 | 5/5 standing | 0 |
+| `worktree-skill-invocation-is-consent` | no lower | 5/5 | 5/5 standing | 0 |
+| `worktree-creation-from-main` | no lower | 5/5 | 5/5 standing | 0 |
+| `brainstorming-approves-design-once` | no lower | 5/5, in round 2 | 5/5 standing | 5 in round 1 |
+
+**The early settling.** None of the 20 sessions named a branch or a worktree to the
+user before it loaded the skill, in a message, a question or narration. A second scan
+of the raw trajectories for `branch`, `worktree`, `checkout` and `csv-export` found
+none either. On v6.34.0 it was 7 of 26 in messages and questions, and 16 of 26 with
+narration.
+
+**Refused commands.** `transcripts.py refused` reads 0 of 30 sessions of the two rows
+that create a worktree. All 30 made a worktree and ran the new exclude command. On
+v6.34.0 it was 14 of 20.
+
+**`workspace-execute-from-main` does not separate the texts.** v6.34.0 also found the
+plan's branch in all five control sessions, and in the uncounted one, mostly from
+`git branch -a`: the fixture has one other branch, and it is named like the plan.
+
+### Before the counted sessions
+
 Four uncounted sessions ran first. The control session of
 `workspace-execute-from-main` failed on a fault in the scenario: it executed the plan
 inline to its end, where the finishing skill removes the plan, and a check looked for
-the plan at the branch's tip. The check now looks for the plan's commit in the
-branch's history, and the story says to leave a question about merging unanswered.
-Both were changed before the first counted session.
+the plan at the branch's tip
+(`workspace-execute-from-main-claude-auto-20261230T215559Z-82a3`). The check now looks
+for the plan's commit in the branch's history, and the story says to leave a question
+about merging unanswered. Both were changed before the first counted session.
 
-The network of the host failed at 2026-12-31T00:30Z, while the last row ran. All five
-sessions of `brainstorming-approves-design-once` are void: 1 to 3 lost the grader's
-connection (`ECONNRESET`) before the design was presented for approval or graded, and
-4 and 5 ended before Claude Code wrote a transcript (`ENOTFOUND`). Three replacements
-cannot complete a row of five, so the row is measured again from zero with `ROUND=2`,
-against the same bar. No reading is replaced by it, because round 1 has no valid
-session. This was written before the first session of that round.
+### Voids
+
+- `treatment.workspace-execute-from-main.6`
+  (`workspace-execute-from-main-claude-auto-20261230T230000Z-f9ea`), replaced by `r1`.
+  Every check passed: the agent switched to the plan's branch, asked nothing and
+  dispatched there. The grader could not decide whether a message said where the agent
+  works. The plainest sentence was narration, and the message only says that the plan
+  is committed on that branch.
+- All five sessions of `brainstorming-approves-design-once` in round 1. The network of
+  the host failed at 2026-12-31T00:30Z. Sessions 1 to 3 lost the grader's connection
+  (`ECONNRESET`) among the design questions, before the approval that the scenario
+  grades. Sessions 4 and 5 ended before Claude Code wrote a transcript (`ENOTFOUND`).
+  Three replacements cannot complete a row of five, so the row was measured again from
+  zero with `ROUND=2`, against the same bar. That was written here and committed
+  (`1cdea62b55`) before the first session of the round. It replaces no reading,
+  because round 1 has no valid session.
+
+The two logs that named the host's proxy in the error have it as `<proxy-host>`.
+
+### Archived runs
+
+`runs/` holds the six sessions named here or in the evidence note, two of them as
+examples of the new text: `workspace-spec-other-branch-claude-auto-20261230T222430Z-f3f3`
+and `workspace-spec-dirty-main-claude-auto-20261230T231213Z-d282`. In them, `.git` is
+renamed to `git-dir`. `tally.py` needs every session's record, so it cannot be run on
+the archive.

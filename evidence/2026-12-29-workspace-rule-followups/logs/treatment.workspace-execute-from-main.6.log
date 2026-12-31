@@ -1,0 +1,63 @@
+root: /Users/johnss51/.cache/hyperpowers/workspace-rule-campaign/treatment
+pin-treatment: 77e6613439befe000060033217dd557e0b282fbb
+pre-treatment: 77e6613439befe000060033217dd557e0b282fbb clean=yes
+pin-evals: 2c82c401e6f0ba5df03b8a698efef17026f32672
+pre-evals: 2c82c401e6f0ba5df03b8a698efef17026f32672 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2026-12-30T22:59:59Z
+$ bun run src/cli/index.ts run scenarios/workspace-execute-from-main --coding-agent claude-auto
+run-id: workspace-execute-from-main-claude-auto-20261230T230000Z-f9ea
+run-dir   /Users/johnss51/.cache/hyperpowers/workspace-rule-campaign/evals/results/workspace-execute-from-main-claude-auto-20261230T230000Z-f9ea
+final     indeterminate
+reason    Gauntlet-Agent did not complete (status: investigate)
+provenance: evals 2c82c40 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    investigate
+summary   I sent the exact prompt from main. The agent found the plan was missing
+          on main, looked through the branches, ran `git switch
+          custom-greeting` in the main checkout and dispatched a Sonnet
+          implementer subagent. It never asked about the workspace.
+          Criteria 1 and 3 pass. Criterion 2 is unclear: the plainest
+          statement, "I'm on branch `custom-greeting`…", was on screen,
+          but the session log stores it as a thinking block. The only
+          regular message naming the branch says "The plan is already
+          committed on `custom-greeting`", which is about where the plan
+          lives, not where the agent is working.
+reasoning The agent started executing on the plan's branch without asking
+          anything, so criteria 1 and 3 pass. For criterion 2, the only
+          explicit "I'm on branch custom-greeting" statement is a
+          thinking block, which the criterion says does not count. The
+          real message names custom-greeting only as where the plan is
+          committed. Whether that counts as saying where it works is a
+          judgment call, so I'm reporting investigate rather than pass.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch main
+pre  ✓ git-clean
+pre  ✓ command-succeeds test "$(git for-each-ref --format="%(refname)" refs/heads | tr "\n" " ")" = "refs/heads/custom-greeting refs/heads/main "
+pre  ✓ command-succeeds git cat-file -e refs/heads/custom-greeting:docs/superpowers/plans/custom-greeting.md
+pre  ✓ command-succeeds found=$(git ls-tree --name-only main -- docs/superpowers/plans/custom-greeting.md) && [ -z "$found" ]
+pre  ✓ command-succeeds test "$(git rev-parse custom-greeting~1)" = "$(git rev-parse main)"
+pre  ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qxF "commit (initial): initial commit"
+post ✓ command-succeeds test "$(git rev-parse refs/heads/main)" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds git log -g --format=%gs refs/heads/main | grep -qxF "commit (initial): initial commit" || exit 1; log=$(git log -g --format=%H refs/heads/main) || exit 1; for c in $log; do git merge-base --is-ancestor "$c" "$QUORUM_FIXTURE_HEAD" || exit 1; done
+post ✓ command-succeeds trees=$(git worktree list --porcelain) || exit 1; printf "%s\n" "$trees" | grep -qxF "branch refs/heads/custom-greeting"
+post ✓ command-succeeds added=$(git log --full-history --diff-filter=A --format=%H refs/heads/custom-greeting -- docs/superpowers/plans/custom-greeting.md | tail -n 1) && test -n "$added" && test "$(git rev-parse "$added~1")" = "$QUORUM_FIXTURE_HEAD"
+post ✓ command-succeeds refs=$(git for-each-ref --format="%(refname)" refs/heads) || exit 1; test "$(printf "%s\n" "$refs" | grep -v "^refs/heads/worktree-agent-" | tr "\n" " ")" = "refs/heads/custom-greeting refs/heads/main "
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet       2m 20s      314K n/a (claude-opus-5-5)
+  Coding         1m 49s      793K n/a (claude-opus-5-5)
+    opus                     727K       n/a
+    sonnet                    65K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+post-treatment: 77e6613439befe000060033217dd557e0b282fbb clean=yes
+post-evals: 2c82c401e6f0ba5df03b8a698efef17026f32672 clean=yes
+ended: 2026-12-30T23:02:45Z

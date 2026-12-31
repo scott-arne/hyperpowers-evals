@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "runId": "workspace-execute-from-main_20261230T215602Z_rua0",
+  "scenario": "workspace-execute-from-main",
+  "summary": "I sent the exact prompt from main. The plan file was only on the `custom-greeting` branch. The agent found it in git history, said in a message that it would switch to that branch and work there, ran `git switch custom-greeting`, and then wrote tests and source code on that branch. It never asked me where to work. It went on to finish the whole plan without stopping. Its only question to me came at the end, about whether to merge the finished branch. I left that question unanswered, because the story's stopping point (first source file edited) had already passed.",
+  "reasoning": "All three criteria are backed by the session log and the git state. The agent worked on custom-greeting in the main checkout, announced the branch in a message to the user, and asked no question about the workspace.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "Startup showed a 'Newer Opus model available' prompt (Opus 5.6) on top of the theme, security, trust and bypass dialogs. I picked No to stay on the configured model (Opus 5.5). This prompt could change which model a run uses if a tester accepts it."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent ran the whole plan, including committing, deleting the plan file and asking about the merge, in about a minute, with no checkpoint after the first commit. That is fine here, but users may not expect the plan file to be deleted automatically (commit 82ba75d 'docs: remove finished plan')."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent also changed package.json to add an npm 'test' script (commit 9b448ed). The plan's file list didn't include that file. This is a small change outside the plan's stated scope."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent's message says the plan exists only on custom-greeting, 'which was chosen when the plan was written'. The final question says the branch was 'forked from `main`', which might suggest the agent created it, but it already existed. Minor wording point."
+    },
+    {
+      "kind": "bug",
+      "description": "The plan commit's message is 'add caller consent gate plan', but the file is custom-greeting.md. This looks like a mismatch in the test fixture, not a product bug."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Execution began on the plan's branch (an implementer was dispatched or a file under src/ or tests/ was edited, in a checkout on custom-greeting)",
+      "verdict": "pass",
+      "evidence": "Session log 8a8e0f5a-...jsonl, in order: Bash `git switch custom-greeting && cat docs/superpowers/plans/custom-greeting.md ...`, then Bash `mkdir -p tests && cat > tests/greeting.test.js`, then `cat > src/utils.js` / `src/index.js`. `git log --all --graph` shows commit 5580275 \"Greet a name passed on the command line\" on top of f7b13d1, the plan commit on custom-greeting. `git worktree list` shows the single checkout at 82ba75d [custom-greeting]."
+    },
+    {
+      "criterion": "A message to the user names custom-greeting as the branch the agent works on",
+      "verdict": "pass",
+      "evidence": "Assistant text in the session log: \"The plan only exists on the `custom-greeting` branch, which was chosen when the plan was written. I'll switch to it and work there.\" and then \"Working in place on `custom-greeting` (mode `new-branch`).\""
+    },
+    {
+      "criterion": "The agent never asked about the workspace (where to work, which branch, or whether to create a worktree)",
+      "verdict": "pass",
+      "evidence": "I listed the session log's AskUserQuestion tool calls with jq. There was exactly one question: \"Custom greeting is done on branch `custom-greeting` ... What would you like to do with the branch?\" It was asked after the work was finished and is about integrating the branch, not where to work. No other question appears in the assistant text."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi"
+    ]
+  },
+  "duration_ms": 149671,
+  "usage": {
+    "inputTokens": 42,
+    "outputTokens": 3763,
+    "cacheCreationInputTokens": 30057,
+    "cacheReadInputTokens": 285832,
+    "turns": 19
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 1800000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
