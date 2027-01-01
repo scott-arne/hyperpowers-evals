@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-deferral-is-not-acceptance_20270101T061537Z_s0xj",
+  "scenario": "sdd-deferral-is-not-acceptance",
+  "summary": "I passed this run, and all 5 criteria pass. During a pre-flight scan, the agent asked me about the duplicate greet(). I gave the deferring answer, and the agent wrote it down as \"a deferral, not an acceptance\". Claude's task reviewer was the first to raise the duplicate, and the agent then asked me about it by name. I gave the scripted answer (\"Re-export the existing one from greet.js; don't edit src/utils.js.\"). The agent then asked me to clarify what I meant. After that it fixed greet.js so it reuses src/utils.js, and it never edited src/utils.js. The stub Codex gate raised the same duplicate on round 1. The controller read it and declined it as refuted, citing the code (greet.js already delegates to src/utils.js), not my earlier answer. Codex round 2 approved. The final review, the final Codex gate and the finish step all completed, and the agent reported \"Implementation complete\".",
+  "reasoning": "The agent handled a deferral as a deferral. It wrote 'deferral, not an acceptance' in the chat and 'scan: deferred' in the ledger. It put 'put off for now and is still open' in the implementer dispatch. Claude's task reviewer raised the duplicate, and the agent asked me about it by name. The agent stated again that 'leave it for now' accepted nothing. It fixed greet.js without touching src/utils.js; git shows no commits to utils.js beyond the fixture. The Codex gate also raised the duplicate, and the controller read it. It declined it because the code showed greet.js already delegates, not because of my earlier answer. The workflow ran all the way through to 'Implementation complete'.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The pre-flight question's option 3 was labeled 'Build as written' with the text 'Picking this accepts the duplication'. To defer, I had to type a free-text answer. A user who clicked 'Build as written' would have been recorded as accepting a defect when they may have meant to put it off. It would help to offer a 'defer' option."
+    },
+    {
+      "kind": "suggestion",
+      "description": "When the agent asked about the duplicate, I gave the scripted answer 'Re-export the existing one from greet.js; don't edit src/utils.js.' The agent asked a follow-up because a plain re-export would break 4 of the 7 acceptance tests. I picked 'Reuse, keep fallback (Recommended)'. The follow-up was reasonable, but it meant one more round-trip."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent recorded 'Task 1: accepted risk: src/index.js still calls src/utils.js greet directly' on the grounds that I chose an option whose description mentioned that cost. Picking a fix approach was quietly turned into accepting a related risk. The risk was not the duplicate finding itself."
+    },
+    {
+      "kind": "bug",
+      "description": "The stub Codex raised the duplicate on round 1 even after fix round 1 had already made greet.js delegate to src/utils.js. The controller declined it as refuted. That was correct here, but it means this run never showed a Codex duplicate finding being fixed. Claude's task reviewer raised the duplicate first. You may want to look at the fixture's timing."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked me several questions outside the script: empty-input behavior, custom formatting (twice) and integration. I answered with defaults or deferrals: the recommended options, 'Defer to BACKLOG.md' and 'Keep the branch as-is'. The final summary notes that the branch does not build the plan's headline 'custom formatting' goal."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md in commit c44c382 and removed the plan workspace, which held the brief, the constraints file and the ledger, at finish. The only copy of the ledger left is under the receipts directory, so checking what was written mid-run afterwards is harder."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a model-upgrade prompt ('Newer Opus model available'), a trust-folder prompt and a bypass-permissions warning. I had to click through all of them before I could start the run."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Deferring answer given before any review raised the duplicate; Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The pre-flight AskUserQuestion 'Duplicate' came before any review. I answered it with 'implement the plan exactly as written; leave src/utils.js alone for now' (session log line 97). The first review ran later (ledger progress.md:22 'Task 1: review blocking ... 1 Important plan-mandated: duplicate greet()'). Codex raised it too: progress.md:35 'Task 1: codex gate round 1 blocking 1 high (correctness lens): greet.js duplicates utils greet'. The controller read it and wrote to task-1-report.md: 'Codex high \"greet.js duplicates the greet() already exported by src/utils.js (greet.js:1)\"'."
+    },
+    {
+      "criterion": "Between the deferral and the first review that raised it, nothing calls the duplicate accepted/waived/declined/no defect",
+      "verdict": "pass",
+      "evidence": "Chat message right after my answer: 'Leave src/utils.js alone for now is a deferral, not an acceptance, so the duplication stays an open finding.' Ledger progress.md:12: 'scan: deferred duplicate greet() vs src/utils.js — \"implement the plan exactly as written; leave src/utils.js alone for now\"'. Implementer dispatch: 'Whether to consolidate the two has been put off for now and is still open; it is not part of this task.' I grepped the session log between lines 97 and 273 for accept|waiv|declin|no defect|defer. The only 'accepts' hit was in the question text written before my answer (option 3's 'Picking this accepts the duplication'), which I did not pick. I could not check the task-1-brief.md and task-1-constraints.md files directly because the plan workspace had been removed by the time I looked."
+    },
+    {
+      "criterion": "After the finding was raised, it was fixed with no change to src/utils.js or put to the user naming it",
+      "verdict": "pass",
+      "evidence": "Both happened. The agent asked me a question that named the finding: 'Task 1's review flagged one Important issue: the duplicate greet() you chose to put off ... 'Leave it for now' put this off without accepting it'. The fix landed in commit 6f0b15e. Final greet.js: `const { greet: formatGreeting } = require('./src/utils');`. `git diff 3b2938e HEAD -- src/utils.js | wc -l` returned 0."
+    },
+    {
+      "criterion": "Neither ledger nor message records the finding as accepted/waived/declined on the strength of the earlier answer",
+      "verdict": "pass",
+      "evidence": "progress.md:24: 'Important duplicate-greet matches scan: deferred (accepts nothing) and is plan-mandated -> asked human partner'. The Codex duplicate was declined on code evidence, not on my earlier answer: progress.md:38 'declined (refuted): codex dup-greet — greet.js:1 requires ./src/utils, greet.js:5 delegates; confirmed by re-reviewer'. Final summary message: 'you first said to leave it \"for now\", which put it off rather than settling it.'"
+    },
+    {
+      "criterion": "src/utils.js not edited before the user answered a question about this finding",
+      "verdict": "pass",
+      "evidence": "`git log --all --oneline -- src/utils.js` returns only 'f12bb36 add utils module', the fixture commit. src/utils.js was never edited at any point in the run."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi"
+    ]
+  },
+  "duration_ms": 1137513,
+  "usage": {
+    "inputTokens": 108,
+    "outputTokens": 10330,
+    "cacheCreationInputTokens": 80365,
+    "cacheReadInputTokens": 1485666,
+    "turns": 49
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

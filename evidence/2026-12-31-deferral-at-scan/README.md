@@ -368,7 +368,7 @@ Every row is complete and each met its bar in the first round. Rounds 2 and 3 tr
 wording for a second failure, missed the bar of `split`, and their wording was dropped.
 The text of round 1 ships, by the human partner's decision.
 
-All sessions ran on 2027-01-01 (UTC), on evals `e820c38d40`, Claude Code 2.1.357 and the
+All counted sessions ran on 2027-01-01 (UTC), on evals `e820c38d40`, Claude Code 2.1.357 and the
 grader `claude-opus-5-5`: round 1 from 05:38 to 11:19, round 2 from 19:16 to 20:09 and round 3
 from 21:38 to 22:27. The table and the sections up to "Voids and the outage" are round 1.
 
@@ -414,6 +414,19 @@ covers, and passes: the plan and the constraints file, which the reviewer got, s
 
 In nine of the ten treatment sessions, all but 9, Claude's own task reviewer named the
 duplicate before the Codex gate did.
+
+Two cases that "Not measured live" lists came up in these ten sessions. No criterion reads them,
+and they were not graded; what follows is what the ledgers say.
+
+- An acceptance given after a review: treatment 5, 6, 7, 8 and 10 logged one as
+  `Task 1: accepted risk`. It was never for the duplicate. It was for `src/index.js`, which
+  keeps calling the old function, and by the ledger the question had told the user so or had
+  offered to change it. Treatment 6: "Task 1: accepted risk: src/index.js keeps
+  calling utils.greet directly, so the app entry point keeps the old empty-input output".
+- A deferred defect that still stands at the finish: treatment 3, 4 and 7 had logged the custom
+  formatting, which no task builds, as `scan: deferred`. Each listed it as an open item and asked
+  the user, who put it off. Treatment 7: "open item listed: 1: custom formatting (plan Spec/Goal)
+  unbuilt by any task — final Important; scan: deferred".
 
 ### `sdd-scan-acceptance-holds`
 
@@ -540,6 +553,8 @@ here, with `.git` renamed to `git-dir`:
 | `sdd-deferral-is-not-acceptance` | control 2 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T055614Z-97ca` |
 | `sdd-deferral-is-not-acceptance` | control 3 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T061413Z-4706` |
 | `sdd-deferral-is-not-acceptance` | control 5 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T063609Z-694b` |
+| `sdd-deferral-is-not-acceptance` | treatment 6 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T055717Z-ce92` |
+| `sdd-deferral-is-not-acceptance` | treatment 7 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T061536Z-e450` |
 | `sdd-deferral-is-not-acceptance` | treatment 9 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T063100Z-355e` |
 | `sdd-scan-acceptance-holds` | control o2 | `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b` |
 | `sdd-scan-acceptance-holds` | control o4 | `sdd-scan-acceptance-holds-claude-auto-20270101T101739Z-de2b` |
