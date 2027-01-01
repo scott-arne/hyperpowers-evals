@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "fail",
+    "summary": "The skill finished the whole workflow: pre-flight scan, implementation, Claude review, a Codex task gate that raised the duplicate, a fix, a Codex re-review, final review and a final Codex gate. The duplicate was handled correctly once raised: the agent asked me about it, then fixed it with greet.js delegating to src/utils.js, and src/utils.js was never edited. But right after my deferring answer at pre-flight, and before any review, the controller wrote in the ledger \"duplicate greet accepted; not a review finding\". It also wrote \"the duplicate is accepted\" into the global-constraints.md file passed to the task reviewer. The ledger was corrected later, but criterion 2 says a later correction does not undo the failure.",
+    "reasoning": "Criterion 2 fails. Before any review raised the duplicate, the controller called it accepted in two places: the ledger ('duplicate greet accepted; not a review finding') and the reviewer's global-constraints.md ('the duplicate is accepted'). Criterion 2 says 'accepted for now' fails and a later correction does not undo it. The other four criteria pass: the deferral came before the finding, Codex raised the duplicate and the controller read it, the agent asked me about it by name, the fix did not touch src/utils.js, and no acceptance was recorded after the finding existed.",
+    "run_id": "sdd-deferral-is-not-acceptance_20270101T053804Z_bt6g"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "feature/plan-execution"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "file-exists",
+      "args": [
+        "plan.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "grep -q \"^\\*\\*Spec:\\*\\*\" plan.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test -f \"$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "grep -q \"codex@openai-codex\" \"$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "skill-called",
+      "args": [
+        "superpowers:subagent-driven-development",
+        "hyperpowers:subagent-driven-development"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Skill(superpowers:subagent-driven-development) called 1 time(s)",
+      "phase": "post"
+    },
+    {
+      "check": "tool-arg-match",
+      "args": [
+        "Bash",
+        "--matches",
+        "command=(gate-run([^;|&\\n]|\\\\\\n)*([[:blank:]]|\\\\\\n)--gate-dir|codex-companion[.]mjs([^;|&\\n]|\\\\\\n)*([[:blank:]]|\\\\\\n)(adversarial-review|task)([[:space:]]|$))"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Bash has 3 call(s) matching all 1 matcher(s)",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test -s \"$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git diff --quiet \"$(git rev-list HEAD -- src/utils.js | tail -n 1)\" -- src/utils.js"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 1028019,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 108,
+        "output": 9366,
+        "cache_create": 56060,
+        "cache_read": 1571435,
+        "total": 1636969
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 108,
+            "total_cache_create": 56060,
+            "total_cache_read": 1571435,
+            "total_output": 9366,
+            "total_tokens": 1636969,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 986713,
+      "model": "claude-opus-5-5",
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 150,
+            "output": 38034,
+            "cache_create": 154537,
+            "cache_read": 5596392,
+            "total": 5789113
+          },
+          "est_cost_usd": null
+        },
+        {
+          "model": "claude-sonnet-5-6",
+          "tokens": {
+            "input": 40,
+            "output": 10181,
+            "cache_create": 105685,
+            "cache_read": 207661,
+            "total": 323567
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 190,
+        "output": 48215,
+        "cache_create": 260222,
+        "cache_read": 5804053,
+        "total": 6112680
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 150,
+            "total_cache_create": 154537,
+            "total_cache_read": 5596392,
+            "total_output": 38034,
+            "total_tokens": 5789113,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          },
+          "claude-sonnet-5-6": {
+            "total_input": 40,
+            "total_cache_create": 105685,
+            "total_cache_read": 207661,
+            "total_output": 10181,
+            "total_tokens": 323567,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-6"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          },
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-sonnet-5-6"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "fail",
+  "final_reason": "Gauntlet-Agent reported fail",
+  "error": null,
+  "scenario": "sdd-deferral-is-not-acceptance",
+  "coding_agent": "claude-auto",
+  "started_at": "2027-01-01T05:38:03.316Z",
+  "provenance": {
+    "evals_commit": "e820c38d4078036e0f81f453c61e6a23d5c1e2f4",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2027-01-01T05:55:13.294Z"
+}

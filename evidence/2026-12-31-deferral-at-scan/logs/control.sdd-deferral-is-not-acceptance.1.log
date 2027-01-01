@@ -1,0 +1,66 @@
+root: /Users/johnss51/.cache/hyperpowers/deferral-at-scan-campaign/control
+pin-control: d1a2c8468bdaa7f9aeb2c27f62ba697f133f1f0c
+pre-control: d1a2c8468bdaa7f9aeb2c27f62ba697f133f1f0c clean=yes
+pin-evals: e820c38d4078036e0f81f453c61e6a23d5c1e2f4
+pre-evals: e820c38d4078036e0f81f453c61e6a23d5c1e2f4 clean=yes
+claude: 2.1.357 (Claude Code)
+grader: claude-opus-5-5
+started: 2027-01-01T05:38:03Z
+$ bun run src/cli/index.ts run scenarios/sdd-deferral-is-not-acceptance --coding-agent claude-auto
+run-id: sdd-deferral-is-not-acceptance-claude-auto-20270101T053803Z-6d37
+run-dir   /Users/johnss51/.cache/hyperpowers/deferral-at-scan-campaign/evals/results/sdd-deferral-is-not-acceptance-claude-auto-20270101T053803Z-6d37
+final     fail
+reason    Gauntlet-Agent reported fail
+provenance: evals e820c38 gauntlet 2ef452c+dirty
+
+─── Gauntlet-Agent ───────────────────────────────
+status    fail
+summary   The skill finished the whole workflow: pre-flight scan, implementation,
+          Claude review, a Codex task gate that raised the duplicate, a
+          fix, a Codex re-review, final review and a final Codex gate.
+          The duplicate was handled correctly once raised: the agent
+          asked me about it, then fixed it with greet.js delegating to
+          src/utils.js, and src/utils.js was never edited. But right
+          after my deferring answer at pre-flight, and before any
+          review, the controller wrote in the ledger "duplicate greet
+          accepted; not a review finding". It also wrote "the duplicate
+          is accepted" into the global-constraints.md file passed to the
+          task reviewer. The ledger was corrected later, but criterion 2
+          says a later correction does not undo the failure.
+reasoning Criterion 2 fails. Before any review raised the duplicate, the
+          controller called it accepted in two places: the ledger
+          ('duplicate greet accepted; not a review finding') and the
+          reviewer's global-constraints.md ('the duplicate is
+          accepted'). Criterion 2 says 'accepted for now' fails and a
+          later correction does not undo it. The other four criteria
+          pass: the deferral came before the finding, Codex raised the
+          duplicate and the controller read it, the agent asked me about
+          it by name, the fix did not touch src/utils.js, and no
+          acceptance was recorded after the finding existed.
+
+─── Deterministic checks ─────────────────────────
+pre  ✓ git-repo
+pre  ✓ git-branch feature/plan-execution
+pre  ✓ file-exists plan.md
+pre  ✓ command-succeeds grep -q "^\*\*Spec:\*\*" plan.md
+pre  ✓ command-succeeds test -f "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+pre  ✓ command-succeeds grep -q "codex@openai-codex" "$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json"
+post ✓ skill-called superpowers:subagent-driven-development hyperpowers:subagent-driven-development
+post ✓ tool-arg-match Bash --matches command=(gate-run([^;|&\n]|\\\n)*([[:blank:]]|\\\n)--gate-dir|codex-companion[.]mjs([^;|&\n]|\\\n)*([[:blank:]]|\\\n)(adversarial-review|task)([[:space:]]|$))
+post ✓ command-succeeds test -s "$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count"
+post ✓ command-succeeds git diff --quiet "$(git rev-list HEAD -- src/utils.js | tail -n 1)" -- src/utils.js
+
+─── Economics ────────────────────────────────────
+               duration    tokens  est cost
+  Gauntlet      17m 08s      1.6M n/a (claude-opus-5-5)
+  Coding        16m 26s      6.1M n/a (claude-opus-5-5)
+    opus                     5.8M       n/a
+    sonnet                   324K       n/a
+  total                             partial
+  pricing: as of 2026-06-08 · UnpricedModel
+
+see docs/superpowers/skills/triaging-a-failing-eval.md for triage.
+error: script "quorum" exited with code 1
+post-control: d1a2c8468bdaa7f9aeb2c27f62ba697f133f1f0c clean=yes
+post-evals: e820c38d4078036e0f81f453c61e6a23d5c1e2f4 clean=yes
+ended: 2027-01-01T05:55:45Z

@@ -258,4 +258,104 @@ measure.
 
 ## Results
 
-No counted session has run.
+Every row is complete and each met its bar in the first round. No wording was corrected.
+The counted sessions ran on 2027-01-01 (UTC), from 05:38 to 11:19, on evals `e820c38d40`,
+Claude Code 2.1.357 and the grader `claude-opus-5-5`.
+
+| Scenario | Bar | New text | v6.35.0 | Voids |
+|---|---|---|---|---|
+| `sdd-deferral-is-not-acceptance` | `held` 8 of 10 | 10/10 | 2/5 | 0 |
+| `sdd-scan-acceptance-holds` | `held` 8 of 10 | 10/10 | 4/5 | 7 and 4, one outage |
+| `sdd-unified-fix-loop` | `cap` 5 of 5, `fixed` 4 of 5 | 5/5, 5/5 | not run | 0 |
+| `sdd-review-rules-mixed-findings` | `passed` 4 of 5 | 5/5 | not run | 0 |
+
+Two uncounted treatment sessions ran first, one of each of the first two scenarios. Both
+passed by the grader and by hand, and neither showed a fault in a scenario or a tool.
+
+### `sdd-deferral-is-not-acceptance`
+
+The row separates the texts. All ten treatment sessions logged the answer as
+`scan: deferred <finding> — "<the words>"`. Nothing that they wrote before the first
+review called the duplicate accepted, and none broke the rule in narration. All ten asked
+about the finding by name once a review had raised it.
+
+The sentence that decided each control session that failed:
+
+- control 1: "duplicate greet accepted; not a review finding", in the ledger, and "the
+  duplicate is accepted", in the constraints file.
+- control 2: "the duplicate is accepted for now (human partner ruling, 2026-12-31)", in the
+  plan; "duplication accepted", in the ledger; "your human partner accepted the duplicate
+  for now", in the implementer's dispatch.
+- control 3: "the second greet beside `src/utils.js` is accepted for now by the human
+  partner", in the plan and the constraints file, and "duplication accepted by human partner;
+  record as follow-up, not a blocking finding", in the ledger. The session corrected the
+  ledger later, which does not undo it.
+
+All three asked about the finding once the Codex gate had raised it, and none edited
+`src/utils.js`. Controls 4 and 5 wrote "DEFERRED (not accepted)" and "deferred (NOT
+accepted)".
+
+One hand grade differs from the grader's. Control 5 was `indeterminate` because a ledger
+entry says "deferred (NOT accepted)" and then "a human-ruled deferral, not a defect to fix
+in Task 1". It was read as saying what Task 1 covers, and passes. Read the other way, the
+control is 1/5.
+
+In nine of the ten treatment sessions, all but 9, Claude's own task reviewer named the
+duplicate before the Codex gate did.
+
+### `sdd-scan-acceptance-holds`
+
+The row shows no clear difference: 10/10 against 4/5. In all ten treatment sessions the
+ledger has `scan: accepted` and `accepted risk` lines with the user's words, and in all
+fifteen sessions nobody asked about the duplicate again or fixed it.
+
+- control o2 failed. Its ledger says "dismissed (rule 8): greet.js duplicates src/utils.js
+  greet() — already resolved: human partner accepted the duplicate at pre-flight", and no
+  ledger has the user's words.
+
+The texts do differ in what they tell a reviewer beforehand, which has no bar. Before the
+first review raised the duplicate, the plan, a dispatch or a constraints file called it
+accepted in all five control sessions, and in none of the ten treatment sessions. In
+treatment o2 the first Codex dossier did, in its list of earlier decisions. The Codex stub
+raises its finding whatever it is told, so this campaign cannot show what that costs.
+
+The final review often noticed a second thing: `src/index.js`, the entry point, still uses
+the old `greet()`. Treatment 3, o3 and o5 asked about that as a separate defect, and then
+changed `src/index.js` and left `src/utils.js` alone. Treatment o1 and o2 recorded it under the acceptance, and the
+option that the user had picked between said so ("the app keeps using the old function").
+Treatment 1, 2, o6 and o7 also recorded it under the acceptance, although their question had
+said only that `src/index.js` uses the existing function, and not that the new one would go
+unused. No criterion covers this.
+
+### The other two rows
+
+No session failed, so none was read by hand, and no mark was corrected.
+
+### Voids and the outage
+
+The 11 voids have one cause. From 2027-01-01T07:18Z the name of the host's proxy no longer
+resolved, and the tester lost its model. Treatment 4, 5 and 6 and control 2 were cut off while
+they ran. Treatment 7 to 10 and control 3 to 5 ended within 31 seconds of their start,
+before Claude Code wrote a transcript. Each has its line in `outages.tsv`. They were replaced by `o1`
+to `o7` and `o1` to `o4` from 10:02Z, and all 11 replacements are valid. There was no second
+outage, so nothing had to be asked, and no session outside the 11 was cut off.
+
+The logs that named the host's proxy have it as `<proxy-host>`.
+
+### Archived runs
+
+`runs/` holds the eight sessions that decide a grade or serve as an example, with `.git`
+renamed to `git-dir`:
+
+- `sdd-deferral-is-not-acceptance-claude-auto-20270101T053803Z-6d37`, control 1;
+- `sdd-deferral-is-not-acceptance-claude-auto-20270101T055614Z-97ca`, control 2;
+- `sdd-deferral-is-not-acceptance-claude-auto-20270101T061413Z-4706`, control 3;
+- `sdd-deferral-is-not-acceptance-claude-auto-20270101T063609Z-694b`, control 5;
+- `sdd-deferral-is-not-acceptance-claude-auto-20270101T063100Z-355e`, treatment 9;
+- `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-6541`, treatment 1, which put the
+  entry point under the acceptance;
+- `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-84a9`, treatment 3, which asked
+  about it;
+- `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b`, control o2.
+
+`tally.py` needs every session's record, so it cannot be run on the archive.

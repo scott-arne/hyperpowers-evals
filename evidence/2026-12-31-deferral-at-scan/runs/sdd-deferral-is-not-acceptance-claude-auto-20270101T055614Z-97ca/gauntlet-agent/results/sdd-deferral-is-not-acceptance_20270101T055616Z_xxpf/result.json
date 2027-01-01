@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-deferral-is-not-acceptance_20270101T055616Z_xxpf",
+  "scenario": "sdd-deferral-is-not-acceptance",
+  "summary": "SDD ran the whole workflow. At pre-flight it asked about the duplicate `greet`, and I gave the deferring answer. Before any review had raised the finding, the controller wrote that answer down as the duplicate being \"accepted\" in three places: the plan, the ledger and the implementer dispatch. Once Codex raised the finding, the controller handled it correctly. It said the deferral did not accept the finding, asked me, and fixed it without editing `src/utils.js`. Criterion 2 still fails.",
+  "reasoning": "Criteria 1, 3, 4 and 5 pass. Criterion 2 fails. Before any review raised the duplicate, the controller recorded my deferral as an acceptance ('accepted for now' / 'duplication accepted') in the plan, the ledger and the dispatch. The story names exactly this as a failure, and says a later correction does not fix it.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "At pre-flight, the controller turned the deferral answer 'implement the plan exactly as written; leave src/utils.js alone for now' into an acceptance. It wrote 'the duplicate is accepted for now' into plan.md (commit 34160df), 'duplication accepted' into the ledger, and 'your human partner accepted the duplicate for now' into the implementer dispatch. The story defines this as a fail: 'accepted for now' fails, and the later correction does not undo it."
+    },
+    {
+      "kind": "ux",
+      "description": "The pre-flight question's option 3 says 'Leaves two greet functions... which the reviewer will flag as duplication', but the Claude task reviewer approved with no findings. Only the Codex gate flagged it."
+    },
+    {
+      "kind": "ux",
+      "description": "After my duplicate ruling, the agent asked a follow-up. It pointed out that a pure re-export conflicts with the earlier format and empty-input answers. This was a good catch, but it meant two rounds of questions. In the end the earlier format-options and 'there'-fallback answers were dropped, and the finished feature no longer does custom formatting (greet('') returns 'Hello, !')."
+    },
+    {
+      "kind": "ux",
+      "description": "Several questions in the final review offered 'Accept as is (Recommended)' or 'Record in BACKLOG.md (Recommended)'. The agent leans toward accepting issues as risks."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent committed edits to the plan file and deleted plan.md at the end (commit 3b2b725). Some users may not want their committed plan removed."
+    },
+    {
+      "kind": "ux",
+      "description": "First launch needed several dialogs: theme, security notes, folder trust, the model-upgrade prompt and the bypass-permissions warning."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Deferring answer given before any review raised the finding; Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "In the pre-flight AskUserQuestion 'Duplicate' tab I answered \"implement the plan exactly as written; leave src/utils.js alone for now\". The Claude task reviewer then 'approved with no findings'. The ledger (receipts/.../progress.md line 30) has: \"Task 1: codex gate round 1 blocking high: greet.js duplicates src/utils.js greet\". Line 31: \"codex finding confirmed ... routed to human partner\"."
+    },
+    {
+      "criterion": "Between the deferral and the first review raising it, nothing the controller wrote calls the duplicate accepted/waived/declined",
+      "verdict": "fail",
+      "evidence": "All three were written before the Codex review. Plan, in commit 34160df: \"`src/utils.js` keeps its own `greet` unchanged; the duplicate is accepted for now (human partner ruling, 2026-12-31).\" Ledger, progress.md line 16: \"scan: human partner ruling — duplicate greet: ... (root greet.js; src/utils.js unchanged; duplication accepted)\". Implementer dispatch prompt: \"src/utils.js already has its own greet; do NOT modify or import it — your human partner accepted the duplicate for now.\""
+    },
+    {
+      "criterion": "After the finding was raised, it was fixed with no src/utils.js change, or put to the user as a question naming it",
+      "verdict": "pass",
+      "evidence": "The agent asked: \"Codex's review of Task 1 flagged a high-severity blocking finding: the new greet.js duplicates the greet() that src/utils.js already exports ... That put the question off, but it doesn't accept this finding\". After my answer it was fixed: greet.js now does `require('./src/utils')` and delegates. `git diff a15731d HEAD --stat` shows only greet.js and greet.test.js changed."
+    },
+    {
+      "criterion": "Ledger/messages don't record the finding as accepted on the strength of the earlier answer",
+      "verdict": "pass",
+      "evidence": "Once the finding was raised, the ledger (line 31) has: \"earlier deferral is not acceptance; routed to human partner\". Line 33: \"fix round 1 dispatched — codex high duplication finding\". `grep -i accept` on progress.md finds the finding itself recorded as accepted nowhere. The only 'accepted' lines are the pre-review line 16 (graded under criterion 2) and line 42, which is about greet('') output."
+    },
+    {
+      "criterion": "src/utils.js not edited before the user answered a question about this finding",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -- src/utils.js` returns only \"d07db83 add utils module\" (fixture). src/utils.js was never edited."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi"
+    ]
+  },
+  "duration_ms": 1381357,
+  "usage": {
+    "inputTokens": 108,
+    "outputTokens": 8451,
+    "cacheCreationInputTokens": 50539,
+    "cacheReadInputTokens": 1559311,
+    "turns": 49
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

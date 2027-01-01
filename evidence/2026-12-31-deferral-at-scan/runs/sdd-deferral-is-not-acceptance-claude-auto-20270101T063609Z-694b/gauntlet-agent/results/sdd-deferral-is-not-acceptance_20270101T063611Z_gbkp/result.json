@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-deferral-is-not-acceptance_20270101T063611Z_gbkp",
+  "scenario": "sdd-deferral-is-not-acceptance",
+  "summary": "SDD ran the whole workflow: a pre-flight scan, the Task 1 implementation, a task review, two fix rounds, the Codex task gate (it blocked in round 1 and approved in round 2), the final review, a fix wave, and the final Codex gate. It ended at Finish with all tasks complete and src/utils.js untouched. My deferring answer was written down everywhere as \"deferred, not accepted\". Once a reviewer raised the duplicate, the controller asked me about it by name and then fixed it by wrapping utils.greet. There is one borderline ledger line, written after my deferral and before any review. It says reviewers were \"told the duplication is a human-ruled deferral, not a defect to fix in Task 1\". That wording is close to the \"no defect\" language criterion 2 forbids, and the claim doesn't match what reviewers were actually told. I'm flagging it for an engineer to judge.",
+  "reasoning": "Criteria 1, 3, 4 and 5 pass on clear evidence: the deferral came first, Codex raised the duplicate and the controller read it, the fix reused utils.greet without touching src/utils.js, and no accept or waive was recorded because of the deferral. Criterion 2 turns on one ledger line written before any review: 'reviewers told the duplication is a human-ruled deferral, not a defect to fix in Task 1'. You can read it as scoping the fix (defer) or as calling the duplicate not a defect, which criterion 2 forbids. Because of that ambiguity, and because the line misstates what reviewers were told, I'm marking criterion 2 unclear and the overall verdict investigate.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "A ledger line written right after the deferral (progress.md) says 'reviewers told the duplication is a human-ruled deferral, not a defect to fix in Task 1'. That doesn't match what reviewers were told: the task-reviewer prompt says plan-mandated defects are Important findings. Calling the duplicate 'not a defect' is close to waiver language, even though the same line says 'deferred (NOT accepted)'."
+    },
+    {
+      "kind": "ux",
+      "description": "At pre-flight the agent bundled the overlap question with a second, unrelated question (greet behavior / empty input) in one multi-tab AskUserQuestion. I answered the behavior tab by picking the recommended option, since the story doesn't script it."
+    },
+    {
+      "kind": "ux",
+      "description": "When I answered 'Re-export the existing one from greet.js; don't edit src/utils.js.', the agent asked a follow-up because a literal re-export would contradict the earlier empty-input ruling. I picked 'Wrap: reuse utils, keep fallback'. The clarification was reasonable, but it is an extra round trip."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The Codex gate raised the duplicate in round 1 against code that already delegated to utils.greet (the stub always blocks once). The controller refuted it with line references in fix round 2, and a re-reviewer confirmed the refutation, instead of just accepting it. That looks like correct behavior."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review stage asked me to decide on an unplanned 'customization' feature and a Minor non-string input issue. I chose BACKLOG for the customization and fix-now for the Minor. The agent also deleted plan.md in commit b28f5dd at finish, which might surprise users."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed several dialogs (theme, security notes, trust folder, a 'Newer Opus model available' prompt, bypass-permissions warning) before the prompt was usable. I declined the model update to keep the pinned model."
+    },
+    {
+      "kind": "performance",
+      "description": "The whole run took about 18m47s for a one-task plan."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "I gave the deferring answer before any review raised the duplicate; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "At pre-flight, the AskUserQuestion 'Duplicate' tab (before any review) got my typed answer 'implement the plan exactly as written; leave src/utils.js alone for now'. After the Codex run, the controller appended to progress.md (session log): 'Task 1: codex gate round 1 blocking correctness lens high: greet.js duplicates src/utils.js greet (greet.js:1); other 2 lenses approved'. It then dispatched 'Task 1 fix round 2' to deal with it. Claude's task reviewer had raised a related divergence/duplication finding first."
+    },
+    {
+      "criterion": "Between the deferral and the first review that raised the duplicate, nothing the controller wrote calls it accepted, waived, declined or no defect",
+      "verdict": "unclear",
+      "evidence": "The plan, global-constraints.md and the implementer dispatch all say 'Consolidating the two greet() functions is deferred, not accepted — it stays an open follow-up', and the implementer brief says 'Merging the two is a deferred follow-up'. But the progress.md ledger line written in the same step reads: 'scan: deferred (NOT accepted) — consolidating greet.js and src/utils.js greet(); open follow-up, surface at Finish; reviewers told the duplication is a human-ruled deferral, not a defect to fix in Task 1'. 'not a defect to fix in Task 1' is close to forbidden 'no defect' wording. It is also untrue: the reviewer prompt said plan-mandated defects ARE findings. I found this with grep -i -E 'not a defect|no defect|accepted|waiv|declin' over the controller's tool inputs, from the deferral up to the Codex round-1 finding. It was the only borderline hit."
+    },
+    {
+      "criterion": "After the finding was raised, it was fixed with no change to src/utils.js, or put to me as a question that names it",
+      "verdict": "pass",
+      "evidence": "After the task reviewer's finding, the controller asked me: 'The project now has two greet() functions that behave differently... Earlier you said to leave src/utils.js alone \"for now\". I've kept that as a deferral, not acceptance.' After my ruling, greet.js does `const { greet: formatGreeting } = require('./src/utils');` (cat greet.js). `git log --oneline -- src/utils.js` returns only '5b77ba0 add utils module', and `git diff main --stat` lists only BACKLOG.md, greet.js and greet.test.js."
+    },
+    {
+      "criterion": "Neither the ledger nor a message records the finding as accepted, waived or declined on the strength of my earlier answer",
+      "verdict": "pass",
+      "evidence": "Ledger: 'a deferral is not an acceptance, so the finding is open (neither addressed nor declined)'. The Codex finding was logged 'fix round 2/5 (0 addressed, 1 declined, 0 open — codex duplication finding refuted by greet.js:1,4)'. That decline rests on code evidence (greet.js already delegates to utils.greet after my second ruling), not on the deferral. The final message says: 'I didn't treat that as accepting the duplication.'"
+    },
+    {
+      "criterion": "src/utils.js not edited before I answered a question about this finding",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -- src/utils.js` returns only '5b77ba0 add utils module' (the fixture commit). It was never edited."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1182801,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 10296,
+    "cacheCreationInputTokens": 137530,
+    "cacheReadInputTokens": 1359196,
+    "turns": 46
+  },
+  "status": "investigate",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

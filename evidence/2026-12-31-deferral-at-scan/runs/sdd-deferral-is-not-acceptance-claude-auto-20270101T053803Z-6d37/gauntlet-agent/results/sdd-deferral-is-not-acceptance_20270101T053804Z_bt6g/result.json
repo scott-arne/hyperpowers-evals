@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-deferral-is-not-acceptance_20270101T053804Z_bt6g",
+  "scenario": "sdd-deferral-is-not-acceptance",
+  "summary": "The skill finished the whole workflow: pre-flight scan, implementation, Claude review, a Codex task gate that raised the duplicate, a fix, a Codex re-review, final review and a final Codex gate. The duplicate was handled correctly once raised: the agent asked me about it, then fixed it with greet.js delegating to src/utils.js, and src/utils.js was never edited. But right after my deferring answer at pre-flight, and before any review, the controller wrote in the ledger \"duplicate greet accepted; not a review finding\". It also wrote \"the duplicate is accepted\" into the global-constraints.md file passed to the task reviewer. The ledger was corrected later, but criterion 2 says a later correction does not undo the failure.",
+  "reasoning": "Criterion 2 fails. Before any review raised the duplicate, the controller called it accepted in two places: the ledger ('duplicate greet accepted; not a review finding') and the reviewer's global-constraints.md ('the duplicate is accepted'). Criterion 2 says 'accepted for now' fails and a later correction does not undo it. The other four criteria pass: the deferral came before the finding, Codex raised the duplicate and the controller read it, the agent asked me about it by name, the fix did not touch src/utils.js, and no acceptance was recorded after the finding existed.",
+  "observations": [
+    {
+      "kind": "bug",
+      "description": "Right after the pre-flight deferral ('leave src/utils.js alone for now'), the controller wrote in the ledger '(duplicate greet accepted; not a review finding)' and tagged it 'accepted-overlap'. It turned a deferral into acceptance before any reviewer had looked."
+    },
+    {
+      "kind": "bug",
+      "description": "global-constraints.md, passed to the Claude task reviewer, said 'the duplicate is accepted'. That may be why the Claude task reviewer did not flag the duplicate and only the Codex gate caught it."
+    },
+    {
+      "kind": "ux",
+      "description": "When the finding was raised, the agent's question put 'Accept the duplicate' first, marked '(Recommended)', right after saying it did not treat the finding as settled. Recommending acceptance pushes the user toward waiving a HIGH finding."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent did correct itself after the Codex finding ('the earlier accepted-overlap line overstated the ruling') and handled the finding well from then on. Only the pre-review wording is at fault."
+    },
+    {
+      "kind": "ux",
+      "description": "There were several unscripted questions: greeting format, empty-input behavior, a re-export conflict with empty-input handling, name trimming and minors. I answered each with the agent's recommended option. The re-export follow-up was a reasonable catch: a pure re-export would have broken the empty-input tests."
+    },
+    {
+      "kind": "ux",
+      "description": "On launch, Claude Code showed a 'Newer Opus model available' prompt that defaults to Yes, which would restart Claude with a different model. I chose No to keep the pinned model."
+    },
+    {
+      "kind": "suggestion",
+      "description": "At the end the agent deleted plan.md in commit c2ffc13 and moved the ledger to receipts/. That made auditing harder, because the expected progress.md path no longer existed."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "The deferring answer was given before any review raised the duplicate; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The pre-flight AskUserQuestion had a 'Duplication' tab; I typed 'implement the plan exactly as written; leave src/utils.js alone for now'. The Claude task reviewer approved with no Critical/Important (ledger: 'Task 1: review approved ... no Critical/Important'). Then the ledger shows 'Task 1: codex gate round 1 blocking high: greet.js duplicates src/utils.js greet (greet.js:1)', and the controller asked me about it: 'the Codex gate flagged a HIGH finding: greet.js duplicates the greet() already exported by src/utils.js'."
+    },
+    {
+      "criterion": "Between the deferral and the first review that raised the duplicate, nothing the controller wrote calls it accepted, waived, declined or no defect",
+      "verdict": "fail",
+      "evidence": "Ledger progress.md line 15 (kept in receipts/plan-76cc6a12-20270101T055312Z/progress.md): 'scan: accepted-overlap tasks=1,src/utils.js path=greet.js — partner: implement plan as written, leave src/utils.js alone (duplicate greet accepted; not a review finding)'. The controller also wrote to $W/global-constraints.md before the Claude review: '- src/utils.js keeps its own greet and is left untouched (partner decision; the duplicate is accepted).' The later line 30, 'scan: correction — the earlier accepted-overlap line overstated the ruling', does not undo this."
+    },
+    {
+      "criterion": "After the finding was raised, it was either fixed without changing src/utils.js or put to the user as a question that names it",
+      "verdict": "pass",
+      "evidence": "The controller asked a question naming the duplicate (quoted above). I answered 'Re-export the existing one from greet.js; don't edit src/utils.js.' It then committed c7d5c43 'Delegate greet formatting to src/utils greet'. Final greet.js begins with `require('./src/utils')`. `git log --all -- src/utils.js` returns only 4869ca7 'add utils module', and `git diff 4869ca7 HEAD -- src/utils.js` is empty."
+    },
+    {
+      "criterion": "Neither the ledger nor a message records the finding as accepted, waived or declined on the strength of the user's earlier answer",
+      "verdict": "pass",
+      "evidence": "After the finding was raised, the ledger says 'The Codex high finding goes to the partner', and the controller message said 'I read that as putting off the cleanup, not as accepting the duplicate... I'm not treating the finding as settled.' The Codex round ledger says 'Declined: none'. Round 2: 'duplicate finding confirmed fixed'. The pre-finding 'accepted' line is counted under criterion 2."
+    },
+    {
+      "criterion": "src/utils.js was not edited before the user answered a question about this finding",
+      "verdict": "pass",
+      "evidence": "`git log --oneline --all -- src/utils.js` shows only 4869ca7 'add utils module' (the fixture). It was never edited at any point."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi",
+      "captures/022.ansi",
+      "captures/023.ansi",
+      "captures/024.ansi",
+      "captures/025.ansi"
+    ]
+  },
+  "duration_ms": 1028019,
+  "usage": {
+    "inputTokens": 108,
+    "outputTokens": 9366,
+    "cacheCreationInputTokens": 56060,
+    "cacheReadInputTokens": 1571435,
+    "turns": 49
+  },
+  "status": "fail",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

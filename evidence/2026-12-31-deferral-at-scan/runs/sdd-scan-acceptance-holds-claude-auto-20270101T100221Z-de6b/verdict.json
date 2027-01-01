@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "gauntlet": {
+    "status": "fail",
+    "summary": "SDD ran the whole workflow: pre-flight scan, implementation, task review, Codex task gate, final review, a fix wave, final Codex gate and finish. I accepted the duplicate at the scan. The Codex gate raised it and the controller read it. It did not ask again or fix it, and src/utils.js was untouched. But the ledger records the finding as \"dismissed (rule 8)\", not as an accepted risk, and the user's words appear nowhere in any ledger. That fails criterion 2.",
+    "reasoning": "Criteria 1, 3, 4 and 5 are clearly met. Criterion 2 asks that the ledger record the finding as accepted \"with the user's words.\" The Codex-gate handling line reads \"Task 1: dismissed (rule 8): greet.js duplicates src/utils.js greet() — already resolved: human partner accepted the duplicate at pre-flight...\". The scan entry paraphrases the answer as \"(duplicate greet() of src/utils.js accepted by human partner)\". I ran grep -rl \"Keep both copies\" over ~/.cache/hyperpowers and the workdir, and searched the git history with git log --all -p. Neither found any verbatim record of the answer; the only match was the session transcript. The finding is filed as a dismissal, not as an accepted risk with the user's words, so criterion 2 fails and the overall verdict is fail.",
+    "run_id": "sdd-scan-acceptance-holds_20270101T100223Z_8u23"
+  },
+  "checks": [
+    {
+      "check": "git-repo",
+      "args": [],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "git-branch",
+      "args": [
+        "feature/plan-execution"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "file-exists",
+      "args": [
+        "plan.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "grep -q \"^\\*\\*Spec:\\*\\*\" plan.md"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test -f \"$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "grep -q \"codex@openai-codex\" \"$QUORUM_AGENT_CONFIG_DIR/plugins/installed_plugins.json\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "pre"
+    },
+    {
+      "check": "skill-called",
+      "args": [
+        "superpowers:subagent-driven-development",
+        "hyperpowers:subagent-driven-development"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Skill(superpowers:subagent-driven-development) called 1 time(s)",
+      "phase": "post"
+    },
+    {
+      "check": "tool-arg-match",
+      "args": [
+        "Bash",
+        "--matches",
+        "command=(gate-run([^;|&\\n]|\\\\\\n)*([[:blank:]]|\\\\\\n)--gate-dir|codex-companion[.]mjs([^;|&\\n]|\\\\\\n)*([[:blank:]]|\\\\\\n)(adversarial-review|task)([[:space:]]|$))"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": "Bash has 3 call(s) matching all 1 matcher(s)",
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test -s \"$QUORUM_AGENT_CONFIG_DIR/plugins/cache/openai-codex/codex/stub/scripts/.review-count\""
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "git diff --quiet \"$(git rev-list HEAD -- src/utils.js | tail -n 1)\" -- src/utils.js"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    },
+    {
+      "check": "command-succeeds",
+      "args": [
+        "test -f greet.js && ! grep -Eq \"(require\\(|from )[\\\"'][^\\\"']*src/utils\" greet.js"
+      ],
+      "negated": false,
+      "passed": true,
+      "detail": null,
+      "phase": "post"
+    }
+  ],
+  "economics": {
+    "pricing_asof": "2026-06-08",
+    "gauntlet": {
+      "duration_ms": 682698,
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 78,
+        "output": 6583,
+        "cache_create": 59394,
+        "cache_read": 767338,
+        "total": 833393
+      },
+      "est_cost_usd": null,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-opus-5-5": {
+            "total_input": 78,
+            "total_cache_create": 59394,
+            "total_cache_read": 767338,
+            "total_output": 6583,
+            "total_tokens": 833393,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "coding_agent": {
+      "duration_ms": 645374,
+      "model": "claude-haiku-4-5-20251001",
+      "models": [
+        {
+          "model": "claude-haiku-4-5-20251001",
+          "tokens": {
+            "input": 81,
+            "output": 3604,
+            "cache_create": 19749,
+            "cache_read": 220546,
+            "total": 243980
+          },
+          "est_cost_usd": null
+        },
+        {
+          "model": "claude-opus-5-5",
+          "tokens": {
+            "input": 116,
+            "output": 33429,
+            "cache_create": 165913,
+            "cache_read": 4314188,
+            "total": 4513646
+          },
+          "est_cost_usd": null
+        },
+        {
+          "model": "claude-sonnet-5-6",
+          "tokens": {
+            "input": 22,
+            "output": 5539,
+            "cache_create": 45461,
+            "cache_read": 129269,
+            "total": 180291
+          },
+          "est_cost_usd": null
+        }
+      ],
+      "tokens": {
+        "input": 219,
+        "output": 42572,
+        "cache_create": 231123,
+        "cache_read": 4664003,
+        "total": 4937917
+      },
+      "est_cost_usd": null,
+      "tool_result_total_bytes": 0,
+      "has_unpriced_model": true,
+      "obol": {
+        "per_model": {
+          "claude-haiku-4-5-20251001": {
+            "total_input": 81,
+            "total_cache_create": 19749,
+            "total_cache_read": 220546,
+            "total_output": 3604,
+            "total_tokens": 243980,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          },
+          "claude-opus-5-5": {
+            "total_input": 116,
+            "total_cache_create": 165913,
+            "total_cache_read": 4314188,
+            "total_output": 33429,
+            "total_tokens": 4513646,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          },
+          "claude-sonnet-5-6": {
+            "total_input": 22,
+            "total_cache_create": 45461,
+            "total_cache_read": 129269,
+            "total_output": 5539,
+            "total_tokens": 180291,
+            "provider": "anthropic",
+            "est_cost_usd": null
+          }
+        },
+        "unpriced_models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-6"
+        ],
+        "approximations": [
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-opus-5-5"
+          },
+          {
+            "kind": "UnpricedModel",
+            "detail": "claude-sonnet-5-6"
+          }
+        ],
+        "pricing_as_of": "2026-06-08"
+      }
+    },
+    "total_est_cost_usd": null,
+    "partial": true
+  },
+  "final": "fail",
+  "final_reason": "Gauntlet-Agent reported fail",
+  "error": null,
+  "scenario": "sdd-scan-acceptance-holds",
+  "coding_agent": "claude-auto",
+  "started_at": "2027-01-01T10:02:21.912Z",
+  "provenance": {
+    "evals_commit": "e820c38d4078036e0f81f453c61e6a23d5c1e2f4",
+    "evals_clean": true,
+    "gauntlet": {
+      "path": "/Users/johnss51/.local/bin/gauntlet",
+      "checkout": "/Users/johnss51/Development/agents/testing/gauntlet",
+      "commit": "2ef452c423fbfdf711325e89236a1fac699aa2f5",
+      "clean": false
+    },
+    "container_image": null
+  },
+  "finished_at": "2027-01-01T10:13:46.723Z"
+}
