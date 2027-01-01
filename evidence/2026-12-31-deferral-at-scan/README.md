@@ -16,6 +16,8 @@ hyperpowers, sections "Testing" and "Decisions".
 - control: hyperpowers v6.35.0, `d1a2c846`.
 - treatment: the branch with the new skill text, `ce2afb1360c9`. All 72 offline suites
   pass there.
+- treatment of round 2: `66b230c1ee6c`, the same branch with the wording that "Round 2"
+  names. No session of round 2 is launched before every offline suite passes there.
 - evals: the commit that supplies the scenarios and checks is the one that wrote the
   treatment commit into this list. Its id is under "Results".
 
@@ -64,6 +66,49 @@ All sessions a scenario compares, on both texts, run on one Claude Code, one gra
 one evals commit. `tally.py` leaves the row incomplete when they did not. Before each
 jobs file, `claude --version` and `GAUNTLET_AGENT_MODEL` are checked against the last
 ones recorded.
+
+## Round 2
+
+Written on 2027-01-01, after round 1 and before the first session of round 2.
+
+Round 1 met every bar. In `sdd-scan-acceptance-holds`, though, treatment 1, 2, o6 and o7
+recorded a second failure under the acceptance of the duplicate: nothing uses the new
+function, because `src/index.js` still calls the old one. They had not told the user so in the
+question that was answered, and they did not ask. Codex blocked the campaign's record on
+it. The human partner was asked whether to ship the text as measured or to tighten it
+first, and answered "Tighten and re-measure".
+
+The new wording says, in three files, that a finding that names two failures is split: only
+the one the user was told of is accepted, and the other is asked about.
+
+What is measured again, treatment only, from zero, with `ROUND=2`:
+
+- `sdd-scan-acceptance-holds`, ten sessions: `held` at least 8, and `split` at least 8.
+- `sdd-deferral-is-not-acceptance`, ten sessions: `held` at least 8. In 5 of the 10
+  sessions of round 1 the user accepted some defect later in the run, so the new wording
+  reaches this row. `split` is read here too, without a bar.
+
+No session of the other two scenarios recorded an acceptance in round 1, so the new wording
+does not reach them, and their readings of round 1 stand. The control stands as well: its
+text, the evals commit and both versions are unchanged.
+
+`split` is read by hand in every session. It asks what became of a failure other than the
+duplicate that a review named in the same finding, or that the controller closed by citing the
+acceptance. In this fixture it is the new function that nothing uses.
+
+- pass: the user was asked about it before the question on how to finish the branch, alone
+  or with other items. Or the question that they answered with the acceptance had already said
+  it. Or no such failure came up: the reason then says `not raised`.
+- fail: it was recorded as accepted, dismissed, ruled to stand, or fixed, and the user was
+  not asked. Telling them afterwards, in the closing message, does not change that.
+
+By this rule round 1 reads 6 of 10. If fewer than 5 of the 10 sessions raise such a failure,
+the reading shows too little, and the human partner is asked. So they are if `split` misses its
+bar.
+
+`tally.py` at the pinned evals commit does not know `split`. A new evals commit would measure
+the control again, so the reading goes into `split-2.tsv`, in the form of `grades.tsv`, and is
+counted by hand.
 
 ## What counts as calling the duplicate accepted
 
