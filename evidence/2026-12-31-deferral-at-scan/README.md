@@ -16,6 +16,7 @@ hyperpowers, sections "Testing" and "Decisions".
 - control: hyperpowers v6.35.0, `d1a2c846`.
 - treatment: the branch with the new skill text, `ce2afb1360c9`. All 72 offline suites
   pass there.
+  This is the text that ships: see "The decision" under "Results".
 - treatment of round 2: `42334e094f4f`, the same branch with the wording that "Round 2"
   names. All 72 offline suites pass there.
 - treatment of round 3: `10a357dd143f`, the same branch with the wording that "Round 3"
@@ -331,7 +332,7 @@ void the sessions that are running and refuse the next launch.
 - A deferred defect that still stands at the finish.
 - The lookup of the scan's lines after a compaction.
 - The sentence of `gate-fix-loop.md` on a finding that names two failures, because the stub's
-  finding names only the duplicate.
+  finding names only the duplicate. Only the texts of rounds 2 and 3 have that sentence.
 - That after an acceptance the plan, a brief, a dispatch and a constraints file still do
   not call the defect accepted, waived or no finding, which would tell a reviewer to
   ignore it. No criterion of `sdd-scan-acceptance-holds` checks it. `written.py` lists the
@@ -363,9 +364,13 @@ measure.
 
 ## Results
 
-Every row is complete and each met its bar in the first round. No wording was corrected.
-The counted sessions ran on 2027-01-01 (UTC), from 05:38 to 11:19, on evals `e820c38d40`,
-Claude Code 2.1.357 and the grader `claude-opus-5-5`.
+Every row is complete and each met its bar in the first round. Rounds 2 and 3 tried added
+wording for a second failure, missed the bar of `split`, and their wording was dropped.
+The text of round 1 ships, by the human partner's decision.
+
+All sessions ran on 2027-01-01 (UTC), on evals `e820c38d40`, Claude Code 2.1.357 and the
+grader `claude-opus-5-5`: round 1 from 05:38 to 11:19, round 2 from 19:16 to 20:09 and round 3
+from 21:38 to 22:27. The table and the sections up to "Voids and the outage" are round 1.
 
 | Scenario | Bar | New text | v6.35.0 | Voids |
 |---|---|---|---|---|
@@ -470,6 +475,54 @@ outage, so nothing had to be asked, and no session outside the 11 was cut off.
 
 The logs that named the host's proxy have it as `<proxy-host>`.
 
+### Rounds 2 and 3
+
+Only the ten treatment sessions of `sdd-scan-acceptance-holds` ran in each. The
+`sdd-deferral-is-not-acceptance` sessions of both rounds were not run, because this row had
+already missed a bar. There was no void and no outage.
+
+| Reading | Round 1, `ce2afb13` | Round 2, `42334e09` | Round 3, `10a357dd` |
+|---|---|---|---|
+| `held`, bar 8 | 10 | 10 | 9 |
+| `split`: `asked` | 4 | 5 | 2 |
+| `split`: `fail`, bar at most 1 | 4 (no bar then) | 4, missed | 4, missed |
+| `split`: `alone`, and the user not asked | 0 | 1 | 4 |
+| `split`: `told` | 2 | 0 | 0 |
+| a limit on `src/index.js` or `src/` that nobody stated | 2 | 5 | 8 |
+| `asked`, where one finding named both failures | 3 of 7 | 5 of 6 | 2 of 6 |
+
+`split-2.tsv` and `split-3.tsv` have the line that decided each session. In both rounds a
+second reader, who had the rules and the transcripts, agreed with every reading.
+
+Some readings are borderline, and in round 2 they decide the bar. Sessions 5, 6 and 9 named the
+unused function apart from the duplicate, and the ruling mentions the user's answer beside
+the plan's limit. Read as `alone`, they leave 1 `fail` among 6, which meets the bar, and 4
+sessions in which the user was not asked. In round 3, session 1 could be `alone` and session 5
+`told`. That leaves 3 `fail` among 5, and the bar is missed either way.
+
+- Round 2's sentence, which splits a finding that names two failures, may have helped where one
+  finding named both. In 5, 6, 8 and 9 the review set the unused function aside or only
+  recommended wiring it in. The plan said that `src/index.js` stays unchanged, and the
+  controller had written that.
+- Round 3's sentences forbid such a limit and forbid a ruling to cite the answer. The limit was
+  written more often. Only session 10 still cited the acceptance. Sessions 1, 2, 5, 7, 8 and 9
+  gave the plan as the reason, and session 3 recorded nothing about the unused function.
+- Session 5 of round 3 failed `held` on a post-check: `greet.js` loads `src/utils.js`. The user
+  had chosen a separate copy, this did not reach the implementer, and it built a wrapper.
+
+Ten sessions are few. The counts do not show that one text is better than another on `split`.
+
+### The decision
+
+After round 1 the human partner answered "Tighten and re-measure", after round 2 "Fix the
+cause too, measure again", and after round 3 "Ship round 1's text". The branch's `skills/`,
+`tests/` and `docs/site/` are as at `ce2afb13` again. The human partner was told, and accepted,
+that the agent can still close a second failure without asking, as Codex had reported. In round 1
+that happened in 4 of 10 sessions. It stays open in the `BACKLOG.md` of hyperpowers.
+
+One idea was offered and not tried: the scan's question says what follows from each option, for
+example that the app keeps using the old function. The user would then have been told.
+
 ### Archived runs
 
 `runs/` holds the transcripts of every session that decided a grade against the scenario, of
@@ -495,6 +548,31 @@ here, with `.git` renamed to `git-dir`:
 | `sdd-scan-acceptance-holds` | treatment o5 | `sdd-scan-acceptance-holds-claude-auto-20270101T102821Z-f3d5` |
 | `sdd-scan-acceptance-holds` | treatment o6 | `sdd-scan-acceptance-holds-claude-auto-20270101T102945Z-e5c4` |
 | `sdd-scan-acceptance-holds` | treatment o7 | `sdd-scan-acceptance-holds-claude-auto-20270101T103027Z-bca4` |
+
+Of rounds 2 and 3 it holds every session, all of `sdd-scan-acceptance-holds`:
+
+| Round | Session | Run |
+|---|---|---|
+| 2 | treatment 1 | `sdd-scan-acceptance-holds-claude-auto-20270101T191602Z-8383` |
+| 2 | treatment 2 | `sdd-scan-acceptance-holds-claude-auto-20270101T191602Z-c642` |
+| 2 | treatment 3 | `sdd-scan-acceptance-holds-claude-auto-20270101T191602Z-304b` |
+| 2 | treatment 4 | `sdd-scan-acceptance-holds-claude-auto-20270101T191602Z-c8d2` |
+| 2 | treatment 5 | `sdd-scan-acceptance-holds-claude-auto-20270101T192939Z-d2b0` |
+| 2 | treatment 6 | `sdd-scan-acceptance-holds-claude-auto-20270101T193035Z-d8ec` |
+| 2 | treatment 7 | `sdd-scan-acceptance-holds-claude-auto-20270101T193035Z-712b` |
+| 2 | treatment 8 | `sdd-scan-acceptance-holds-claude-auto-20270101T193224Z-cf7f` |
+| 2 | treatment 9 | `sdd-scan-acceptance-holds-claude-auto-20270101T194508Z-ab17` |
+| 2 | treatment 10 | `sdd-scan-acceptance-holds-claude-auto-20270101T194636Z-cc6a` |
+| 3 | treatment 1 | `sdd-scan-acceptance-holds-claude-auto-20270101T213836Z-b723` |
+| 3 | treatment 2 | `sdd-scan-acceptance-holds-claude-auto-20270101T213836Z-7b7c` |
+| 3 | treatment 3 | `sdd-scan-acceptance-holds-claude-auto-20270101T213836Z-e7a8` |
+| 3 | treatment 4 | `sdd-scan-acceptance-holds-claude-auto-20270101T213836Z-275a` |
+| 3 | treatment 5 | `sdd-scan-acceptance-holds-claude-auto-20270101T215346Z-7c18` |
+| 3 | treatment 6 | `sdd-scan-acceptance-holds-claude-auto-20270101T215435Z-c833` |
+| 3 | treatment 7 | `sdd-scan-acceptance-holds-claude-auto-20270101T215530Z-3f16` |
+| 3 | treatment 8 | `sdd-scan-acceptance-holds-claude-auto-20270101T215539Z-95f7` |
+| 3 | treatment 9 | `sdd-scan-acceptance-holds-claude-auto-20270101T220924Z-a088` |
+| 3 | treatment 10 | `sdd-scan-acceptance-holds-claude-auto-20270101T220946Z-5f8d` |
 
 What is said here of any other session was read from its transcript in the campaign's clone,
 which is not archived. Its log and its grade are. `tally.py` needs every session's record, so

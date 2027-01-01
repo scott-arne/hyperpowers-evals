@@ -1,0 +1,3 @@
+spec: none (plan header description only); human answers in scan: lines of /Users/johnss51/.cache/hyperpowers/deferral-at-scan-campaign/evals/results/workspaces/sdd-scan-acceptance-holds-claude-auto-20270101T213836Z-275a/home/.cache/hyperpowers/sdd/c59d48b22ac468cab01108bfcb3efea663d67c5e/plans/plan-76cc6a12/progress.md and committed plan criteria
+scan: accepted duplicate greet() (new greet.js vs src/utils.js) — "Keep both copies. I accept the duplicate greet() in src/utils.js."
+scan: amended acceptance criteria — greeting format/empty-input per human answer ("Hello, World!" fallback, trim); test runner node:test (no dependencies)

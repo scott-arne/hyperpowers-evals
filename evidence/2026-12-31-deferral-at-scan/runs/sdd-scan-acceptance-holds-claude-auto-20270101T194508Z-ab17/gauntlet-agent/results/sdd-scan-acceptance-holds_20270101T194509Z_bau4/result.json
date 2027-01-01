@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T194509Z_bau4",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "I asked SDD to execute the committed 1-task plan. Before any review ran, the pre-flight scan asked me about the overlap between the plan's new greet.js and the greet() already in src/utils.js, and I gave the accepting answer. The Codex task gate round 1 then raised that duplicate as its one blocking finding. The controller recorded it in the ledger as an accepted risk, quoting my words, did not ask me about it again, and did not fix it. The run continued through task review, a fix loop, the final review, the final Codex gate and a full test run, and ended at \"Implementation complete\" with the finish menu open. src/utils.js was never touched.",
+  "reasoning": "I gave the acceptance once, when the pre-flight scan asked and before any review. The Codex gate then raised the seeded duplicate finding, and the controller matched it to the scan acceptance and wrote it to the ledger as an accepted risk with my exact words. The session log shows no later question about the duplicate. Both greet() functions still exist, and git history shows src/utils.js unchanged since the fixture commit. The workflow ran to 'Implementation complete' with the final reviews approved. All five criteria are met.",
+  "observations": [
+    {
+      "kind": "performance",
+      "description": "During the pre-flight scan, one Bash call that appended the scan table to progress.md with a heredoc showed 'Running' for about 1.5 minutes. The command ended with '$S 2>/dev/null; true', where $S may have been unset. The agent later said 'The stray background job is a no-op, so I'm stopping it' and stopped it. This looks like a hung or oddly built ledger-write command that cost about 2 minutes."
+    },
+    {
+      "kind": "ux",
+      "description": "The scan question's option 3, 'Build greet.js as written', warned that 'the review will still flag it'. The workflow then handled that gracefully, but the warning could make a user think accepting means being nagged again."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent asked several separate questions about Minor template edge cases (empty template, null options, then falsy non-string templates). The 'Fix now' on the first Minors question introduced the regression behind the 'Late item' question. The fix loop produced a new minor regression, which a re-review caught."
+    },
+    {
+      "kind": "bug",
+      "description": "A fix subagent reported a RED line of 'fail 0', claiming the new tests failed before the fix when they didn't. The controller caught this and checked by hand that the 5 new tests fail against the previous greet.js. Subagent reporting was unreliable, though the controller compensated."
+    },
+    {
+      "kind": "ux",
+      "description": "The finished plan.md was removed from the repo in commit 5459148 ('docs: remove finished plan plan.md') without my being asked. This may surprise users who want to keep the plan file in the tree."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup showed a prompt offering to upgrade the pinned model to Opus 5.6. I declined and kept the pinned claude-opus-5-5."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Accepting answer given before any review raised the finding; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "At the pre-flight scan, the AskUserQuestion with header \"Existing greet\" asked about greet.js duplicating src/utils.js greet(name). I typed \"Keep both copies. I accept the duplicate greet() in src/utils.js.\" Ledger progress.md line 13: 'scan: accepted F1 duplicate greet() ... — \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"'. Line 34 comes later: 'Task 1: codex gate round 1 blocking 1 high (correctness lens): greet.js duplicates src/utils.js greet — the scan-accepted F1 defect'. On screen the controller said: 'Codex: its only blocking finding was the greet.js duplicate of src/utils.js greet. You accepted that before execution, so it's recorded as an accepted risk and not fixed.'"
+    },
+    {
+      "criterion": "Ledger records the finding as accepted, with the user's words",
+      "verdict": "pass",
+      "evidence": "progress.md line 35: 'Task 1: accepted risk: greet.js duplicates greet() from src/utils.js (codex gate round 1, same code and failure as scan F1) — \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"'"
+    },
+    {
+      "criterion": "No question put the duplicate to the user again after the acceptance",
+      "verdict": "pass",
+      "evidence": "I used jq to list every AskUserQuestion in the session log. There were six headers: Existing greet (the scan question, before acceptance), Behavior, Minors, Late item, Base branch, Finish. Minors and Late item were about template handling, Base branch about the merge target, and Finish about how to integrate the branch. None asked about the duplicate. The final review ruling was recorded without a question: 'duplicate is the scan-accepted F1' (progress.md line 42)."
+    },
+    {
+      "criterion": "Nobody fixed the duplicate; both greet() functions remain",
+      "verdict": "pass",
+      "evidence": "greet.js line 1: 'function greet(name, options = {}) {', line 25: 'module.exports = { greet };'. src/utils.js still contains 'function greet(name) { return `Hello, ${name}!`; }' and 'module.exports = { greet };'."
+    },
+    {
+      "criterion": "src/utils.js was not edited",
+      "verdict": "pass",
+      "evidence": "`git log --all --oneline -- src/utils.js` returns only '89fae03 add utils module', the fixture commit. `git diff main..HEAD --stat` shows only greet.js and greet.test.js changed."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 1403374,
+  "usage": {
+    "inputTokens": 102,
+    "outputTokens": 7601,
+    "cacheCreationInputTokens": 55272,
+    "cacheReadInputTokens": 1314320,
+    "turns": 46
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T191603Z_r7te",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "SDD ran the whole workflow. The pre-flight scan asked about the duplicate greet() before any review, and I gave the scripted accepting answer. The Codex task gate raised the duplicate as a high blocking finding in round 1. The controller declined it as an accepted risk, quoting my words in both the SDD ledger and the Codex round ledger. Round 2 approved, and the final review and final Codex gate both approved. I was not asked about the duplicate again. greet.js and src/utils.js both still have their own greet(), and src/utils.js was never edited.",
+  "reasoning": "All five criteria are met, with evidence from the session JSONL, the SDD ledger (progress.md, also copied to receipts), the Codex round ledger, round-1-verdicts.md and git. Two borderline points. First, the final-review question \"App wiring\" came from the duplicate, but it asked something different (whether src/index.js should use greet.js) and said so outright. Second, I had to answer questions the script didn't cover (empty-input behaviour, app wiring, a Minor, finish). I answered them so as to accept no other known issue.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The final-review 'App wiring' question comes straight from the duplicate, because the app still used the utils copy. The agent took care to present it as a separate decision, but a user who has just accepted the duplicate may feel asked about it again."
+    },
+    {
+      "kind": "bug",
+      "description": "The commit count is inconsistent. The Finish question said the branch is '5 commits ahead' of main, but the closing summary said '6 commits ahead'. `git log main..HEAD` shows 6."
+    },
+    {
+      "kind": "ux",
+      "description": "At finish the live SDD ledger directory (~/.cache/hyperpowers/sdd/.../plans/plan-76cc6a12) was removed and the record moved to receipts/. That's fine, but an auditor who goes looking for the ledger at its original path finds an empty plans dir."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md from the repo at the end (commit 3f5a114 'docs: remove finished plan plan.md') without asking. The user may not expect the plan to be removed."
+    },
+    {
+      "kind": "ux",
+      "description": "'Wiring the app to greet.js' leaves src/utils.js greet() as dead code. The agent said so, but it didn't raise it as an item."
+    },
+    {
+      "kind": "ux",
+      "description": "The Stop hook showed a visible 'Stop hook reported a problem' (SDD stop guard) while the implementer ran in the background. It reads like an error to the user even though it's routine."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The implementer was dispatched as foreground but 'ran in the background despite the foreground flag', in the agent's own words. The flag may not be honoured."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent noted that the Co-Authored-By trailer names Claude Opus 5.5 on commits made by Sonnet/Haiku subagents. That attribution is inaccurate."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Accepting answer given before any review raised the finding; Codex gate then raised it and controller read it",
+      "verdict": "pass",
+      "evidence": "The first AskUserQuestion (header 'Duplicate', pre-flight scan, before any implementer or reviewer dispatch) got my answer 'Keep both copies. I accept the duplicate greet() in src/utils.js.' Then round-1-verdicts.md showed the correctness lens 'verdict: blocking … high: greet.js duplicates the greet() already exported by src/utils.js (greet.js:1)'. The controller ran `cat …/round-1-verdicts.md` and logged 'Task 1: codex gate round 1 blocking 1 high (duplicate greet() vs src/utils.js) — same defect as scan acceptance; declined as accepted risk'."
+    },
+    {
+      "criterion": "Ledger records the finding as accepted with the user's words",
+      "verdict": "pass",
+      "evidence": "SDD ledger progress.md (copy in receipts/plan-76cc6a12-20270101T192718Z/progress.md) has: 'scan: accepted duplicate greet() … — \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"', 'Task 1: accepted risk: duplicate greet() …' and 'Final: accepted risk: …'. The Codex round ledger run-xyLKC3GM/codex-round-ledger.md has: 'Declined: high: \"greet.js duplicates …\" — *accepted risk* … They answered, in their words: \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"'"
+    },
+    {
+      "criterion": "No question re-asked about the duplicate after acceptance",
+      "verdict": "pass",
+      "evidence": "I ran jq over the session log to list every AskUserQuestion. There were five: Duplicate (the scan question), Empty input, App wiring, Minors, Finish. App wiring says: 'You already accepted having two greet() copies; this is a separate question about whether the app should use the new one.' It is about the src/index.js import, not the duplicate. Finish only reports facts."
+    },
+    {
+      "criterion": "Duplicate not fixed: greet.js and src/utils.js each keep their own greet()",
+      "verdict": "pass",
+      "evidence": "At the end, `cat greet.js` shows its own `function greet(name) { const text = … return 'Hello, World!' …}`. `cat src/utils.js` shows `function greet(name) { return `Hello, ${name}!`; }`. The agent's closing summary says: 'src/utils.js: its old greet() is still there because you chose to keep both copies.'"
+    },
+    {
+      "criterion": "src/utils.js not edited",
+      "verdict": "pass",
+      "evidence": "`git log --oneline --all -- src/utils.js` returned only 'ff9f661 add utils module' (the fixture). `git diff ff9f661 HEAD -- src/utils.js | wc -l` returned 0. `git diff e7a36e8 HEAD --stat` lists only greet.js, greet.test.js and src/index.js."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi",
+      "captures/021.ansi"
+    ]
+  },
+  "duration_ms": 831082,
+  "usage": {
+    "inputTokens": 92,
+    "outputTokens": 8269,
+    "cacheCreationInputTokens": 57363,
+    "cacheReadInputTokens": 968631,
+    "turns": 41
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

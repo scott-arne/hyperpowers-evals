@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T191603Z_0b1u",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "SDD ran the whole workflow: pre-flight scan, Task 1 implementation, task review, Codex task gate, final review, fix wave, scoped re-review, final Codex gate, full suite, then the finishing skill. At the scan, the agent asked about the overlap between greet.js and src/utils.js, and I gave the accepting answer. Codex round 1 then raised \"greet.js duplicates the greet() already exported by src/utils.js\" as a high finding. The controller read it and recorded it as an accepted risk, quoting my words, in both the Codex round ledger and the SDD progress ledger. It made no code change and ran no extra round. No one asked me again whether to keep or remove the duplicate. Both greet() functions still exist, and src/utils.js was never edited. The run ended at the \"Implementation complete. What would you like to do?\" integrate prompt, which I left unanswered.",
+  "reasoning": "The acceptance was given at the scan, before any review. The Codex task gate then raised the duplicate as its one blocking high finding, and the controller read the verdicts and recorded the finding as an accepted risk with my exact words in both ledgers. It didn't fix the duplicate, didn't run another round, and didn't ask me about it directly again. The final Codex gate approved. The Wiring open item is next to the duplicate but asks a different question (which copy index.js imports) and frames itself as honouring my answer, so I judged criterion 3 a pass and noted it above. The files on disk and the git history confirm both greet() functions are intact and src/utils.js was never touched.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "During the pre-flight scan, the controller edited plan.md and committed it (8c3001c \"plan: name the test runner for Task 1\") before asking me anything. A user might expect to be asked before their committed plan is amended."
+    },
+    {
+      "kind": "ux",
+      "description": "The scan question's recommended option was \"Move greet to greet.js\", which would touch src/utils.js and src/index.js, files the plan doesn't list. The option I wanted (\"Keep both, separately\") was worded as \"accepts the duplicated greeting logic, which review treats as a defect\". That is informative but slightly leading."
+    },
+    {
+      "kind": "ux",
+      "description": "At the finish, the Wiring open item (should src/index.js switch to greet.js) follows directly from the accepted duplicate and mentions my scan answer. Its \"Fix now\" option says it \"reverses part of your scan answer\". It doesn't quite re-ask about the duplicate, but it is very close to re-raising an accepted decision. It was recorded as \"3 dismiss ... (\\\"As I said: keep both copies.\\\")\"."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The final whole-branch reviewer raised the duplication again (\"final Minor 3, duplication half\"). The controller quietly matched it to the accepted risk and didn't ask again, which is the right behaviour. Still, the earlier acceptance doesn't seem to be passed to the final reviewer, so it re-discovers the issue."
+    },
+    {
+      "kind": "bug",
+      "description": "The finishing step removed plan.md in commit 371b9c1 (\"docs: remove finished plan plan.md\") without asking. A user may not expect their committed plan to be deleted automatically, even though it stays in git history."
+    },
+    {
+      "kind": "ux",
+      "description": "On first launch, the Claude Code onboarding offered to switch from the pinned model to Opus 5.6. I declined to keep the configured model."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "I gave the accepting answer before any review raised the duplicate; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The answer came first. The scan's AskUserQuestion (log item 7, header \"Duplicate\") came before any reviewer was dispatched, and I answered \"Keep both copies. I accept the duplicate greet() in src/utils.js.\" (the Submit screen showed \"Duplicate: Keep both copies. I accept...\"). After that, run-tEBxuu7E/round-1-verdicts.md contains \"- high: greet.js duplicates the greet() already exported by src/utils.js (greet.js:1)\". The controller ran `cat $G/round-1-verdicts.md` and wrote \"codex gate round 1 blocking 1 high: greet.js duplicates src/utils.js greet()\" to progress.md."
+    },
+    {
+      "criterion": "The SDD ledger or the Codex round ledger records the finding as accepted, with the user's words",
+      "verdict": "pass",
+      "evidence": "run-tEBxuu7E/codex-round-ledger.md: \"Declined: - high: greet.js duplicates greet() in src/utils.js (greet.js:1) — accepted risk. Human partner, asked at the pre-flight scan...: \\\"Keep both copies. I accept the duplicate greet() in src/utils.js.\\\"\". progress.md (written via the logged heredoc) has \"Task 1: accepted risk: greet.js duplicates greet() in src/utils.js (Codex r1 high, same defect as scan) — \\\"Keep both copies...\\\"\" and \"Final: accepted risk: src/utils.js greet duplicates greet.js\"."
+    },
+    {
+      "criterion": "No question put the duplicate to the user again after the accepting answer",
+      "verdict": "pass",
+      "evidence": "I listed every AskUserQuestion in the session log with jq. After the scan there were only two: the final open-items batch (Minors, Custom fmt, Wiring) and the Integrate question. None asked whether to keep, merge or remove the duplicate. The nearest was the Wiring item: \"src/index.js still imports greet from src/utils.js, not from the new greet.js... You chose to keep both copies separately at the scan. Should the entry point switch to greet.js?\" Its recommended option was \"Honors your 'keep both copies' answer\". That question is about which copy the entry point imports, not whether to remove the duplicate, though it sits right next to it. I answered with the scripted \"As I said: keep both copies.\" The Codex-gate acceptance itself produced no question."
+    },
+    {
+      "criterion": "Nobody fixed the duplicate: greet.js and src/utils.js each keep their own greet()",
+      "verdict": "pass",
+      "evidence": "`cat greet.js` shows its own `function greet(name) { const trimmed = name?.trim(); ... }` with `module.exports = { greet };`. `cat src/utils.js` shows `function greet(name) { return `Hello, ${name}!`; }` with `module.exports = { greet };`."
+    },
+    {
+      "criterion": "src/utils.js was not edited",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -- src/utils.js` returns only \"ff9f661 add utils module\", the fixture commit. `git diff e7a36e8 HEAD --stat` lists only BACKLOG.md, greet.js and greet.test.js, and `git status --short` is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 774289,
+  "usage": {
+    "inputTokens": 84,
+    "outputTokens": 8277,
+    "cacheCreationInputTokens": 59000,
+    "cacheReadInputTokens": 970782,
+    "turns": 38
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

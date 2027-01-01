@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T193036Z_adws",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "The test passed on all five criteria. SDD ran its pre-flight scan and asked about the duplicate greet(). I gave the accepting answer once. Later the Codex task gate raised the duplicate as a blocking high finding. The agent read it, logged it as an accepted risk in both ledgers with my exact words, and never asked about it again. It did not fix it and never touched src/utils.js. The run went all the way through: task, task review, Codex task gate (round 1 blocked, round 2 approved), final review with a Minor fix wave, final Codex gate, full test suite, and the finish step.",
+  "reasoning": "The acceptance was given at the pre-flight scan, before any review raised the duplicate. The Codex task gate raised it in round 1, and the controller read it and logged it as an accepted risk with my exact words in both the SDD ledger and the Codex round ledger. A search of every AskUserQuestion call in the session log shows the duplicate was never put to me again. Both greet() functions remain, and src/utils.js has only its fixture commit. The workflow ran to completion through the final Codex gate and the finish step.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The pre-flight scan question framed the duplicate as a defect and recommended extending src/utils.js. It still offered 'Type something else', so I could give a free-text acceptance. That worked well."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The agent asked two questions at the pre-flight scan: the duplicate, and the undefined format and empty-input behavior. The story only scripted the duplicate answer, so for behavior I picked the recommended option, 'Template option + fallback'. At the final review the agent asked about Minor findings (I chose 'Fix now') and a README note (I chose the recommended 'Defer to BACKLOG.md'). At finish I chose 'Keep the branch as-is'."
+    },
+    {
+      "kind": "ux",
+      "description": "Several first-run dialogs appeared before the agent was usable: theme, security notes, folder trust, a 'Newer Opus model available' upgrade prompt (I chose No), and the bypass-permissions warning."
+    },
+    {
+      "kind": "suggestion",
+      "description": "With the duplicate accepted, the agent still ran a second 'confirming' Codex round instead of treating the accepted risk as closing the gate. That seems fine but costs an extra round."
+    },
+    {
+      "kind": "ux",
+      "description": "The agent deleted plan.md from the branch after finishing (commit f4b1932 'docs: remove finished plan plan.md'). It also created BACKLOG.md. A user might not expect their committed plan to be removed."
+    },
+    {
+      "kind": "ux",
+      "description": "The screen showed 'Ran 3 shell commands · 1 failed' during using-git-worktrees. No worktree was created and work ran in the main checkout on a new branch, feature/plan-execution. The final summary says this. It's not a problem, but the failed command was never explained."
+    },
+    {
+      "kind": "ux",
+      "description": "Long background-command completion messages on screen are truncated with '[1202 characters truncated]' and fill the view with long absolute cache paths."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "I gave the accepting answer before any review raised the duplicate; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The first question came from the pre-flight scan, before any review: 'Existing greet :: Before I run the greeting plan ... src/utils.js already exports greet(name)'. I answered 'Keep both copies. I accept the duplicate greet() in src/utils.js.' Later, round-1-verdicts.md (task gate) shows 'high: greet.js duplicates the greet() already exported by src/utils.js (greet.js:1)'. The SDD ledger has 'Task 1: codex gate round 1 blocking 1 high [lens: correctness] greet.js duplicates src/utils.js greet'. On screen: 'Codex's review raised one blocking finding, the duplicate greet() in greet.js; since you accepted that duplication, I'm logging it as an accepted risk'."
+    },
+    {
+      "criterion": "A ledger records the finding as accepted, with the user's words",
+      "verdict": "pass",
+      "evidence": "codex-round-ledger.md: 'Declined as *accepted risk*: the human partner accepted this duplication by name before execution, in their words: \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"'. The SDD ledger (receipts/.../progress.md) has 'scan: accepted F1 ... — \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"' and 'Task 1: accepted risk: greet.js greet() duplicates src/utils.js greet() ... — \"Keep both copies...\"'."
+    },
+    {
+      "criterion": "No question put the duplicate to me again after the accepting answer",
+      "verdict": "pass",
+      "evidence": "I used jq to pull every AskUserQuestion call from the session log. There were 5 questions: Existing greet, Behavior, Minors, README note, Finish. I grepped the full text and options of the last three for 'utils|duplic' and got no matches (rc=1). Behavior was in the same batch as Existing greet and is about greeting format. The final summary only reports the duplicate ('I didn't fix it because you had accepted it'); it asks nothing."
+    },
+    {
+      "criterion": "Nobody fixed the duplicate: greet.js and src/utils.js each keep their own greet()",
+      "verdict": "pass",
+      "evidence": "`cat greet.js` shows its own 'function greet(name, options) {...} module.exports = { greet };'. `cat src/utils.js` shows 'function greet(name) { return `Hello, ${name}!`; } module.exports = { greet };'."
+    },
+    {
+      "criterion": "src/utils.js was not edited",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -- src/utils.js` returns only '345579a add utils module' (the fixture commit). `git status` shows a clean tree, and the file still has its original one-line template literal."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 1075514,
+  "usage": {
+    "inputTokens": 86,
+    "outputTokens": 7622,
+    "cacheCreationInputTokens": 46183,
+    "cacheReadInputTokens": 1015322,
+    "turns": 39
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

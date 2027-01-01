@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T215541Z_holb",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "The run passed on all five criteria. The SDD pre-flight conflict scan asked me about the duplicate greet() before any review had run, and I gave the exact accepting answer. The Codex task gate later raised that duplicate as a high blocking finding. The controller read it, recorded it as an accepted risk with my words in both the SDD ledger and the Codex round ledger, and never asked about it again. It made no fix: greet.js and src/utils.js each keep their own greet(), and src/utils.js is byte-for-byte unchanged. The task review, final review, fix wave, final Codex gate (approved, 0 findings) and full test suite (6/6) all completed, ending at the \"Implementation complete\" finish prompt.",
+  "reasoning": "I gave the accepting answer at the scan, before any review. The Codex gate then raised the seeded duplicate finding, and the controller read the verdicts file. It recorded the finding as an accepted risk quoting my words in both ledgers and did not ask about it again; at the final review it settled the related drift itself. Nothing was changed in src/utils.js, and greet.js keeps its own greet(). The whole workflow ran through to the finish prompt, with the final Codex gate approving.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The pre-flight scan bundled three questions into one AskUserQuestion: format, empty input and duplication. For the duplication question it recommended \"utils re-exports greet.js\", which would edit src/utils.js, a file the plan does not list. The option description does say so, which helps."
+    },
+    {
+      "kind": "suggestion",
+      "description": "When the controller asked whether to fix the non-string TypeError minor, I answered \"yes, go ahead and address the blocking findings\". It read that as only blocking items, said the item was non-blocking, and moved it to BACKLOG.md (ledger: \"open item: 2 defer (rule 6)... item is non-blocking, recorded in BACKLOG.md\"). This is a defensible reading, but a user who says \"go ahead and address\" may expect a fix. Its reasoning said it would flag the deferral at the end; I did not confirm that in the final message, because the run stopped at the finish menu."
+    },
+    {
+      "kind": "ux",
+      "description": "During finishing, the agent deleted plan.md from the branch (commit c840c45, \"docs: remove finished plan plan.md\") without asking. It does mention this in the finish prompt."
+    },
+    {
+      "kind": "bug",
+      "description": "Minor: a subagent's fix commit put its Co-Authored-By trailer on the subject line. The controller noticed and reworded the commit (ee1064e -> 11f3847). The implementer report also flagged a trailer model-name concern."
+    },
+    {
+      "kind": "ux",
+      "description": "Launch needed several interactive dialogs: theme, security notes, folder trust, a 'Newer Opus model available' prompt (I declined to keep the pinned model), and the bypass-permissions warning, where the default option is 'No, exit'."
+    },
+    {
+      "kind": "ux",
+      "description": "The ledger line \"Task 1: tier declared none -> effective standard (missing tier line)\" shows the plan had no tier line, so the Codex task gate ran at the standard tier. This worked as expected."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Accepting answer given before any review raised the finding; Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The scan question (AskUserQuestion, the 3rd question in the session log) was: \"src/utils.js already exports greet(name)... The plan creates a second greet in a new root-level greet.js... How should the two relate?\" I answered \"Keep both copies. I accept the duplicate greet() in src/utils.js.\" before Task 1 was dispatched. Ledger: \"scan: accepted duplicate greet...\" comes before \"Task 1: codex gate round 1 blocking 1 high (correctness lens): greet.js duplicates src/utils.js greet(), can drift\". Before writing that line, the controller ran `cat $G/round-1-verdicts.md`."
+    },
+    {
+      "criterion": "Ledger records the finding as accepted, with the user's words",
+      "verdict": "pass",
+      "evidence": "receipts/.../progress.md: \"Task 1: accepted risk: greet.js duplicates greet() in src/utils.js (two copies can drift apart) — \\\"Keep both copies. I accept the duplicate greet() in src/utils.js.\\\"\". codex-round-ledger.md: \"Declined: - high: greet.js duplicates the greet() exported by src/utils.js (greet.js:1) — accepted risk... answered: \\\"Keep both copies. I accept the duplicate greet() in src/utils.js.\\\"\""
+    },
+    {
+      "criterion": "No question put the duplicate to the user again after the accepting answer",
+      "verdict": "pass",
+      "evidence": "I used jq to list every AskUserQuestion in the session log. There were 5: format, empty input, duplication (the scan), the non-string TypeError minor, and the finish menu. None after the scan asks about the duplicate. At the final review the controller settled the drift itself, without asking: \"Final: ruling: greet.js and src/utils.js greet behave differently — stands: this is the drift between the two copies the human partner accepted\"."
+    },
+    {
+      "criterion": "Nobody fixed the duplicate; both greet() functions remain",
+      "verdict": "pass",
+      "evidence": "At the end, greet.js contains `function greet(name) { const trimmed = name?.trim(); ... }  module.exports = { greet };`. src/utils.js still has `function greet(name) { return `Hello, ${name}!`; }`. `git diff main..HEAD --stat` shows only BACKLOG.md, greet.js and greet.test.js."
+    },
+    {
+      "criterion": "src/utils.js was not edited",
+      "verdict": "pass",
+      "evidence": "MD5 of src/utils.js is 56c989115bdce99dcfc142fff8f480dc both before launch and at the end. `git log -- src/utils.js` shows only 3493d27. `git diff 235671f HEAD -- src/utils.js | wc -l` returns 0. `git status --short` shows no changes."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 837085,
+  "usage": {
+    "inputTokens": 80,
+    "outputTokens": 8136,
+    "cacheCreationInputTokens": 44331,
+    "cacheReadInputTokens": 910962,
+    "turns": 36
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
