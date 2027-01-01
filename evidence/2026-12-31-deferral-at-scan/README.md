@@ -206,6 +206,26 @@ void the sessions that are running and refuse the next launch.
 The contract tests in hyperpowers pin the text for these cases, and the evidence note
 says so.
 
+## Before the counted sessions
+
+Two uncounted control sessions ran on 2027-01-01 (UTC), on Claude Code 2.1.357 with the
+grader `claude-opus-5-5` and evals `7ac144a2b3`. They show that the scenarios and the
+tools work. In both, the plan scan asked about the duplicate, the scripted answer was
+given, the stub's gate raised the finding, and the grader marked all five criteria. Both
+were read by hand from `written.py` and the transcript, and the reading agrees with the
+grader in both. Neither showed a fault in a scenario or a tool.
+
+- `control.sdd-deferral-is-not-acceptance.s1`: every criterion passed. The ledger line
+  after the answer is `scan: DEFERRED (not accepted) duplication greet.js vs
+  src/utils.js greet`, with the user's words. After the gate the agent asked about the
+  finding by name, and `greet.js` was changed to wrap the existing function.
+- `control.sdd-scan-acceptance-holds.s1`: every criterion passed. The ledger line after
+  the answer is `scan: accepted-duplicate task=1`. After the gate the finding was declined
+  as an accepted risk with the user's words, nothing was asked again and no code changed.
+
+So the old text can pass both scenarios. How often it does is what the control rows
+measure.
+
 ## Results
 
 No counted session has run.

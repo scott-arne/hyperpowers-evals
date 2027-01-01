@@ -45,7 +45,7 @@ Source: `evidence/2026-12-27-skip-review-cases/README.md`
 
 Both run a filter script that they have just written. With eight such scripts started at once, a new one took 1 to 4 seconds to start, which was almost all of the time `git status` took. A slow start of new scripts on this Mac is the likely cause, but 30 seconds was not reproduced. To settle: catch one hanging and sample `git` and the filter, or name an existing program as the filter so that no new file has to start.
 
-On 2026-12-28 the first test hung again in 2 of 4 full checks (`f26daf495d` and `44a884d71c`, the same part each time) and left one process behind. It passed 63 of 63 runs alone; 60 of those ran ten at a time and took about 2.3 seconds each. So load by itself does not reproduce it: look at the long test process it shares with 53 other files.
+On 2026-12-28 the first test hung again in 2 of 4 full checks (`f26daf495d` and `44a884d71c`, the same part each time) and left one process behind. It passed 63 of 63 runs alone; 60 of those ran ten at a time and took about 2.3 seconds each. So load by itself does not reproduce it: look at the long test process it shares with 53 other files. On 2026-12-31 it hung in both full checks (`eb5b985d67` and `7ac144a2b3`, the same part), and that part passed when rerun without the other two parts beside it. So it seems to take both the long process and the load.
 
 # 2026-12-28: the workspace scenarios' checks can misread rare shapes
 
