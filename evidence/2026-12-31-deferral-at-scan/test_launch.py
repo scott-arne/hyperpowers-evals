@@ -23,7 +23,11 @@ OTHER = "evidence/an-earlier-campaign/README.md"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 
 
-def wait_for(condition: str, check: Callable[[], object], seconds: float = 20) -> None:
+# Seconds. A backstop against a hang: under load each new stub script takes seconds to start.
+HANG_LIMIT = 60
+
+
+def wait_for(condition: str, check: Callable[[], object], seconds: float = HANG_LIMIT) -> None:
     """Poll until ``check()`` holds."""
     deadline = time.monotonic() + seconds
     while not check():
@@ -682,7 +686,7 @@ class Scheduling(LaunchTest):
                 launcher = self.start("control alpha 1", "control alpha 2", "control alpha 3")
                 wait_for("two sessions", lambda: len(list(self.live.iterdir())) == 2)
                 launcher.send_signal(sent)
-                launcher.communicate(timeout=20)
+                launcher.communicate(timeout=HANG_LIMIT)
                 self.assertEqual(launcher.returncode, 143)
                 self.assertEqual(list(self.live.iterdir()), [])
                 self.assertEqual(len(self.called()), 2)
@@ -703,7 +707,7 @@ class Scheduling(LaunchTest):
         )
         wait_for("two sessions", lambda: len(list(self.live.iterdir())) == 2)
         launcher.send_signal(signal.SIGINT)
-        launcher.communicate(timeout=20)
+        launcher.communicate(timeout=HANG_LIMIT)
         self.assertEqual(launcher.returncode, 143)
         self.assertEqual(list(self.live.iterdir()), [])
         self.assertEqual(len(self.called()), 2)
@@ -725,7 +729,7 @@ class Scheduling(LaunchTest):
         wait_for("the failure", lambda: ": its wrapper exited 137" in output.read_text())
         self.assertIsNone(launcher.poll())
         launcher.terminate()
-        launcher.communicate(timeout=20)
+        launcher.communicate(timeout=HANG_LIMIT)
         self.assertEqual(launcher.returncode, 143)
         self.assertEqual(list(self.live.iterdir()), [])
 
@@ -736,7 +740,7 @@ class Scheduling(LaunchTest):
         wait_for("the first read", lambda: list(self.live.iterdir()))
         self.assertEqual(self.log("control.alpha.1"), [])
         launcher.terminate()
-        launcher.communicate(timeout=20)
+        launcher.communicate(timeout=HANG_LIMIT)
         self.assertEqual(launcher.returncode, 143)
         self.assertEqual((self.called(), list(self.logs.iterdir())), ([], []))
 
@@ -747,11 +751,11 @@ class Scheduling(LaunchTest):
         second = self.start("control alpha 2", name="second")
         wait_for("the second session", lambda: len(list(self.live.iterdir())) == 2)
         first.terminate()
-        first.communicate(timeout=20)
+        first.communicate(timeout=HANG_LIMIT)
         self.assertIsNone(second.poll())
         self.assertEqual(len(list(self.live.iterdir())), 1)
         second.terminate()
-        second.communicate(timeout=20)
+        second.communicate(timeout=HANG_LIMIT)
         self.assertEqual(list(self.live.iterdir()), [])
 
 
