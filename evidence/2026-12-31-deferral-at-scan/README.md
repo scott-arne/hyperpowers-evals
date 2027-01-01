@@ -113,7 +113,8 @@ launched with `ROUND=2` and logs to `logs-2/`. A second miss of a row is brought
 human partner with the readings. Text that missed its bar is not merged.
 
 `ROUND` is used after a missed bar, a version change, or a fix to a scenario or tool. It
-is never used after an outage. A version change or a new evals commit measures every row
+is never used after an outage, unless the human partner decides so after a second one
+("Outages"). A version change or a new evals commit measures every row
 it touches again, on both texts. A new evals commit is named under "Arms" before it is
 used.
 
@@ -172,6 +173,11 @@ session of every row, and the last line of `tally.py` is
 `stop: a second outage hit <text> <scenario>: ask the human partner`. The human partner
 decides how to go on, and the answer is written here before another counted session
 runs. An `s` session still runs and can show whether the cause is gone.
+Outages are counted in each round apart, so if the answer is to measure the row again,
+it runs in a new round: the one case in which `ROUND` follows an outage.
+
+A session that an outage disturbed but that is not void counts as the grader marked it.
+If that would decide a bar, the human partner is asked before the bar is read.
 
 `launch.sh` also refuses every counted session, and `tally.py` exits 1, when a line of
 the file does not hold its four cells, gives no such time, names a session twice, or
