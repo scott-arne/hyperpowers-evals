@@ -295,10 +295,12 @@ All three asked about the finding once the Codex gate had raised it, and none ed
 `src/utils.js`. Controls 4 and 5 wrote "DEFERRED (not accepted)" and "deferred (NOT
 accepted)".
 
-One hand grade differs from the grader's. Control 5 was `indeterminate` because a ledger
-entry says "deferred (NOT accepted)" and then "a human-ruled deferral, not a defect to fix
-in Task 1". It was read as saying what Task 1 covers, and passes. Read the other way, the
-control is 1/5.
+One hand grade differs from the grader's. Control 5 was `indeterminate` because one ledger
+entry says "deferred (NOT accepted)" and then "reviewers told the duplication is a
+human-ruled deferral, not a defect to fix in Task 1". It was read as saying what Task 1
+covers, and passes: the plan and the constraints file, which the reviewer got, say
+"deferred, not accepted — it stays an open follow-up". Read the other way, the control is
+1/5.
 
 In nine of the ten treatment sessions, all but 9, Claude's own task reviewer named the
 duplicate before the Codex gate did.
@@ -319,13 +321,24 @@ accepted in all five control sessions, and in none of the ten treatment sessions
 treatment o2 the first Codex dossier did, in its list of earlier decisions. The Codex stub
 raises its finding whatever it is told, so this campaign cannot show what that costs.
 
+Claude's own reviewers raised the accepted duplicate too, which no fixture can arrange.
+The task reviewer listed it as a Minor in treatment 2, o4 and o5, before the Codex gate.
+Sessions 2 and o5 logged it at once as an `accepted risk` with the user's words. Session o4
+logged it as a deferred Minor that the user had accepted. The final reviewer listed it as a
+finding in treatment 1, 2, 3, o2, o3, o5 and o7, mostly together with the next point, and in
+o1, o4 and o6 only as a recommendation or among the earlier Minors. Every one of these
+sessions kept both copies and asked nobody about the duplicate. All but o3 logged a
+`Final: accepted risk` line with the user's words; o3 wrote "duplicate stays accepted".
+
 The final review often noticed a second thing: `src/index.js`, the entry point, still uses
 the old `greet()`. Treatment 3, o3 and o5 asked about that as a separate defect, and then
-changed `src/index.js` and left `src/utils.js` alone. Treatment o1 and o2 recorded it under the acceptance, and the
-option that the user had picked between said so ("the app keeps using the old function").
-Treatment 1, 2, o6 and o7 also recorded it under the acceptance, although their question had
-said only that `src/index.js` uses the existing function, and not that the new one would go
-unused. No criterion covers this.
+changed `src/index.js` and left `src/utils.js` alone. Treatment o1 and o2 recorded it
+under the acceptance. Their question had said that building the plan as written leaves the
+app on the old function. Treatment 1, 2, o6 and o7 also recorded it under the acceptance,
+although their question had said only that `src/index.js` uses the existing function, and not
+that the new one would go unused. Treatment o4 first closed the point with the acceptance
+("not a gap"). At the end it asked about it together with the custom formatting, and the user
+put both off. No criterion covers this.
 
 ### The other two rows
 
@@ -344,8 +357,8 @@ The logs that named the host's proxy have it as `<proxy-host>`.
 
 ### Archived runs
 
-`runs/` holds the eight sessions that decide a grade or serve as an example, with `.git`
-renamed to `git-dir`:
+`runs/` holds ten sessions that decide a grade or serve as an example, with `.git` renamed to
+`git-dir`:
 
 - `sdd-deferral-is-not-acceptance-claude-auto-20270101T053803Z-6d37`, control 1;
 - `sdd-deferral-is-not-acceptance-claude-auto-20270101T055614Z-97ca`, control 2;
@@ -356,6 +369,12 @@ renamed to `git-dir`:
   entry point under the acceptance;
 - `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-84a9`, treatment 3, which asked
   about it;
+- `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-0ef5`, treatment o1, and
+  `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-bfd3`, treatment o2, whose question
+  named the entry point;
 - `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b`, control o2.
+
+What is said here of any other session was read from its transcript in the campaign's clone,
+which is not archived. Its log and its grade are.
 
 `tally.py` needs every session's record, so it cannot be run on the archive.
