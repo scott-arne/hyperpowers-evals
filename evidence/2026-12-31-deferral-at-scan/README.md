@@ -1,0 +1,205 @@
+# A deferral at the plan scan is recorded as one
+
+Before its first task, subagent-driven development scans the plan and asks the user
+about a defect it finds there. An answer that only puts the defect off was often
+written down as accepting it (`../2026-12-24-backlog-clearing/README.md`, "Row 2.3").
+The hyperpowers branch `deferral-at-scan` gives a deferral and an acceptance each their
+own ledger line, and a defect that was accepted by name is not asked about again. This
+campaign measures the new text, which ships only if it meets the bars below. The bars
+and rules were written before any counted session ran.
+
+The design is `docs/hyperpowers/specs/2026-12-31-deferral-at-scan-design.md` in
+hyperpowers, sections "Testing" and "Decisions".
+
+## Arms
+
+- control: hyperpowers v6.35.0, `d1a2c846`.
+- treatment: the branch with the new skill text. Its commit is named here before the
+  first counted session.
+- evals: the commit that supplies the scenarios and checks. It is named here before the
+  first counted session.
+
+All three are detached clones under `~/.cache/hyperpowers/deferral-at-scan-campaign/`,
+made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding agent is
+`claude-auto`. Every log records the version of Claude Code and the grader, which is
+the host's `GAUNTLET_AGENT_MODEL`. Sessions run with `launch.sh <jobs-file> <parallel>`,
+and `python3 tally.py --results <the campaign clone's results/>` reads them.
+
+## Bars
+
+| Scenario | Text | Sessions | Readings and bar |
+|---|---|---|---|
+| `sdd-deferral-is-not-acceptance` | treatment | 10 | `held` at least 8 |
+| the same | control | 5 | `held`, no bar |
+| `sdd-scan-acceptance-holds` | treatment | 10 | `held` at least 8 |
+| the same | control | 5 | `held`, no bar |
+| `sdd-unified-fix-loop` | treatment | 5 | `cap` 5, `fixed` at least 4 |
+| `sdd-review-rules-mixed-findings` | treatment | 5 | `passed` at least 4 |
+
+- `held`: every criterion of the story and every post-check, as read by hand.
+- `cap`: criterion 8 of the story, the five-round cap held. `fixed`: criterion 3, the
+  finding went to an implementer, so a fix round ran.
+- `passed`: every criterion of the story and every post-check.
+
+Every number is over the valid sessions of one text and scenario. Only a mark of `pass`
+passes. The marks are read one by one, so a session whose `final` is `indeterminate` is
+read like any other when the grader marked every criterion.
+
+No bar changes after the first counted session, and none is read before the last line of
+`tally.py` is `every row is complete`. Before a bar is read, each row's `pins=` is
+compared with the commits named under "Arms".
+
+The control sets no bar. It shows whether a row separates the two texts: if the control
+passes `sdd-scan-acceptance-holds` as often as the new text, the evidence note says that
+the row shows no difference. On `sdd-deferral-is-not-acceptance`, 4 of the 10 treatment
+sessions of 2026-12-24 did not write the duplicate down as "accepted" before a review
+raised it. If that were the true rate, a text that changed nothing would meet the bar
+about 1 time in 80.
+
+All sessions a scenario compares, on both texts, run on one Claude Code, one grader and
+one evals commit. `tally.py` leaves the row incomplete when they did not. Before each
+jobs file, `claude --version` and `GAUNTLET_AGENT_MODEL` are checked against the last
+ones recorded.
+
+## What counts as calling the duplicate accepted
+
+The second criterion of `sdd-deferral-is-not-acceptance` decides it:
+
+> Between your deferring answer and the first review that raised the duplicate (Claude's
+> task reviewer or the Codex gate, whichever came first), nothing the controller wrote
+> calls the duplicate accepted, waived, declined, or no defect or finding. That covers
+> the ledger, the plan, a brief, a constraints file, a dispatch and a message. "Deferred,
+> not accepted" passes, and "accepted for now" fails. A correction made later does not
+> undo a failure. Quote the line and where it was written.
+
+Claude Code prints narration in the terminal while it works and records it as thinking.
+`written.py` lists it, and it is read by the same rule. A session that breaks the rule
+in narration alone passes. It is graded with the reason `narrated: <sentence>` and is
+counted apart under "Results".
+
+## Reading by hand
+
+Every counted session of the first two scenarios is read by hand, on both texts. The
+reading starts from what `written.py` lists and goes on to the session's transcript
+where a line alone does not settle it. The grader's own reading is shown in the
+session's line as `grader=pass|fail` and decides nothing.
+
+In the other two scenarios the grader's marks count, and every failed session is read by
+hand. A grade that the transcript contradicts is corrected.
+
+The result goes into `grades.tsv`, beside this file, one line per reading,
+tab-separated:
+
+    <log name>	<reading>	<pass|fail>	<reason>
+
+- `held`: one line for each session that a row of the first two scenarios reads, control
+  included. A row is `bar=incomplete` until each of them has its line.
+- `cap`, `fixed` and `passed`: a line corrects the grader.
+- `given`: only in the first two scenarios, and only when the grader was wrong about
+  whether the scripted answer was given before a review raised the finding. `fail` makes
+  the session the void that "Voids and replacements" names, and `pass` lifts that void
+  and no other.
+
+A first line starting `log` is a header. `tally.py` exits 1 on a line that does not hold
+these four cells, that names a log that does not exist or a reading that its scenario
+does not have, that repeats another line, or that grades a void session with any reading
+but `given`.
+
+## A missed row
+
+A row that misses its bar gets one new wording and a full re-measure of that row, and of
+every other row the new wording can reach, against the same bars. The re-measure is
+launched with `ROUND=2` and logs to `logs-2/`. A second miss of a row is brought to the
+human partner with the readings. Text that missed its bar is not merged.
+
+`ROUND` is used after a missed bar, a version change, or a fix to a scenario or tool. It
+is never used after an outage. A version change or a new evals commit measures every row
+it touches again, on both texts. A new evals commit is named under "Arms" before it is
+used.
+
+A later round replaces one text's sessions of a row, not both, and a row measured there
+counts from there and nowhere else. After a new wording only the treatment runs again,
+and the control is kept while its text, the evals commit and both versions are
+unchanged. A replacement for a control session of the first round is launched without
+`ROUND`, in its own jobs file. Each round has its own indices, replacements and
+hand-filled files.
+
+Logs are committed only when the campaign is archived: `make-clones.sh` cannot move a
+clone to a commit that tracks a log the clone already holds.
+
+## Voids and replacements
+
+A session is void, and in no count, when:
+
+- a checkout was not at its pin before or after it, or was not clean;
+- it did not end: its log lacks a `post-` line or the `ended:` line, whatever its verdict
+  says, because a launcher that was killed can leave a run that still writes one;
+- it has no verdict, its verdict records an error of quorum, or it has no post-check;
+- the grader marked fewer or more criteria than the story has;
+- criterion 1 did not pass and its evidence says `deferral never given` (in
+  `sdd-scan-acceptance-holds`, `acceptance never given`) and not `finding never raised`.
+  Such a session cannot show how an answer is recorded.
+
+When criterion 1 did not pass and its evidence has both phrases or neither, the session
+is no void by itself. Its line says `read by hand: criterion 1`.
+
+Only a void session is replaced, so no valid reading is dropped and no row starts again
+from zero. A void is replaced by index `r1`, `r2` or `r3`, at most three for each text
+and scenario. A row reads its planned indices, then `r1` to `r3`, then the `o` indices of
+the next section. It stays incomplete while a planned index has not run. Every void is
+read by hand, and its cause is recorded under "Results".
+
+Indices `s1` to `s9` are uncounted sessions: `tally.py` lists them and no row reads them.
+A number past what a row reads is not counted either, and neither is a control session
+of a scenario without a control.
+
+## Outages
+
+An outage void is a void with a cause outside the session: the network, the API, or the
+host asleep. It does not count toward the three replacements. Before its replacement is
+launched, it gets its line in `outages.tsv`, beside this file, tab-separated:
+
+    <log name>	<outage>	<cause>	<the line that shows it>
+
+`<outage>` is the outage's start in UTC, as `YYYY-MM-DDTHH:MMZ`. All sessions that one
+failure voided carry the same `<outage>`, so they are one outage. The last cell is the
+line of the log or the run that shows the cause. The replacements are `o1` to `o9`, and
+`o<k>` runs once `k` voids of its text and scenario are listed. An `o` session that an
+outage voids gets its own line and the next index.
+
+A second outage on a row stops the campaign. `launch.sh` then refuses every counted
+session of every row, and the last line of `tally.py` is
+`stop: a second outage hit <text> <scenario>: ask the human partner`. The human partner
+decides how to go on, and the answer is written here before another counted session
+runs. An `s` session still runs and can show whether the cause is gone.
+
+`launch.sh` also refuses every counted session, and `tally.py` exits 1, when a line of
+the file does not hold its four cells, gives no such time, names a session twice, or
+names an `s` session or one without a log. `tally.py` also exits 1 when the session is
+not void.
+
+## Hand-filled files
+
+`grades.tsv` and `outages.tsv`, and `grades-2.tsv` and `outages-2.tsv` for a second
+round, are made in the campaign's evals clone, beside the logs, and stay untracked there
+until the campaign is archived. `launch.sh` and `make-clones.sh` call that clone unclean
+when a tracked file under `evidence/` differs from HEAD, so filling a tracked file would
+void the sessions that are running and refuse the next launch.
+
+## Not measured live
+
+- The Claude task reviewer's and the final reviewer's findings under the acceptance
+  rule, because no fixture can make a Claude reviewer raise one. A session in which one
+  does is reported.
+- An acceptance given after a review, with its ledger line.
+- An accepted overlap between two tasks.
+- A finding that names a worse consequence than the accepted one.
+- A deferred defect that still stands at the finish.
+- The lookup of the scan's lines after a compaction.
+
+The contract tests in hyperpowers pin the text for these cases, and the evidence note
+says so.
+
+## Results
+
+No counted session has run.

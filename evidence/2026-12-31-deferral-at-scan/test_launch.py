@@ -15,6 +15,8 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 
+import tally
+
 HERE = Path(__file__).resolve().parent
 NAME = HERE.name
 OTHER = "evidence/an-earlier-campaign/README.md"
@@ -506,6 +508,9 @@ class Refusals(LaunchTest):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(f"{name} moved during control alpha 1", result.stdout)
                 self.assertIn(f"pre-{name}: {self.pins[name]} clean=yes", self.log("control.alpha.1"))
+                results = self.evals / "results"
+                results.mkdir(exist_ok=True)
+                self.assertIn(f"void: {name} moved", "\n".join(tally.report([self.logs], results)))
 
     def test_a_refused_session_can_run_later(self) -> None:
         sha, self.pins["evals"] = self.pins["evals"], "0" * 40
