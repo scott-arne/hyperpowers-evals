@@ -75,6 +75,7 @@ check_outages() {
   local file="outages${ROUND:+-$ROUND}.tsv"
   reason="$(python3 -I -c '
 import os, re, sys
+from datetime import datetime
 
 path, logs, file, arm, scen, index = sys.argv[1:]
 
@@ -82,6 +83,15 @@ path, logs, file, arm, scen, index = sys.argv[1:]
 def refuse(why):
     print(why)
     sys.exit(0)
+
+
+# strptime alone also takes 2026-1-1T1:1Z, so the time must print back the same.
+def is_start(text):
+    try:
+        start = datetime.strptime(text, "%Y-%m-%dT%H:%MZ")
+    except ValueError:
+        return False
+    return start.isoformat(timespec="minutes") + "Z" == text
 
 
 lines = []
@@ -106,7 +116,7 @@ for number, line in enumerate(lines, 1):
     session = re.fullmatch(r"((?:control|treatment)\.[a-z0-9-]+)\.(?:[1-9]|10|r[1-3]|o[1-9])", log)
     if not session:
         refuse(f"{where} {cells[0]} is not the log of a counted session")
-    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\dZ", outage):
+    if not is_start(outage):
         refuse(f"{where} {outage} is not an outage start, YYYY-MM-DDTHH:MMZ")
     if not os.path.isfile(os.path.join(logs, f"{log}.log")):
         refuse(f"{where} there is no log {log}.log in {logs}")

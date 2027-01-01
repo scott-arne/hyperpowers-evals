@@ -333,6 +333,22 @@ class Outages(LaunchTest):
                 self.assertIn(what, result.stdout)
         self.assertEqual(self.launch("control alpha s1").returncode, 0)
 
+    def test_an_outage_that_is_no_exact_time_is_refused(self) -> None:
+        self.write_log("treatment.alpha.1")
+        for outage in (
+            "2026-13-01T00:30Z",
+            "2026-02-29T00:30Z",
+            "2026-12-31T24:00Z",
+            "2026-12-31T00:60Z",
+            "2026-99-99T99:99Z",
+            "2026-1-1T1:1Z",
+            "2026-12-31t00:30z",
+        ):
+            with self.subTest(outage):
+                self.write_outages(f"treatment.alpha.1\t{outage}\tAPI\toverloaded")
+                reason = f"outages.tsv line 2: {outage} is not an outage start, YYYY-MM-DDTHH:MMZ"
+                self.assert_refused(self.launch("control alpha 1"), reason)
+
     def test_outages_that_cannot_be_read_refuse_a_counted_session(self) -> None:
         (self.evidence / "outages.tsv").mkdir()
         self.assert_refused(self.launch("control alpha 1"), "cannot read outages.tsv")
