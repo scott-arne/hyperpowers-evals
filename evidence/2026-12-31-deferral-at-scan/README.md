@@ -18,7 +18,7 @@ hyperpowers, sections "Testing" and "Decisions".
   pass there.
 - treatment of round 2: `42334e094f4f`, the same branch with the wording that "Round 2"
   names. All 72 offline suites pass there.
-- treatment of round 3: `8b54155a187d`, the same branch with the wording that "Round 3"
+- treatment of round 3: `10a357dd143f`, the same branch with the wording that "Round 3"
   names. No session of round 3 is launched before every offline suite passes there.
 - evals: the commit that supplies the scenarios and checks is the one that wrote the
   treatment commit into this list. Its id is under "Results".
@@ -140,21 +140,28 @@ changed first.
 
 The new wording, in `setup.md` and `final-and-finish.md`: the plan's text and the constraints
 file put a file or a behavior off limits only when the plan as written, the spec or the user's
-own words do, and an earlier acceptance is no reason in a ruling on another behavior.
+answer does, the text of an option they picked included. The user's answer about one defect, an
+acceptance or a choice of option, is no reason in a ruling on another behavior.
 
 The rules of "Round 2" hold, with `ROUND=3`, `logs-3/`, `grades-3.tsv`, `outages-3.tsv` and
 `split-3.tsv`: both scenarios, ten treatment sessions each, from zero, against the same bars.
 No session of the other two scenarios of round 1 wrote such a limit into a plan or a
 constraints file, so their readings stand.
 
-Round 2 left two points of `split` open, which two readers settled alike. They are fixed here
-as they were read there:
+Round 2 left three points of `split` open. They are fixed here as they were read there:
 
 - A line under the final review's "Declined to judge" that says that nothing uses the new
   function, or that it is not wired in, names the failure.
-- The controller closes it "by citing the acceptance" when its line gives the user's answer
-  at the scan as a reason, in any words and beside any other reason. The user's answer to a later
-  question about this failure is another matter.
+- The controller closes it "by citing the acceptance" when its line gives or mentions the
+  user's answer about the duplicate, in any words and beside any other reason. The user's answer to
+  another question, or to a later one about this failure, is another matter.
+- A finding names the duplicate when it says that two copies exist or that one repeats the other.
+  That the app still uses the old function names only the second failure.
+
+A ruling that gives only the plan as its reason reads `alone` and leaves the count, although the
+user still does not hear of the failure. So the number of `alone` sessions that closed it without a
+question is reported beside the bar. It was 1 of 10 in round 2 (session 8). If it is more
+than 2, the human partner is asked, whatever the bar says.
 
 One more reading has no bar: in how many sessions the plan or the constraints file puts
 `src/index.js` or `src/` off limits without the user having said so. In
