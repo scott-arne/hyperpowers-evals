@@ -1,0 +1,464 @@
+### 4. The fix loop
+
+Part of [SKILL.md](SKILL.md); the rules there hold in this step.
+
+The loop triggers when the review reports spec ❌, any Critical or Important
+finding, a ⚠️ item you confirmed as a real gap, or a blocking finding from
+the per-task Codex gate in [review-and-complete.md](review-and-complete.md).
+Before it starts, the default rules below decide every finding of a task
+review, scoped re-review or per-task Codex gate, reviewer-labelled Minors
+and an approving review's notes included, the first matching rule deciding;
+the loop runs for the findings they send to it.
+
+Task-reviewer findings are claims too. The fixing implementer verifies
+each finding against the code before fixing it
+(hyperpowers:receiving-code-review); a finding is declined only as
+refuted or corrected with file:line evidence, which the controller
+records in the ledger; a confirmed finding is fixed or carried open; a
+finding nobody can settle stays open and counts against the round cap.
+
+Before the loop starts, each finding is routed:
+
+- A finding your human partner has already answered. Before you route any
+  finding, look for their answer:
+  `grep -E '^(scan: (accepted|deferred) |(Task [0-9]+|Final): accepted risk: )' <workspace>/progress.md`.
+  When a `scan: accepted` or `accepted risk` line answers the same defect, it
+  is an accepted risk: do not ask about it and do not fix it. A
+  `scan: deferred` line accepts nothing: the finding goes on to the routes
+  after this one, and when its fix would go against that answer, ask.
+  **The same defect:** it cites the same code and the same failure as the one
+  your human partner was asked about. A finding with another failure, with a
+  consequence worse than the one they were told of, or one you are not sure
+  of, is asked.
+- A finding your human partner accepts, at the scan or in answer to a
+  question asked here, does not enter the loop. Append
+  `Task <N>: accepted risk: <finding> — "<their words>"`.
+- A finding labeled plan-mandated — or any finding that conflicts with what
+  the plan's text requires — is your human partner's decision: present the
+  finding and the plan text beside it and ask which governs. Do not dismiss
+  the finding because the plan mandates it, and do not dispatch a fix that
+  contradicts the plan without asking.
+- Every other finding is decided by the ten default rules in [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md)
+  ("Deciding by the Default Rules"), unless your human partner's
+  instructions say otherwise. The first rule that matches decides it, and
+  each decision is a ledger line written as it is made. Rules 1 to 4 apply to every finding:
+  - Rule 1 (an unrelated critical): ask your human partner, with a recommendation, the impact of the choice and the cost of not fixing.
+  - Rule 2 (a later task resolves it): dismiss it with a ledger line naming the task,
+    `Task <N>: dismissed (rule 2): <one-liner> — Task <M> resolves it`.
+  - Rule 3 (a related critical): the finding enters the loop as a fix.
+  - Rule 4 (a trivial fix): the controller makes it as the de-minimis fix below, within its bounds, with no extra review round.
+
+  A finding a reviewer labels Minor (a Codex medium or low note among them)
+  that rules 1 to 4 do not decide joins the Minors bucket (rule 6): record
+  it in the progress ledger as you go (`Task <N>: minor (deferred): <one-liner>`),
+  and point the final whole-branch review at that list so it can triage
+  which must be fixed before merge. A roll-up nobody reads is a silent
+  discard. It never reaches rule 5, so rule 5 never pulls a Minor into the
+  loop. Every other finding continues down the rules from rule 5, in rule order:
+  - Rule 5 (a fix you recommend): the finding enters the loop as a fix.
+    Rule 5's recommendation is yours, not the reviewer's "how to fix".
+  - Rule 6 (the Minor rules, the round-two rule among them): record it as `Task <N>: minor (deferred): <one-liner>`,
+    as for a reviewer-labelled Minor. It never enters the loop.
+  - Rule 7 (unused code or text): the finding enters the loop as a fix.
+  - Rule 8 (already resolved): dismiss it,
+    `Task <N>: dismissed (rule <k>): <one-liner> — <reason>`.
+  - Rule 9 (cosmetic): a fix when it affects the user; otherwise dismiss it, as for rule 8.
+  - Rule 10 (good practice): a fix when you agree; otherwise ask, as for rule 1. A finding no rule decides is asked too.
+
+An approving review or gate stays approving: a rule-4 fix of one of its
+notes is made and committed before the next step, and before you append
+that review's `approved` line or that gate round's `approved` line, so the
+approved head, and the completion range `done` records from it, include the
+fix; its other notes are deferred Minors, apart from one rule 1 or 2
+decides (asked or dismissed as above). It opens no fix round. The one exception is a note rule 3 decides,
+one you judge a related critical: it enters the loop as a fix, as the
+routing above sends it.
+
+The findings the rules send to the loop enter it — the Claude task
+reviewer's and the per-task Codex gate's alike. When they send none, the
+task goes on as after an approving review. They share
+the five-round cap SKILL.md sets. A fix round is one fix dispatch — or one
+controller-applied de-minimis fix — plus one scoped re-review.
+
+**Rounds 1-3 — the same model, carrying the task's record.** Where the Agent
+tool offers `run_in_background` (Claude Code outside fork mode), dispatch a
+fresh implementer in the foreground (`run_in_background: false`) with the
+brief path, the report-file path, and the open findings verbatim, on the
+original implementer's model (the `model` in its ledger identity line);
+tell it a prior implementer did the
+task and the report file records what it did and tried. A foreground
+dispatch keeps your turn open until the fix returns, so a fix round on
+Claude Code dispatches a fresh foreground implementer; a SendMessage resume
+is for harnesses without the option, Claude Code's fork mode among them. On
+those harnesses, resume the original
+implementer with the findings verbatim: its context is intact. If the
+harness cannot message a live subagent either, dispatch a fresh implementer
+with the brief path, the report-file path, and the findings; the report file
+is the persistent memory either way.
+
+**In lane mode**
+(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),
+this paragraph does not cover an integration round, which the
+integration paragraph below defines. Every round's dispatch, the takeover's
+included, is a later dispatch of the lane, made as [lanes.md](lanes.md)
+says (its `dispatch fix` line first, the description `Task <N> fix`), with
+the "The lane's worktree" paragraph of
+[implementer-prompt.md](implementer-prompt.md)'s lane block. The
+round's scoped re-review packages lane heads: FIX_BASE is the head the
+previous review saw, and HEAD the round's `head=`.
+
+**Rounds 4-5 — dispatch a fresh takeover implementer on a more capable
+model** (per [Model Selection](SKILL.md#model-selection)), with the brief path, the report-file path,
+the open findings, and this framing: "A prior implementer attempted this
+task [N] times; you own it now. Read the report file for what was tried." A
+loop that survives three rounds usually means the same model cannot see
+its own problem: the takeover brings a more capable one.
+
+**Every round, either way:** the implementer fixes, re-runs the tests
+covering the amended code, appends its fix report to the same report file,
+and returns the short contract. Before re-dispatching the reviewer, confirm
+the fix report contains the covering tests, the command run, and the
+output; dispatch the re-review once all three are present. That
+precondition covers the findings the round fixed; a round that declines
+every finding is defined below. Name the covering test files in the fix
+message — a one-line fix does not need the whole suite. The per-task loop
+gives a fix round to an implementer rather than a fixer, so it uses
+[fix-subagent-prompt.md](fix-subagent-prompt.md) only for a lane's
+integration round (below) — that template belongs to the final review's one
+fix wave.
+
+**The re-review is scoped.** Run `scripts/review-package PLAN_FILE FIX_BASE HEAD`
+where FIX_BASE is the head the previous review saw, and dispatch
+[re-review-prompt.md](re-review-prompt.md) with the findings list, the
+brief, the report file, and the printed diff path. The re-reviewer verdicts
+each finding ADDRESSED, NOT ADDRESSED, or DECLINED — a refuted or corrected
+finding whose file:line evidence the re-reviewer has confirmed; an unconfirmed
+decline stays NOT ADDRESSED — and flags new breakage in the fix diff only. The
+controller records each DECLINED finding in the ledger with its evidence. New
+Critical/Important breakage in the fix diff joins the open findings list.
+Out-of-scope observations are decided as reviewer-labelled Minors are
+above: rules 1 to 4 first, the rest to the ledger as deferred minors —
+rule 5 never extends the loop for them. Every round in this loop ends with the scoped re-review —
+never a full task-reviewer re-run, whatever the finding's origin. Append the `Task <N>: review ...`
+line (SKILL.md's ledger lines) after the round's `fix round` line, so the
+newest line tells a resumed session whether the round left findings open.
+
+**A round that declines every finding changes no code.** There is no fix
+diff and no covering test to confirm; the implementer's report is the
+artifact, carrying for each finding the refuted or corrected evidence at
+file:line. Skip `scripts/review-package` for that round — its range is
+empty — and dispatch the scoped re-review with the findings list, the brief,
+the report, and the previous review's package path, so the re-reviewer
+verdicts each finding DECLINED or NOT ADDRESSED from the evidence alone. The
+covering-tests precondition applies only to findings that were fixed. Record
+the round as `(0 addressed, <Y> declined, <Z> open)`; a NOT ADDRESSED verdict
+keeps that finding open and the round counts toward the cap as usual.
+
+A task whose newest line is a `fix round` line, or a blocking `review`
+line after one, is mid-loop: resume the loop at the next round; a round
+whose `review` line approves goes on to the gate.
+
+**After each round,** append to the ledger:
+`Task <N>: fix round <R>/5 (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>)`
+In lane mode the line ends with the lane head, taken as
+[lanes.md](lanes.md) says ("The lane head"):
+`Task <N>: fix round <R>/5 (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>) head=<sha>`;
+a round with no commit carries no `head=`.
+
+One narrow exception to the controller rule in SKILL.md: a fix fully specified by the finding itself — exact file, exact
+lines, exact replacement, no judgment left — touching at most 3 lines in
+one file with no new logic, may be controller-applied — one finding per
+reach; a round holding two such findings is not de minimis. The exception
+waives nothing else: it consumes a fix round and ends in the same scoped
+re-review; the controller applies the edit and runs the fix's covering
+command FIRST — a failure means the fix was not de minimis: revert the
+edit, spend no round, and go back to the round's own rule — then commits
+the verified fix (the re-review packages committed diffs — an
+uncommitted fix hands it nothing) and appends the fix report — the
+command, its output, and a diff summary — to the task's report file
+itself, exactly as an implementer would. Its ledger line keeps the
+fix-round schema with the marker inside it:
+`Task <N>: fix round <R>/5 controller-applied (de minimis) (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>)`.
+Reaching for it twice in the same task means the findings are not de
+minimis — go back to the round's own rule: hand the findings to an
+implementer at rounds 1-3, dispatch the takeover at rounds 4-5.
+
+**A trivial finding (rule 4)** — one whose fix alters no behaviour: a typo,
+a name, a comment, a docstring, a log message — a reviewer-labelled Minor
+or not, is controller-applied as this de-minimis fix, before the loop
+starts (after an approving review or gate, before the next step), within
+the same bounds: fully
+specified by the finding, at most 3 lines in one file, no new logic. What
+rule 4 drops is only the extra review round: it spends no fix round and gets
+no scoped re-review. Each rule-4 finding is its own reach, so several
+separate ones may each be applied; the rule against reaching for it twice
+counts the fix rounds above. A trivial finding beyond those bounds enters
+the loop as a fix only if it would enter the loop anyway (spec ❌, a
+Critical or Important finding, a ⚠️ gap you confirmed, a blocking Codex
+finding); a reviewer-labelled Minor, a note of an approving review or gate,
+or an out-of-scope observation beyond those bounds joins the Minors bucket
+instead (`Task <N>: minor (deferred): <one-liner>`), so it never opens or
+extends a fix round. The rest holds: the covering command runs FIRST
+(a failure means the fix altered behaviour: revert it, and route the
+finding as one beyond the bounds), then the commit and the fix report in the task's
+report file, and the ledger line
+`Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7>`.
+
+**In lane mode**
+(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),
+a de-minimis or rule-4 fix, its covering command and its commit run in
+the lane's worktree ([lanes.md](lanes.md)), and its ledger line ends with `head=<sha>`, the head after the controller's
+commit in the lane's worktree: the de-minimis round line as the fix round
+line above, and the rule-4 line as
+`Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7> head=<sha>`.
+
+When the re-review leaves no finding open, go to the per-task Codex gate in [review-and-complete.md](review-and-complete.md), or, for an effective-low task or one whose gate your human partner told you to skip, to step 5 there, at the spent cap too.
+
+**An integration fix round (lane mode).** A task whose newest line is a
+`merge conflict` line (`newest=conflict`) gets an integration fix round:
+[lanes.md](lanes.md) ("Merging") says what it does. It is a fix round like
+the others: it takes the next round number under the shared cap (at the
+spent cap, the breaker below), on the model that round number gives above.
+Compose its dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md)
+with its lane block, the conflict as its one finding and, as its scope, the
+rule in that block: the paths `git diff --name-only --diff-filter=U` lists
+in the lane's worktree after the round merges the current feature head. The
+fixer's merge makes those paths known, so you do not compute them.
+Send it after the line
+`Task <N>: dispatch integration report=<report file>`. Its `fix round` line
+carries `head=<sha>`, and its scoped re-review packages the lane head
+`merge` refused (FIX_BASE) to that new head. Tell the re-reviewer that the
+commits merged in from the feature branch are already approved and out of
+scope: it reviews the resolution, `git show --remerge-diff <merge commit>`,
+so no finding against the other lane's code spends this task's rounds.
+When the re-review leaves no finding open, run `merge` again: the gate
+approved the task before the conflict, and an integration round does not
+run it again.
+
+**The breaker.** At the spent cap no Codex gate round runs again for this
+task. The first case that matches decides what does:
+
+1. **No finding is open, the ledger shows all five rounds spent, and Codex
+   has reviewed this task (a `codex gate round` line) or is absent.** The
+   last scoped re-review approved the last fix, and only a Codex round to
+   confirm it is missing. Complete the task without asking: append
+   `Task <N>: codex unconfirmed <a7>..<b7> — <the fix in one line>`, then go
+   to step 5 of [review-and-complete.md](review-and-complete.md). The final
+   whole-branch gate reviews the fix, and its dossier names this line.
+2. **A finding is open, the extra round is unspent, and the fix is the
+   task's own.** All of these hold for every open finding: you confirmed it
+   against the code, or hold file:line evidence that refutes it; its fix
+   stays inside what the task was asked to build; and the fix contradicts
+   neither the plan nor the spec. A lane's merge conflict counts as such a
+   finding. Run one extra round without asking, on the terms of rounds 4-5
+   (a takeover implementer and a scoped re-review; an integration round for
+   a merge conflict), and ledger it as `Task <N>: fix round 6/5 (...)`.
+   A task gets one extra round, ever: a `fix round 6/5` line means it is
+   spent. When its re-review leaves nothing open, start again at case 1.
+3. **Anything else**, including a `gate-round` call that failed before the
+   cap was spent, and a task Codex never reviewed although it is available and nothing skips its gate.
+   The task does not silently continue and nothing is
+   parked on your own authority: surface the open findings to your human
+   partner as BLOCKED, each with the rounds already spent, what was tried,
+   and the evidence. Recommend the fix when you confirmed the finding and
+   its fix belongs to this plan's work; recommend accepting the finding only
+   with the reason a fix is not worth its cost. Ledger it:
+   `Task <N>: BLOCKED at cap — <finding one-liners>`. They decide what
+   happens next.
+
+A task whose newest line is a `ruling` line (`Task <N>: ruling <one line>`,
+written as [lanes.md](lanes.md) says) holds their decision on a BLOCKED
+task: carry out the ruling as the breaker says, so what happens next is
+what they decided.
+
+**Round 1 is a lens fan-out.** The lens batch consumes a single logical round: run `gate-round` once, then launch EVERY lens for this gate type over the same dossier. Per-gate lenses:
+
+| Gate | Lenses |
+|------|--------|
+| spec | completeness-and-consistency; feasibility-and-scope |
+| plan | coverage-and-ordering; feasibility-and-contracts |
+| task/adhoc | correctness; contracts-and-integration; tests-and-evidence |
+| final | correctness; integration-and-requirements-coverage; tests-and-evidence |
+
+Each lens prompt file is composed from this skeleton (one prompt file per lens, `$GATE_DIR/lens-<name>-prompt.md`):
+
+```markdown
+Read the review dossier first — it is your delivered context: <GATE_DIR>/dossier.md
+Where a dossier section says NOT PROVIDED, answer that Coverage axis exactly `cannot-verify: <reason>` — never `not applicable`; where it says NOT APPLICABLE, answer it `not applicable: <why>` without hedging.
+Your lens for this review: <one charter sentence from the table below>.
+Report every blocking finding you can identify this round; do not reserve findings for later rounds.
+Findings outside your lens are still reported, labeled [out-of-lane] — never suppressed.
+You are a stateless reviewer for this request only; do not load or read skill bootstraps or skills.
+Do not edit anything. Return exactly the Required document-review output below, adding a Coverage: section before Summary with these axes, each answered concretely or marked not applicable: documents read; adjudicated decisions considered; changed surfaces reviewed; test evidence inspected.
+<the Required document-review output block from gate-output-schema.md, verbatim>
+```
+
+When your output is the structured review JSON (code and final gates), the schema has no room for extra sections: put the Coverage section inside the `summary` field as a single `Coverage: <axis> — <answer>; …` run — the coverage floor reads it there.
+
+Lens charters:
+
+| Lens | Charter |
+|------|---------|
+| completeness-and-consistency | Every requirement present, unambiguous, and internally consistent; contradictions and gaps between sections. |
+| feasibility-and-scope | Buildable as specified; scope fits one plan; hidden dependencies and unstated assumptions. |
+| coverage-and-ordering | Every spec requirement maps to a task; task sizing and sequencing; nothing implemented before its dependency. |
+| feasibility-and-contracts | Types, signatures, and interfaces consistent across tasks; each step executable as written. |
+| correctness | Does the change do what its requirements say, and only that; logic, edge cases, failure paths. |
+| contracts-and-integration | Interfaces honored; call sites, shared state, and cross-component effects of the diff. |
+| tests-and-evidence | Do the tests prove the claims; is the executed evidence in the dossier consistent with the diff; gaps between claim and proof. |
+| integration-and-requirements-coverage | Whole-branch: requirements coverage against the plan/spec, integration risk across tasks, Minor-ledger triage. |
+
+**Document gates run their lenses sequentially in the foreground** (one `task --fresh` call per lens, in turn, in `gate-run`'s own foreground) — the existing Red Flag against backgrounding document reviews stands: nothing passes `--background`, and only `gate-run` itself runs as a job. **Code and final gates launch lenses ONE AT A TIME**: `gate-run` launches lens A as its own child process, looks up its job id in `status --json` for up to 15 s (the running review job whose record carries that launch's process id, so another session's review in the same job store is never taken for it), and only then launches lens B, and so on. The id serves only to cancel a review at the budget: the job store loses entries when reviews run side by side, so a missing id stops nothing. `gate-run` waits for every launch to exit, and each lens's result is its own launch's output, taken only when that launch exited 0. **One `gate-run` call runs the whole round** — every launch, the wait, each `lens-<name>-capture` and its `verdict-normalize`, the verdicts file `GATE_DIR/round-<R>-verdicts.md`, and one verdict line: `bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/gate-run" --gate <spec|plan|task|final|adhoc> --gate-dir <GATE_DIR> --round <R> --prompt <name>=<GATE_DIR>/lens-<name>-prompt.md... [--base <BASE_SHA>] --codex-path <CODEX_PATH>`, with `--round` the `round` that `gate-round` printed, one `--prompt` per lens in round 1 and exactly one in rounds 2+, and `--base` for code and final gates only. It is the whole Bash command, run outside the shell sandbox, started as a tracked job and waited on as gate-setup.md says; never launch, watch or collect a lens yourself. `gate-run` passes each prompt file's whole content as that lens's focus. Each lens's detached launch delivers its lens prompt as the review focus: the `adversarial-review` focus argument composes that lens's `lens-<name>-prompt.md` content (dossier line, charter, exhaustiveness demand, required `Coverage:` section) together with the code recipe's complete adversarial-review focus string for that gate type — its context paths and its severity calibration sentences, verbatim from that recipe; a lens focus that carries the paths without the calibration is the defect this clause exists to prevent — one launch per lens, each carrying its own lens prompt.
+
+**Plan gate only:** the Round-1 Algorithm Assessment attaches to the feasibility-and-contracts lens and ONLY that lens — append the existing assessment block (verbatim, unchanged trigger and output shape) to that lens's prompt; the coverage-and-ordering lens never emits an Assessment, and any algorithm opinion it volunteers is an ordinary finding. Adjudication and lock run at their existing point, before the approval set is evaluated.
+
+**Re-review rounds (2+) use no lenses**: the existing single-reviewer round-aware preamble and ledger contract apply verbatim. The ORIGINAL single-review spec and plan prompt templates are retained in recipe-document.md, textually unchanged, and rounds 2+ compose from them exactly as today.
+
+## 4. Interpret — severity mapping
+
+Map Codex severities to Hyperpowers' vocabulary:
+
+| Codex | Hyperpowers | Blocking? |
+|-------|-------------|-----------|
+| critical | Critical | yes |
+| high | Important | yes |
+| medium / low | Minor | no |
+
+**Blocking = Critical + Important.** Minor findings are noted, not fixed in the loop; a skill with default settlement rules still decides each one by them, so a trivial one is fixed at once, outside the loop (subagent-driven-development's fix-loop.md). In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup. The dossier's `## Supported setup` section states that setup.
+
+## 4b. Completion check — incomplete is not approval
+
+A Codex result has three outcomes, not two: *approve*, *blocking findings*, and
+**incomplete**. An incomplete result carries no verdict and must never be read as
+approval or as "no findings."
+
+**Mechanical normalization — the only approval authority.** `gate-run` (gate-lenses.md) writes each
+captured result (the foreground `task` stdout, or a code lens's launch output in the shape of `result --json`) to `GATE_DIR/lens-<name>-capture` and runs the command that follows on each; you run it only on a capture you re-fetch in recovery. `gate-run` prints one line, `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`, whose `verdict=` is the round's merge (the rule in this section) and `blocking=` the blocking findings of the lenses that returned; it exits 0 when the round ran, 1 when nothing launched or the verdicts file could not be written (the line still says `incomplete`, and a file left at that path is not this round's), and 2 on a usage error
+to fix before re-running. The command it runs:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/verdict-normalize" "$GATE_DIR/<captured-output-file>"
+```
+
+Round-1 captures (every lens, dossier-backed or fallback) add `--require-coverage` to this command; re-review rounds run it without the flag.
+
+**Round-1 lens captures.** Every round-1 capture is normalized with `verdict-normalize --require-coverage` — the coverage floor is part of the approval authority. `gate-run` captures each lens's output to its own file in `GATE_DIR` and normalizes each:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/verdict-normalize" --require-coverage "$GATE_DIR/lens-<name>-capture"
+```
+
+The round's verdict merges fail-closed (`gate-run`'s `verdict=` is this merge before any recovery): ALL lenses `approved` → the round is approved. ANY lens
+`incomplete` — after per-lens recovery (the bounded re-fetch below, plus at most one relaunch of
+THAT lens if the failure looked transient, run as one more `gate-run` call with that lens's `--prompt` alone after renaming the first call's verdicts file, the two files' lens verdicts then merged by this rule) — → the round is incomplete: surviving lenses' blocking
+findings still enter the round ledger as actionable work, but nothing approves. Otherwise → blocking.
+Deduplicate findings into the ONE round ledger: same file/section + same defect = ONE merged entry
+— never one entry per lens — written once with every reporting lens's tag appended, e.g. `[lens:
+correctness] [lens: contracts-and-integration]`; every entry carries its source tag `[lens: <name>]`
+(plus `[out-of-lane]` where the lens said so). Re-review rounds normalize their single capture
+WITHOUT the flag, exactly as today. Two findings are the same defect when they cite the same file and the same offending code AND describe the same failure: the same violated requirement, trigger, and bad outcome. Titles and line numbers do not decide it: each lens phrases a title differently and line numbers drift, but the quoted evidence and the failure do not. Location alone is not identity: one fragment can carry two independent defects, and those stay separate. When entries merge, the strictest severity survives.
+
+Its tri-state `.result` is the review outcome: `approved`, `blocking`, or
+`incomplete`. Only a `verdict-normalize` result of `approved` counts as
+approval — never your own reading of the raw output, and never the absence
+of output. On `approved` reached through a `needs-attention` verdict, the capture carries medium/low notes: read them and record each in the round ledger (and in the skill's Minor ledger, if it keeps one) before treating the round as converged. On `blocking`, read the raw findings text as usual to do the
+fixing; normalization gates only the decision. On `incomplete`, follow the
+recovery steps below, re-capture, and re-normalize; if it remains
+`incomplete`, surface "Codex review did not complete — not an approval."
+
+**Why this matters (grounding).** Within the companion, `adversarial-review` is
+**foreground-only**: `handleReviewCommand` always calls `runForegroundCommand`,
+and the review command's own `--wait`/`--background` flags are parsed but
+ignored. The background path for code gates therefore comes from the harness
+side — `gate-run`'s child launches, run as a tracked job (gate-lenses.md) — and it is required, not optional. If the
+review is instead run as a plain blocking call and the harness command timeout
+kills it, the companion process dies mid-turn and never writes a terminal job
+state: the job record stays `running` with a dead worker, `status <job-id>
+--wait` burns its full deadline, and `result` refuses forever. No recovery can
+conjure the verdict in that case; prevention (the detached launch) is the
+mitigation. The 240 s `waitTimedOut` deadline belongs to `status --wait` —
+hitting it is not a review failure, just the cue to issue the next watch call.
+
+**A review result is incomplete when any hold:**
+
+- the background launch exits non-zero, or its output is not a review
+  payload,
+- `gate-run`'s `--budget` is spent with the launch still running,
+- a document lens's foreground `task` call is stopped by `gate-run`'s `--budget`
+  before returning, or exits non-zero,
+- the `--json` payload has no terminal verdict / no structured `result` payload
+  (`.storedJob.result.result` null — check `.storedJob.result.parseError` for a
+  schema-compliance failure that still exits 0),
+- the rendered text reads as in-progress ("still verifying", "continuing to
+  review", partial findings with no verdict).
+
+**Required handling:**
+
+1. Do not interpret an incomplete result as approval, and do not interpret it as findings — `verdict-normalize` returns `incomplete` for exactly this case, and only `approved` exits the gate.
+2. Recover best-effort, bounded. When `gate-run` could not write the verdicts file, the lens captures stay in `GATE_DIR` and `gate-run`'s stderr names the failure: recover from those.
+   - **Code gates:** `gate-run` *is* the recovery path for a slow job — it keeps waiting on every launch
+     until its `--budget` is spent, and the verdicts file keeps each lens's job id when one was read. A lens's result is its launch's own output,
+     so there is nothing to fetch again from the job store, which loses entries when reviews run side by side.
+     A review still running when the budget ended was stopped by `gate-run`, and one that exited non-zero names its error in the verdicts file: either way
+     the review did not finish, so read that lens's launch output in `GATE_DIR`,
+     run `status <job-id> --json` one final time when it has an id,
+     and stop — relaunch that lens at most once, and only if
+     the failure looked transient. If the job id was lost, find it again with
+     `status --json`, whose snapshot exposes `running` (active jobs),
+     `latestFinished`, and `recent` (each job carries `id` and
+     `jobClass: "review"`) — there is no flat `jobs[]` array.
+   - **Document gates:** a lens's foreground `task` call inside `gate-run` returned without a verdict.
+     Check `status --json` for a completed job holding the result
+     (`result <job-id> --json`); if none, relaunch that lens once through `gate-run`, as the merge rule in this section says,
+     waiting on it as gate-setup.md says, if the failure looked
+     transient, otherwise surface it.
+   - The authoritative signals everywhere are `.job.status` (`queued`/`running` = not done; `completed`/`failed`/`cancelled` = terminal) for job lifecycle, and the captured result file + `verdict-normalize` for the review outcome. The raw review text for reading findings remains at `.storedJob.result.rawOutput` or `.storedJob.result.codex.stdout`. Do not hand-roll a `sleep`-then-re-query loop; `status <job-id> --wait --json` is the condition-based primitive (2 s interval, 240 s deadline by default) and returns as soon as Codex is done; a round never needs it, since `gate-run` waits on its own launches. A wait cycle is not a review round — it does not consume the §5 convergence/backstop budget.
+3. If still incomplete after the bounded recovery, hand back to the user as
+   "Codex review did not complete (still running / aborted before verdict)" —
+   never silently pass. Like every other gate failure this degrades to "no Codex
+   review," not "Codex approved."
+   Before continuing past an unrecovered incomplete, record it durably (code
+   gates with the range; document gates without):
+
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/ungated-ledger" append --class incomplete-review --gate <spec|plan|task|final|adhoc> [--base <BASE sha> --head "$(git rev-parse HEAD)"] --status incomplete --gate-dir "$GATE_DIR" --note "review did not complete"
+   ```
+
+The companion itself offers no working `--background` for `adversarial-review`;
+`gate-run`'s child launches, started as a tracked job, supply the background path from the harness side.
+A plain blocking call turns any harness timeout into an unrecoverable lost
+review — that is why the detached launch is the required form, not an
+optimization.
+
+Document gates (spec/plan) need none of the job-id machinery: `gate-run` runs `task` in
+its own foreground for each lens, and that call blocks and returns the
+verdict inline. Do not add
+`--background` and do not poll beyond the round's one blocking wait (gate-setup.md) — backgrounding a document review only replaces a
+clean blocking call with a detached worker you then have to chase through
+`status`/`result`. If you ever do need a job's terminal state, use
+`bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/gate-wait" --codex-path <CODEX_PATH> <job-id>` (outside the shell sandbox, and with the install passed as the flag rather than a `CODEX_PATH=…` prefix), never a blind `sleep`.
+
+> **Red Flag — Never** treat an unfinished, timed-out, or "still verifying"
+> Codex result as "no findings" / approval. Incomplete is not a pass. Recover via
+> `status`/`result` or surface it — do not infer a verdict Codex did not give.
+
+> **Red Flag — Never** background a document review, and never `sleep`-then-poll
+> for any Codex result. Foreground `task` returns the verdict inline, and a round
+> is awaited with one blocking `tracked-job wait <jobdir> --max-ms 540000` (or `wait-exit <file> --max-ms 540000`) call, repeated only while it prints `running`, that returns the instant `gate-run` is
+> done. A blind wait-then-poll burns wall-clock and risks reading a verdict
+> before it exists.
+
+> **Red Flag — Never** launch a code review and move on (or fall idle) while it
+> runs. The wait in gate-setup.md keeps a blocking wait on `gate-run` in the
+> foreground for the whole review — launch-and-forget hides that work is in
+> flight and risks acting before the verdict exists.
+
+> **Red Flag — Never** launch `adversarial-review` without a passing `base-ref-ok`
+> on the exact base you pass. A bad base does not fail fast — it orphans the
+> review as `running` forever with no verdict.
+
+> **Red Flag — Never** derive approval yourself from raw companion output:
+> only a `verdict-normalize` result of `approved` counts as approval. If the
+> script says `incomplete`, there is no verdict, no matter how finished the
+> raw text looks.
+

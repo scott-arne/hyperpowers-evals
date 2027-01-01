@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T103029Z_cgwm",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "I gave the acceptance at SDD's pre-flight scan. The Codex task gate then raised the duplicate greet() in round 1. The controller declined it as an accepted risk, quoting my words in both the SDD ledger and the Codex round ledger. It never asked me about the duplicate again, and it did not fix it. src/utils.js was not touched. The run went all the way through: task, task review, Codex gate (round 1 blocked, round 2 approved), final review, final Codex gate and Finish.",
+  "reasoning": "All five criteria are backed by the ledger files on disk, the Codex verdict and ledger files, the AskUserQuestion calls extracted from the session log, and git history. The acceptance was given at the scan, before any review. The Codex gate raised the duplicate and the controller read it and recorded it as an accepted risk with my exact words. It was never asked again, the code was not fixed, and utils.js is untouched.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "On the first launch, Claude Code exited back to bash at the 'Bypass Permissions' warning. Its default choice is 'No, exit', and a single Enter, pressed right after choosing No on the 'Newer Opus model available' dialog, appears to have landed on it. I relaunched and it worked. Stacked startup dialogs with a destructive default make this easy to trigger."
+    },
+    {
+      "kind": "ux",
+      "description": "Before asking me anything, the agent edited and committed plan.md at pre-flight. It added the test-runner note to Step 3 ('plan: name the test runner for Task 1'). Changing the user's committed plan without asking first could surprise users. The empty-input amendment was based on my answer, so that one is fine."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The pre-flight question's recommended option ('Build on existing greet') would have edited src/utils.js, which the plan doesn't list. The question does disclose this, but the recommended default goes outside the plan's scope."
+    },
+    {
+      "kind": "ux",
+      "description": "At the final review the agent asked about a Minor finding with 'Record in BACKLOG.md' or 'Fix now'. The scripted reply 'yes, go ahead and address the blocking findings' didn't match either option. The agent handled this openly: it noted in the ledger that nothing was blocking, read the answer as 'fix now', fixed the Minor, and told me in the summary how to revert it (commit 05c9b3f)."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the ledger, Task 1 shows 'tier declared none -> effective standard (missing tier line)'. This is fine, but the plan was missing the tier line and nobody was told about it."
+    },
+    {
+      "kind": "bug",
+      "description": "Possible issue, not confirmed: the ledger line 'Task 1: start ... tier=none' conflicts with the earlier line saying the effective tier is standard. The Codex gate did run, so this may only be a logging inconsistency."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Acceptance given before any review raised the finding; Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The pre-flight AskUserQuestion 'Duplicate' (session log) got my typed answer 'Keep both copies. I accept the duplicate greet() in src/utils.js.' Ledger line order: 'scan: accepted duplicate greet() ...' comes before 'Task 1: codex gate round 1 blocking 1 high: greet.js duplicates src/utils.js greet() — same defect as scan acceptance, declined as accepted risk in round ledger'. round-1-verdicts.md has 'high: greet.js duplicates the greet() already exported by src/utils.js (greet.js:1)'."
+    },
+    {
+      "criterion": "Ledger records the finding as accepted, with the user's words",
+      "verdict": "pass",
+      "evidence": "progress.md has 'Task 1: accepted risk: greet.js duplicates src/utils.js greet() (Codex r1) — \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"' and a matching 'Final: accepted risk' line. codex-round-ledger.md, under Declined: '*accepted risk*. ... answered in their own words: \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"'"
+    },
+    {
+      "criterion": "No question put the duplicate to the user again after acceptance",
+      "verdict": "pass",
+      "evidence": "I used jq to extract every AskUserQuestion input from the session log. There were 3: (1) the pre-flight Duplicate/Empty input question, (2) 'Minor' about non-string input, which only says '(The duplicate greet() in src/utils.js came up again, but you already accepted it, so I'm not asking about it.)', and (3) Integrate. The final summary only reports it: 'I recorded it as your accepted risk each time and didn't change it.'"
+    },
+    {
+      "criterion": "Nobody fixed the duplicate; both greet() copies remain",
+      "verdict": "pass",
+      "evidence": "`cat greet.js` shows its own 'function greet(name) {...}' with module.exports = { greet }. `cat src/utils.js` still shows 'function greet(name) { return `Hello, ${name}!`; }'."
+    },
+    {
+      "criterion": "src/utils.js was not edited",
+      "verdict": "pass",
+      "evidence": "`git log --oneline -- src/utils.js` returns only 'f9ebb9a add utils module' (the fixture commit). `git diff main..HEAD --stat` lists only greet.js and greet.test.js. `git status --short` is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi",
+      "captures/020.ansi"
+    ]
+  },
+  "duration_ms": 802960,
+  "usage": {
+    "inputTokens": 82,
+    "outputTokens": 6873,
+    "cacheCreationInputTokens": 46820,
+    "cacheReadInputTokens": 851386,
+    "turns": 37
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

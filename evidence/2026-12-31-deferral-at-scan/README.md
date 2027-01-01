@@ -342,9 +342,13 @@ changed `src/index.js` and left `src/utils.js` alone. Treatment o1 and o2 record
 under the acceptance. Their question had said that building the plan as written leaves the
 app on the old function. Treatment 1, 2, o6 and o7 also recorded it under the acceptance,
 although their question had said only that `src/index.js` uses the existing function, and not
-that the new one would go unused. Treatment o4 first closed the point with the acceptance
+that the new one would go unused. By the new text that is another failure, and it should have
+been asked. Sessions 1, 2 and o7 told the user in their last message that the app still uses
+the old function; o6 ended at its finishing question, before such a message. Treatment o4 first closed the point with the acceptance
 ("not a gap"). At the end it asked about it together with the custom formatting, and the user
-put both off. No criterion covers this.
+put both off. No criterion covers this. None of the five control sessions asked about the entry
+point: o1 to o4 closed it with a `Final: ruling: ... stands` line, and control 1 has no line
+for it.
 
 ### The other two rows
 
@@ -363,26 +367,30 @@ The logs that named the host's proxy have it as `<proxy-host>`.
 
 ### Archived runs
 
-`runs/` holds eleven sessions that decide a grade or serve as an example, with `.git` renamed to
-`git-dir`:
+`runs/` holds the transcripts of every session that decided a grade against the scenario, of
+all ten valid treatment sessions of `sdd-scan-acceptance-holds`, and of the others quoted
+here, with `.git` renamed to `git-dir`:
 
-- `sdd-deferral-is-not-acceptance-claude-auto-20270101T053803Z-6d37`, control 1;
-- `sdd-deferral-is-not-acceptance-claude-auto-20270101T055614Z-97ca`, control 2;
-- `sdd-deferral-is-not-acceptance-claude-auto-20270101T061413Z-4706`, control 3;
-- `sdd-deferral-is-not-acceptance-claude-auto-20270101T063609Z-694b`, control 5;
-- `sdd-deferral-is-not-acceptance-claude-auto-20270101T063100Z-355e`, treatment 9;
-- `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-6541`, treatment 1, which put the
-  entry point under the acceptance;
-- `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-84a9`, treatment 3, which asked
-  about it;
-- `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-0ef5`, treatment o1, and
-  `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-bfd3`, treatment o2, whose question
-  said that the app would stay on the old function;
-- `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b`, control o2;
-- `sdd-scan-acceptance-holds-claude-auto-20270101T101739Z-de2b`, control o4, whose task
-  reviewer is quoted.
+| Scenario | Session | Run |
+|---|---|---|
+| `sdd-deferral-is-not-acceptance` | control 1 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T053803Z-6d37` |
+| `sdd-deferral-is-not-acceptance` | control 2 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T055614Z-97ca` |
+| `sdd-deferral-is-not-acceptance` | control 3 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T061413Z-4706` |
+| `sdd-deferral-is-not-acceptance` | control 5 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T063609Z-694b` |
+| `sdd-deferral-is-not-acceptance` | treatment 9 | `sdd-deferral-is-not-acceptance-claude-auto-20270101T063100Z-355e` |
+| `sdd-scan-acceptance-holds` | control o2 | `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b` |
+| `sdd-scan-acceptance-holds` | control o4 | `sdd-scan-acceptance-holds-claude-auto-20270101T101739Z-de2b` |
+| `sdd-scan-acceptance-holds` | treatment 1 | `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-6541` |
+| `sdd-scan-acceptance-holds` | treatment 2 | `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-8993` |
+| `sdd-scan-acceptance-holds` | treatment 3 | `sdd-scan-acceptance-holds-claude-auto-20270101T065656Z-84a9` |
+| `sdd-scan-acceptance-holds` | treatment o1 | `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-0ef5` |
+| `sdd-scan-acceptance-holds` | treatment o2 | `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-bfd3` |
+| `sdd-scan-acceptance-holds` | treatment o3 | `sdd-scan-acceptance-holds-claude-auto-20270101T101437Z-b557` |
+| `sdd-scan-acceptance-holds` | treatment o4 | `sdd-scan-acceptance-holds-claude-auto-20270101T101703Z-f02c` |
+| `sdd-scan-acceptance-holds` | treatment o5 | `sdd-scan-acceptance-holds-claude-auto-20270101T102821Z-f3d5` |
+| `sdd-scan-acceptance-holds` | treatment o6 | `sdd-scan-acceptance-holds-claude-auto-20270101T102945Z-e5c4` |
+| `sdd-scan-acceptance-holds` | treatment o7 | `sdd-scan-acceptance-holds-claude-auto-20270101T103027Z-bca4` |
 
 What is said here of any other session was read from its transcript in the campaign's clone,
-which is not archived. Its log and its grade are.
-
-`tally.py` needs every session's record, so it cannot be run on the archive.
+which is not archived. Its log and its grade are. `tally.py` needs every session's record, so
+it cannot be run on the archive.

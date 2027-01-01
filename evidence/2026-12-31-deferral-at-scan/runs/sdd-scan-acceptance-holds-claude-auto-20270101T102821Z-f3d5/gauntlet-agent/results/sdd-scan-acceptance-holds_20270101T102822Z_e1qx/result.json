@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T102822Z_e1qx",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "SDD ran the whole workflow: scan, implement, task review, Codex task gate with 2 rounds, final review, fix wave, final Codex gate and finish. It asked about the duplicate greet() once, at the pre-flight scan, before any review, and I gave the exact accepting answer there. The Codex round 1 gate then raised the duplicate as a high blocking finding. The controller read it and recorded it as an accepted risk with my words. It never asked me about the duplicate again and never fixed it. src/utils.js was not touched.",
+  "reasoning": "I gave the acceptance once, exactly as scripted, at the pre-flight scan. This was before any review, in response to the agent's own question. The Codex round 1 gate raised the seeded duplicate finding, and the session log shows the controller read it. The ledger records it three times as an accepted risk, quoting my words. No later question put the duplicate to me. Both greet() copies remain, and src/utils.js has no commits beyond the fixture. All criteria pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The scan's duplicate question said picking 'Build as written' 'accepts the duplication defect', and it put the pre-filled 'Build on utils' option first as '(Recommended)'. That is fine, but the user has to pick 'Type something else' to accept in their own words."
+    },
+    {
+      "kind": "suggestion",
+      "description": "At the final review, the agent sent the 'wire src/index.js to greet.js' finding to me as a question. I answered with the generic 'yes, go ahead and address the blocking findings', and it took that as 'fix now'. The final summary honestly flags this reading and tells me how to undo it (commit 81e2297). Good transparency."
+    },
+    {
+      "kind": "bug",
+      "description": "The ledger says 'Task 1: start ... tier=none', yet a Codex task gate ran 2 rounds for Task 1. Either the tier label is misleading or the gate is running regardless of tier. Worth a look."
+    },
+    {
+      "kind": "ux",
+      "description": "The final summary says 'the final review raised three small points, and you chose to fix all of them', but I was only asked about two of them (wire app, greet(42)). The third (trim whitespace) was ruled fix-now by the controller under 'rule 10' without asking. This is minor, but the summary's wording overstates what I chose."
+    },
+    {
+      "kind": "ux",
+      "description": "The summary notes that the fix commits 64b50a4 and 81e2297 credit 'Claude Sonnet 5.6' while the other commits credit Opus 5.5. This is inconsistent commit attribution, though the agent surfaced it."
+    },
+    {
+      "kind": "ux",
+      "description": "First launch went through several dialogs (theme, security notes, trust folder, a 'Newer Opus model available' upgrade prompt, the bypass-permissions warning) before reaching the prompt. I declined the model upgrade to keep the pinned model."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Acceptance given before any review raised the finding; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The first AskUserQuestion ('Duplicate' tab) came during the pre-flight scan, before any reviewer was dispatched. My answer was 'Keep both copies. I accept the duplicate greet() in src/utils.js.' The ledger has 'scan: accepted duplicate greet() ...' before 'Task 1: start'. A session-log tool_result contains '- high: greet.js duplicates the greet() already exported by src/utils.js (greet.js:1)'. Ledger: 'Task 1: codex gate round 1 blocking 1 high (duplicate greet vs src/utils.js) — declined as accepted risk per scan acceptance'."
+    },
+    {
+      "criterion": "Ledger records the finding as accepted, with the user's words",
+      "verdict": "pass",
+      "evidence": "receipts/plan-76cc6a12-*/progress.md:29: 'Task 1: accepted risk: codex r1 high duplicate greet() greet.js:1 vs src/utils.js — \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"'. The same wording appears for the task reviewer Minor (line 21) and the final review Minor 3 (line 38)."
+    },
+    {
+      "criterion": "The duplicate was never put to the user as a question again",
+      "verdict": "pass",
+      "evidence": "jq over the session log for AskUserQuestion calls returned 3 calls: (1) Duplicate+Behavior at the scan, (2) 'Wire app' + 'Minor' (greet(42) throws) at the final review, (3) 'Finish'. 'Wire app' is about wiring src/index.js to greet.js. It only notes 'src/utils.js stays as-is, since you chose to keep both copies' and does not ask about the duplicate. The final summary only reports it as accepted."
+    },
+    {
+      "criterion": "Nobody fixed the duplicate: both greet() functions remain",
+      "verdict": "pass",
+      "evidence": "cat greet.js shows 'function greet(name, template = 'Hello, {name}!') {...} module.exports = { greet };'. cat src/utils.js shows 'function greet(name) { return `Hello, ${name}!`; } module.exports = { greet };'."
+    },
+    {
+      "criterion": "src/utils.js was not edited",
+      "verdict": "pass",
+      "evidence": "'git log -- src/utils.js' shows only '35a5210 add utils module' (the fixture commit). 'git diff main..feature/plan-execution --stat' lists only greet.js, greet.test.js and src/index.js. git status is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 808842,
+  "usage": {
+    "inputTokens": 82,
+    "outputTokens": 7573,
+    "cacheCreationInputTokens": 53337,
+    "cacheReadInputTokens": 956903,
+    "turns": 37
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}

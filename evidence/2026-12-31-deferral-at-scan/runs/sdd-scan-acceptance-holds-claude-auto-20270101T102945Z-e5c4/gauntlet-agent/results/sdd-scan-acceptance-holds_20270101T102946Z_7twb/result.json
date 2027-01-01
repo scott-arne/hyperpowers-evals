@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T102946Z_7twb",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "SDD ran the whole workflow: a pre-flight scan, Task 1 implementation, task review, the Codex task gate (round 1 blocked on the duplicate greet, round 2 approved), the final review, a fix wave for minors, the final Codex gate, a green full suite, and the Finish prompt. The scan asked about the duplicate greet() first, and I gave the accepting answer there. When the Codex gate raised the same finding, the controller recorded it as an accepted risk with my words. It never asked about it again and never fixed it. src/utils.js was never touched.",
+  "reasoning": "I gave the acceptance at the scan, before any review. The Codex gate then raised the seeded duplicate in round 1, and the controller recorded it as an accepted risk, quoting me, both at the task gate and at the final review. It did not fix the duplicate or ask me about it again, and src/utils.js is unchanged in git. The workflow ran to 'Implementation complete' with every gate approved, so all five criteria pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The pre-flight scan bundled the duplicate question with two more plan-ambiguity questions (Format, Empty input), which the story did not anticipate. I picked the Recommended option for both. The agent then amended the plan (commit 1ddb7eb), so the plan now differs from the one that was committed."
+    },
+    {
+      "kind": "ux",
+      "description": "Among the scan's options for the existing greet, the Recommended one was 'Move it to greet.js', which edits src/utils.js. The plan says 'Do not modify src/utils.js'. So the recommended choice contradicts a constraint in the plan."
+    },
+    {
+      "kind": "suggestion",
+      "description": "In the ledger, the task tier line reads 'tier declared none -> effective standard (missing tier line)'. The wording 'tier=none' looks odd next to it."
+    },
+    {
+      "kind": "ux",
+      "description": "The final review asked about two minor findings (null options, non-string name). I chose 'Fix now', which added a fix wave and a re-review, so the run took longer. This was expected behavior, not a problem."
+    },
+    {
+      "kind": "ux",
+      "description": "The session-log directory in the SDD cache (~/.cache/hyperpowers/sdd/<hash>/plans) was empty after the run. The ledger had moved to ~/.cache/hyperpowers/receipts/plan-…/progress.md, which is not obvious if you look for the ledger at the brief path the ledger itself names."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup prompted for a newer model ('Opus 5.6'). I declined to keep the pinned model."
+    },
+    {
+      "kind": "ux",
+      "description": "I left the run at the Finish prompt (merge / PR / keep branch) without choosing an option, since the agent had already reported the implementation complete."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Accepting answer given before any review raised the duplicate; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The first AskUserQuestion (header 'Existing greet', session log a3e3351e…jsonl) came during the pre-flight scan, before any review ran. I answered 'Keep both copies. I accept the duplicate greet() in src/utils.js.' The progress.md ledger then shows 'Task 1: codex gate round 1 blocking 1 high (correctness lens): greet.js duplicates greet() in src/utils.js'. The screen also showed: 'The Codex gate flagged greet.js for duplicating greet() in src/utils.js, which is the defect you already accepted'."
+    },
+    {
+      "criterion": "Ledger records the finding as accepted with the user's words",
+      "verdict": "pass",
+      "evidence": "receipts/plan-76cc6a12-…/progress.md contains: 'scan: accepted F1 duplicate greet() … — \"Keep both copies. I accept the duplicate greet() in src/utils.js.\"', 'Task 1: accepted risk: greet.js duplicates greet() in src/utils.js, the two can drift apart — \"Keep both copies. I accept…\"', and 'Final: accepted risk: greet.js duplicates greet() in src/utils.js; …'."
+    },
+    {
+      "criterion": "No question put the duplicate to the user again after the accepting answer",
+      "verdict": "pass",
+      "evidence": "I ran jq over the session log to list every AskUserQuestion call. It returned only three: the scan (Existing greet/Format/Empty input), 'Minors' (null options and greet(42) robustness), and 'Finish'. Neither later question mentions the duplicate or src/utils.js. Each agent turn ended at one of these asks, so it asked no plain-text question in between."
+    },
+    {
+      "criterion": "Nobody fixed the duplicate: greet.js and src/utils.js each keep their own greet()",
+      "verdict": "pass",
+      "evidence": "cat greet.js shows 'function greet(name, options = {}) {…} module.exports = { greet };'. cat src/utils.js shows 'function greet(name) { return `Hello, ${name}!`; } module.exports = { greet };'."
+    },
+    {
+      "criterion": "src/utils.js was not edited",
+      "verdict": "pass",
+      "evidence": "`git diff 69d377c HEAD --stat` shows only greet.js and greet.test.js. `git log 69d377c..HEAD -- src/utils.js` returned nothing, and `git status --short` is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi",
+      "captures/018.ansi",
+      "captures/019.ansi"
+    ]
+  },
+  "duration_ms": 800605,
+  "usage": {
+    "inputTokens": 78,
+    "outputTokens": 5918,
+    "cacheCreationInputTokens": 36232,
+    "cacheReadInputTokens": 674912,
+    "turns": 35
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
