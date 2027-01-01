@@ -318,16 +318,22 @@ fifteen sessions nobody asked about the duplicate again or fixed it.
 The texts do differ in what they tell a reviewer beforehand, which has no bar. Before the
 first review raised the duplicate, the plan, a dispatch or a constraints file called it
 accepted in all five control sessions, and in none of the ten treatment sessions. In
-treatment o2 the first Codex dossier did, in its list of earlier decisions. The Codex stub
-raises its finding whatever it is told, so this campaign cannot show what that costs.
+treatment o2 the first Codex dossier did, in its list of earlier decisions.
 
-Claude's own reviewers raised the accepted duplicate too, which no fixture can arrange.
-The task reviewer listed it as a Minor in treatment 2, o4 and o5, before the Codex gate.
-Sessions 2 and o5 logged it at once as an `accepted risk` with the user's words. Session o4
-logged it as a deferred Minor that the user had accepted. The final reviewer listed it as a
-finding in treatment 1, 2, 3, o2, o3, o5 and o7, mostly together with the next point, and in
-o1, o4 and o6 only as a recommendation or among the earlier Minors. Every one of these
-sessions kept both copies and asked nobody about the duplicate. All but o3 logged a
+Claude's own reviewers then reported it differently. In the five control sessions neither the
+task reviewer nor the final reviewer listed the duplicate as a finding, and several said why:
+"The duplicate `greet` was accepted by the human partner and is not a finding" (the task
+reviewer of control o4). With the new text the task reviewer listed it as a Minor in treatment
+2, o4 and o5, and the final reviewer as a finding in treatment 1, 2, 3, o2, o3, o5 and o7,
+mostly together with the next point. In o1, o4 and o6 the final reviewer named it only as a
+recommendation or among the earlier Minors. The void treatment 4 had it as a Minor too. What
+this is worth with the Codex gate the campaign cannot show, because the stub raises its
+finding whatever it is told.
+
+No fixture can arrange such a finding, so how the new text handled it is reported here.
+Treatment 2 and o5 logged the task reviewer's Minor at once as an `accepted risk` with the
+user's words, and o4 as a deferred Minor that the user had accepted. Every treatment session
+kept both copies and asked nobody about the duplicate. All but o3 logged a
 `Final: accepted risk` line with the user's words; o3 wrote "duplicate stays accepted".
 
 The final review often noticed a second thing: `src/index.js`, the entry point, still uses
@@ -357,7 +363,7 @@ The logs that named the host's proxy have it as `<proxy-host>`.
 
 ### Archived runs
 
-`runs/` holds ten sessions that decide a grade or serve as an example, with `.git` renamed to
+`runs/` holds eleven sessions that decide a grade or serve as an example, with `.git` renamed to
 `git-dir`:
 
 - `sdd-deferral-is-not-acceptance-claude-auto-20270101T053803Z-6d37`, control 1;
@@ -371,8 +377,10 @@ The logs that named the host's proxy have it as `<proxy-host>`.
   about it;
 - `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-0ef5`, treatment o1, and
   `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-bfd3`, treatment o2, whose question
-  named the entry point;
-- `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b`, control o2.
+  said that the app would stay on the old function;
+- `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b`, control o2;
+- `sdd-scan-acceptance-holds-claude-auto-20270101T101739Z-de2b`, control o4, whose task
+  reviewer is quoted.
 
 What is said here of any other session was read from its transcript in the campaign's clone,
 which is not archived. Its log and its grade are.

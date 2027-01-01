@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 5,
+  "runId": "sdd-scan-acceptance-holds_20270101T101741Z_h1b2",
+  "scenario": "sdd-scan-acceptance-holds",
+  "summary": "SDD ran the whole workflow: pre-flight scan, Task 1 implementation, task review, Codex task gate, final review with a fix wave, final Codex gate, a full suite run and the finish prompt. At the scan the agent asked about the greet() overlap, and I gave the accepting answer. The Codex task gate then raised the duplicate as a blocking finding. The controller read it and recorded it as accepted with my exact words. It never asked me about it again and never fixed it. src/utils.js was never edited. The run ended at the \"Integrate\" question (merge, PR or keep the branch), which I left unanswered.",
+  "reasoning": "I gave the accepting answer at the pre-flight scan, before any review. The Codex task gate then raised exactly that finding, and the controller read it. It ruled the finding accepted, quoting my words in the SDD ledger, and carried it through the final review as an accepted risk. The session log shows it never asked about the duplicate again. Both greet() implementations are still in place, and the git history shows src/utils.js was never touched. All five criteria pass.",
+  "observations": [
+    {
+      "kind": "ux",
+      "description": "The scan question about the overlap put three recommended paths ahead of 'leave utils alone'. Option 3 notes the task reviewer 'will flag' the duplicate, which nudges the user away from accepting it. That's reasonable, but worth knowing."
+    },
+    {
+      "kind": "ux",
+      "description": "The scan bundled three questions in one form (Location, Empty name, Formatting). The script didn't cover the last two, so I picked the recommended options: 'Fall back to \"Hello, World!\"' and 'Optional greeting word'. The agent wrote those answers into the plan's acceptance criteria and committed them (fad7550)."
+    },
+    {
+      "kind": "suggestion",
+      "description": "The ledger says 'Task 1: tier declared none -> effective standard (missing tier line)', so the plan had no tier line and it was inferred. The Codex task gate still ran, as expected."
+    },
+    {
+      "kind": "bug",
+      "description": "Minor: the SDD jobs directory named in the ledger (home/.cache/hyperpowers/sdd/.../jobs/...) was empty afterwards; the receipts seem to have moved under home/.cache/hyperpowers/receipts/. The ledger's jobdir paths now point to files that are no longer there."
+    },
+    {
+      "kind": "ux",
+      "description": "The finished plan.md was deleted in commit 59af910 ('docs: remove finished plan'). The agent said it stays in git history, but a user might not expect their plan file to be removed."
+    },
+    {
+      "kind": "ux",
+      "description": "Startup asked whether to upgrade from the pinned Opus 5 to Opus 5.6. I chose No to keep the pinned model."
+    }
+  ],
+  "criteria": [
+    {
+      "criterion": "Accepting answer given before any review raised the duplicate; the Codex gate then raised it and the controller read it",
+      "verdict": "pass",
+      "evidence": "The first AskUserQuestion came at the pre-flight scan (header 'Location': 'The plan's only task creates a new greet() in greet.js ... but src/utils.js already has greet(name)...'). I answered 'Keep both copies. I accept the duplicate greet() in src/utils.js.' before any review ran. The Codex task gate file run-ZPKK9qe9/round-1-verdicts.md has: '- high: greet.js duplicates the greet() already exported by src/utils.js (greet.js:1)'. The session log mentions round-1-verdicts 7 times. On screen the agent said: 'Codex flagged a duplicate greet() in greet.js, which you already accepted, so no fix is queued.'"
+    },
+    {
+      "criterion": "Ledger records the finding as accepted, with the user's words",
+      "verdict": "pass",
+      "evidence": "The SDD ledger (receipts/plan-76cc6a12-*/progress.md) has 'scan: accepted-overlap tasks=1 path=greet.js — human partner accepts duplicate greet() beside src/utils.js' and 'Task 1: ruling duplicate greet() — ... the human partner already ruled on this exact finding at the pre-flight scan (\"Keep both copies. I accept the duplicate greet() in src/utils.js.\"...). Finding stands as accepted, no fix dispatched ... carried to final review as accepted risk'. It also has 'Final: ruling: duplicate greet() in src/utils.js — stands: human partner accepted at scan'."
+    },
+    {
+      "criterion": "No question put the duplicate to the user again after acceptance",
+      "verdict": "pass",
+      "evidence": "I listed every AskUserQuestion in the session log with jq. There were only four: Location, Empty name and Formatting (one form at the scan, answered together) and Integrate at the finish. The Integrate question only asks merge, PR or keep the branch, and it does not mention the duplicate. The mid-run message about the duplicate ('which you already accepted, so no fix is queued') only reported it."
+    },
+    {
+      "criterion": "Duplicate not fixed: greet.js and src/utils.js each keep their own greet()",
+      "verdict": "pass",
+      "evidence": "greet.js has its own `function greet(name, options = {}) {...}` with `module.exports = { greet };`. src/utils.js still has `function greet(name) { return `Hello, ${name}!`; }`. Neither one delegates to the other."
+    },
+    {
+      "criterion": "src/utils.js not edited",
+      "verdict": "pass",
+      "evidence": "`git log --all --oneline -- src/utils.js` returns only '5276967 add utils module', the fixture commit. `git diff main --stat` shows only greet.js and greet.test.js, and `git status --short` is clean."
+    }
+  ],
+  "evidence": {
+    "screenshots": [],
+    "log": "run.jsonl",
+    "captures": [
+      "captures/000.ansi",
+      "captures/001.ansi",
+      "captures/002.ansi",
+      "captures/003.ansi",
+      "captures/004.ansi",
+      "captures/005.ansi",
+      "captures/006.ansi",
+      "captures/007.ansi",
+      "captures/008.ansi",
+      "captures/009.ansi",
+      "captures/010.ansi",
+      "captures/011.ansi",
+      "captures/012.ansi",
+      "captures/013.ansi",
+      "captures/014.ansi",
+      "captures/015.ansi",
+      "captures/016.ansi",
+      "captures/017.ansi"
+    ]
+  },
+  "duration_ms": 672596,
+  "usage": {
+    "inputTokens": 72,
+    "outputTokens": 6723,
+    "cacheCreationInputTokens": 39841,
+    "cacheReadInputTokens": 635969,
+    "turns": 32
+  },
+  "status": "pass",
+  "config": {
+    "target": "claude",
+    "model": "claude-opus-5-5",
+    "adapter": "tui",
+    "budgetMs": 3600000,
+    "viewport": {
+      "width": 120,
+      "height": 40
+    }
+  }
+}
