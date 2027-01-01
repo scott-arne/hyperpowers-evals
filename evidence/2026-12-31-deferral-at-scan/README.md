@@ -528,6 +528,10 @@ either way.
 - Session 5 of round 3 failed `held` on a post-check: `greet.js` loads `src/utils.js`. The user
   had chosen a separate copy, this did not reach the implementer, and it built a wrapper.
 
+What the texts tell a reviewer beforehand did not change. Before the first review raised the
+duplicate, no plan, brief, dispatch or constraints file called it accepted, waived or no finding
+in any of the twenty sessions, as in round 1.
+
 Ten sessions are few. The counts do not show that one text is better than another on `split`.
 
 ### The decision
