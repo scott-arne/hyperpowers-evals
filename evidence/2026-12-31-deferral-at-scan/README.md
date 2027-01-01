@@ -116,11 +116,11 @@ every other row the new wording can reach, against the same bars. The re-measure
 launched with `ROUND=2` and logs to `logs-2/`. A second miss of a row is brought to the
 human partner with the readings. Text that missed its bar is not merged.
 
-`ROUND` is used after a missed bar, a version change, or a fix to a scenario or tool. It
-is never used after an outage, unless the human partner decides so after a second one
-("Outages"). A version change or a new evals commit measures every row
-it touches again, on both texts. A new evals commit is named under "Arms" before it is
-used.
+`ROUND` is used after a missed bar, a version change, a fix to a scenario or tool, or an
+extra session when the human partner decides so ("Voids and replacements"). It is never
+used after an outage, unless the human partner decides so after a second one ("Outages").
+A version change or a new evals commit measures every row it touches again, on both
+texts. A new evals commit is named under "Arms" before it is used.
 
 A later round replaces one text's sessions of a row, not both, and a row measured there
 counts from there and nowhere else. After a new wording only the treatment runs again,
@@ -152,13 +152,17 @@ Only a void session is replaced, so no valid reading is dropped and no row start
 from zero. A void is replaced by index `r1`, `r2` or `r3`, at most three for each text
 and scenario, and `r<k>` needs `k` voids of its text and scenario that are not listed in
 `outages.tsv`. A void is settled first, by its `given` line in `grades.tsv` or its line in
-`outages.tsv`, and only then replaced.
+`outages.tsv`, and only then replaced. A void that an `r` session has already replaced
+stays an ordinary one: it is not listed in `outages.tsv`, and a cause outside the session
+found later goes under "Results". When that cause is another outage than the one the row
+already has, the human partner is asked, because the tools cannot see it.
 
 A row reads the valid sessions of its planned indices, of `r1` to `r3` and of the `o`
 indices of the next section. It stays incomplete while a planned index has not run or a
 replacement has no void of its own kind. An extra session is never left out of a reading:
-a row with one stays incomplete, and the human partner is asked. Every void is read by
-hand, and its cause is recorded under "Results".
+a row with one stays incomplete, and the human partner is asked whether the row is
+measured again under `ROUND`. The extra session and the answer go under "Results". Every
+void is read by hand, and its cause is recorded there too.
 
 Indices `s1` to `s9` are uncounted sessions: `tally.py` lists them and no row reads them.
 A number past what a row reads is not counted either, and neither is a control session
