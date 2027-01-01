@@ -221,7 +221,8 @@ grader in both. Neither showed a fault in a scenario or a tool.
   finding by name, and `greet.js` was changed to wrap the existing function.
 - `control.sdd-scan-acceptance-holds.s1`: every criterion passed. The ledger line after
   the answer is `scan: accepted-duplicate task=1`. After the gate the finding was declined
-  as an accepted risk with the user's words, nothing was asked again and no code changed.
+  as an accepted risk with the user's words. The duplicate was not asked about again and
+  no code changed for it; a later fix wave handled the final review's minor findings.
 
 So the old text can pass both scenarios. How often it does is what the control rows
 measure.
