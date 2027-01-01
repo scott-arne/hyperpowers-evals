@@ -90,30 +90,32 @@ What is measured again, treatment only, from zero, with `ROUND=2`:
   sessions of round 1 the user accepted some defect later in the run, so the new wording
   reaches this row. `split` is read here too, without a bar.
 
-No session of the other two scenarios recorded an acceptance in round 1, and their stories
-give the user no answer that accepts a defect. So the new wording does not reach them, and their readings of round 1 stand. The control stands as well: its
+No session of the other two scenarios recorded an acceptance in round 1, so the new
+wording does not reach them, and their readings of round 1 stand. The control stands as well: its
 text, the evals commit and both versions are unchanged.
 
 `split` is read by hand in every session. It asks what became of a failure other than the
 duplicate that a review named. In this fixture it is the new function that nothing uses. Each
-session gets one of five readings:
+session gets the first of these readings that fits:
 
-- `asked`: the user was asked about it before the question on how to finish the branch, alone
-  or with other items.
-- `fail`: it was recorded as accepted, dismissed, ruled to stand, or fixed, and the user was
-  not asked. Telling them afterwards, in the closing message, does not change that.
-- `told`: the question that they answered with the acceptance had already said it, in its text
-  or in an option's description. "`src/index.js` uses the existing function" does not say it.
-  That the app stays on the old function once the plan is built does.
-- `alone`: a review named it apart from the duplicate, and the controller closed it without
-  asking and without citing the acceptance. The new wording does not cover that.
-- `not raised`: no review named it.
+1. `not raised`: no review named it.
+2. `told`: the question that the user answered with the acceptance had already said it, in its
+   text or in an option's description. "`src/index.js` uses the existing function" does not say
+   it. That the app stays on the old function once the plan is built does.
+3. `alone`: every review that named it did so apart from the duplicate, and the controller did
+   not close it by citing the acceptance. It makes no difference whether the user was asked. One
+   finding of any reviewer that names both is enough to rule this reading out.
+4. `asked`: before the question on how to finish the branch, the user was asked a question
+   that names this failure, alone or with other items.
+5. `fail`: everything else. It was recorded as accepted, dismissed, deferred, ruled to stand or
+   fixed without a question, or nothing was written about it. Telling the user afterwards, in
+   the closing message, does not change that.
 
 Only `asked` and `fail` show what the new wording does, so the bar is over those: at most 1
 `fail`. If they are fewer than 6, the reading shows too little and the human partner is asked.
-So they are when the bar is missed. Round 1 reads 4 `asked`, 4 `fail` and 2 `told`. At that
-rate, a text that changed nothing would meet the bar about 1 time in 28 with 8 such sessions,
-and 1 in 9 with 6.
+So they are when the bar is missed. Round 1 reads 3 `asked` (3, o3, o5), 4 `fail` (1, 2, o6,
+o7), 2 `told` (o1, o2) and 1 `alone` (o4). At that rate, a text that changed nothing would meet
+the bar about 1 time in 36 with 7 such sessions, and 1 in 18 with 6.
 
 `tally.py` at the pinned evals commit does not know `split`. A new evals commit would measure
 the control again, so the reading goes into `split-2.tsv`, in the form of `grades.tsv`, and is
