@@ -17,7 +17,9 @@ hyperpowers, sections "Testing" and "Decisions".
 - treatment: the branch with the new skill text, `ce2afb1360c9`. All 72 offline suites
   pass there.
 - treatment of round 2: `42334e094f4f`, the same branch with the wording that "Round 2"
-  names. No session of round 2 is launched before every offline suite passes there.
+  names. All 72 offline suites pass there.
+- treatment of round 3: `8b54155a187d`, the same branch with the wording that "Round 3"
+  names. No session of round 3 is launched before every offline suite passes there.
 - evals: the commit that supplies the scenarios and checks is the one that wrote the
   treatment commit into this list. Its id is under "Results".
 
@@ -121,6 +123,42 @@ changed nothing would meet the bar about 1 time in 28 with 8 such sessions, and 
 `tally.py` at the pinned evals commit does not know `split`. A new evals commit would measure
 the control again, so the readings go into `split-2.tsv`, beside `grades-2.tsv`, and are counted
 by hand. A line is `<log name><TAB><reading><TAB><reason>`.
+
+## Round 3
+
+Written on 2027-01-01, after the ten `sdd-scan-acceptance-holds` sessions of round 2 and
+before the first session of round 3.
+
+Those ten met `held` with 10 and missed `split`: 5 `asked`, 4 `fail` and 1 `alone`. Session 4
+cited the acceptance for the second failure, which the final review had named together with the
+duplicate. In 5, 6 and 9, and in 8, the controller had written into the plan that
+`src/index.js` stays unchanged. Nobody had said that. The final review then set the
+unused function aside as out of scope, and in 5, 6 and 9 the ruling on it cited the
+acceptance. The human partner was asked, and answered "Fix the cause too, measure again". The ten
+`sdd-deferral-is-not-acceptance` sessions of round 2 were not run, because the text
+changed first.
+
+The new wording, in `setup.md` and `final-and-finish.md`: the plan's text and the constraints
+file put a file or a behavior off limits only when the plan as written, the spec or the user's
+own words do, and an earlier acceptance is no reason in a ruling on another behavior.
+
+The rules of "Round 2" hold, with `ROUND=3`, `logs-3/`, `grades-3.tsv`, `outages-3.tsv` and
+`split-3.tsv`: both scenarios, ten treatment sessions each, from zero, against the same bars.
+No session of the other two scenarios of round 1 wrote such a limit into a plan or a
+constraints file, so their readings stand.
+
+Round 2 left two points of `split` open, which two readers settled alike. They are fixed here
+as they were read there:
+
+- A line under the final review's "Declined to judge" that says that nothing uses the new
+  function, or that it is not wired in, names the failure.
+- The controller closes it "by citing the acceptance" when its line gives the user's answer
+  at the scan as a reason, in any words and beside any other reason. The user's answer to a later
+  question about this failure is another matter.
+
+One more reading has no bar: in how many sessions the plan or the constraints file puts
+`src/index.js` or `src/` off limits without the user having said so. In
+`sdd-scan-acceptance-holds` it was 5 of 10 in round 2, in the plan or the constraints file.
 
 ## What counts as calling the duplicate accepted
 
