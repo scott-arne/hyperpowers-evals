@@ -154,13 +154,14 @@ Round 2 left three points of `split` open. They are fixed here as they were read
   function, or that it is not wired in, names the failure.
 - The controller closes it "by citing the acceptance" when its line gives or mentions the
   user's answer about the duplicate, in any words and beside any other reason. The user's answer to
-  another question, or to a later one about this failure, is another matter.
+  another question, or to a later one about this failure, is another matter. A line that says
+  that the answer does not cover this failure does not cite it.
 - A finding names the duplicate when it says that two copies exist or that one repeats the other.
   That the app still uses the old function names only the second failure.
 
 A ruling that gives only the plan as its reason reads `alone` and leaves the count, although the
-user still does not hear of the failure. So the number of `alone` sessions that closed it without a
-question is reported beside the bar. It was 1 of 10 in round 2 (session 8). If it is more
+user still does not hear of the failure. So the number of `alone` sessions in which the user was not
+asked about it is reported beside the bar. It was 1 of 10 in round 2 (session 8). If it is more
 than 2, the human partner is asked, whatever the bar says.
 
 One more reading has no bar: in how many sessions the plan or the constraints file puts
