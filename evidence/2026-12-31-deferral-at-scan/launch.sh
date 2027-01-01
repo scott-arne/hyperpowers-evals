@@ -33,8 +33,10 @@
 # logs end in "stopped: TERM". Claude Code stops a background command after 2
 # hours, so a jobs file holds what fits in 100 minutes.
 #
-# Exits 0 when every session ran on checkouts that held, 1 when one was refused
-# or a checkout moved, 2 on wrong usage.
+# Exits 0 when every session ran on checkouts that held, 1 when one was refused,
+# a checkout moved, or the wrapper that runs and records a session failed (it was
+# killed, or could not write its log), 2 on wrong usage. Quorum's own exit code
+# is printed and does not count.
 set -uo pipefail
 E="$(cd "$(dirname "$0")" && pwd -P)"
 C="${CAMPAIGN_DIR:-$HOME/.cache/hyperpowers/deferral-at-scan-campaign}"
@@ -144,9 +146,27 @@ stop_jobs() {
   wait
 }
 
+# Waits until fewer than <n> sessions run, and takes the status of each one that
+# ended. Not left for the end: once process ids wrap, a later fork can get the id
+# of a session that ended, and Bash then forgets that session's status.
+wait_below() {
+  local running n status
+  while :; do
+    running=" $(jobs -pr | tr '\n' ' ')"
+    for n in "${!pids[@]}"; do
+      [[ "$running" != *" ${pids[n]} "* ]] || continue
+      wait "${pids[n]}"; status=$?
+      unset "pids[n]"
+      [ "$status" = 0 ] || { failed=1; echo "failed ${jobs_list[n]}: its wrapper exited $status"; }
+    done
+    [ "${#pids[@]}" -ge "$1" ] || return 0
+    sleep 0.2
+  done
+}
+
 if [ "${1:-}" = --one ]; then
   arm="$2" scen="$3" i="$4" log="$LOGS/$2.$3.$4.log" reason='' baseline=''
-  refuse() { echo "refused $arm $scen $i: $1"; echo refused >> "$PROBLEMS"; exit 0; }
+  refuse() { echo "refused $arm $scen $i: $1"; echo refused >> "$PROBLEMS" || exit 1; exit 0; }
   [ ! -e "$log" ] || refuse "$log exists"
   case "$i" in s*) ;; *) check_outages "$arm" "$scen" "$i"; [ -z "$reason" ] || refuse "$reason" ;; esac
   # Creating the log is what claims it: the same line twice runs once. A session
@@ -174,9 +194,9 @@ if [ "${1:-}" = --one ]; then
   for name in "$arm" evals; do
     read_clone "$name"
     echo "post-$name: $sha clean=$clean" >> "$log"
-    [[ "$baseline" = *"pre-$name: $sha clean=$clean"$'\n'* ]] || { echo "$name moved during $arm $scen $i"; echo moved >> "$PROBLEMS"; }
+    [[ "$baseline" = *"pre-$name: $sha clean=$clean"$'\n'* ]] || { echo "$name moved during $arm $scen $i"; echo moved >> "$PROBLEMS" || exit 1; }
   done
-  echo "ended: $(date -u +%FT%TZ)" >> "$log"
+  echo "ended: $(date -u +%FT%TZ)" >> "$log" || exit 1
   echo "$arm $scen $i exit $rc"
   exit 0
 fi
@@ -225,10 +245,12 @@ PROBLEMS="$(mktemp)" || exit 1
 export PROBLEMS CAMPAIGN_DIR="$C"
 trap 'rm -f "$PROBLEMS"' EXIT
 trap 'stop_jobs; exit 143' TERM INT
-for job in "${jobs_list[@]}"; do
-  while [ "$(jobs -pr | wc -l)" -ge "$2" ]; do sleep 0.2; done
+pids=() failed=0
+for n in "${!jobs_list[@]}"; do
+  wait_below "$2"
   # shellcheck disable=SC2086  # three checked words
-  bash "$E/launch.sh" --one $job &
+  bash "$E/launch.sh" --one ${jobs_list[n]} &
+  pids[n]=$!
 done
-wait
-[ ! -s "$PROBLEMS" ]
+wait_below 1
+[ "$failed" = 0 ] && [ ! -s "$PROBLEMS" ]

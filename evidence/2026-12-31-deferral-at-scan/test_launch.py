@@ -516,6 +516,58 @@ class Refusals(LaunchTest):
         self.assertEqual(self.launch("control alpha 1").returncode, 0)
 
 
+class FailedWrappers(LaunchTest):
+    """A session whose wrapper fails makes the launcher fail, whatever the other sessions do."""
+
+    def test_a_wrapper_that_is_stopped_from_outside(self) -> None:
+        # The stub quorum's parent is its session's wrapper. Only the first session signals it.
+        marker = self.tmp / "marker"
+        for sent, status in (("KILL", 137), ("TERM", 143)):
+            with self.subTest(sent):
+                shutil.rmtree(self.logs, ignore_errors=True)
+                self.calls.unlink(missing_ok=True)
+                marker.unlink(missing_ok=True)
+                self.quorum(f'if [ ! -e "{marker}" ]; then touch "{marker}"; kill -{sent} $PPID; sleep 0.3; fi')
+                result = self.launch("control alpha 1", "control alpha 2", "control alpha 3")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"failed control alpha 1: its wrapper exited {status}", result.stdout)
+                self.assertEqual(result.stdout.count("failed "), 1, result.stdout)
+                self.assertEqual(len(self.called()), 3)
+                self.assertFalse([line for line in self.log("control.alpha.1") if line.startswith("ended:")])
+
+    def test_a_wrapper_that_cannot_enter_the_evals_clone(self) -> None:
+        # claude --version is the last command before the wrapper enters the clone.
+        self.stub("claude", f'mv "{self.evals}" "{self.tmp}/gone"')
+        result = self.launch("control alpha 1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("failed control alpha 1: its wrapper exited 1", result.stdout)
+        self.assertEqual(self.called(), [])
+
+    def test_a_log_that_cannot_be_finished(self) -> None:
+        self.quorum(f'chmod 444 "{self.logs}/control.alpha.1.log"')
+        result = self.launch("control alpha 1")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("failed control alpha 1: its wrapper exited 1", result.stdout)
+
+    def test_a_problem_that_cannot_be_recorded(self) -> None:
+        scratch = self.tmp / "scratch"
+        self.stub("mktemp", f'mkdir -p "{scratch}"; : > "{scratch}/problems"; echo "{scratch}/problems"')
+        move = f'git -C "{self.campaign}/control" -c user.name=t -c user.email=t@e commit -q --allow-empty -m m'
+        for what, body, jobs in (
+            ("moved during control alpha 1", move, ("control alpha 1",)),
+            ("refused control alpha 2", "", ("control alpha 1", "control alpha 2")),
+        ):
+            with self.subTest(what):
+                shutil.rmtree(self.logs, ignore_errors=True)
+                self.logs.mkdir()
+                (self.logs / "control.alpha.2.log").write_text("old\n")
+                self.quorum(f'rm -rf "{scratch}"; {body}')
+                result = self.launch(*jobs)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(what, result.stdout)
+                self.git(self.campaign / "control", "reset", "-q", "--hard", self.pins["control"])
+
+
 class Scheduling(LaunchTest):
     """How many sessions run at once, and how they stop."""
 
@@ -596,6 +648,22 @@ class Scheduling(LaunchTest):
             self.assertNotIn("SIGPIPE-ignored", lines)
             self.assertEqual(lines[-1], "stopped: TERM")
         self.assertNotIn("LAUNCH_SIGINT_RESET", (self.tmp / "env").read_text())
+
+    def test_a_failed_wrapper_is_reported_while_another_session_runs(self) -> None:
+        # A status left for the end is lost when its pid is used again.
+        # Both start at once, so mkdir picks the one whose wrapper is killed.
+        self.sleeper(f'if mkdir "{self.tmp}/marker" 2>/dev/null; then kill -KILL $PPID; exit; fi')
+        output = self.tmp / "output"
+        launcher = self.start(
+            "control alpha 1", "control alpha 2", under=("sh", "-c", f'exec "$@" > "{output}"', "sh")
+        )
+        wait_for("the other session", lambda: len(list(self.live.iterdir())) == 1)
+        wait_for("the failure", lambda: ": its wrapper exited 137" in output.read_text())
+        self.assertIsNone(launcher.poll())
+        launcher.terminate()
+        launcher.communicate(timeout=20)
+        self.assertEqual(launcher.returncode, 143)
+        self.assertEqual(list(self.live.iterdir()), [])
 
     def test_a_signal_before_the_session_starts_leaves_no_log(self) -> None:
         real = shutil.which("git")
