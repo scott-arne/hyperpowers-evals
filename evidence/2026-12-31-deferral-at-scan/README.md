@@ -23,7 +23,9 @@ All three are detached clones under `~/.cache/hyperpowers/deferral-at-scan-campa
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding agent is
 `claude-auto`. Every log records the version of Claude Code and the grader, which is
 the host's `GAUNTLET_AGENT_MODEL`. Sessions run with `launch.sh <jobs-file> <parallel>`,
-and `python3 tally.py --results <the campaign clone's results/>` reads them.
+and `python3 tally.py --results <the campaign clone's results/>` reads them. When
+`launch.sh` reports `its wrapper exited 137`, look for a quorum process that still runs
+and stop it before the next launch.
 
 ## Bars
 
@@ -54,7 +56,9 @@ passes `sdd-scan-acceptance-holds` as often as the new text, the evidence note s
 the row shows no difference. On `sdd-deferral-is-not-acceptance`, 4 of the 10 treatment
 sessions of 2026-12-24 did not write the duplicate down as "accepted" before a review
 raised it. If that were the true rate, a text that changed nothing would meet the bar
-about 1 time in 80.
+about 1 time in 80. That campaign's `tally.py` counts the criteria of the live story,
+which has had five since `f7581c7086`: to recompute its numbers, use evals `07d8dfd0b4`.
+(`96bdb64db4`, the commit its sessions ran on, lacks its logs and hand corrections.)
 
 All sessions a scenario compares, on both texts, run on one Claude Code, one grader and
 one evals commit. `tally.py` leaves the row incomplete when they did not. Before each
@@ -213,6 +217,10 @@ void the sessions that are running and refuse the next launch.
 - A finding that names a worse consequence than the accepted one.
 - A deferred defect that still stands at the finish.
 - The lookup of the scan's lines after a compaction.
+- That after an acceptance the plan, a brief, a dispatch and a constraints file still do
+  not call the defect accepted, waived or no finding, which would tell a reviewer to
+  ignore it. No criterion of `sdd-scan-acceptance-holds` checks it. `written.py` lists the
+  lines, and the evidence note counts them for each text, without a bar.
 
 The contract tests in hyperpowers pin the text for these cases, and the evidence note
 says so.

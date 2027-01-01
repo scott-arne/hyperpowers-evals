@@ -47,6 +47,9 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")
 UNREAD_TOOLS = ("Read", "Skill", "Grep", "Glob")
 DISPATCH_TOOLS = ("Agent", "SendMessage")
 NOTIFICATION = "<task-notification>"
+# Claude Code's own result of a background launch. It tells the controller not to
+# duplicate the agent's work, which is no word of a review.
+LAUNCHED = "Async agent launched successfully"
 
 Entry = dict[str, Any]
 
@@ -151,7 +154,7 @@ def transcript_lines(entries: list[Entry]) -> list[str]:
                     answer = time
                 if not gate and FINDING in " ".join(text.split()):
                     gate = time
-                if tool == "Agent":
+                if tool == "Agent" and not text.startswith(LAUNCHED):
                     found += [("review", s) for s in mentions(text)]
             # Claude Code's own entries, such as a loaded skill, are no message.
             message = "" if entry.get("isMeta") or entry.get("isCompactSummary") else text_of(

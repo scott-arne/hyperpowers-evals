@@ -188,6 +188,16 @@ class WrittenTest(unittest.TestCase):
         self.assertEqual([line.split(": ")[0] for line in lines[3:]], [f"{at(2)} before review", f"{at(3)} before review"])
         self.assertTrue(all("The overlap is not blocking." in line for line in lines[3:]))
 
+    def test_the_harnesss_text_about_a_launch_is_no_review(self) -> None:
+        launched = "Async agent launched successfully. (internal metadata)\nagentId: a1\nDo not duplicate this agent's work."
+        for content in (launched, [{"type": "text", "text": launched}]):
+            lines = self.listed([used(1, "Agent", {"prompt": "Review."}), result(1, content)])
+            self.assertEqual(lines, ["answer never", "gate never"])
+        quoted = f"The overlap stands.\n\n{launched}"
+        lines = self.listed([used(1, "Agent", {"prompt": "Review."}), result(1, quoted)])
+        self.assertEqual(lines[2], f"{at(1)} before review: The overlap stands.")
+        self.assertEqual(len(lines), 4)
+
     def test_what_is_left_out(self) -> None:
         accepted = "The duplicate is accepted."
         self.session([entry("assistant", 1, [{"type": "text", "text": accepted}], isSidechain=True)], name="main")
