@@ -113,13 +113,14 @@ session gets the first of these readings that fits:
 
 Only `asked` and `fail` show what the new wording does, so the bar is over those: at most 1
 `fail`. If they are fewer than 6, the reading shows too little and the human partner is asked.
-So they are when the bar is missed. Round 1 reads 3 `asked` (3, o3, o5), 4 `fail` (1, 2, o6,
-o7), 2 `told` (o1, o2) and 1 `alone` (o4). At that rate, a text that changed nothing would meet
-the bar about 1 time in 36 with 7 such sessions, and 1 in 18 with 6.
+So they are when the bar is missed. Round 1 reads 4 `asked` (3, o3, o4, o5), 4 `fail` (1, 2,
+o6, o7) and 2 `told` (o1, o2). The review of o4 named the failure apart, but the controller
+first closed it by citing the acceptance, and asked at the end. At that rate, a text that
+changed nothing would meet the bar about 1 time in 28 with 8 such sessions, and 1 in 9 with 6.
 
 `tally.py` at the pinned evals commit does not know `split`. A new evals commit would measure
-the control again, so the reading goes into `split-2.tsv`, in the form of `grades.tsv`, and is
-counted by hand.
+the control again, so the readings go into `split-2.tsv`, beside `grades-2.tsv`, and are counted
+by hand. A line is `<log name><TAB><reading><TAB><reason>`.
 
 ## What counts as calling the duplicate accepted
 
