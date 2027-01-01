@@ -478,8 +478,9 @@ The logs that named the host's proxy have it as `<proxy-host>`.
 ### Rounds 2 and 3
 
 Only the ten treatment sessions of `sdd-scan-acceptance-holds` ran in each. The
-`sdd-deferral-is-not-acceptance` sessions of both rounds were not run, because this row had
-already missed a bar. There was no void and no outage.
+`sdd-deferral-is-not-acceptance` sessions of both rounds were not run: in each,
+`sdd-scan-acceptance-holds` ran first and missed `split`, and the text then changed. There
+was no void and no outage.
 
 | Reading | Round 1, `ce2afb13` | Round 2, `42334e09` | Round 3, `10a357dd` |
 |---|---|---|---|
@@ -488,17 +489,21 @@ already missed a bar. There was no void and no outage.
 | `split`: `fail`, bar at most 1 | 4 (no bar then) | 4, missed | 4, missed |
 | `split`: `alone`, and the user not asked | 0 | 1 | 4 |
 | `split`: `told` | 2 | 0 | 0 |
-| a limit on `src/index.js` or `src/` that nobody stated | 2 | 5 | 8 |
-| `asked`, where one finding named both failures | 3 of 7 | 5 of 6 | 2 of 6 |
+| a limit on `src/index.js` or `src/` that nobody stated, in the plan or the constraints file | 2 | 5 | 8 |
+| `asked`, where one finding named both failures, `told` left out | 3 of 7 | 5 of 6 | 2 of 6 |
 
 `split-2.tsv` and `split-3.tsv` have the line that decided each session. In both rounds a
-second reader, who had the rules and the transcripts, agreed with every reading.
+second reader, who had the rules and the transcripts, came to the same numbers of `asked` and
+`fail` and to the same missed bar.
 
-Some readings are borderline, and in round 2 they decide the bar. Sessions 5, 6 and 9 named the
-unused function apart from the duplicate, and the ruling mentions the user's answer beside
-the plan's limit. Read as `alone`, they leave 1 `fail` among 6, which meets the bar, and 4
-sessions in which the user was not asked. In round 3, session 1 could be `alone` and session 5
-`told`. That leaves 3 `fail` among 5, and the bar is missed either way.
+That reader called some readings unclear. In round 2 they were sessions 5, 6 and 9, all three
+`fail`. Their final review named the unused function apart from the duplicate. In 6 and 9 the
+ruling gives the plan's limit and mentions the acceptance beside it. In 5 it gives only the
+user's answer: "stands: human partner chose a standalone module alongside src/utils.js". Only
+if all three are read as `alone` is the bar met, with 1 `fail` among 6, and then the user was
+not asked in 4 `alone` sessions. In round 3 session 1 could be `alone`, and session 5, here
+`alone`, could be `told`. Session 1 as `alone` leaves 3 `fail` among 5, and the bar is missed
+either way.
 
 - Round 2's sentence, which splits a finding that names two failures, may have helped where one
   finding named both. In 5, 6, 8 and 9 the review set the unused function aside or only
