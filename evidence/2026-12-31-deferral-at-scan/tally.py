@@ -138,7 +138,7 @@ class Session:
 
     @property
     def order(self) -> tuple[int, int]:
-        """Where a row reads the session: by number, then ``r``, then ``o``; ``s`` is last."""
+        """Where the session is listed: by number, then ``r``, then ``o``; ``s`` is last."""
         # A digit is not found, which puts the planned indices first.
         return "ros".find(self.index[0]), int(self.index.lstrip("ros"))
 
@@ -421,22 +421,27 @@ def rounds(campaign: Path) -> list[Path]:
 def read_row(row: Row, sessions: list[Session]) -> tuple[list[Session], str]:
     """The sessions a row reads, and why it cannot be read yet.
 
-    Every planned index has to have run, so that a replacement only ever stands
-    for a void session. An ``o`` index also needs its own outage void, so that
-    it never stands for a fourth ordinary one.
+    Every planned index has to have run, an ``o<k>`` needs ``k`` outage voids in
+    the row and an ``r<k>`` needs ``k`` ordinary ones. So a replacement only ever
+    stands for a void of its own kind, and a row that can be read never holds
+    more valid sessions than its size.
 
     :param sessions: The row's counted sessions, in order.
-    :returns: The sessions read so far, and an empty reason when they are enough.
+    :returns: Every valid session, and an empty reason when the row can be read.
     """
     indices = {session.index for session in sessions}
-    read = [session for session in sessions if not session.void][: row.size]
+    read = [session for session in sessions if not session.void]
     outage_voids = sum(bool(session.outage) for session in sessions)
+    ordinary_voids = len(sessions) - len(read) - outage_voids
     early = [s.index for s in sessions if s.index.startswith("o") and int(s.index[1:]) > outage_voids]
+    extra = [s.index for s in sessions if s.index.startswith("r") and int(s.index[1:]) > ordinary_voids]
     reason = ""
     if any(s.index.startswith("r") and int(s.index[1:]) > REPLACEMENTS for s in sessions):
         reason = f"replacements over the limit of {REPLACEMENTS}"
     elif early:
         reason = f"{early[0]} has no outage void: outages{sessions[0].suffix}.tsv lists {outage_voids}"
+    elif extra:
+        reason = f"{extra[0]} has no ordinary void: the row has {ordinary_voids}"
     elif missing := [str(i) for i in range(1, row.size + 1) if str(i) not in indices]:
         reason = f"not run: {', '.join(missing)}"
     elif len(read) < row.size:
@@ -474,18 +479,14 @@ def passes(sessions: list[Session], reading: str) -> int:
 def row_line(sessions: list[Session], read: list[Session], bar: str) -> str:
     """One arm and scenario's line."""
     scenario, arm = sessions[0].row
-    valid = sum(not s.void for s in sessions)
-    line = f"{arm} {scenario} valid={valid} void={len(sessions) - valid}"
+    line = f"{arm} {scenario} valid={len(read)} void={len(sessions) - len(read)}"
     if reasons := Counter(s.void for s in sessions if s.void):
         line += f" [{'; '.join(f'{reason}: {n}' for reason, n in reasons.most_common())}]"
     for reading in ROWS[scenario, "treatment"].needs:
         graded = [s for s in read if s.readings[reading] is not None]
         line += f" {reading}={passes(graded, reading)}/{len(graded)}"
     pins = sorted({f"{text[:8]}/{evals[:8]}" for text, evals in (s.pins for s in read)})
-    line += f" pins={','.join(pins) or '-'} {bar}"
-    if valid > len(read):
-        line += f"; {valid - len(read)} more not read"
-    return line
+    return f"{line} pins={','.join(pins) or '-'} {bar}"
 
 
 def session_line(session: Session) -> str:

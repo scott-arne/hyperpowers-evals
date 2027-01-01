@@ -150,9 +150,15 @@ is no void by itself. Its line says `read by hand: criterion 1`.
 
 Only a void session is replaced, so no valid reading is dropped and no row starts again
 from zero. A void is replaced by index `r1`, `r2` or `r3`, at most three for each text
-and scenario. A row reads its planned indices, then `r1` to `r3`, then the `o` indices of
-the next section. It stays incomplete while a planned index has not run. Every void is
-read by hand, and its cause is recorded under "Results".
+and scenario, and `r<k>` needs `k` voids of its text and scenario that are not listed in
+`outages.tsv`. A void is settled first, by its `given` line in `grades.tsv` or its line in
+`outages.tsv`, and only then replaced.
+
+A row reads the valid sessions of its planned indices, of `r1` to `r3` and of the `o`
+indices of the next section. It stays incomplete while a planned index has not run or a
+replacement has no void of its own kind. An extra session is never left out of a reading:
+a row with one stays incomplete, and the human partner is asked. Every void is read by
+hand, and its cause is recorded under "Results".
 
 Indices `s1` to `s9` are uncounted sessions: `tally.py` lists them and no row reads them.
 A number past what a row reads is not counted either, and neither is a control session

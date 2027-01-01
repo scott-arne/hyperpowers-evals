@@ -569,19 +569,47 @@ class Replacements(TallyTest):
         self.assertIn("bar=incomplete (9 of 10 valid sessions)", self.row(DEFERRAL))
 
     def test_a_replacement_stands_for_a_void_and_nothing_else(self) -> None:
-        self.replaced(*range(1, 10), "r1")
+        self.replaced(*range(1, 11))
+        self.assertIn("bar=met", self.row(DEFERRAL))
+        self.session(DEFERRAL, "r1")
+        self.grade(f"treatment.{DEFERRAL}.r1.log\theld\tfail\tread")
+        # The extra session and its failing grade stay in view.
+        self.assertIn("valid=11 void=0 held=10/11 ", self.row(DEFERRAL))
+        self.assertTrue(
+            self.row(DEFERRAL).endswith("bar=incomplete (r1 has no ordinary void: the row has 0)"),
+            self.row(DEFERRAL),
+        )
+
+    def test_an_outage_void_has_no_ordinary_replacement(self) -> None:
+        self.voided(1)
+        self.replaced(*range(2, 11), "r1")
+        self.assertIn("bar=met", self.row(DEFERRAL))
+        self.outages((1, FIRST))
+        self.assertIn("bar=incomplete (r1 has no ordinary void: the row has 0)", self.row(DEFERRAL))
+
+    def test_a_lifted_void_has_no_replacement(self) -> None:
+        self.session(DEFERRAL, 1, failed=(1,), evidence="deferral never given")
+        self.replaced(*range(2, 11), "r1")
+        self.assertIn("bar=met", self.row(DEFERRAL))
+        self.grade(
+            f"treatment.{DEFERRAL}.1.log\tgiven\tpass\tasked at the scan", f"treatment.{DEFERRAL}.1.log\theld\tpass\tread"
+        )
+        self.assertIn("bar=incomplete (r1 has no ordinary void: the row has 0)", self.row(DEFERRAL))
+
+    def test_a_void_replacement_is_replaced_by_the_next(self) -> None:
+        self.voided(1, "r1")
+        self.replaced(*range(2, 10), "r2")
         self.assertIn("bar=incomplete (not run: 10)", self.row(DEFERRAL))
         self.replaced(10)
+        self.assertIn("valid=10 void=2", self.row(DEFERRAL))
         self.assertIn("bar=met", self.row(DEFERRAL))
-        self.assertIn("; 1 more not read", self.row(DEFERRAL))
 
-    def test_ordinary_replacements_are_read_before_outage_ones(self) -> None:
-        self.voided(1)
-        self.replaced(*range(2, 11))
-        self.session(DEFERRAL, "o1")
-        self.session(DEFERRAL, "r1")
+    def test_an_outage_replacement_void_for_its_own_reason_has_an_ordinary_one(self) -> None:
+        self.voided(1, "o1")
+        self.replaced(*range(2, 11), "r1")
         self.outages((1, FIRST))
-        self.assertIn(f"bar=incomplete (grades.tsv: no line for treatment.{DEFERRAL}.r1.log)", self.row(DEFERRAL))
+        self.assertIn("valid=10 void=2", self.row(DEFERRAL))
+        self.assertIn("bar=met", self.row(DEFERRAL))
 
     def test_a_second_outage_stops_the_campaign(self) -> None:
         self.every_row(but=(DEFERRAL, "treatment"))
