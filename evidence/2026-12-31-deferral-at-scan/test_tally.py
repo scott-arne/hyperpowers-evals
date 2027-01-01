@@ -201,10 +201,11 @@ class Table(TallyTest):
         self.assertIn("Five-round cap", criteria[UNIFIED][7])
 
     def test_log_names(self) -> None:
-        for index in ("1", "10", "r3", "o1", "o9", "s2"):
+        for index in ("1", "10", "r3", "o1", "o10", "o99", "s2"):
             self.assertTrue(tally.LOG_NAME.fullmatch(f"control.{DEFERRAL}.{index}.log"), index)
         for name in (
             f"control.{DEFERRAL}.o0.log",
+            f"control.{DEFERRAL}.o01.log",
             f"control.{DEFERRAL}.x1.log",
             f"other.{DEFERRAL}.1.log",
             f"control.{DEFERRAL}.1",
@@ -528,10 +529,20 @@ class Replacements(TallyTest):
             self.row(DEFERRAL),
         )
 
-    def test_one_outage_can_void_a_whole_row_and_its_replacement(self) -> None:
-        self.voided(*range(1, 9), "o1")
-        self.replaced(9, 10, *(f"o{i}" for i in range(2, 10)))
-        self.outages(*((i, FIRST) for i in (*range(1, 9), "o1")))
+    def test_one_outage_can_void_a_whole_row(self) -> None:
+        self.voided(*range(1, 11))
+        self.outages(*((i, FIRST) for i in range(1, 11)))
+        self.replaced(*(f"o{i}" for i in range(1, 10)))
+        self.assertIn("bar=incomplete (9 of 10 valid sessions)", self.row(DEFERRAL))
+        self.replaced("o10")
+        self.assertIn("valid=10 void=10", self.row(DEFERRAL))
+        self.assertIn("bar=met (held 10, needs 8)", self.row(DEFERRAL))
+
+    def test_one_outage_can_void_a_whole_row_and_its_replacements(self) -> None:
+        voided = (*range(1, 11), "o1", "o10")
+        self.voided(*voided)
+        self.outages(*((i, FIRST) for i in voided))
+        self.replaced(*(f"o{i}" for i in (*range(2, 10), 11, 12)))
         self.assertIn("bar=met", self.row(DEFERRAL))
 
     def test_an_outage_replacement_without_its_line_leaves_the_row_incomplete(self) -> None:
@@ -631,7 +642,7 @@ class Replacements(TallyTest):
         launcher = (tally.HERE / "launch.sh").read_text(encoding="utf-8")
         program = launcher.partition("python3 -I -c '\n")[2].partition('\n\' "$E/$file"')[0]
         self.assertIn("def is_start", program)
-        self.voided(1, 2, "s1")
+        self.voided(1, 2, "o10", "o99", "s1")
         one, two = (f"treatment.{DEFERRAL}.{i}.log\t{FIRST}\tAPI\toverloaded" for i in (1, 2))
         path = self.root / "outages.tsv"
         for text, taken in (
@@ -641,6 +652,8 @@ class Replacements(TallyTest):
             (f"log\toutage\n{one}\n", True),
             (f"logs of the voids\n{one}\n", True),
             (one.replace(".log", "") + "\n", True),
+            (one.replace(".1.log", ".o10.log"), True),
+            (one.replace(".1.log", ".o99.log"), True),
             (f"{one}\r\n{two}\r\n", True),
             (f"{one} \x85\u2028more\n", True),
             (f"{one}\n\n", False),
@@ -652,6 +665,9 @@ class Replacements(TallyTest):
             (one.replace(".1.log", ".s1.log"), False),
             (one.replace(".1.log", ".r4.log"), False),
             (one.replace(".1.log", ".11.log"), False),
+            (one.replace(".1.log", ".o0.log"), False),
+            (one.replace(".1.log", ".o01.log"), False),
+            (one.replace(".1.log", ".o100.log"), False),
             (one.replace("treatment", "other"), False),
             (one.replace("treatment", " treatment"), False),
             *(

@@ -81,7 +81,7 @@ CRITERION = {"cap": 8, "fixed": 3}
 
 LOG_NAME = re.compile(r"(?P<arm>treatment|control)\.(?P<scenario>[a-z0-9-]+)\.(?P<index>[1-9]\d*|[ros][1-9]\d*)\.log")
 # The names launch.sh takes in an outages file.
-COUNTED_LOG = re.compile(r"(?:control|treatment)\.[a-z0-9-]+\.(?:[1-9]|10|r[1-3]|o[1-9])\.log")
+COUNTED_LOG = re.compile(r"(?:control|treatment)\.[a-z0-9-]+\.(?:[1-9]|10|r[1-3]|o[1-9][0-9]?)\.log")
 RUN_ID = re.compile(r"^run-id: (\S+)", re.MULTILINE)
 VERSIONS = (re.compile(r"^claude: (.+)$", re.MULTILINE), re.compile(r"^grader: (.+)$", re.MULTILINE))
 

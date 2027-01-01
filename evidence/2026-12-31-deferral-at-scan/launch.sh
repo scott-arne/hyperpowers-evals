@@ -2,7 +2,7 @@
 # launch.sh <jobs-file> <parallel>: runs the sessions a jobs file lists, one
 # "<arm> <scenario> <index>" per line, <parallel> (1 to 4) at a time, and waits
 # for all of them. <arm> is control or treatment. <scenario> is a scenario id.
-# <index> is 1 to 10, r1 to r3 for a replacement, o1 to o9 for the replacement
+# <index> is 1 to 10, r1 to r3 for a replacement, o1 to o99 for the replacement
 # of an outage void, or s1 to s9 for a session no bar counts.
 #
 # An outage void has a cause outside the session, so it does not use up r1 to r3.
@@ -115,7 +115,7 @@ for number, line in enumerate(lines, 1):
     if len(cells) != 4 or not all(cell.strip() for cell in cells):
         refuse(f"{where} does not hold four non-empty cells")
     log, outage = cells[0].removesuffix(".log"), cells[1]
-    session = re.fullmatch(r"((?:control|treatment)\.[a-z0-9-]+)\.(?:[1-9]|10|r[1-3]|o[1-9])", log)
+    session = re.fullmatch(r"((?:control|treatment)\.[a-z0-9-]+)\.(?:[1-9]|10|r[1-3]|o[1-9][0-9]?)", log)
     if not session:
         refuse(f"{where} {cells[0]} is not the log of a counted session")
     if not is_start(outage):
@@ -224,7 +224,7 @@ while read -r arm scen i rest || [ -n "$arm" ]; do
   [ -n "$arm" ] || continue
   line="$arm $scen $i${rest:+ $rest}"
   case "$arm" in control|treatment) ;; *) usage "arm is control or treatment: $line" ;; esac
-  [[ "$i" =~ ^([1-9]|10|r[1-3]|o[1-9]|s[1-9])$ && -z "$rest" ]] || usage "index is 1 to 10, r1 to r3, o1 to o9 or s1 to s9: $line"
+  [[ "$i" =~ ^([1-9]|10|r[1-3]|o[1-9][0-9]?|s[1-9])$ && -z "$rest" ]] || usage "index is 1 to 10, r1 to r3, o1 to o99 or s1 to s9: $line"
   [[ "$scen" =~ ^[a-z0-9-]+$ && -f "$EV/scenarios/$scen/story.md" ]] || usage "no scenario $scen in the evals clone: $line"
   jobs_list+=("$arm $scen $i")
 done < "$1"

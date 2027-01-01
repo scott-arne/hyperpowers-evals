@@ -164,7 +164,7 @@ launched, it gets its line in `outages.tsv`, beside this file, tab-separated:
 
 `<outage>` is the outage's start in UTC, as `YYYY-MM-DDTHH:MMZ`. All sessions that one
 failure voided carry the same `<outage>`, so they are one outage. The last cell is the
-line of the log or the run that shows the cause. The replacements are `o1` to `o9`, and
+line of the log or the run that shows the cause. The replacements are `o1` to `o99`, and
 `o<k>` runs once `k` voids of its text and scenario are listed. An `o` session that an
 outage voids gets its own line and the next index.
 

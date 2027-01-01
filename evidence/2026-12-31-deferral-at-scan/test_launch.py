@@ -276,9 +276,18 @@ class Outages(LaunchTest):
         result = self.launch("treatment alpha o2")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_all_ten_sessions_of_a_row_can_be_replaced(self) -> None:
+        self.record(*((f"control.alpha.{i}.log", self.FIRST) for i in range(1, 11)))
+        result = self.launch("control alpha o10", "control alpha o11")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("outages.tsv has 10 outage voids of control.alpha, o11 needs 11", result.stdout)
+        self.assertTrue((self.logs / "control.alpha.o10.log").exists())
+        self.assertFalse((self.logs / "control.alpha.o11.log").exists())
+
     def test_the_last_replacement_index_runs(self) -> None:
-        self.record(*((f"control.alpha.{i}.log", self.FIRST) for i in range(1, 10)))
-        result = self.launch("control alpha o9")
+        voided = (*range(1, 11), "r1", "r2", "r3", *(f"o{i}" for i in range(1, 87)))
+        self.record(*((f"control.alpha.{i}.log", self.FIRST) for i in voided))
+        result = self.launch("control alpha o99")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_a_second_outage_stops_every_counted_session(self) -> None:
@@ -379,7 +388,8 @@ class Refusals(LaunchTest):
             ("control alpha 11", "index"),
             ("control alpha 20", "index"),
             ("control alpha o0", "index"),
-            ("control alpha o10", "index"),
+            ("control alpha o01", "index"),
+            ("control alpha o100", "index"),
             ("control alpha 01", "index"),
             ("control alpha r4", "index"),
             ("control alpha r0", "index"),
