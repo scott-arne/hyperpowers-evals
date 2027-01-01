@@ -737,12 +737,12 @@ test('git-clean: a configured clean filter runs under the inner projection, not 
   // and no record sink.
   const home = mkdtempSync(join(tmpdir(), 'agent-home-'));
   const mark = join(mkdtempSync(join(tmpdir(), 'mark-')), 'seen');
-  const filter = join(mkdtempSync(join(tmpdir(), 'flt-')), 'clean.sh');
-  writeFileSync(
-    filter,
-    `#!/bin/sh\nprintf 'HOME=%s SINK=%s\\n' "$HOME" "\${QUORUM_RECORD_SINK:-unset}" >> "${mark}"\ncat\n`,
-  );
-  spawnSync('chmod', ['+x', filter]);
+  // The filter is a command string for git's shell, not a script file: on a Mac
+  // with endpoint security software the start of a newly written file can be
+  // held back past the 30-second limit.
+  const quotedMark = `'${mark.replaceAll("'", "'\\''")}'`;
+  // echo, not printf: git expands % sequences in a filter command.
+  const filter = `echo "HOME=$HOME SINK=\${QUORUM_RECORD_SINK:-unset}" >> ${quotedMark}; cat`;
   const wd = gitRepoWith((git, d) => {
     git(['config', 'filter.probe.clean', filter]);
     writeFile(d, '.gitattributes', '*.txt filter=probe\n');
@@ -770,11 +770,8 @@ test('git-clean: a configured clean filter runs under the inner projection, not 
 
 test('git-clean: a clean filter that exits nonzero under the projection is a broken check, never a pass', () => {
   const home = mkdtempSync(join(tmpdir(), 'agent-home-'));
-  const filter = join(mkdtempSync(join(tmpdir(), 'flt-')), 'clean.sh');
-  writeFileSync(filter, '#!/bin/sh\nexit 3\n');
-  spawnSync('chmod', ['+x', filter]);
   const wd = gitRepoWith((git, d) => {
-    git(['config', 'filter.probe.clean', filter]);
+    git(['config', 'filter.probe.clean', 'exit 3']);
     git(['config', 'filter.probe.required', 'true']);
     writeFile(d, '.gitattributes', '*.txt filter=probe\n');
   });
