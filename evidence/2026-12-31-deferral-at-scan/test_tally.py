@@ -792,6 +792,16 @@ class Rounds(TallyTest):
         self.sessions(DEFERRAL, 9, first=2, logs="logs-2")
         self.assertIn("(o1 has no outage void: outages-2.tsv lists 0)", self.row(DEFERRAL))
 
+    def test_a_decision_answers_the_outages_of_its_own_round(self) -> None:
+        self.session(HOLDS, 1)
+        self.grade(f"decision\t{LATER}\tgo on\tx", name="outages.tsv")
+        for index, at in ((1, FIRST), (2, LATER)):
+            self.session(DEFERRAL, index, logs="logs-2", verdict=False)
+            self.grade(f"treatment.{DEFERRAL}.{index}.log\t{at}\tAPI\toverloaded", name="outages-2.tsv")
+        self.assertEqual(self.report()[-1], STOP)
+        self.grade(f"decision\t{LATER}\tgo on\tx", name="outages-2.tsv")
+        self.assertTrue(self.report()[-1].startswith("not complete: "), self.report()[-1])
+
     def test_two_versions_leave_a_row_incomplete(self) -> None:
         for versions in (("1.0.1 (Claude Code)", GRADER), (CLAUDE, "grader-2")):
             with self.subTest(versions):
