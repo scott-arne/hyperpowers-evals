@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,7 @@ ROWS = {
     (UNIFIED, "treatment"): 5,
     (MIXED, "treatment"): 5,
 }
-FIRST, LATER = "2026-12-31T00:30Z", "2026-12-31T05:00Z"
+FIRST, LATER, THIRD = "2026-12-31T00:30Z", "2026-12-31T05:00Z", "2026-12-31T09:00Z"
 STOP = f"stop: a second outage hit treatment {DEFERRAL}: ask the human partner"
 
 
@@ -332,6 +333,7 @@ class Grades(TallyTest):
         given = f"treatment.{DEFERRAL}.3.log"
         for lines, cause in (
             ((f"treatment.{DEFERRAL}.5.log\theld\tpass\tread",), f"line 1: there is no log treatment.{DEFERRAL}.5.log"),
+            ((f"decision\t{FIRST}\tgo on\tnothing is lost",), "line 1: there is no log decision.log"),
             ((f"{one}\tcap\tpass\tread",), f"line 1: {DEFERRAL} has no reading cap"),
             ((f"treatment.{UNIFIED}.1.log\theld\tpass\tread",), f"{UNIFIED} has no reading held"),
             ((f"treatment.{UNIFIED}.1.log\tgiven\tfail\tread",), f"{UNIFIED} has no reading given"),
@@ -601,6 +603,23 @@ class Replacements(TallyTest):
         )
         self.assertEqual(self.report()[-1], f"stop: a second outage hit control {UNIFIED}: ask the human partner")
 
+    def test_a_row_with_two_outages_meets_its_bar_after_a_decision(self) -> None:
+        self.every_row(but=(DEFERRAL, "treatment"))
+        self.voided(1, 2)
+        self.replaced(*range(3, 11), "o1", "o2")
+        self.outages((1, FIRST), (2, LATER))
+        self.assertEqual(self.report()[-1], STOP)
+        self.grade(f"decision\t{LATER}\tgo on, keep the rest\tnothing is measured again", name="outages.tsv")
+        self.assertIn("valid=10 void=2", self.row(DEFERRAL))
+        self.assertIn("bar=met (held 10, needs 8)", self.row(DEFERRAL))
+        self.assertEqual(self.report()[-2:], [f"decision: {LATER} go on, keep the rest", "every row is complete"])
+
+    def test_every_decision_is_listed_before_the_stop(self) -> None:
+        self.voided(1, 2, 3)
+        self.outages((1, FIRST), (2, LATER), (3, THIRD))
+        self.grade(f"decision\t{FIRST}\twait\tnothing yet", f"decision\t{LATER}\tgo on\tx", name="outages.tsv")
+        self.assertEqual(self.report()[-3:], [f"decision: {FIRST} wait", f"decision: {LATER} go on", STOP])
+
     def test_one_outage_in_each_of_two_rows_stops_nothing(self) -> None:
         self.voided(1)
         self.session(HOLDS, 1, verdict=False)
@@ -637,14 +656,43 @@ class Replacements(TallyTest):
                 self.write("outages.tsv", *lines)
                 self.refused(f"outages.tsv {cause}")
 
-    def test_the_reader_and_the_launcher_take_the_same_outages(self) -> None:
+    def verdict(self, text: str) -> str:
+        """What the reader and the launcher both make of an outages file: taken, refused or stopped."""
         # The launcher's check is a Python program inside launch.sh.
         launcher = (tally.HERE / "launch.sh").read_text(encoding="utf-8")
         program = launcher.partition("python3 -I -c '\n")[2].partition('\n\' "$E/$file"')[0]
-        self.assertIn("def is_start", program)
-        self.voided(1, 2, "o10", "o99", "s1")
-        one, two = (f"treatment.{DEFERRAL}.{i}.log\t{FIRST}\tAPI\toverloaded" for i in (1, 2))
+        self.assertIn("def is_time", program)
         path = self.root / "outages.tsv"
+        path.write_bytes(text.encode())
+        refusal = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                program,
+                str(path),
+                str(self.root / "logs"),
+                "outages.tsv",
+                "treatment",
+                DEFERRAL,
+                "3",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        status, out, err = self.main()
+        if refusal.startswith("a second outage hit"):
+            self.assertEqual((status, out.splitlines()[-1]), (0, STOP), err)
+            return "stopped"
+        self.assertEqual(refusal == "", status == 0, refusal + err)
+        self.assertIn(refusal.removesuffix(f" in {self.root / 'logs'}"), err)
+        self.assertNotIn("stop: ", out)
+        return "refused" if refusal else "taken"
+
+    def test_the_reader_and_the_launcher_take_the_same_outages(self) -> None:
+        self.voided(1, 2, 3, "o10", "o99", "s1")
+        one, two = (f"treatment.{DEFERRAL}.{i}.log\t{FIRST}\tAPI\toverloaded" for i in (1, 2))
         for text, taken in (
             ("", True),
             (one, True),
@@ -676,27 +724,35 @@ class Replacements(TallyTest):
             ),
         ):
             with self.subTest(text):
-                path.write_bytes(text.encode())
-                refusal = subprocess.run(
-                    [
-                        sys.executable,
-                        "-I",
-                        "-c",
-                        program,
-                        str(path),
-                        str(self.root / "logs"),
-                        "outages.tsv",
-                        "treatment",
-                        DEFERRAL,
-                        "3",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=True,
-                ).stdout.strip()
-                status, _, err = self.main()
-                self.assertEqual((refusal == "", status == 0), (taken, taken), refusal + err)
-                self.assertIn(refusal.removesuffix(f" in {self.root / 'logs'}"), err)
+                self.assertEqual(self.verdict(text), "taken" if taken else "refused")
+        now = datetime.now(UTC)
+        recent, ahead = (f"{now + timedelta(minutes=n):%Y-%m-%dT%H:%MZ}" for n in (0, 5))
+        later, third = two.replace(FIRST, LATER), two.replace(".2.log", ".3.log").replace(FIRST, THIRD)
+
+        def decision(time: str) -> str:
+            return f"decision\t{time}\tgo on\tnothing is lost"
+
+        for lines, outcome in (
+            ((one, later), "stopped"),
+            ((one, later, decision(LATER)), "taken"),
+            ((decision(LATER), one, later), "taken"),
+            (("log\toutage", decision(LATER), one, decision(FIRST), later), "taken"),
+            ((one, later, decision(recent)), "taken"),
+            ((one, later, decision("2026-12-31T04:59Z")), "stopped"),
+            ((one, later, decision(LATER), third), "stopped"),
+            ((one, later, decision(LATER), third, decision(THIRD)), "taken"),
+            ((one, decision(FIRST)), "taken"),
+            ((decision(FIRST), decision(FIRST)), "taken"),
+            ((one, later, decision(ahead)), "refused"),
+            *(((one, later, decision(at)), "refused") for at in ("2026-12-31", "2026-1-1T1:1Z", f"{LATER} ")),
+            ((one, later, decision(LATER).replace("go on", " ")), "refused"),
+            ((one, later, f"decision\t{LATER}\tgo on"), "refused"),
+            ((one, later, decision(LATER) + "\tmore"), "refused"),
+            ((one, later, decision(LATER).replace("decision", "Decision")), "refused"),
+        ):
+            with self.subTest(lines):
+                self.assertEqual(self.verdict("\n".join(lines) + "\n"), outcome)
+        path = self.root / "outages.tsv"
         path.unlink()
         path.symlink_to(self.root / "nowhere")
         self.refused("cannot read outages.tsv")

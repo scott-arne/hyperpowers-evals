@@ -9,9 +9,10 @@ this script as one campaign. A later round replaces one text's sessions of a
 row, not both. ``--results`` is the evals clone's ``results/`` (default two
 levels up). Prints one line per session, then one per arm and scenario with its
 valid and void counts, each reading's count among the sessions read and
-``bar=met|missed|incomplete`` (``none`` for a complete control). The last line
-says that a second outage stops the campaign, or names each row that is not
-complete, or says that every row is. Exits 1, naming the cause, when a file
+``bar=met|missed|incomplete`` (``none`` for a complete control), and one
+``decision:`` line per decision on an outage. The last line says that a second
+outage stops the campaign and no decision answers it, or names each row that is
+not complete, or says that every row is. Exits 1, naming the cause, when a file
 cannot be read as what it should be; a missed bar exits 0.
 
 A session is read from the grader's marks on the story's criteria, one by one,
@@ -31,7 +32,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -363,8 +364,8 @@ def apply_grades(path: Path, sessions: list[Session]) -> None:
         session.readings[reading] = passed
 
 
-def is_start(text: str) -> bool:
-    """Whether a text is an outage's start, ``YYYY-MM-DDTHH:MMZ``."""
+def is_time(text: str) -> bool:
+    """Whether a text is a time as an outages file gives it, ``YYYY-MM-DDTHH:MMZ``."""
     try:
         start = datetime.strptime(text, "%Y-%m-%dT%H:%MZ")
     except ValueError:
@@ -373,20 +374,32 @@ def is_start(text: str) -> bool:
     return start.isoformat(timespec="minutes") + "Z" == text
 
 
-def apply_outages(path: Path, sessions: list[Session]) -> None:
+def apply_outages(path: Path, sessions: list[Session]) -> list[tuple[str, str]]:
     """Mark the voids that an outages file lists, by the rules of ``launch.sh``.
 
-    :param path: The file, ``log name<TAB>outage<TAB>cause<TAB>line`` per line.
+    :param path: The file, ``log name<TAB>outage<TAB>cause<TAB>line`` per line,
+        or ``decision<TAB>time<TAB>words<TAB>what follows``.
     :param sessions: The sessions of the log directory it belongs to, graded.
+    :returns: The time and the words of each decision.
     :raises TallyError: When ``launch.sh`` would refuse the file, or a line names
         a session that is not void.
     """
     by_name = {session.name: session for session in sessions}
-    for where, (cell, outage, _, _) in read_cells(path):
+    decisions: list[tuple[str, str]] = []
+    # Times of this form sort as text.
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    for where, (cell, outage, words, _) in read_cells(path):
+        if cell == "decision":
+            if not is_time(outage):
+                raise TallyError(f"{where}: {outage} is not the time of a decision, YYYY-MM-DDTHH:MMZ")
+            if outage > now:
+                raise TallyError(f"{where}: the decision of {outage} is later than now")
+            decisions.append((outage, words))
+            continue
         name = log_name(cell)
         if not COUNTED_LOG.fullmatch(name):
             raise TallyError(f"{where}: {cell} is not the log of a counted session")
-        if not is_start(outage):
+        if not is_time(outage):
             raise TallyError(f"{where}: {outage} is not an outage start, YYYY-MM-DDTHH:MMZ")
         session = by_name.get(name)
         if session is None:
@@ -396,6 +409,7 @@ def apply_outages(path: Path, sessions: list[Session]) -> None:
         if not session.void:
             raise TallyError(f"{where}: {name} is not void")
         session.outage = outage
+    return decisions
 
 
 def rounds(campaign: Path) -> list[Path]:
@@ -506,12 +520,14 @@ def report(directories: list[Path], results: Path) -> list[str]:
     runs: Counter[str] = Counter()
     latest: dict[tuple[str, str], list[Session]] = {}
     stopped: set[tuple[str, str]] = set()
+    decided: list[str] = []
     for directory in directories:
         suffix = directory.name.removeprefix("logs") if directory.name.startswith("logs") else ""
         sessions = [read_session(log, results, suffix) for log in directory.glob("*.log")]
         sessions.sort(key=lambda s: (s.scenario, s.arm, s.order))
         apply_grades(directory.parent / f"grades{suffix}.tsv", sessions)
-        apply_outages(directory.parent / f"outages{suffix}.tsv", sessions)
+        decisions = apply_outages(directory.parent / f"outages{suffix}.tsv", sessions)
+        decided += [f"decision: {time} {words}" for time, words in decisions]
         runs.update(s.run for s in sessions if s.run != "-")
         this_round: dict[tuple[str, str], list[Session]] = defaultdict(list)
         outages: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -525,7 +541,11 @@ def report(directories: list[Path], results: Path) -> list[str]:
                 outages[session.row].add(session.outage)
         latest.update(this_round)
         # launch.sh reads one round's file, so a row measured again leaves its old outages behind.
-        stopped = stopped - set(this_round) | {row for row, found in outages.items() if len(found) > 1}
+        # A decision answers the outages that started up to its time, and no later one.
+        answered = max((time for time, _ in decisions), default="")
+        stopped = stopped - set(this_round) | {
+            row for row, found in outages.items() if len(found) > 1 and max(found) > answered
+        }
     if twice := [run for run, n in runs.items() if n > 1]:
         raise TallyError(f"more than one log names run {', '.join(twice)}")
     lines.append("")
@@ -542,6 +562,7 @@ def report(directories: list[Path], results: Path) -> list[str]:
             lines.append(row_line(latest[scenario, arm], first, bar))
         if bar.startswith("bar=incomplete"):
             incomplete.append(f"{arm} {scenario}")
+    lines += decided
     if stopped:
         hit = ", ".join(sorted(f"{arm} {scenario}" for scenario, arm in stopped))
         lines.append(f"stop: a second outage hit {hit}: ask the human partner")

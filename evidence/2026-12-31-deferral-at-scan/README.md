@@ -170,19 +170,30 @@ outage voids gets its own line and the next index.
 
 A second outage on a row stops the campaign. `launch.sh` then refuses every counted
 session of every row, and the last line of `tally.py` is
-`stop: a second outage hit <text> <scenario>: ask the human partner`. The human partner
-decides how to go on, and the answer is written here before another counted session
-runs. An `s` session still runs and can show whether the cause is gone.
-Outages are counted in each round apart, so if the answer is to measure the row again,
-it runs in a new round: the one case in which `ROUND` follows an outage.
+`stop: a second outage hit <text> <scenario>: ask the human partner`. An `s` session still
+runs and can show whether the cause is gone.
+
+The human partner decides how to go on. The answer "go on" is recorded as a line of
+`outages.tsv`, its first cell the word `decision`:
+
+    decision	<time>	<the human partner's words>	<what follows from them>
+
+It lifts the stop for the outages that started at or before `<time>`, which is the time of
+the answer in the form of `<outage>`, and every row keeps its valid sessions. Without that
+line the campaign stays stopped, and a later outage in the row stops it again. `tally.py`
+lists each decision.
+
+Outages are counted in each round apart, so if the answer is to measure the row again, it
+runs in a new round: the one case in which `ROUND` follows an outage. Rows that still have
+sessions to run in the old round then need the decision line too.
 
 A session that an outage disturbed but that is not void counts as the grader marked it.
 If that would decide a bar, the human partner is asked before the bar is read.
 
 `launch.sh` also refuses every counted session, and `tally.py` exits 1, when a line of
-the file does not hold its four cells, gives no such time, names a session twice, or
-names an `s` session or one without a log. `tally.py` also exits 1 when the session is
-not void.
+the file does not hold its four cells, gives no such time, is a decision later than now,
+names a session twice, or names an `s` session or one without a log. `tally.py` also
+exits 1 when the session is not void.
 
 ## Hand-filled files
 

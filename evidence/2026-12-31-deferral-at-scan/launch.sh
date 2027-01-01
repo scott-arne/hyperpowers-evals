@@ -12,9 +12,13 @@
 # failure voided. A row is one arm and scenario, and its o<k> runs once k of its
 # sessions are recorded. A second outage in any row stops the campaign, so every
 # session but s1 to s9 is then refused; an s session still runs and can show that
-# the cause is gone. Those sessions are also refused when the file cannot be read
-# or has a line that is not four non-empty cells naming, once, a counted session
-# whose log exists: a bad record must not permit a session.
+# the cause is gone. The human partner's answer lifts the stop once the file holds
+# it: "decision<TAB><time><TAB><their words><TAB><what follows>", the time in the
+# form of an outage start. It answers the outages that started up to that time, so
+# a later one stops the campaign again. The same sessions are also refused when the
+# file cannot be read, a decision is later than now, or a line is not four
+# non-empty cells that are a decision or name, once, a counted session whose log
+# exists: a bad record must not permit a session.
 #
 # Run the copy in the evals clone make-clones.sh made, outside the Bash
 # sandbox. The clones and pins.tsv are read from CAMPAIGN_DIR (default
@@ -77,7 +81,7 @@ check_outages() {
   local file="outages${ROUND:+-$ROUND}.tsv"
   reason="$(python3 -I -c '
 import os, re, sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 path, logs, file, arm, scen, index = sys.argv[1:]
 
@@ -88,7 +92,7 @@ def refuse(why):
 
 
 # strptime alone also takes 2026-1-1T1:1Z, so the time must print back the same.
-def is_start(text):
+def is_time(text):
     try:
         start = datetime.strptime(text, "%Y-%m-%dT%H:%MZ")
     except ValueError:
@@ -106,7 +110,10 @@ if os.path.lexists(path):
     if lines[-1] == "":
         lines.pop()
 
+# Times of this form sort as text.
+now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 voids = {}
+decided = ""
 for number, line in enumerate(lines, 1):
     if number == 1 and line.startswith("log"):
         continue
@@ -114,11 +121,19 @@ for number, line in enumerate(lines, 1):
     cells = line.split("\t")
     if len(cells) != 4 or not all(cell.strip() for cell in cells):
         refuse(f"{where} does not hold four non-empty cells")
+    if cells[0] == "decision":
+        if not is_time(cells[1]):
+            refuse(f"{where} {cells[1]} is not the time of a decision, YYYY-MM-DDTHH:MMZ")
+        # It would also lift stops that nobody was asked about yet.
+        if cells[1] > now:
+            refuse(f"{where} the decision of {cells[1]} is later than now")
+        decided = max(decided, cells[1])
+        continue
     log, outage = cells[0].removesuffix(".log"), cells[1]
     session = re.fullmatch(r"((?:control|treatment)\.[a-z0-9-]+)\.(?:[1-9]|10|r[1-3]|o[1-9][0-9]?)", log)
     if not session:
         refuse(f"{where} {cells[0]} is not the log of a counted session")
-    if not is_start(outage):
+    if not is_time(outage):
         refuse(f"{where} {outage} is not an outage start, YYYY-MM-DDTHH:MMZ")
     if not os.path.isfile(os.path.join(logs, f"{log}.log")):
         refuse(f"{where} there is no log {log}.log in {logs}")
@@ -128,7 +143,7 @@ for number, line in enumerate(lines, 1):
     row[log] = outage
 
 for row, found in voids.items():
-    if len(set(found.values())) > 1:
+    if len(set(found.values())) > 1 and max(found.values()) > decided:
         refuse(f"a second outage hit {row}: ask the human partner")
 
 have = len(voids.get(f"{arm}.{scen}", {}))

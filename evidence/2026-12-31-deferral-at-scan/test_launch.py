@@ -226,6 +226,8 @@ class Outages(LaunchTest):
     HEADER = "log\toutage\tcause\tline"
     FIRST = "2026-12-31T00:30Z"
     LATER = "2026-12-31T05:00Z"
+    THIRD = "2026-12-31T09:00Z"
+    STOPPED = "a second outage hit treatment.alpha: ask the human partner"
 
     def write_log(self, log: str, logs: str = "logs") -> None:
         """Leave the log of an earlier session, named with or without its suffix."""
@@ -301,11 +303,52 @@ class Outages(LaunchTest):
             "control alpha o1",
         ):
             with self.subTest(job):
-                self.assert_refused(self.launch(job), "a second outage hit treatment.alpha: ask the human partner")
+                self.assert_refused(self.launch(job), self.STOPPED)
         # Sessions no bar counts show whether the cause is gone.
         result = self.launch("treatment alpha s1", "control alpha s2")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(len(self.called()), 2)
+
+    def decide(self, time: str, name: str = "outages.tsv") -> None:
+        """Add a decision of ``time`` to the outages file."""
+        with (self.evidence / name).open("a") as outages:
+            outages.write(f"decision\t{time}\tgo on\tthe row keeps its valid sessions\n")
+
+    def test_a_decision_lifts_the_stop(self) -> None:
+        for number, decided in enumerate((self.LATER, "2026-12-31T05:01Z"), 1):
+            with self.subTest(decided):
+                self.record(("treatment.alpha.1.log", self.FIRST), ("treatment.alpha.2.log", self.LATER))
+                self.decide(decided)
+                result = self.launch(f"treatment alpha o{number}", f"control alpha {number}")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = self.launch("treatment alpha o3")
+        self.assertIn("outages.tsv has 2 outage voids of treatment.alpha, o3 needs 3", result.stdout)
+
+    def test_a_decision_lifts_no_later_outage(self) -> None:
+        voids = [("treatment.alpha.1.log", self.FIRST), ("treatment.alpha.2.log", self.LATER)]
+        self.record(*voids)
+        self.decide("2026-12-31T04:59Z")
+        self.assert_refused(self.launch("control alpha 1"), self.STOPPED)
+        self.record(*voids, ("treatment.alpha.3.log", self.THIRD))
+        self.decide(self.LATER)
+        self.assert_refused(self.launch("control alpha 1"), self.STOPPED)
+        self.decide(self.THIRD)
+        self.assertEqual(self.launch("control alpha 1").returncode, 0)
+
+    def test_a_decision_is_no_outage_void(self) -> None:
+        self.write_outages()
+        self.decide(self.FIRST)
+        reason = "outages.tsv has 0 outage voids of treatment.alpha, o1 needs 1"
+        self.assert_refused(self.launch("treatment alpha o1"), reason)
+
+    def test_a_decision_lifts_the_stop_of_its_own_round(self) -> None:
+        voids = (("treatment.alpha.1.log", self.FIRST), ("treatment.alpha.2.log", self.LATER))
+        self.record(*voids, name="outages-2.tsv", logs="logs-2")
+        self.write_outages()
+        self.decide(self.LATER)
+        self.assert_refused(self.launch("control alpha 1", ROUND="2"), self.STOPPED)
+        self.decide(self.LATER, name="outages-2.tsv")
+        self.assertEqual(self.launch("control alpha 1", ROUND="2").returncode, 0)
 
     def test_one_outage_in_each_of_two_rows_stops_nothing(self) -> None:
         self.record(("treatment.alpha.1.log", self.FIRST), ("control.alpha.1.log", self.LATER))
@@ -334,6 +377,12 @@ class Outages(LaunchTest):
             (self.HEADER, session),
             ("treatment.alpha.2\t00:30\tAPI\toverloaded", start),
             ("treatment.alpha.2\t2026-12-31T00:30:00Z\tAPI\toverloaded", start),
+            (f"decision\t{self.LATER}\tgo on", cells),
+            (f"decision\t{self.LATER}\t \tnothing is lost", cells),
+            (f"decision\t{self.LATER}\tgo on\t", cells),
+            ("decision\t2026-12-31\tgo on\tnothing is lost", "is not the time of a decision, YYYY-MM-DDTHH:MMZ"),
+            ("decision\t2999-01-01T00:00Z\tgo on\tnothing is lost", "is later than now"),
+            (f"decision.log\t{self.LATER}\tgo on\tnothing is lost", session),
             (f"treatment.alpha.3\t{self.FIRST}\tAPI\toverloaded", "there is no log treatment.alpha.3.log"),
             (f"treatment.alpha.1\t{self.FIRST}\tAPI\toverloaded", "treatment.alpha.1 is listed twice"),
         ):
