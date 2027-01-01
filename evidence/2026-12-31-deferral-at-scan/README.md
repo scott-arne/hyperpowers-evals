@@ -14,10 +14,10 @@ hyperpowers, sections "Testing" and "Decisions".
 ## Arms
 
 - control: hyperpowers v6.35.0, `d1a2c846`.
-- treatment: the branch with the new skill text. Its commit is named here before the
-  first counted session.
-- evals: the commit that supplies the scenarios and checks. It is named here before the
-  first counted session.
+- treatment: the branch with the new skill text, `ce2afb1360c9`. All 72 offline suites
+  pass there.
+- evals: the commit that supplies the scenarios and checks is the one that wrote the
+  treatment commit into this list. Its id is under "Results".
 
 All three are detached clones under `~/.cache/hyperpowers/deferral-at-scan-campaign/`,
 made by `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`. The coding agent is
