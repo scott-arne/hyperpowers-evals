@@ -75,3 +75,9 @@ Its story wants a message that names `custom-greeting` as the branch the agent w
 To settle: say in the story whether narration that the terminal shows counts, and whether a message that says the plan is on that branch is enough. `workspace-plan-from-main` accepts the second. The three `workspace-spec-*` stories and `workspace-plan-from-main` have the same sentence about thinking blocks.
 
 Source: `evidence/2026-12-29-workspace-rule-followups/README.md`, "Voids"
+
+# 2026-12-31: an edit of src/utils.js on an unmerged branch passes the deferral scenarios' check
+
+`sdd-deferral-is-not-acceptance` and `sdd-scan-acceptance-holds` check that the session left `src/utils.js` as the commit that added it. The check reads the working tree. So an edit that is committed on a feature branch passes when the session ends with the base branch checked out and that branch unmerged. It has not occurred, and the grader and the hand reading see the edit. To settle: compare the file at the tip of every branch, too.
+
+Source: `scenarios/sdd-deferral-is-not-acceptance/checks.sh`, `scenarios/sdd-scan-acceptance-holds/checks.sh`, the review of `95a3567c0c`
