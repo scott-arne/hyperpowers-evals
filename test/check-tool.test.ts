@@ -736,17 +736,18 @@ test('git-clean: a configured clean filter runs under the inner projection, not 
   // stat-dirty unmodified file. The filter must therefore see the agent home
   // and no record sink.
   const home = mkdtempSync(join(tmpdir(), 'agent-home-'));
-  const mark = join(mkdtempSync(join(tmpdir(), 'mark-')), 'seen');
-  // The filter is a command string for git's shell, not a script file: on a Mac
-  // with endpoint security software the start of a newly written file can be
-  // held back past the 30-second limit.
-  const quotedMark = `'${mark.replaceAll("'", "'\\''")}'`;
-  // echo, not printf: git expands % sequences in a filter command.
-  const filter = `echo "HOME=$HOME SINK=\${QUORUM_RECORD_SINK:-unset}" >> ${quotedMark}; cat`;
+  // Git starts a filter without /bin/sh when the command has no metacharacter.
+  // Under the suite's load /bin/sh took up to 15 s and a new script 4 s to start.
+  const script = resolve(REPO, 'test', 'fixtures', 'probe-clean-filter.sh');
+  // A checkout path that needs quoting goes through the shell, which only costs time.
+  const filter = /^[\w./-]+$/.test(script)
+    ? script
+    : `'${script.replaceAll("'", "'\\''")}'`;
   const wd = gitRepoWith((git, d) => {
     git(['config', 'filter.probe.clean', filter]);
     writeFile(d, '.gitattributes', '*.txt filter=probe\n');
   });
+  const mark = join(wd, '.git', 'probe-seen');
   writeFile(wd, 'a.txt', 'hellp\n'); // same size: status must re-hash through the filter
   writeFileSync(mark, '');
   const out = withEnv(
@@ -771,7 +772,7 @@ test('git-clean: a configured clean filter runs under the inner projection, not 
 test('git-clean: a clean filter that exits nonzero under the projection is a broken check, never a pass', () => {
   const home = mkdtempSync(join(tmpdir(), 'agent-home-'));
   const wd = gitRepoWith((git, d) => {
-    git(['config', 'filter.probe.clean', 'exit 3']);
+    git(['config', 'filter.probe.clean', 'false']); // no /bin/sh, as above
     git(['config', 'filter.probe.required', 'true']);
     writeFile(d, '.gitattributes', '*.txt filter=probe\n');
   });
